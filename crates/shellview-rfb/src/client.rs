@@ -712,7 +712,7 @@ async fn read_framebuffer_update<R: AsyncRead + Unpin>(
                 // x is the reason and y the status; a non-zero status
                 // answers a resize request this client never sends.
                 if rect.y == 0 {
-                    let screens = entries.chunks_exact(16).map(parse_screen).collect();
+                    let screens = entries.as_chunks::<16>().0.iter().map(parse_screen).collect();
                     let mut fb = lock(framebuffer);
                     if fb.width() != rect.width || fb.height() != rect.height {
                         fb.resize(rect.width, rect.height);
@@ -734,7 +734,7 @@ async fn read_framebuffer_update<R: AsyncRead + Unpin>(
     Ok(outcome)
 }
 
-fn parse_screen(entry: &[u8]) -> Screen {
+fn parse_screen(entry: &[u8; 16]) -> Screen {
     let u16_at = |at: usize| u16::from_be_bytes([entry[at], entry[at + 1]]);
     Screen {
         id: u32::from_be_bytes([entry[0], entry[1], entry[2], entry[3]]),

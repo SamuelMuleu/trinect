@@ -87,7 +87,7 @@ impl Tight {
                 let mut palette = vec![0u8; colors * 3];
                 reader.read_exact(&mut palette).await?;
                 let palette: Vec<[u8; 4]> =
-                    palette.chunks_exact(3).map(|c| [c[0], c[1], c[2], 0xff]).collect();
+                    palette.as_chunks::<3>().0.iter().map(|&[r, g, b]| [r, g, b, 0xff]).collect();
                 let row_bytes = if colors == 2 { width.div_ceil(8) } else { width };
                 let data = self.read_data(reader, stream, row_bytes * height).await?;
                 let mut rgba = Vec::with_capacity(width * height * 4);
@@ -152,7 +152,7 @@ async fn compact_length<R: AsyncRead + Unpin>(reader: &mut R) -> Result<usize, E
 }
 
 fn rgb_to_rgba(rgb: &[u8]) -> Vec<u8> {
-    rgb.chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 0xff]).collect()
+    rgb.as_chunks::<3>().0.iter().flat_map(|&[r, g, b]| [r, g, b, 0xff]).collect()
 }
 
 /// Each component was sent as the difference from left + above - above-left.

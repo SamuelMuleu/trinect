@@ -95,8 +95,8 @@ pub(crate) fn fill_region(
     let (x, y, w, h) = area;
     for row in y..y + h {
         let start = (row * width + x) * 4;
-        for pixel in buffer[start..start + w * 4].chunks_exact_mut(4) {
-            pixel.copy_from_slice(&color);
+        for pixel in buffer[start..start + w * 4].as_chunks_mut::<4>().0 {
+            *pixel = color;
         }
     }
 }

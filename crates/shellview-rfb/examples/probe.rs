@@ -74,7 +74,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     {
         let fb = session.framebuffer.lock().expect("framebuffer lock poisoned");
-        let non_black = fb.rgba().chunks_exact(4).filter(|px| px[..3] != [0, 0, 0]).count();
+        let non_black = fb.rgba().as_chunks::<4>().0.iter().filter(|px| px[..3] != [0, 0, 0]).count();
         println!(
             "name={} security={} size={}x{} non_black_pixels={non_black} screens={}",
             session.name,

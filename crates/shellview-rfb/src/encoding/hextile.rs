@@ -33,10 +33,9 @@ pub(crate) async fn read<R: AsyncRead + Unpin>(
                 reader.read_exact(&mut raw).await?;
                 for (row, source) in raw.chunks_exact(tile_w * 4).enumerate() {
                     let start = ((tile_y + row) * width + tile_x) * 4;
-                    for (dst, src) in
-                        rgba[start..start + tile_w * 4].chunks_exact_mut(4).zip(source.chunks_exact(4))
-                    {
-                        dst.copy_from_slice(&bgrx_to_rgba(src));
+                    let target = rgba[start..start + tile_w * 4].as_chunks_mut::<4>().0;
+                    for (dst, src) in target.iter_mut().zip(source.as_chunks::<4>().0) {
+                        *dst = bgrx_to_rgba(src);
                     }
                 }
                 continue;

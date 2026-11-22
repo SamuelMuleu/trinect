@@ -65,8 +65,10 @@ fn decode(data: &[u8], width: usize, height: usize) -> Result<Vec<u8>, Error> {
             decode_tile(&mut bytes, &mut tile, tile_w)?;
             for (row, pixels) in tile.chunks_exact(tile_w).enumerate() {
                 let start = ((tile_y + row) * width + tile_x) * 4;
-                for (dst, src) in rgba[start..start + tile_w * 4].chunks_exact_mut(4).zip(pixels) {
-                    dst.copy_from_slice(src);
+                for (dst, src) in
+                    rgba[start..start + tile_w * 4].as_chunks_mut::<4>().0.iter_mut().zip(pixels)
+                {
+                    *dst = *src;
                 }
             }
         }
@@ -160,7 +162,7 @@ mod tests {
         let rgba = decode(&data, 3, 2).unwrap();
         let red = [0xff, 0, 0, 0xff];
         let green = [0, 0xff, 0, 0xff];
-        let pixels: Vec<[u8; 4]> = rgba.chunks_exact(4).map(|p| p.try_into().unwrap()).collect();
+        let pixels = rgba.as_chunks::<4>().0.to_vec();
         assert_eq!(pixels, vec![green, red, green, red, red, green]);
 
         // Palette RLE: index 0 run of 5 (0x80 flag, 5-1=4), then index 1.

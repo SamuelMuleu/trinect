@@ -14,7 +14,7 @@ pub fn vnc_auth_response(password: &str, challenge: &[u8; 16]) -> [u8; 16] {
     }
     let cipher = Des::new_from_slice(&key).expect("DES key is always 8 bytes");
     let mut response = *challenge;
-    for block in response.chunks_exact_mut(8) {
+    for block in response.as_chunks_mut::<8>().0 {
         cipher.encrypt_block(GenericArray::from_mut_slice(block));
     }
     response

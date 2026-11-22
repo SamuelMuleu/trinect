@@ -110,8 +110,8 @@ impl Framebuffer {
         for (row_index, row) in bgrx.chunks_exact(width * 4).enumerate() {
             let start = self.offset(rect.x, rect.y + row_index as u16);
             let target = &mut self.rgba[start..start + width * 4];
-            for (dst, src) in target.chunks_exact_mut(4).zip(row.chunks_exact(4)) {
-                dst.copy_from_slice(&[src[2], src[1], src[0], 0xff]);
+            for (dst, src) in target.as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<4>().0) {
+                *dst = [src[2], src[1], src[0], 0xff];
             }
         }
         self.mark_dirty(rect);
@@ -130,8 +130,8 @@ impl Framebuffer {
     pub(crate) fn fill(&mut self, rect: Rect, color: [u8; 4]) {
         for row in rect.y..rect.y + rect.height {
             let start = self.offset(rect.x, row);
-            for pixel in self.rgba[start..start + usize::from(rect.width) * 4].chunks_exact_mut(4) {
-                pixel.copy_from_slice(&color);
+            for pixel in self.rgba[start..start + usize::from(rect.width) * 4].as_chunks_mut::<4>().0 {
+                *pixel = color;
             }
         }
         self.mark_dirty(rect);

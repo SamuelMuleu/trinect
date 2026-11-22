@@ -83,12 +83,12 @@ async fn raw_recording_shows_the_xterm_and_cursor() {
     assert_eq!(raw.screens, 1, "x11vnc answers ExtendedDesktopSize");
     assert_eq!(count(&raw, EXTENDED_DESKTOP_SIZE_CODE), 1);
     assert_eq!(count(&raw, CURSOR_CODE), 1);
-    let non_black = raw.rgba.chunks_exact(4).filter(|px| px[..3] != [0, 0, 0]).count();
+    let non_black = raw.rgba.as_chunks::<4>().0.iter().filter(|px| px[..3] != [0, 0, 0]).count();
     assert_eq!(non_black, 482_288);
     let cursor = raw.cursor.expect("x11vnc sends the cursor shape");
     assert_eq!((cursor.width, cursor.height), (18, 18));
-    assert!(cursor.rgba.chunks_exact(4).any(|px| px[3] == 0), "mask hides part of the cursor");
-    assert!(cursor.rgba.chunks_exact(4).any(|px| px[3] == 0xff));
+    assert!(cursor.rgba.as_chunks::<4>().0.iter().any(|px| px[3] == 0), "mask hides part of the cursor");
+    assert!(cursor.rgba.as_chunks::<4>().0.iter().any(|px| px[3] == 0xff));
 }
 
 #[tokio::test]
@@ -112,8 +112,10 @@ async fn tight_jpeg_is_close_to_raw() {
     assert!(jpeg.rgba != raw.rgba, "quality 6 is lossy, so JPEG rectangles were decoded");
     let squared_error: f64 = jpeg
         .rgba
-        .chunks_exact(4)
-        .zip(raw.rgba.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(raw.rgba.as_chunks::<4>().0)
         .flat_map(|(a, b)| (0..3).map(move |c| (f64::from(a[c]) - f64::from(b[c])).powi(2)))
         .sum();
     let mse = squared_error / (raw.rgba.len() / 4 * 3) as f64;
@@ -130,7 +132,7 @@ async fn tigervnc_encodings_agree() {
     // Xvnc sends an empty cursor while the pointer is over the root window.
     assert_eq!(count(&zrle, CURSOR_CODE), 1);
     assert!(zrle.cursor.is_none());
-    let non_black = zrle.rgba.chunks_exact(4).filter(|px| px[..3] != [0, 0, 0]).count();
+    let non_black = zrle.rgba.as_chunks::<4>().0.iter().filter(|px| px[..3] != [0, 0, 0]).count();
     assert_eq!(non_black, 152_780);
     for (name, recording, code) in
         [("Hextile", TIGER_HEXTILE, HEXTILE_CODE), ("Tight", TIGER_TIGHT, TIGHT_CODE)]
