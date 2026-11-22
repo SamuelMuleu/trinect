@@ -1,9 +1,17 @@
 mod address;
+mod catalog;
+mod catalog_view;
+mod connection_form;
 mod form;
 mod grab;
 mod keyboard;
+mod prefs;
+mod settings_view;
+mod target;
+mod vault;
 mod vnc_view;
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -13,9 +21,17 @@ use shellview_ssh::{HostKeyPrompt, Link, UnknownHostKey};
 use tokio::net::TcpStream;
 use tokio::runtime::Runtime;
 use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 
-use crate::form::{ConnectForm, Target};
+use crate::catalog::{Catalog, Connection, Services};
+use crate::catalog_view::{CatalogAction, CatalogView};
+use crate::connection_form::{ConnectionForm, FormResult};
+use crate::form::ConnectForm;
 use crate::grab::KeyboardGrab;
+use crate::prefs::Preferences;
+use crate::settings_view::SettingsView;
+use crate::target::{Secrets, Target};
+use crate::vault::{Change, Secret};
 use crate::vnc_view::{VncView, send_ctrl_alt_del};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -23,6 +39,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const TUNNEL_HOST: &str = "localhost";
 /// Leaves room for a new SSH login within one RFB reconnect attempt (2 s).
 const TUNNEL_OPEN_TIMEOUT: Duration = Duration::from_secs(1);
+const CATALOG_FILE: &str = "catalog.toml";
+const PREFERENCES_FILE: &str = "preferences.toml";
+const EXPORT_FILE: &str = "shellview-catalogo.toml";
 
 fn main() -> eframe::Result {
     let runtime = Runtime::new().expect("failed to start the Tokio runtime");
@@ -30,24 +49,46 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_title("ShellView").with_inner_size([1280.0, 860.0]),
         ..Default::default()
     };
-    let (form, connect_now) = match ConnectForm::from_args(std::env::args().skip(1)) {
-        Ok(parsed) => parsed,
-        Err(message) => {
-            eprintln!("{message}\n{}", form::USAGE);
-            std::process::exit(2);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let quick = if args.is_empty() {
+        None
+    } else {
+        match ConnectForm::from_args(args) {
+            Ok(parsed) => Some(parsed),
+            Err(message) => {
+                eprintln!("{message}\n{}", form::USAGE);
+                std::process::exit(2);
+            }
         }
     };
     eframe::run_native(
         "ShellView",
         options,
         Box::new(|cc| {
-            let mut app = ShellView::new(runtime, form);
-            if connect_now {
-                app.start_connect(&cc.egui_ctx);
+            let mut app = ShellView::new(runtime, config_dir());
+            cc.egui_ctx.set_theme(app.prefs.theme.preference());
+            if let Some((form, connect_now)) = quick {
+                app.quick = Some(form);
+                if connect_now {
+                    app.start_quick_connect(&cc.egui_ctx);
+                }
             }
             Ok(Box::new(app))
         }),
     )
+}
+
+/// `$XDG_CONFIG_HOME/shellview` on Linux, `%APPDATA%\shellview` on Windows,
+/// the same folder as the `known_hosts`.
+fn config_dir() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|dirs| dirs.config_dir().join("shellview"))
+}
+
+/// A target ready to open, or a catalog connection whose secrets are read
+/// from the vault first.
+enum PendingTarget {
+    Ready(Box<Target>),
+    FromVault(Box<Connection>),
 }
 
 /// The SSH connection of a session, kept for the terminal and SFTP.
@@ -56,28 +97,83 @@ struct SshLink {
     label: String,
 }
 
+struct OpenSession {
+    name: String,
+    services: Services,
+    vnc: Option<(Session, Box<VncView>)>,
+    ssh: Option<SshLink>,
+    columns: Columns,
+}
+
+/// Which session columns are minimized.
+#[derive(Default)]
+struct Columns {
+    sftp: bool,
+    vnc: bool,
+    ssh: bool,
+}
+
 enum Message {
-    Connected(Session, Option<SshLink>),
+    Connected(OpenSession),
     Failed(String),
     HostKey(UnknownHostKey, oneshot::Sender<bool>),
     Session(Event),
+    /// A vault operation in the background ended.
+    Vault(Result<(), String>),
 }
 
 enum State {
-    Form,
-    Connecting,
-    Connected { session: Session, view: Box<VncView>, ssh: Option<SshLink> },
+    Idle,
+    Connecting { name: String, task: JoinHandle<()> },
+    Connected(Box<OpenSession>),
+}
+
+enum Screen {
+    Catalog,
+    Settings(SettingsView),
+}
+
+/// The line under the catalog: a failure, or the result of an export or
+/// import.
+#[derive(Clone)]
+struct Status {
+    text: String,
+    error: bool,
+}
+
+impl Status {
+    fn error(text: impl Into<String>) -> Self {
+        Self { text: text.into(), error: true }
+    }
+
+    fn info(text: impl Into<String>) -> Self {
+        Self { text: text.into(), error: false }
+    }
+}
+
+/// Import or export of the catalog, with the file path being typed.
+enum FileDialog {
+    Import(String),
+    Export(String),
 }
 
 struct ShellView {
     runtime: Runtime,
     state: State,
-    form: ConnectForm,
+    screen: Screen,
+    config_dir: Option<PathBuf>,
+    catalog: Catalog,
+    prefs: Preferences,
+    saved_prefs: Preferences,
+    catalog_view: CatalogView,
+    editor: Option<ConnectionForm>,
+    /// Open while the quick connection dialog is shown.
+    quick: Option<ConnectForm>,
+    confirm_delete: Option<String>,
+    file_dialog: Option<FileDialog>,
     /// A host key waiting for the user; the SSH handshake waits on the reply.
     host_key_question: Option<(UnknownHostKey, oneshot::Sender<bool>)>,
-    status: Option<String>,
-    show_sftp: bool,
-    show_ssh: bool,
+    status: Option<Status>,
     tx: mpsc::Sender<Message>,
     rx: mpsc::Receiver<Message>,
     /// Created on the first frame, when the window handle exists.
@@ -85,52 +181,134 @@ struct ShellView {
 }
 
 impl ShellView {
-    fn new(runtime: Runtime, form: ConnectForm) -> Self {
+    fn new(runtime: Runtime, config_dir: Option<PathBuf>) -> Self {
         let (tx, rx) = mpsc::channel();
+        let mut problems = Vec::new();
+        let (prefs, catalog) = match &config_dir {
+            Some(dir) => {
+                let (prefs, error) = Preferences::load(&dir.join(PREFERENCES_FILE));
+                problems.extend(error);
+                let catalog = Catalog::load(&dir.join(CATALOG_FILE)).unwrap_or_else(|error| {
+                    problems.push(error);
+                    Catalog::default()
+                });
+                (prefs, catalog)
+            }
+            None => {
+                problems.push("sem pasta de configuração: o catálogo não será salvo".into());
+                (Preferences::default(), Catalog::default())
+            }
+        };
         Self {
             runtime,
-            state: State::Form,
-            form,
+            state: State::Idle,
+            screen: Screen::Catalog,
+            config_dir,
+            catalog,
+            saved_prefs: prefs.clone(),
+            prefs,
+            catalog_view: CatalogView::default(),
+            editor: None,
+            quick: None,
+            confirm_delete: None,
+            file_dialog: None,
             host_key_question: None,
-            status: None,
-            show_sftp: false,
-            show_ssh: false,
+            status: (!problems.is_empty()).then(|| Status::error(problems.join("; "))),
             tx,
             rx,
             grab: None,
         }
     }
 
-    fn start_connect(&mut self, ctx: &egui::Context) {
-        let target = match self.form.target() {
-            Ok(target) => target,
-            Err(message) => {
-                self.status = Some(message);
-                return;
-            }
-        };
-        let ssh = target.ssh.as_ref().map(|config| SshLink {
-            link: Arc::new(Link::new(config.clone(), self.host_key_prompt(ctx))),
-            label: format!("túnel SSH {}@{}", config.user, config.host),
-        });
+    fn save_catalog(&mut self) {
+        let Some(dir) = &self.config_dir else { return };
+        if let Err(error) = self.catalog.save(&dir.join(CATALOG_FILE)) {
+            self.status = Some(Status::error(format!("catálogo não salvo: {error}")));
+        }
+    }
+
+    fn save_prefs_if_changed(&mut self) {
+        if self.prefs == self.saved_prefs {
+            return;
+        }
+        self.saved_prefs = self.prefs.clone();
+        if let Some(dir) = &self.config_dir
+            && let Err(error) = self.prefs.save(&dir.join(PREFERENCES_FILE))
+        {
+            self.status = Some(Status::error(format!("configurações não salvas: {error}")));
+        }
+    }
+
+    /// Runs a vault operation off the UI thread; failures reach the status
+    /// line.
+    fn vault_task(&self, ctx: &egui::Context, work: impl FnOnce() -> Result<(), String> + Send + 'static) {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
-        self.state = State::Connecting;
-        self.status = None;
-        self.runtime.spawn(async move {
-            let link = ssh.as_ref().map(|ssh| Arc::clone(&ssh.link));
-            let events_tx = tx.clone();
-            let repaint = ctx.clone();
-            let on_event = move |event| {
-                let _ = events_tx.send(Message::Session(event));
-                repaint.request_repaint();
-            };
-            let _ = tx.send(match open_vnc(target, link, on_event).await {
-                Ok(session) => Message::Connected(session, ssh),
-                Err(message) => Message::Failed(message),
-            });
+        self.runtime.spawn_blocking(move || {
+            let _ = tx.send(Message::Vault(work()));
             ctx.request_repaint();
         });
+    }
+
+    fn start_quick_connect(&mut self, ctx: &egui::Context) {
+        let Some(form) = &self.quick else { return };
+        match form.target() {
+            Ok(mut target) => {
+                target.apply(&self.prefs);
+                self.start_connect(ctx, target.name.clone(), PendingTarget::Ready(Box::new(target)));
+            }
+            Err(message) => self.status = Some(Status::error(message)),
+        }
+    }
+
+    fn open_connection(&mut self, ctx: &egui::Context, id: &str) {
+        let Some(connection) = self.catalog.get(id).cloned() else { return };
+        let name = connection.name.clone();
+        self.start_connect(ctx, name, PendingTarget::FromVault(Box::new(connection)));
+    }
+
+    /// `target` is ready (quick connection) or read from the vault in the
+    /// background first (catalog).
+    fn start_connect(&mut self, ctx: &egui::Context, name: String, target: PendingTarget) {
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        let prompt = self.host_key_prompt(&ctx);
+        let options = VncOptions {
+            jpeg_quality: self.prefs.jpeg_quality,
+            compress_level: self.prefs.compress_level,
+            reconnect: self.prefs.auto_reconnect,
+        };
+        let release_key = self.prefs.release_key();
+        let prefs = self.prefs.clone();
+        self.status = None;
+        let task = self.runtime.spawn(async move {
+            let loaded = match target {
+                PendingTarget::Ready(target) => Ok((*target, None)),
+                // The vault error is kept for the failure message: a missing
+                // password then explains a refused login.
+                PendingTarget::FromVault(connection) => tokio::task::spawn_blocking(move || {
+                    let (secrets, vault_error) = Secrets::load(&connection.id);
+                    Target::from_connection(&connection, &prefs, secrets).map(|target| (target, vault_error))
+                })
+                .await
+                .unwrap_or_else(|error| Err(error.to_string())),
+            };
+            let message = match loaded {
+                Ok((target, vault_error)) => {
+                    match open_session(target, prompt, options, release_key, &tx, &ctx).await {
+                        Ok(session) => Message::Connected(session),
+                        Err(error) => Message::Failed(match vault_error {
+                            Some(vault) => format!("{error} ({vault})"),
+                            None => error,
+                        }),
+                    }
+                }
+                Err(error) => Message::Failed(error),
+            };
+            let _ = tx.send(message);
+            ctx.request_repaint();
+        });
+        self.state = State::Connecting { name, task };
     }
 
     /// Hands the question to the UI thread and waits for the answer; closing
@@ -149,75 +327,283 @@ impl ShellView {
     fn handle_messages(&mut self, ctx: &egui::Context) {
         while let Ok(message) = self.rx.try_recv() {
             match message {
-                Message::Connected(session, ssh) => {
+                Message::Connected(session) => {
+                    if !matches!(self.state, State::Connecting { .. }) {
+                        continue;
+                    }
                     ctx.send_viewport_cmd(egui::ViewportCommand::Title(format!(
                         "{} - ShellView",
                         session.name
                     )));
-                    self.state = State::Connected { session, view: Box::new(VncView::new()), ssh };
+                    self.quick = None;
+                    self.state = State::Connected(Box::new(session));
                 }
                 Message::HostKey(question, reply) => self.host_key_question = Some((question, reply)),
                 Message::Failed(reason) => {
-                    self.state = State::Form;
-                    self.status = Some(reason);
-                }
-                Message::Session(Event::CutText(text)) => {
-                    if let State::Connected { view, .. } = &mut self.state {
-                        view.remote_clipboard(ctx, text);
+                    if matches!(self.state, State::Connecting { .. }) {
+                        self.state = State::Idle;
+                        self.status = Some(Status::error(reason));
                     }
                 }
-                Message::Session(Event::CursorChanged) => {
-                    if let State::Connected { view, .. } = &mut self.state {
-                        view.cursor_changed();
+                Message::Vault(result) => {
+                    if let Err(error) = result {
+                        self.status = Some(Status::error(error));
                     }
                 }
-                Message::Session(Event::Reconnecting { attempt, error }) => {
-                    if let State::Connected { view, .. } = &mut self.state {
-                        view.status =
-                            Some(format!("Conexão perdida ({error}). Reconectando, tentativa {attempt}…"));
-                    }
-                }
-                Message::Session(Event::Reconnected) => {
-                    if let State::Connected { view, .. } = &mut self.state {
-                        view.status = None;
-                    }
-                }
-                Message::Session(Event::Disconnected(error)) => {
-                    if matches!(self.state, State::Connected { .. }) {
-                        self.state = State::Form;
-                        self.status = Some(match error {
-                            Some(error) => format!("Conexão encerrada: {error}"),
-                            None => "Conexão encerrada pelo servidor".into(),
-                        });
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Title("ShellView".into()));
-                    }
-                }
-                Message::Session(Event::FramebufferUpdated | Event::Bell) => {}
+                Message::Session(event) => self.session_event(ctx, event),
             }
         }
     }
 
-    fn form_ui(&mut self, ui: &mut egui::Ui) {
-        let connecting = matches!(self.state, State::Connecting);
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(ui.available_height() * 0.25);
-                ui.heading("ShellView");
-                ui.add_space(12.0);
-                if self.form.ui(ui) && !connecting {
-                    self.start_connect(ui.ctx());
+    fn session_event(&mut self, ctx: &egui::Context, event: Event) {
+        let State::Connected(session) = &mut self.state else { return };
+        let Some((_, view)) = &mut session.vnc else { return };
+        match event {
+            Event::CutText(text) => view.remote_clipboard(ctx, text),
+            Event::CursorChanged => view.cursor_changed(),
+            Event::Reconnecting { attempt, error } => {
+                view.status = Some(format!("Conexão perdida ({error}). Reconectando, tentativa {attempt}…"));
+            }
+            Event::Reconnected => view.status = None,
+            Event::Disconnected(error) => {
+                self.status = Some(Status::error(match error {
+                    Some(error) => format!("Conexão encerrada: {error}"),
+                    None => "Conexão encerrada pelo servidor".into(),
+                }));
+                self.close_session(ctx);
+            }
+            Event::FramebufferUpdated | Event::Bell => {}
+        }
+    }
+
+    fn close_session(&mut self, ctx: &egui::Context) {
+        if let Some(grab) = &mut self.grab {
+            grab.set_active(false);
+        }
+        // Dropping the session closes the input channel, which ends the
+        // writer task and with it the TCP connection or the tunnel; the SSH
+        // connection closes with the last reference to its link.
+        self.state = State::Idle;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title("ShellView".into()));
+    }
+
+    fn catalog_action(&mut self, ctx: &egui::Context, action: CatalogAction) {
+        match action {
+            CatalogAction::Open(id) => self.open_connection(ctx, &id),
+            CatalogAction::New => {
+                let connection = Connection { folder: self.catalog_view.folder.clone(), ..Connection::new() };
+                self.editor = Some(ConnectionForm::new(connection, true));
+            }
+            CatalogAction::Edit(id) => {
+                if let Some(connection) = self.catalog.get(&id) {
+                    self.editor = Some(ConnectionForm::new(connection.clone(), false));
                 }
+            }
+            CatalogAction::Duplicate(id) => {
+                let Some(original) = self.catalog.get(&id) else { return };
+                let copy = Connection {
+                    id: catalog::new_id(),
+                    name: format!("{} (cópia)", original.name),
+                    ..original.clone()
+                };
+                let new_id = copy.id.clone();
+                self.catalog.upsert(copy);
+                self.catalog_view.selected = Some(new_id.clone());
+                self.save_catalog();
+                self.vault_task(ctx, move || vault::copy_all(&id, &new_id));
+            }
+            CatalogAction::Delete(id) => self.confirm_delete = Some(id),
+            CatalogAction::Move(id, folder) => {
+                if let Some(connection) = self.catalog.get(&id) {
+                    let moved = Connection { folder, ..connection.clone() };
+                    self.catalog.upsert(moved);
+                    self.save_catalog();
+                }
+            }
+            CatalogAction::NewFolder(folder) => {
+                self.catalog.folders.push(folder.clone());
+                self.catalog.normalize();
+                self.catalog_view.folder = catalog::clean_folder(&folder);
+                self.save_catalog();
+            }
+            CatalogAction::DeleteFolder(folder) => {
+                if self.catalog.remove_folder(&folder) {
+                    if catalog::is_within(&self.catalog_view.folder, &folder) {
+                        self.catalog_view.folder.clear();
+                    }
+                    self.save_catalog();
+                }
+            }
+            CatalogAction::QuickConnect => self.quick = Some(ConnectForm::default()),
+            CatalogAction::Import => self.file_dialog = Some(FileDialog::Import(default_export_path())),
+            CatalogAction::Export => self.file_dialog = Some(FileDialog::Export(default_export_path())),
+            CatalogAction::Settings => self.screen = Screen::Settings(SettingsView::new(&self.prefs)),
+        }
+    }
+
+    fn dialogs_ui(&mut self, ctx: &egui::Context) {
+        if let Some(editor) = &mut self.editor {
+            match editor.show(ctx, &self.catalog.folders) {
+                FormResult::Open => {}
+                FormResult::Cancel => self.editor = None,
+                FormResult::Save(connection, changes) => {
+                    self.editor = None;
+                    self.save_connection(ctx, *connection, changes);
+                }
+            }
+        }
+        if let Some(id) = self.confirm_delete.clone() {
+            let name = self.catalog.get(&id).map(|connection| connection.name.clone()).unwrap_or_default();
+            let mut answer = None;
+            let modal = egui::Modal::new(egui::Id::unique("confirm-delete")).show(ctx, |ui| {
+                ui.heading("Excluir conexão");
+                ui.label(format!(
+                    "Excluir “{name}”? As senhas dela no cofre do sistema também são apagadas."
+                ));
                 ui.add_space(8.0);
-                if connecting {
-                    ui.spinner();
-                } else if ui.button("Conectar").clicked() {
-                    self.start_connect(ui.ctx());
+                ui.horizontal(|ui| {
+                    if ui.button("Excluir").clicked() {
+                        answer = Some(true);
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        answer = Some(false);
+                    }
+                });
+            });
+            if modal.should_close() && answer.is_none() {
+                answer = Some(false);
+            }
+            if let Some(delete) = answer {
+                self.confirm_delete = None;
+                if delete {
+                    self.catalog.remove(&id);
+                    self.save_catalog();
+                    self.vault_task(ctx, move || vault::delete_all(&id));
                 }
-                if let Some(status) = &self.status {
-                    ui.colored_label(ui.visuals().error_fg_color, status);
+            }
+        }
+        self.file_dialog_ui(ctx);
+        self.quick_ui(ctx);
+    }
+
+    fn save_connection(
+        &mut self,
+        ctx: &egui::Context,
+        connection: Connection,
+        changes: Vec<(Secret, Change)>,
+    ) {
+        let id = connection.id.clone();
+        self.catalog.upsert(connection);
+        self.catalog_view.selected = Some(id.clone());
+        self.save_catalog();
+        if changes.iter().any(|(_, change)| *change != Change::Keep) {
+            self.vault_task(ctx, move || {
+                changes.iter().try_for_each(|(secret, change)| vault::apply(&id, *secret, change))
+            });
+        }
+    }
+
+    fn file_dialog_ui(&mut self, ctx: &egui::Context) {
+        let Some(dialog) = &mut self.file_dialog else { return };
+        let (title, action, path) = match dialog {
+            FileDialog::Import(path) => ("Importar catálogo", "Importar", path),
+            FileDialog::Export(path) => ("Exportar catálogo", "Exportar", path),
+        };
+        let mut done = None;
+        let modal = egui::Modal::new(egui::Id::unique("catalog-file")).show(ctx, |ui| {
+            ui.set_width(480.0);
+            ui.heading(title);
+            ui.label("Arquivo TOML; senhas nunca entram nele.");
+            let field = ui.add(egui::TextEdit::singleline(path).desired_width(f32::INFINITY));
+            if ui.memory(|memory| memory.focused().is_none()) {
+                field.request_focus();
+            }
+            let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button(action).clicked() || enter {
+                    done = Some(true);
+                }
+                if ui.button("Cancelar").clicked() {
+                    done = Some(false);
                 }
             });
         });
+        if modal.should_close() && done.is_none() {
+            done = Some(false);
+        }
+        let Some(confirmed) = done else { return };
+        let dialog = self.file_dialog.take().expect("dialog is open");
+        if !confirmed {
+            return;
+        }
+        self.status = Some(match dialog {
+            FileDialog::Export(path) => match self.catalog.save(Path::new(path.trim())) {
+                Ok(()) => Status::info(format!(
+                    "{} conexões exportadas para {}",
+                    self.catalog.connections.len(),
+                    path.trim()
+                )),
+                Err(error) => Status::error(format!("exportação falhou: {error}")),
+            },
+            FileDialog::Import(path) => match std::fs::read_to_string(path.trim())
+                .map_err(|error| error.to_string())
+                .and_then(|text| Catalog::from_toml(&text))
+            {
+                Ok(imported) => {
+                    let count = self.catalog.import(imported);
+                    self.save_catalog();
+                    Status::info(format!(
+                        "{count} conexões importadas de {}; as senhas ficam por cadastrar",
+                        path.trim()
+                    ))
+                }
+                Err(error) => Status::error(format!("importação falhou: {}: {error}", path.trim())),
+            },
+        });
+    }
+
+    fn quick_ui(&mut self, ctx: &egui::Context) {
+        let Some(form) = &mut self.quick else { return };
+        let connecting = matches!(self.state, State::Connecting { .. });
+        let mut connect = false;
+        let mut close = false;
+        let modal = egui::Modal::new(egui::Id::unique("quick-connect")).show(ctx, |ui| {
+            ui.heading("Conexão rápida");
+            ui.weak("Nada do que for digitado aqui é salvo.");
+            ui.add_space(8.0);
+            connect = form.ui(ui);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                connect |= ui.add_enabled(!connecting, egui::Button::new("Conectar")).clicked();
+                close = ui.button("Fechar").clicked();
+            });
+        });
+        if close || (modal.should_close() && !connecting) {
+            self.quick = None;
+        } else if connect && !connecting {
+            self.start_quick_connect(ctx);
+        }
+    }
+
+    fn connecting_ui(&mut self, ctx: &egui::Context) {
+        let State::Connecting { name, task } = &self.state else { return };
+        if self.host_key_question.is_some() {
+            return;
+        }
+        let mut cancel = false;
+        egui::Modal::new(egui::Id::unique("connecting")).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(format!("Conectando a {name}…"));
+            });
+            ui.add_space(8.0);
+            cancel = ui.button("Cancelar").clicked();
+        });
+        if cancel {
+            task.abort();
+            self.state = State::Idle;
+        }
     }
 
     fn host_key_ui(&mut self, ctx: &egui::Context) {
@@ -252,6 +638,39 @@ impl ShellView {
             let _ = reply.send(trust);
         }
     }
+
+    fn home_ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        if let Screen::Settings(settings) = &mut self.screen {
+            if settings.show(ui, &mut self.prefs) {
+                self.screen = Screen::Catalog;
+            }
+            self.save_prefs_if_changed();
+            return;
+        }
+        if let Some(status) = self.status.clone() {
+            egui::Panel::bottom("status").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let color =
+                        if status.error { ui.visuals().warn_fg_color } else { ui.visuals().text_color() };
+                    ui.colored_label(color, status.text);
+                    if ui.small_button("×").clicked() {
+                        self.status = None;
+                    }
+                });
+            });
+        }
+        let dialog_open = self.editor.is_some()
+            || self.quick.is_some()
+            || self.confirm_delete.is_some()
+            || self.file_dialog.is_some()
+            || !matches!(self.state, State::Idle);
+        if let Some(action) = self.catalog_view.show(ui, &self.catalog, !dialog_open) {
+            self.catalog_action(&ctx, action);
+        }
+        self.dialogs_ui(&ctx);
+        self.connecting_ui(&ctx);
+    }
 }
 
 impl eframe::App for ShellView {
@@ -261,81 +680,220 @@ impl eframe::App for ShellView {
         self.host_key_ui(&ctx);
         let grab = self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
 
-        let State::Connected { session, view, ssh } = &mut self.state else {
-            self.form_ui(ui);
+        let State::Connected(session) = &mut self.state else {
+            self.home_ui(ui);
             return;
         };
+        if session_ui(ui, session, grab, self.prefs.release_key()) {
+            self.close_session(&ctx);
+        }
+    }
+}
 
-        let mut disconnect = false;
-        egui::Panel::top("toolbar").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.toggle_value(&mut self.show_sftp, "SFTP");
+fn default_export_path() -> String {
+    let dir = directories::UserDirs::new()
+        .map(|dirs| dirs.home_dir().to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."));
+    dir.join(EXPORT_FILE).display().to_string()
+}
+
+/// Draws the session; returns `true` when the user disconnects.
+fn session_ui(
+    ui: &mut egui::Ui,
+    session: &mut OpenSession,
+    grab: &mut KeyboardGrab,
+    release_key: egui::Key,
+) -> bool {
+    let mut disconnect = false;
+    egui::Panel::top("toolbar").show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.strong(&session.name);
+            if let Some((vnc, view)) = &mut session.vnc {
                 ui.toggle_value(&mut view.actual_size, "1:1");
                 if ui.button("Ctrl+Alt+Del").clicked() {
-                    send_ctrl_alt_del(session);
+                    send_ctrl_alt_del(vnc);
                 }
-                ui.toggle_value(&mut self.show_ssh, "SSH");
                 ui.separator();
                 let capture =
                     if grab.available() { "captura total" } else { "sem captura de atalhos do sistema" };
-                let via = ssh.as_ref().map(|ssh| format!("  ·  {}", ssh.label)).unwrap_or_default();
-                ui.label(format!(
-                    "{}  ·  {}{via}  ·  {capture}, F8 libera o teclado",
-                    session.name, session.security
-                ));
+                ui.label(format!("{}  ·  {}", vnc.name, vnc.security));
+                ui.weak(format!("{capture}, {} libera o teclado", release_key.name()));
+            }
+            if let Some(ssh) = &session.ssh {
+                ui.separator();
+                ui.label(&ssh.label);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Desconectar").clicked() {
                     disconnect = true;
                 }
             });
         });
-        egui::Panel::left("sftp").resizable(true).default_size(240.0).show_collapsible(
-            ui,
-            &mut self.show_sftp,
-            |ui| {
-                ui.heading("SFTP");
-                ui.label("Fase 4 do roadmap.");
-            },
-        );
-        egui::Panel::right("ssh").resizable(true).default_size(420.0).show_collapsible(
-            ui,
-            &mut self.show_ssh,
-            |ui| {
-                ui.heading("SSH");
-                ui.label("Fase 3 do roadmap.");
-            },
-        );
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| view.show(ui, session, grab));
+    });
 
-        if disconnect {
-            grab.set_active(false);
-            // Dropping the session closes the input channel, which ends the
-            // writer task and with it the TCP connection or the tunnel; the
-            // SSH connection closes with the last reference to its link.
-            self.state = State::Form;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title("ShellView".into()));
+    let services = session.services;
+    let columns = &mut session.columns;
+    // The first open column of VNC, SSH and SFTP fills the middle; the
+    // others sit beside it in their fixed order.
+    let main = [
+        (services.vnc && !columns.vnc, 1),
+        (services.ssh && !columns.ssh, 2),
+        (services.sftp && !columns.sftp, 0),
+    ]
+    .into_iter()
+    .find_map(|(open, position)| open.then_some(position));
+    let present = [services.sftp, services.vnc, services.ssh];
+    let mut minimized = [&mut columns.sftp, &mut columns.vnc, &mut columns.ssh];
+    // Panels added first sit outermost: left ones from the left edge in,
+    // right ones from the right edge in.
+    // With every column minimized, SSH keeps to the right.
+    let split = main.unwrap_or(2);
+    let beside = |position: usize| present[position] && Some(position) != main;
+    let left: Vec<usize> = (0..split).filter(|&position| beside(position)).collect();
+    let right: Vec<usize> = (split..3).rev().filter(|&position| beside(position)).collect();
+    if main != Some(1) {
+        // The screen is not drawn, so it cannot release the grab itself.
+        grab.set_active(false);
+    }
+    for (side_left, positions) in [(true, left), (false, right)] {
+        for position in positions {
+            let title = COLUMN_TITLES[position];
+            let is_minimized = *minimized[position];
+            let id = format!("column-{title}-{is_minimized}");
+            let panel = if side_left { egui::Panel::left(id) } else { egui::Panel::right(id) };
+            let panel = if is_minimized {
+                panel.exact_size(34.0).resizable(false)
+            } else {
+                panel.resizable(true).default_size(if position == 2 { 420.0 } else { 260.0 })
+            };
+            panel.show(ui, |ui| {
+                if is_minimized {
+                    minimized_strip(ui, title, minimized[position]);
+                } else {
+                    column_header(ui, title, minimized[position]);
+                    placeholder(ui, position);
+                }
+            });
         }
     }
+    egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match main {
+        Some(1) => {
+            if let Some((vnc, view)) = &mut session.vnc {
+                egui::Frame::NONE
+                    .fill(ui.visuals().panel_fill)
+                    .inner_margin(egui::Margin::symmetric(6, 2))
+                    .show(ui, |ui| {
+                        column_header(ui, COLUMN_TITLES[1], minimized[1]);
+                    });
+                view.show(ui, vnc, grab);
+            }
+        }
+        Some(position) => {
+            egui::Frame::central_panel(ui.style()).show(ui, |ui| {
+                column_header(ui, COLUMN_TITLES[position], minimized[position]);
+                placeholder(ui, position);
+            });
+        }
+        None => {
+            ui.centered_and_justified(|ui| ui.weak("Todas as colunas estão minimizadas."));
+        }
+    });
+    disconnect
+}
+
+const COLUMN_TITLES: [&str; 3] = ["SFTP", "VNC", "SSH"];
+
+fn column_header(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.strong(title);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button("–").on_hover_text("Minimizar a coluna").clicked() {
+                *minimized = true;
+            }
+        });
+    });
+}
+
+fn minimized_strip(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
+    ui.vertical_centered(|ui| {
+        if ui.small_button("+").on_hover_text(format!("Mostrar {title}")).clicked() {
+            *minimized = false;
+        }
+        ui.add_space(6.0);
+        for letter in title.chars() {
+            ui.weak(letter.to_string());
+        }
+    });
+}
+
+fn placeholder(ui: &mut egui::Ui, position: usize) {
+    ui.add_space(12.0);
+    ui.weak(match position {
+        0 => "Árvore de arquivos na fase 4 do roadmap.",
+        _ => "Terminal na fase 3 do roadmap.",
+    });
+}
+
+#[derive(Clone, Copy)]
+struct VncOptions {
+    jpeg_quality: Option<u8>,
+    compress_level: Option<u8>,
+    reconnect: bool,
+}
+
+/// Opens the SSH connection when the session has a login, then VNC when it
+/// is one of the services. A session without VNC only checks the login.
+async fn open_session(
+    target: Target,
+    prompt: HostKeyPrompt,
+    options: VncOptions,
+    release_key: egui::Key,
+    tx: &mpsc::Sender<Message>,
+    ctx: &egui::Context,
+) -> Result<OpenSession, String> {
+    let ssh = target.ssh.as_ref().map(|config| SshLink {
+        link: Arc::new(Link::new(config.clone(), prompt)),
+        label: format!("SSH {}@{}", config.user, config.host),
+    });
+    if let Some(ssh) = &ssh {
+        // Outside the VNC timeout: it may wait for the user to accept the
+        // host key.
+        ssh.link.connection().await.map_err(|error| format!("SSH {}: {error}", target.host))?;
+    }
+    let vnc = if target.services.vnc {
+        let events_tx = tx.clone();
+        let repaint = ctx.clone();
+        let on_event = move |event| {
+            let _ = events_tx.send(Message::Session(event));
+            repaint.request_repaint();
+        };
+        let link = ssh.as_ref().filter(|_| target.tunnel).map(|ssh| Arc::clone(&ssh.link));
+        let session = open_vnc(&target, link, options, on_event).await?;
+        Some((session, Box::new(VncView::new(release_key))))
+    } else {
+        None
+    };
+    Ok(OpenSession { name: target.name, services: target.services, vnc, ssh, columns: Columns::default() })
 }
 
 /// Opens the RFB session, through the SSH tunnel when there is a link.
 async fn open_vnc(
-    target: Target,
+    target: &Target,
     link: Option<Arc<Link>>,
+    options: VncOptions,
     on_event: impl Fn(Event) + Send + Sync + 'static,
 ) -> Result<Session, String> {
-    let Target { host, vnc_port, vnc_password, .. } = target;
-    if let Some(link) = &link {
-        // Outside the timeout below: it may wait for the user to accept the
-        // host key.
-        link.connection().await.map_err(|error| format!("SSH {host}: {error}"))?;
-    }
+    let host = target.host.clone();
+    let vnc_port = target.vnc_port;
     let config = Config {
-        password: vnc_password,
+        password: target.vnc_password.clone(),
         shared: true,
+        jpeg_quality: options.jpeg_quality,
+        compress_level: options.compress_level,
         tls: TlsConfig { server_name: Some(host.clone()), ca_pem: None },
         ..Config::default()
     };
-    let target = match link {
+    let described = match link {
         Some(_) => format!("{TUNNEL_HOST}:{vnc_port} pelo túnel SSH de {host}"),
         None => format!("{host}:{vnc_port}"),
     };
@@ -358,10 +916,16 @@ async fn open_vnc(
             Ok(stream)
         }
     };
-    let connecting =
-        shellview_rfb::connect_with_reconnect(dial, config, ReconnectPolicy::default(), on_event);
+    let connecting = async move {
+        if options.reconnect {
+            shellview_rfb::connect_with_reconnect(dial, config, ReconnectPolicy::default(), on_event).await
+        } else {
+            let stream = dial().await.map_err(shellview_rfb::Error::from)?;
+            shellview_rfb::connect(stream, config, on_event).await
+        }
+    };
     match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
-        Ok(result) => result.map_err(|error| format!("{target}: {error}")),
-        Err(_) => Err(format!("tempo esgotado ao conectar em {target}")),
+        Ok(result) => result.map_err(|error| format!("{described}: {error}")),
+        Err(_) => Err(format!("tempo esgotado ao conectar em {described}")),
     }
 }

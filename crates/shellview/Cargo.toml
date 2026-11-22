@@ -13,6 +13,10 @@ shellview-ssh.workspace = true
 tokio.workspace = true
 eframe = "0.37"
 raw-window-handle = "0.6"
+serde = { version = "1.0", features = ["derive"] }
+toml = "1.2"
+directories = "6.0"
+keyring = "4.2"
 
 # Keyboard capture uses the crates winit already links: no new code is built.
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -1,11 +1,13 @@
-//! Connection form: the VNC address and, optionally, the SSH login whose
-//! connection carries the VNC tunnel.
+//! Quick connection: the VNC address and, optionally, the SSH login whose
+//! connection carries the VNC tunnel. Nothing typed here is saved.
 
 use std::path::PathBuf;
 
 use eframe::egui;
 
 use crate::address::parse_vnc_address;
+use crate::catalog::Services;
+use crate::target::Target;
 
 pub struct ConnectForm {
     pub address: String,
@@ -31,14 +33,6 @@ impl Default for ConnectForm {
             ssh_passphrase: String::new(),
         }
     }
-}
-
-/// What the form asks to connect to.
-pub struct Target {
-    pub host: String,
-    pub vnc_port: u16,
-    pub vnc_password: Option<String>,
-    pub ssh: Option<shellview_ssh::Config>,
 }
 
 pub const USAGE: &str = "uso: shellview [--ssh USUÁRIO] [--ssh-port PORTA] [--ssh-key ARQUIVO] [ENDEREÇO]";
@@ -71,7 +65,15 @@ impl ConnectForm {
     pub fn target(&self) -> Result<Target, String> {
         let (host, vnc_port) = parse_vnc_address(&self.address)?;
         let ssh = if self.ssh_enabled { Some(self.ssh_config(&host)?) } else { None };
-        Ok(Target { host, vnc_port, vnc_password: non_empty(&self.vnc_password), ssh })
+        Ok(Target {
+            name: self.address.trim().to_string(),
+            host,
+            services: Services { sftp: false, vnc: true, ssh: false },
+            vnc_port,
+            vnc_password: non_empty(&self.vnc_password),
+            tunnel: ssh.is_some(),
+            ssh,
+        })
     }
 
     fn ssh_config(&self, host: &str) -> Result<shellview_ssh::Config, String> {
@@ -151,6 +153,7 @@ mod tests {
             ..ConnectForm::default()
         };
         let target = form.target().unwrap();
+        assert!(target.tunnel);
         assert_eq!((target.host.as_str(), target.vnc_port), ("pdv", 5901));
         let ssh = target.ssh.unwrap();
         assert_eq!((ssh.host.as_str(), ssh.port, ssh.user.as_str()), ("pdv", 2222, "root"));

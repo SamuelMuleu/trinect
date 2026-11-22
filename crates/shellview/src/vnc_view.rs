@@ -9,7 +9,6 @@ use shellview_rfb::{Changes, Input, Session, keysym};
 use crate::grab::KeyboardGrab;
 use crate::keyboard::{modifier_changes, shortcut_keysym, special_keysym};
 
-const RELEASE_FOCUS_KEY: Key = Key::F8;
 const WHEEL_UP: u8 = 1 << 3;
 const WHEEL_DOWN: u8 = 1 << 4;
 
@@ -24,6 +23,8 @@ struct RemoteCursor {
 pub struct VncView {
     texture: Option<TextureHandle>,
     pub actual_size: bool,
+    /// Gives the keyboard back to this machine.
+    release_key: Key,
     /// Shown over the screen, e.g. while reconnecting.
     pub status: Option<String>,
     last_pointer: Option<(u16, u16, u8)>,
@@ -44,10 +45,11 @@ pub struct VncView {
 }
 
 impl VncView {
-    pub fn new() -> Self {
+    pub fn new(release_key: Key) -> Self {
         Self {
             texture: None,
             actual_size: false,
+            release_key,
             status: None,
             last_pointer: None,
             last_modifiers: Modifiers::NONE,
@@ -234,7 +236,7 @@ impl VncView {
             };
             match event {
                 egui::Event::ModifiersChanged(modifiers) => self.sync_modifiers(session, modifiers),
-                egui::Event::Key { key: RELEASE_FOCUS_KEY, pressed: true, .. } => {
+                egui::Event::Key { key, pressed: true, .. } if key == self.release_key => {
                     response.surrender_focus();
                     self.release_keys(session);
                     return false;
@@ -404,7 +406,7 @@ mod tests {
             .unwrap();
 
         let ctx = egui::Context::default();
-        let mut view = VncView::new();
+        let mut view = VncView::new(Key::F8);
         let mut grab = KeyboardGrab::unavailable();
         let center = Pos2::new(400.0, 300.0);
         let click = vec![

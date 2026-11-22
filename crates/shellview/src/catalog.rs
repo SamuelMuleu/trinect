@@ -1,0 +1,402 @@
+//! The connection catalog: folders, tags and services per host, stored as
+//! TOML without any secret. Passwords live in the system vault (`vault`).
+
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+pub const DEFAULT_VNC_PORT: u16 = 5900;
+pub const DEFAULT_SSH_PORT: u16 = 22;
+/// Separates the levels of a folder path, as in "Lojas/Loja 117".
+pub const FOLDER_SEPARATOR: char = '/';
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Catalog {
+    /// Every folder, also the empty ones; folders of connections are added
+    /// by `normalize`.
+    #[serde(default)]
+    pub folders: Vec<String>,
+    #[serde(default, rename = "connection")]
+    pub connections: Vec<Connection>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Connection {
+    /// Stable key of the vault entries; never shown.
+    pub id: String,
+    pub name: String,
+    pub host: String,
+    /// Empty for the root.
+    #[serde(default)]
+    pub folder: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub services: Services,
+    #[serde(default)]
+    pub vnc: VncSettings,
+    #[serde(default)]
+    pub ssh: SshSettings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Services {
+    pub sftp: bool,
+    pub vnc: bool,
+    pub ssh: bool,
+}
+
+impl Default for Services {
+    fn default() -> Self {
+        Self { sftp: false, vnc: true, ssh: false }
+    }
+}
+
+impl Services {
+    /// SFTP and the terminal share one SSH login.
+    pub fn uses_ssh_login(self) -> bool {
+        self.sftp || self.ssh
+    }
+
+    pub fn any(self) -> bool {
+        self.sftp || self.vnc || self.ssh
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VncSettings {
+    pub port: u16,
+    /// Only applies when the connection has an SSH login.
+    pub tunnel: bool,
+}
+
+impl Default for VncSettings {
+    fn default() -> Self {
+        Self { port: DEFAULT_VNC_PORT, tunnel: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SshSettings {
+    pub port: u16,
+    #[serde(default)]
+    pub user: String,
+    /// Relative paths are taken from the SSH keys folder of the preferences.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_file: Option<PathBuf>,
+}
+
+impl Default for SshSettings {
+    fn default() -> Self {
+        Self { port: DEFAULT_SSH_PORT, user: String::new(), key_file: None }
+    }
+}
+
+impl Connection {
+    pub fn new() -> Self {
+        Self {
+            id: new_id(),
+            name: String::new(),
+            host: String::new(),
+            folder: String::new(),
+            tags: Vec::new(),
+            services: Services::default(),
+            vnc: VncSettings::default(),
+            ssh: SshSettings::default(),
+        }
+    }
+
+    pub fn tunnels_vnc(&self) -> bool {
+        self.services.vnc && self.vnc.tunnel && self.services.uses_ssh_login()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.name.trim().is_empty() {
+            return Err("informe o nome".into());
+        }
+        if self.host.trim().is_empty() {
+            return Err("informe o host".into());
+        }
+        if !self.services.any() {
+            return Err("marque ao menos um serviço".into());
+        }
+        if self.services.uses_ssh_login() && self.ssh.user.trim().is_empty() {
+            return Err("informe o usuário SSH".into());
+        }
+        Ok(())
+    }
+
+    /// Every word of the query must appear in the name, host, folder or a
+    /// tag, ignoring case: "117 301" finds "PDV 301" in "Loja 117".
+    pub fn matches(&self, query: &str) -> bool {
+        let haystack =
+            format!("{}\n{}\n{}\n{}", self.name, self.host, self.folder, self.tags.join("\n")).to_lowercase();
+        query.split_whitespace().all(|word| haystack.contains(&word.to_lowercase()))
+    }
+
+    pub fn in_folder(&self, folder: &str) -> bool {
+        is_within(&self.folder, folder)
+    }
+}
+
+/// `folder` is `parent` or below it; the empty parent holds everything.
+pub fn is_within(folder: &str, parent: &str) -> bool {
+    parent.is_empty()
+        || folder == parent
+        || folder.strip_prefix(parent).is_some_and(|rest| rest.starts_with(FOLDER_SEPARATOR))
+}
+
+/// Unique enough for one catalog: creation time in nanoseconds plus a
+/// process counter, so two connections made in the same instant differ.
+pub fn new_id() -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_nanos()).unwrap_or_default();
+    format!("{nanos:x}-{:x}", COUNTER.fetch_add(1, Ordering::Relaxed))
+}
+
+/// Trims a folder path typed by the user: no empty levels, no spaces
+/// around the separators.
+pub fn clean_folder(folder: &str) -> String {
+    folder
+        .split(FOLDER_SEPARATOR)
+        .map(str::trim)
+        .filter(|level| !level.is_empty())
+        .collect::<Vec<_>>()
+        .join(&FOLDER_SEPARATOR.to_string())
+}
+
+/// Splits tags typed as "pdv, caixa self" into ["pdv", "caixa self"].
+pub fn parse_tags(text: &str) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+    for tag in text.split(',').map(str::trim).filter(|tag| !tag.is_empty()) {
+        if !tags.iter().any(|known| known == tag) {
+            tags.push(tag.to_string());
+        }
+    }
+    tags
+}
+
+impl Catalog {
+    pub fn from_toml(text: &str) -> Result<Self, String> {
+        let mut catalog: Catalog = toml::from_str(text).map_err(|error| error.to_string())?;
+        catalog.normalize();
+        Ok(catalog)
+    }
+
+    pub fn to_toml(&self) -> String {
+        toml::to_string_pretty(self).expect("the catalog always serializes")
+    }
+
+    /// A missing file is an empty catalog.
+    pub fn load(path: &Path) -> Result<Self, String> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Self::from_toml(&text).map_err(|error| format!("{}: {error}", path.display())),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(format!("{}: {error}", path.display())),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        write_atomically(path, &self.to_toml())
+    }
+
+    /// Adds the imported connections; one whose id is already here replaces
+    /// it. Returns how many came in.
+    pub fn import(&mut self, other: Catalog) -> usize {
+        let count = other.connections.len();
+        self.folders.extend(other.folders);
+        for connection in other.connections {
+            match self.connections.iter_mut().find(|current| current.id == connection.id) {
+                Some(current) => *current = connection,
+                None => self.connections.push(connection),
+            }
+        }
+        self.normalize();
+        count
+    }
+
+    /// Every folder and its parents listed once, sorted.
+    pub fn normalize(&mut self) {
+        for connection in &mut self.connections {
+            connection.folder = clean_folder(&connection.folder);
+        }
+        let mut folders: Vec<String> = self
+            .folders
+            .iter()
+            .map(|folder| clean_folder(folder))
+            .chain(self.connections.iter().map(|connection| connection.folder.clone()))
+            .filter(|folder| !folder.is_empty())
+            .collect();
+        let parents: Vec<String> = folders
+            .iter()
+            .flat_map(|folder| {
+                folder
+                    .match_indices(FOLDER_SEPARATOR)
+                    .map(|(index, _)| folder[..index].to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        folders.extend(parents);
+        folders.sort_by_key(|folder| folder.to_lowercase());
+        folders.dedup();
+        self.folders = folders;
+    }
+
+    pub fn get(&self, id: &str) -> Option<&Connection> {
+        self.connections.iter().find(|connection| connection.id == id)
+    }
+
+    /// Inserts or replaces by id.
+    pub fn upsert(&mut self, connection: Connection) {
+        match self.connections.iter_mut().find(|current| current.id == connection.id) {
+            Some(current) => *current = connection,
+            None => self.connections.push(connection),
+        }
+        self.normalize();
+    }
+
+    pub fn remove(&mut self, id: &str) {
+        self.connections.retain(|connection| connection.id != id);
+    }
+
+    /// Removes a folder and its subfolders, only when no connection is in
+    /// them.
+    pub fn remove_folder(&mut self, folder: &str) -> bool {
+        if self.connections.iter().any(|connection| connection.in_folder(folder)) {
+            return false;
+        }
+        self.folders.retain(|current| !is_within(current, folder));
+        true
+    }
+
+    /// Connections in `folder` (and below) matching `query`, by name.
+    pub fn filtered(&self, folder: &str, query: &str) -> Vec<&Connection> {
+        let mut found: Vec<&Connection> = self
+            .connections
+            .iter()
+            .filter(|connection| connection.in_folder(folder) && connection.matches(query))
+            .collect();
+        found.sort_by_key(|connection| (connection.folder.to_lowercase(), connection.name.to_lowercase()));
+        found
+    }
+}
+
+/// Writes through a temporary file in the same folder, so a crash never
+/// leaves half a catalog.
+pub fn write_atomically(path: &Path, text: &str) -> Result<(), String> {
+    let describe = |error: std::io::Error| format!("{}: {error}", path.display());
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(describe)?;
+    }
+    let temporary = path.with_extension("toml.tmp");
+    std::fs::write(&temporary, text).map_err(describe)?;
+    std::fs::rename(&temporary, path).map_err(describe)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pdv(name: &str, folder: &str, tags: &[&str]) -> Connection {
+        Connection {
+            name: name.into(),
+            host: "192.0.2.10".into(),
+            folder: folder.into(),
+            tags: tags.iter().map(|tag| tag.to_string()).collect(),
+            services: Services { sftp: true, vnc: true, ssh: true },
+            ssh: SshSettings {
+                user: "root".into(),
+                key_file: Some("id_ed25519".into()),
+                ..Default::default()
+            },
+            ..Connection::new()
+        }
+    }
+
+    #[test]
+    fn toml_round_trip_keeps_everything_and_no_secret() {
+        let mut catalog = Catalog {
+            folders: vec!["Vazia".into()],
+            connections: vec![
+                pdv("PDV 301", "Lojas/Loja 117", &["pdv", "self"]),
+                Connection { name: "Servidor".into(), host: "srv".into(), ..Connection::new() },
+            ],
+        };
+        catalog.normalize();
+        let text = catalog.to_toml();
+        assert_eq!(Catalog::from_toml(&text).unwrap(), catalog);
+        assert_eq!(catalog.folders, ["Lojas", "Lojas/Loja 117", "Vazia"]);
+        assert!(!text.to_lowercase().contains("password") && !text.contains("senha"));
+    }
+
+    #[test]
+    fn missing_fields_take_defaults() {
+        let catalog = Catalog::from_toml("[[connection]]\nid = \"a\"\nname = \"x\"\nhost = \"h\"\n").unwrap();
+        let connection = &catalog.connections[0];
+        assert_eq!(connection.services, Services::default());
+        assert_eq!((connection.vnc.port, connection.ssh.port), (5900, 22));
+        assert!(Catalog::from_toml("connection = 3").is_err());
+    }
+
+    #[test]
+    fn search_matches_every_word_anywhere() {
+        let connection = pdv("PDV 301", "Loja 117", &["caixa"]);
+        assert!(connection.matches("117 301"));
+        assert!(connection.matches("CAIXA 192.0.2"));
+        assert!(connection.matches(""));
+        assert!(!connection.matches("117 302"));
+    }
+
+    #[test]
+    fn folders_hold_their_subfolders() {
+        let mut catalog = Catalog {
+            folders: vec![],
+            connections: vec![pdv("A", "Lojas/Loja 117", &[]), pdv("B", "Lojas/Loja 2280", &[])],
+        };
+        catalog.normalize();
+        let names = |folder| catalog.filtered(folder, "").iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names("Lojas"), ["A", "B"]);
+        assert_eq!(names("Lojas/Loja 117"), ["A"]);
+        assert_eq!(names(""), ["A", "B"]);
+        assert!(!catalog.remove_folder("Lojas"));
+        catalog.connections.clear();
+        assert!(catalog.remove_folder("Lojas"));
+        assert!(catalog.folders.is_empty());
+    }
+
+    #[test]
+    fn import_replaces_by_id_and_adds_the_rest() {
+        let first = pdv("PDV 301", "Loja 117", &[]);
+        let mut catalog = Catalog { folders: vec![], connections: vec![first.clone()] };
+        let renamed = Connection { name: "PDV 301 novo".into(), ..first };
+        let other = Catalog { folders: vec![], connections: vec![renamed, pdv("PDV 302", "Loja 117", &[])] };
+        assert_eq!(catalog.import(other), 2);
+        let names: Vec<_> = catalog.connections.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["PDV 301 novo", "PDV 302"]);
+    }
+
+    #[test]
+    fn typed_folders_and_tags_are_cleaned() {
+        assert_eq!(clean_folder(" Lojas / /Loja 117/ "), "Lojas/Loja 117");
+        assert_eq!(parse_tags("pdv, caixa self,,pdv"), ["pdv", "caixa self"]);
+        assert!(Connection::new().validate().is_err());
+        let mut ssh_without_user = pdv("A", "", &[]);
+        ssh_without_user.ssh.user.clear();
+        assert!(ssh_without_user.validate().is_err());
+        assert!(pdv("A", "", &[]).tunnels_vnc());
+    }
+
+    #[test]
+    fn save_and_load_through_a_file() {
+        let dir = std::env::temp_dir().join(format!("shellview-catalog-{}", std::process::id()));
+        let path = dir.join("catalog.toml");
+        assert_eq!(Catalog::load(&path).unwrap(), Catalog::default());
+        let mut catalog = Catalog { folders: vec![], connections: vec![pdv("PDV 301", "Loja 117", &[])] };
+        catalog.normalize();
+        catalog.save(&path).unwrap();
+        assert_eq!(Catalog::load(&path).unwrap(), catalog);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
