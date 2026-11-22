@@ -2,12 +2,14 @@ mod address;
 mod catalog;
 mod catalog_view;
 mod connection_form;
+mod fonts;
 mod form;
 mod grab;
 mod keyboard;
 mod prefs;
 mod settings_view;
 mod target;
+mod terminal;
 mod vault;
 mod vnc_view;
 
@@ -26,11 +28,13 @@ use tokio::task::JoinHandle;
 use crate::catalog::{Catalog, Connection, Services};
 use crate::catalog_view::{CatalogAction, CatalogView};
 use crate::connection_form::{ConnectionForm, FormResult};
+use crate::fonts::MonoFont;
 use crate::form::ConnectForm;
 use crate::grab::KeyboardGrab;
 use crate::prefs::Preferences;
 use crate::settings_view::SettingsView;
 use crate::target::{Secrets, Target};
+use crate::terminal::{TerminalColumn, TerminalSettings};
 use crate::vault::{Change, Secret};
 use crate::vnc_view::{VncView, send_ctrl_alt_del};
 
@@ -67,6 +71,10 @@ fn main() -> eframe::Result {
         Box::new(|cc| {
             let mut app = ShellView::new(runtime, config_dir());
             cc.egui_ctx.set_theme(app.prefs.theme.preference());
+            // The terminal family must exist before the first frame; the
+            // chosen font replaces it once the installed fonts are read.
+            let _ = fonts::install(&cc.egui_ctx, None);
+            app.read_fonts(&cc.egui_ctx);
             if let Some((form, connect_now)) = quick {
                 app.quick = Some(form);
                 if connect_now {
@@ -102,6 +110,7 @@ struct OpenSession {
     services: Services,
     vnc: Option<(Session, Box<VncView>)>,
     ssh: Option<SshLink>,
+    terminal: Option<TerminalColumn>,
     columns: Columns,
 }
 
@@ -114,12 +123,13 @@ struct Columns {
 }
 
 enum Message {
-    Connected(OpenSession),
+    Connected(Box<OpenSession>),
     Failed(String),
     HostKey(UnknownHostKey, oneshot::Sender<bool>),
     Session(Event),
     /// A vault operation in the background ended.
     Vault(Result<(), String>),
+    Fonts(Vec<MonoFont>),
 }
 
 enum State {
@@ -178,6 +188,10 @@ struct ShellView {
     rx: mpsc::Receiver<Message>,
     /// Created on the first frame, when the window handle exists.
     grab: Option<KeyboardGrab>,
+    /// Installed monospace fonts, once read in the background.
+    fonts: Option<Vec<MonoFont>>,
+    /// The terminal font family installed in egui.
+    installed_font: Option<String>,
 }
 
 impl ShellView {
@@ -217,6 +231,41 @@ impl ShellView {
             tx,
             rx,
             grab: None,
+            fonts: None,
+            installed_font: None,
+        }
+    }
+
+    fn read_fonts(&self, ctx: &egui::Context) {
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        self.runtime.spawn_blocking(move || {
+            let _ = tx.send(Message::Fonts(fonts::system_monospace()));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Installs the terminal font of the preferences when it changed and
+    /// the installed fonts are known.
+    fn sync_terminal_font(&mut self, ctx: &egui::Context) {
+        let Some(fonts) = &self.fonts else { return };
+        if self.installed_font == self.prefs.terminal_font {
+            return;
+        }
+        self.installed_font = self.prefs.terminal_font.clone();
+        let chosen =
+            self.prefs.terminal_font.as_ref().map(|family| fonts.iter().find(|font| &font.family == family));
+        let result = match chosen {
+            Some(None) => Err(format!(
+                "fonte {} não encontrada; o terminal usa a padrão",
+                self.prefs.terminal_font.as_deref().unwrap_or_default()
+            )),
+            Some(Some(font)) => fonts::install(ctx, Some(font)),
+            None => fonts::install(ctx, None),
+        };
+        if let Err(error) = result {
+            let _ = fonts::install(ctx, None);
+            self.status = Some(Status::error(error));
         }
     }
 
@@ -296,7 +345,7 @@ impl ShellView {
             let message = match loaded {
                 Ok((target, vault_error)) => {
                     match open_session(target, prompt, options, release_key, &tx, &ctx).await {
-                        Ok(session) => Message::Connected(session),
+                        Ok(session) => Message::Connected(Box::new(session)),
                         Err(error) => Message::Failed(match vault_error {
                             Some(vault) => format!("{error} ({vault})"),
                             None => error,
@@ -336,7 +385,7 @@ impl ShellView {
                         session.name
                     )));
                     self.quick = None;
-                    self.state = State::Connected(Box::new(session));
+                    self.state = State::Connected(session);
                 }
                 Message::HostKey(question, reply) => self.host_key_question = Some((question, reply)),
                 Message::Failed(reason) => {
@@ -351,6 +400,7 @@ impl ShellView {
                     }
                 }
                 Message::Session(event) => self.session_event(ctx, event),
+                Message::Fonts(fonts) => self.fonts = Some(fonts),
             }
         }
     }
@@ -642,7 +692,7 @@ impl ShellView {
     fn home_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         if let Screen::Settings(settings) = &mut self.screen {
-            if settings.show(ui, &mut self.prefs) {
+            if settings.show(ui, &mut self.prefs, self.fonts.as_deref()) {
                 self.screen = Screen::Catalog;
             }
             self.save_prefs_if_changed();
@@ -677,6 +727,7 @@ impl eframe::App for ShellView {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handle_messages(&ctx);
+        self.sync_terminal_font(&ctx);
         self.host_key_ui(&ctx);
         let grab = self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
 
@@ -684,7 +735,12 @@ impl eframe::App for ShellView {
             self.home_ui(ui);
             return;
         };
-        if session_ui(ui, session, grab, self.prefs.release_key()) {
+        let terminal = self.prefs.terminal();
+        let (disconnect, action) = session_ui(ui, session, grab, self.prefs.release_key(), &terminal);
+        if let Some(terminal::Action::QuickConnect(target)) = action {
+            self.status = quick_connect_window(&target).err().map(Status::error);
+        }
+        if disconnect {
             self.close_session(&ctx);
         }
     }
@@ -697,14 +753,33 @@ fn default_export_path() -> String {
     dir.join(EXPORT_FILE).display().to_string()
 }
 
-/// Draws the session; returns `true` when the user disconnects.
+/// Opens a host clicked in the terminal as a quick connection in a new
+/// ShellView window, leaving this session as it is.
+fn quick_connect_window(target: &terminal::links::Target) -> Result<(), String> {
+    let terminal::links::Target::Host { user, host, port } = target else { return Ok(()) };
+    let mut command = std::process::Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
+    if let Some(user) = user {
+        command.args(["--ssh", user]);
+    }
+    let address = match port {
+        Some(port) => format!("{host}::{port}"),
+        None => host.clone(),
+    };
+    command.arg(address);
+    command.spawn().map(drop).map_err(|error| format!("nova janela não aberta: {error}"))
+}
+
+/// Draws the session; returns whether the user disconnects and what the
+/// terminal asks of the app.
 fn session_ui(
     ui: &mut egui::Ui,
     session: &mut OpenSession,
     grab: &mut KeyboardGrab,
     release_key: egui::Key,
-) -> bool {
+    terminal: &TerminalSettings,
+) -> (bool, Option<terminal::Action>) {
     let mut disconnect = false;
+    let mut action = None;
     egui::Panel::top("toolbar").show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.strong(&session.name);
@@ -771,7 +846,7 @@ fn session_ui(
                     minimized_strip(ui, title, minimized[position]);
                 } else {
                     column_header(ui, title, minimized[position]);
-                    placeholder(ui, position);
+                    column_body(ui, position, &mut session.terminal, terminal, release_key, &mut action);
                 }
             });
         }
@@ -791,14 +866,14 @@ fn session_ui(
         Some(position) => {
             egui::Frame::central_panel(ui.style()).show(ui, |ui| {
                 column_header(ui, COLUMN_TITLES[position], minimized[position]);
-                placeholder(ui, position);
+                column_body(ui, position, &mut session.terminal, terminal, release_key, &mut action);
             });
         }
         None => {
             ui.centered_and_justified(|ui| ui.weak("Todas as colunas estão minimizadas."));
         }
     });
-    disconnect
+    (disconnect, action)
 }
 
 const COLUMN_TITLES: [&str; 3] = ["SFTP", "VNC", "SSH"];
@@ -826,12 +901,26 @@ fn minimized_strip(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
     });
 }
 
-fn placeholder(ui: &mut egui::Ui, position: usize) {
-    ui.add_space(12.0);
-    ui.weak(match position {
-        0 => "Árvore de arquivos na fase 4 do roadmap.",
-        _ => "Terminal na fase 3 do roadmap.",
-    });
+/// The SFTP or SSH column below its header.
+fn column_body(
+    ui: &mut egui::Ui,
+    position: usize,
+    terminal: &mut Option<TerminalColumn>,
+    settings: &TerminalSettings,
+    release_key: egui::Key,
+    action: &mut Option<terminal::Action>,
+) {
+    match (position, terminal) {
+        (2, Some(terminal)) => *action = terminal.show(ui, settings, release_key).or(action.take()),
+        (2, None) => {
+            ui.add_space(12.0);
+            ui.weak("Sem login SSH nesta conexão.");
+        }
+        _ => {
+            ui.add_space(12.0);
+            ui.weak("Árvore de arquivos na fase 4 do roadmap.");
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -873,7 +962,17 @@ async fn open_session(
     } else {
         None
     };
-    Ok(OpenSession { name: target.name, services: target.services, vnc, ssh, columns: Columns::default() })
+    let terminal = ssh.as_ref().filter(|_| target.services.ssh).map(|ssh| {
+        TerminalColumn::new(Arc::clone(&ssh.link), tokio::runtime::Handle::current(), target.name.clone())
+    });
+    Ok(OpenSession {
+        name: target.name,
+        services: target.services,
+        vnc,
+        ssh,
+        terminal,
+        columns: Columns::default(),
+    })
 }
 
 /// Opens the RFB session, through the SSH tunnel when there is a link.

@@ -25,7 +25,15 @@ pub struct Preferences {
     /// Where relative key files of the connections are taken from; `None`
     /// is `~/.ssh`.
     pub ssh_keys_dir: Option<PathBuf>,
+    /// Family of an installed monospace font; `None` is egui's own.
+    pub terminal_font: Option<String>,
+    pub terminal_font_size: f32,
+    /// Lines of terminal history kept above the screen.
+    pub terminal_scrollback: usize,
 }
+
+pub const FONT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=32.0;
+pub const SCROLLBACK_LINES: std::ops::RangeInclusive<usize> = 0..=100_000;
 
 impl Default for Preferences {
     fn default() -> Self {
@@ -38,6 +46,9 @@ impl Default for Preferences {
             auto_reconnect: true,
             known_hosts: None,
             ssh_keys_dir: None,
+            terminal_font: None,
+            terminal_font_size: 14.0,
+            terminal_scrollback: 10_000,
         }
     }
 }
@@ -103,6 +114,15 @@ impl Preferences {
             .unwrap_or(egui::Key::F8)
     }
 
+    /// Size and history within their ranges, whatever the file says.
+    pub fn terminal(&self) -> crate::terminal::TerminalSettings {
+        let size = if self.terminal_font_size.is_finite() { self.terminal_font_size } else { 14.0 };
+        crate::terminal::TerminalSettings {
+            font_size: size.clamp(*FONT_SIZES.start(), *FONT_SIZES.end()),
+            scrollback: self.terminal_scrollback.min(*SCROLLBACK_LINES.end()),
+        }
+    }
+
     pub fn known_hosts_path(&self) -> Option<PathBuf> {
         self.known_hosts.clone().or_else(shellview_ssh::known_hosts::default_path)
     }
@@ -151,6 +171,9 @@ mod tests {
             auto_reconnect: false,
             known_hosts: Some("/tmp/kh".into()),
             ssh_keys_dir: None,
+            terminal_font: Some("DejaVu Sans Mono".into()),
+            terminal_font_size: 12.5,
+            terminal_scrollback: 5000,
         };
         let text = toml::to_string_pretty(&prefs).unwrap();
         assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), prefs);
@@ -159,7 +182,11 @@ mod tests {
         let defaults: Preferences = toml::from_str("theme = \"light\"").unwrap();
         assert_eq!(defaults, Preferences { theme: Theme::Light, ..Preferences::default() });
         assert_eq!(defaults.release_key(), egui::Key::F8);
-        assert_eq!(Preferences { release_key: "A".into(), ..defaults }.release_key(), egui::Key::F8);
+        assert_eq!(Preferences { release_key: "A".into(), ..defaults.clone() }.release_key(), egui::Key::F8);
+
+        let wild = Preferences { terminal_font_size: 400.0, terminal_scrollback: usize::MAX, ..defaults };
+        assert_eq!(wild.terminal().font_size, 32.0);
+        assert_eq!(wild.terminal().scrollback, 100_000);
     }
 
     #[test]

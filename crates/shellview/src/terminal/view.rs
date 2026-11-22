@@ -1,0 +1,713 @@
+//! Draws a terminal tab and turns mouse and keyboard input into selection,
+//! scrolling, search and bytes for the shell.
+
+use alacritty_terminal::Term;
+use alacritty_terminal::grid::{Dimensions, Scroll};
+use alacritty_terminal::index::{Boundary, Column, Direction, Line, Point, Side};
+use alacritty_terminal::selection::{Selection, SelectionType};
+use alacritty_terminal::term::TermMode;
+use alacritty_terminal::term::cell::Flags;
+use alacritty_terminal::term::search::{Match, RegexIter, RegexSearch};
+use alacritty_terminal::vte::ansi::{CursorShape, NamedColor};
+use eframe::egui::{
+    self, Align2, Color32, CursorIcon, EventFilter, FontFamily, FontId, Key, Modifiers, Pos2, Rect, Sense,
+    Stroke, Vec2,
+};
+
+use super::links::{self, Target};
+use super::{GridSize, Proxy, Shared, keys, lock, palette};
+use crate::fonts::TERMINAL_FAMILY;
+
+const SEARCH_BAR_HEIGHT: f32 = 30.0;
+/// Visible matches highlighted at most, so a one-letter search on a large
+/// screen stays cheap.
+const MAX_HIGHLIGHTS: usize = 2000;
+/// Lines a wheel notch moves, as in xterm.
+const WHEEL_LINES: f32 = 3.0;
+
+/// Something for the app to do outside the terminal.
+pub enum Action {
+    /// Open a quick connection to a host clicked in the terminal.
+    QuickConnect(Target),
+}
+
+pub struct TermFont {
+    pub id: FontId,
+    pub cell: Vec2,
+}
+
+impl TermFont {
+    pub fn new(ctx: &egui::Context, size: f32) -> Self {
+        let id = FontId::new(size, FontFamily::Name(TERMINAL_FAMILY.into()));
+        let cell = ctx.fonts_mut(|fonts| Vec2::new(fonts.glyph_width(&id, 'M'), fonts.row_height(&id)));
+        Self { id, cell: cell.max(Vec2::splat(1.0)) }
+    }
+}
+
+/// The grid that fits `available`, and its size in pixels for the PTY.
+pub fn grid_for(available: Vec2, font: &TermFont, search_open: bool) -> (GridSize, (u32, u32)) {
+    let height = available.y - if search_open { SEARCH_BAR_HEIGHT } else { 0.0 };
+    let cols = ((available.x / font.cell.x).floor() as usize).max(2);
+    let rows = ((height / font.cell.y).floor() as usize).max(1);
+    let pixels = ((cols as f32 * font.cell.x) as u32, (rows as f32 * font.cell.y) as u32);
+    (GridSize { cols, rows }, pixels)
+}
+
+#[derive(Default)]
+struct Search {
+    query: String,
+    regex: Option<RegexSearch>,
+    current: Option<Match>,
+    focus_field: bool,
+    /// The query has no match anywhere in the history.
+    missing: bool,
+}
+
+#[derive(Default)]
+pub struct TabView {
+    focus_pending: bool,
+    search: Option<Search>,
+    /// Ctrl+Shift+V asked for the clipboard; the next paste event carries it.
+    paste_pending: bool,
+    wheel: f32,
+    host_menu: Option<(Target, Pos2)>,
+}
+
+impl TabView {
+    pub fn focus_next_frame(&mut self) {
+        self.focus_pending = true;
+    }
+
+    pub fn search_open(&self) -> bool {
+        self.search.is_some()
+    }
+
+    pub fn open_search(&mut self) {
+        self.search.get_or_insert_with(Search::default).focus_field = true;
+    }
+
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        shared: &Shared,
+        font: &TermFont,
+        release_key: Key,
+        send: &dyn Fn(Vec<u8>),
+    ) -> Option<super::Action> {
+        let mut term = lock(&shared.term);
+        let (cols, rows) = (term.columns(), term.screen_lines());
+        let size = Vec2::new(cols as f32 * font.cell.x, rows as f32 * font.cell.y);
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let id = egui::Id::unique("terminal-screen");
+        let response = ui.interact(rect, id, Sense::click_and_drag());
+        if std::mem::take(&mut self.focus_pending) || response.clicked() || response.drag_started() {
+            response.request_focus();
+        }
+        let focused = response.has_focus();
+        if focused {
+            // Tab, arrows and Esc belong to the shell, not to egui's focus.
+            let filter =
+                EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };
+            ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
+        }
+
+        let mut action = None;
+        self.mouse(ui, &response, rect, font, &mut term, send);
+        if focused {
+            self.keyboard(ui, &response, &mut term, release_key, send);
+        }
+        let highlights =
+            self.search.as_mut().map(|search| visible_matches(&term, search)).unwrap_or_default();
+        let current = self.search.as_ref().and_then(|search| search.current.clone());
+        let hovered_link = response
+            .hover_pos()
+            .and_then(|pos| cell_at(&term, rect, font, pos))
+            .and_then(|(point, _)| link_at(&term, point));
+        draw(ui, rect, font, &term, focused, &highlights, current.as_ref(), hovered_link.as_ref());
+        if let Some((_, target)) = &hovered_link {
+            let hint = match target {
+                Target::Url(_) => "Ctrl+clique abre no navegador".to_string(),
+                Target::Host { .. } => {
+                    format!(
+                        "Ctrl+clique oferece conexão rápida a {}",
+                        target.host_label().unwrap_or_default()
+                    )
+                }
+            };
+            response.clone().on_hover_text_at_pointer(hint);
+            if ui.input(|input| input.modifiers.ctrl) {
+                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            }
+        }
+        drop(term);
+
+        if self.search.is_some() {
+            self.search_bar(ui, shared, &response);
+        }
+        self.host_menu_ui(ui, &mut action);
+        action
+    }
+
+    fn mouse(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        rect: Rect,
+        font: &TermFont,
+        term: &mut Term<Proxy>,
+        send: &dyn Fn(Vec<u8>),
+    ) {
+        let (pointer, ctrl) =
+            (ui.input(|input| input.pointer.interact_pos()), ui.input(|input| input.modifiers.ctrl));
+        let cell = pointer.and_then(|pos| cell_at(term, rect, font, pos));
+        if let Some((point, side)) = cell {
+            if response.drag_started_by(egui::PointerButton::Primary) && !ctrl {
+                // The drag is noticed some pixels away from where the button
+                // went down; the selection starts at the press.
+                let origin = ui.input(|input| input.pointer.press_origin());
+                let (start, start_side) =
+                    origin.and_then(|pos| cell_at(term, rect, font, pos)).unwrap_or((point, side));
+                let mut selection = Selection::new(SelectionType::Simple, start, start_side);
+                selection.update(point, side);
+                term.selection = Some(selection);
+            } else if response.dragged_by(egui::PointerButton::Primary)
+                && let Some(selection) = &mut term.selection
+            {
+                selection.update(point, side);
+            }
+            if response.triple_clicked() {
+                term.selection = Some(Selection::new(SelectionType::Lines, point, Side::Left));
+            } else if response.double_clicked() {
+                let mut selection = Selection::new(SelectionType::Semantic, point, Side::Left);
+                selection.update(point, Side::Right);
+                term.selection = Some(selection);
+            } else if response.clicked() && ctrl {
+                match link_at(term, point).map(|(_, target)| target) {
+                    Some(Target::Url(url)) => ui.ctx().open_url(egui::OpenUrl::new_tab(url)),
+                    Some(host @ Target::Host { .. }) => {
+                        self.host_menu = Some((host, pointer.unwrap_or(rect.min)));
+                    }
+                    None => {}
+                }
+            } else if response.clicked() {
+                term.selection = None;
+            }
+        }
+        if response.secondary_clicked() {
+            // Right click copies a selection, as in PuTTY and Windows Terminal.
+            if let Some(text) = term.selection_to_string().filter(|text| !text.is_empty()) {
+                ui.ctx().copy_text(text);
+            }
+        }
+
+        if !response.hovered() {
+            self.wheel = 0.0;
+            return;
+        }
+        let lines: f32 = ui.input(|input| {
+            input
+                .events
+                .iter()
+                .map(|event| match event {
+                    egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta, .. } => {
+                        delta.y * WHEEL_LINES
+                    }
+                    egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Page, delta, .. } => {
+                        delta.y * term.screen_lines() as f32
+                    }
+                    egui::Event::MouseWheel { delta, .. } => delta.y / font.cell.y,
+                    _ => 0.0,
+                })
+                .sum()
+        });
+        self.wheel += lines;
+        let whole = self.wheel.trunc() as i32;
+        if whole == 0 {
+            return;
+        }
+        self.wheel -= whole as f32;
+        let mode = *term.mode();
+        if mode.contains(TermMode::ALT_SCREEN) && mode.contains(TermMode::ALTERNATE_SCROLL) {
+            // Full-screen programs without mouse support, such as less,
+            // scroll with arrow keys.
+            let key = if whole > 0 { Key::ArrowUp } else { Key::ArrowDown };
+            let arrow = keys::key_bytes(key, Modifiers::NONE, mode.contains(TermMode::APP_CURSOR))
+                .unwrap_or_default();
+            send(arrow.repeat(whole.unsigned_abs() as usize));
+        } else {
+            term.scroll_display(Scroll::Delta(whole));
+        }
+    }
+
+    fn keyboard(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        term: &mut Term<Proxy>,
+        release_key: Key,
+        send: &dyn Fn(Vec<u8>),
+    ) {
+        let (events, modifiers) = ui.input(|input| (input.events.clone(), input.modifiers));
+        let mode = *term.mode();
+        let typed = |term: &mut Term<Proxy>, bytes: Vec<u8>| {
+            term.scroll_display(Scroll::Bottom);
+            send(bytes);
+        };
+        for event in events {
+            match event {
+                egui::Event::Key { key, pressed: true, .. } if key == release_key => {
+                    response.surrender_focus();
+                    return;
+                }
+                egui::Event::Key { key, pressed: true, modifiers, .. }
+                    if modifiers.ctrl && modifiers.shift =>
+                {
+                    match key {
+                        Key::F => self.open_search(),
+                        Key::C => {
+                            if let Some(text) = term.selection_to_string().filter(|text| !text.is_empty()) {
+                                ui.ctx().copy_text(text);
+                            }
+                        }
+                        Key::V => {
+                            self.paste_pending = true;
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+                        }
+                        _ => {
+                            if let Some(bytes) =
+                                keys::key_bytes(key, modifiers, mode.contains(TermMode::APP_CURSOR))
+                            {
+                                typed(term, bytes);
+                            }
+                        }
+                    }
+                }
+                egui::Event::Key { key: Key::PageUp, pressed: true, modifiers, .. } if modifiers.shift => {
+                    term.scroll_display(Scroll::PageUp);
+                }
+                egui::Event::Key { key: Key::PageDown, pressed: true, modifiers, .. } if modifiers.shift => {
+                    term.scroll_display(Scroll::PageDown);
+                }
+                egui::Event::Key { key, pressed: true, modifiers, .. } => {
+                    if let Some(bytes) = keys::key_bytes(key, modifiers, mode.contains(TermMode::APP_CURSOR))
+                    {
+                        typed(term, bytes);
+                    }
+                }
+                egui::Event::Text(text) | egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
+                    typed(term, keys::text_bytes(&text, modifiers));
+                }
+                // egui turns Ctrl+C, Ctrl+X and Ctrl+V into these and drops
+                // the key, so the control codes are sent from here.
+                egui::Event::Copy => typed(term, vec![0x03]),
+                egui::Event::Cut => typed(term, vec![0x18]),
+                egui::Event::Paste(text) => {
+                    if std::mem::take(&mut self.paste_pending) || modifiers.shift {
+                        typed(term, keys::paste_bytes(&text, mode.contains(TermMode::BRACKETED_PASTE)));
+                    } else {
+                        typed(term, vec![0x16]);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn search_bar(&mut self, ui: &mut egui::Ui, shared: &Shared, terminal: &egui::Response) {
+        let Some(search) = &mut self.search else { return };
+        let mut close = false;
+        let mut step = None;
+        ui.horizontal(|ui| {
+            ui.set_height(SEARCH_BAR_HEIGHT);
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut search.query)
+                    .hint_text("Buscar no histórico")
+                    .desired_width(200.0),
+            );
+            if std::mem::take(&mut search.focus_field) {
+                field.request_focus();
+            }
+            if field.changed() {
+                search.regex = (!search.query.is_empty())
+                    .then(|| RegexSearch::new(&escape_regex(&search.query)).ok())
+                    .flatten();
+                search.current = None;
+                step = Some(Direction::Left);
+            }
+            let (enter, shift, escape) = ui.input(|input| {
+                (input.key_pressed(Key::Enter), input.modifiers.shift, input.key_pressed(Key::Escape))
+            });
+            if field.lost_focus() && enter {
+                step = Some(if shift { Direction::Right } else { Direction::Left });
+                field.request_focus();
+            }
+            if (field.has_focus() || field.lost_focus()) && escape {
+                close = true;
+            }
+            if ui.small_button("▲").on_hover_text("Anterior (Enter)").clicked() {
+                step = Some(Direction::Left);
+            }
+            if ui.small_button("▼").on_hover_text("Próxima (Shift+Enter)").clicked() {
+                step = Some(Direction::Right);
+            }
+            if ui.small_button("×").on_hover_text("Fechar a busca (Esc)").clicked() {
+                close = true;
+            }
+            if search.missing && !search.query.is_empty() {
+                ui.colored_label(ui.visuals().warn_fg_color, "nada encontrado");
+            }
+        });
+        if let Some(direction) = step {
+            let mut term = lock(&shared.term);
+            search.current = search
+                .regex
+                .as_mut()
+                .and_then(|regex| next_match(&term, regex, search.current.as_ref(), direction));
+            search.missing = search.current.is_none();
+            if let Some(found) = &search.current {
+                term.scroll_to_point(*found.start());
+            }
+        }
+        if close {
+            self.search = None;
+            terminal.request_focus();
+        }
+    }
+
+    fn host_menu_ui(&mut self, ui: &egui::Ui, action: &mut Option<super::Action>) {
+        let Some((target, pos)) = &self.host_menu else { return };
+        let label = target.host_label().unwrap_or_default();
+        let mut close = false;
+        let area = egui::Area::new(egui::Id::unique("terminal-host-menu"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(*pos)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    if ui.button(format!("Conexão rápida a {label} (nova janela)")).clicked() {
+                        *action = Some(super::Action::QuickConnect(target.clone()));
+                        close = true;
+                    }
+                    if ui.button("Copiar").clicked() {
+                        ui.ctx().copy_text(label.clone());
+                        close = true;
+                    }
+                });
+            });
+        let clicked_elsewhere = ui.input(|input| input.pointer.any_pressed())
+            && !area.response.contains_pointer()
+            && !ui.input(|input| input.modifiers.ctrl);
+        if close || clicked_elsewhere || ui.input(|input| input.key_pressed(Key::Escape)) {
+            self.host_menu = None;
+        }
+    }
+}
+
+/// The cell under `pos` and which half of it, in grid coordinates.
+fn cell_at(term: &Term<Proxy>, rect: Rect, font: &TermFont, pos: Pos2) -> Option<(Point, Side)> {
+    if !rect.contains(pos) {
+        return None;
+    }
+    let x = (pos.x - rect.left()) / font.cell.x;
+    let row = ((pos.y - rect.top()) / font.cell.y) as i32;
+    let column = (x as usize).min(term.columns() - 1);
+    let line = row.min(term.screen_lines() as i32 - 1) - term.grid().display_offset() as i32;
+    let side = if x.fract() < 0.5 { Side::Left } else { Side::Right };
+    Some((Point::new(Line(line), Column(column)), side))
+}
+
+/// The link or host under `point`, with the cells it covers.
+fn link_at(term: &Term<Proxy>, point: Point) -> Option<(std::ops::RangeInclusive<Point>, Target)> {
+    let row = &term.grid()[point.line];
+    let cols = term.columns();
+    // An OSC 8 hyperlink covers the cells that carry the same one.
+    if let Some(link) = row[point.column].hyperlink() {
+        let same = |column: usize| row[Column(column)].hyperlink().is_some_and(|other| other == link);
+        let start = (0..=point.column.0).rev().take_while(|&column| same(column)).last()?;
+        let end = (point.column.0..cols).take_while(|&column| same(column)).last()?;
+        let range = Point::new(point.line, Column(start))..=Point::new(point.line, Column(end));
+        return Some((range, Target::Url(link.uri().to_string())));
+    }
+    let mut text = String::new();
+    let mut columns = Vec::new();
+    for column in 0..cols {
+        let cell = &row[Column(column)];
+        if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+            continue;
+        }
+        text.push(cell.c);
+        columns.push(column);
+    }
+    let index = columns.iter().position(|&column| column >= point.column.0)?;
+    let found = links::find(&text).into_iter().find(|found| found.chars.contains(&index))?;
+    let start = columns[found.chars.start];
+    let end = columns[found.chars.end - 1];
+    Some((Point::new(point.line, Column(start))..=Point::new(point.line, Column(end)), found.target))
+}
+
+/// Matches on the visible screen.
+fn visible_matches(term: &Term<Proxy>, search: &mut Search) -> Vec<Match> {
+    let Some(regex) = &mut search.regex else { return Vec::new() };
+    let offset = term.grid().display_offset() as i32;
+    let start = Point::new(Line(-offset), Column(0));
+    let end = Point::new(Line(term.screen_lines() as i32 - 1 - offset), Column(term.columns() - 1));
+    RegexIter::new(start, end, Direction::Right, term, regex).take(MAX_HIGHLIGHTS).collect()
+}
+
+/// The match before (`Left`, older output) or after `current`; from the
+/// bottom of the screen when there is none yet.
+fn next_match(
+    term: &Term<Proxy>,
+    regex: &mut RegexSearch,
+    current: Option<&Match>,
+    direction: Direction,
+) -> Option<Match> {
+    let origin = match (current, direction) {
+        (Some(found), Direction::Left) => found.start().sub(term, Boundary::None, 1),
+        (Some(found), Direction::Right) => found.end().add(term, Boundary::None, 1),
+        (None, _) => {
+            let offset = term.grid().display_offset() as i32;
+            Point::new(Line(term.screen_lines() as i32 - 1 - offset), Column(term.columns() - 1))
+        }
+    };
+    let side = if direction == Direction::Left { Side::Right } else { Side::Left };
+    term.search_next(regex, origin, direction, side, None)
+}
+
+/// Searches `query` as typed, not as a regular expression.
+fn escape_regex(query: &str) -> String {
+    let mut escaped = String::with_capacity(query.len());
+    for c in query.chars() {
+        if "\\.+*?()|[]{}^$#&-~".contains(c) {
+            escaped.push('\\');
+        }
+        escaped.push(c);
+    }
+    escaped
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw(
+    ui: &egui::Ui,
+    rect: Rect,
+    font: &TermFont,
+    term: &Term<Proxy>,
+    focused: bool,
+    highlights: &[Match],
+    current: Option<&Match>,
+    hovered_link: Option<&(std::ops::RangeInclusive<Point>, Target)>,
+) {
+    let painter = ui.painter_at(rect);
+    let content = term.renderable_content();
+    let colors = content.colors;
+    let default_bg = palette::to_color32(palette::lookup(colors, NamedColor::Background as usize));
+    painter.rect_filled(rect, 0.0, default_bg);
+    let offset = content.display_offset as i32;
+    let cell_rect = |point: Point, width: usize| {
+        let row = point.line.0 + offset;
+        let min = rect.min + Vec2::new(point.column.0 as f32 * font.cell.x, row as f32 * font.cell.y);
+        Rect::from_min_size(min, Vec2::new(font.cell.x * width as f32, font.cell.y))
+    };
+    let selection = content.selection;
+    let cursor = content.cursor;
+
+    let mut cells = Vec::with_capacity(term.columns() * term.screen_lines());
+    let mut under_cursor = None;
+    for indexed in content.display_iter {
+        let point = indexed.point;
+        let cell = indexed.cell;
+        if cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+            continue;
+        }
+        let width = if cell.flags.contains(Flags::WIDE_CHAR) { 2 } else { 1 };
+        let mut fg = palette::resolve(colors, cell.fg, cell.flags);
+        let mut bg = palette::resolve(colors, cell.bg, cell.flags - Flags::BOLD - Flags::DIM);
+        if cell.flags.contains(Flags::INVERSE) {
+            std::mem::swap(&mut fg, &mut bg);
+        }
+        if cell.flags.contains(Flags::HIDDEN) {
+            fg = bg;
+        }
+        if current.is_some_and(|found| found.contains(&point)) {
+            (bg, fg) = (palette::CURRENT_MATCH, Color32::BLACK);
+        } else if highlights.iter().any(|found| found.contains(&point)) {
+            bg = palette::MATCH;
+        } else if selection.is_some_and(|range| range.contains(point)) {
+            bg = palette::SELECTION;
+        }
+        let area = cell_rect(point, width);
+        if point == cursor.point {
+            under_cursor = Some((cell.c, bg, area));
+        }
+        cells.push(DrawnCell { area, c: cell.c, fg, bg, flags: cell.flags });
+    }
+
+    // Backgrounds first, merged into runs of one color along a row.
+    let mut background: Option<(Rect, Color32)> = None;
+    for cell in &cells {
+        match &mut background {
+            Some((run, color))
+                if *color == cell.bg && run.max.x == cell.area.min.x && run.min.y == cell.area.min.y =>
+            {
+                run.max.x = cell.area.max.x;
+            }
+            _ => {
+                if let Some((run, color)) = background.replace((cell.area, cell.bg))
+                    && color != default_bg
+                {
+                    painter.rect_filled(run, 0.0, color);
+                }
+            }
+        }
+    }
+    if let Some((run, color)) = background
+        && color != default_bg
+    {
+        painter.rect_filled(run, 0.0, color);
+    }
+
+    let mut run = TextRun::default();
+    for cell in &cells {
+        let bold = cell.flags.contains(Flags::BOLD);
+        let ascii = cell.c.is_ascii_graphic();
+        if !ascii || run.style != Some((cell.fg, bold)) || run.end != cell.area.min {
+            run.flush(&painter, font);
+        }
+        if ascii {
+            if run.text.is_empty() {
+                run.start = cell.area.min;
+                run.style = Some((cell.fg, bold));
+            }
+            run.text.push(cell.c);
+            run.end = cell.area.right_top();
+        } else if !cell.c.is_whitespace() {
+            draw_glyph(&painter, font, cell.area, cell.c, cell.fg, bold);
+        }
+        decorate(&painter, cell.area, cell.flags, cell.fg);
+    }
+    run.flush(&painter, font);
+
+    if let Some((range, _)) = hovered_link {
+        let (start, end) = (cell_rect(*range.start(), 1), cell_rect(*range.end(), 1));
+        let y = start.bottom() - 1.0;
+        painter.hline(
+            start.left()..=end.right(),
+            y,
+            Stroke::new(1.0, palette::to_color32(palette::FOREGROUND)),
+        );
+    }
+
+    let cursor_color = palette::to_color32(palette::lookup(colors, NamedColor::Cursor as usize));
+    if let Some((c, bg, area)) = under_cursor {
+        let shape = if focused { cursor.shape } else { CursorShape::HollowBlock };
+        match shape {
+            CursorShape::Block => {
+                painter.rect_filled(area, 0.0, cursor_color);
+                if !c.is_whitespace() {
+                    draw_glyph(&painter, font, area, c, bg, false);
+                }
+            }
+            CursorShape::Underline => {
+                painter.rect_filled(
+                    Rect::from_min_max(area.left_bottom() - Vec2::new(0.0, 2.0), area.max),
+                    0.0,
+                    cursor_color,
+                );
+            }
+            CursorShape::Beam => {
+                painter.rect_filled(
+                    Rect::from_min_size(area.min, Vec2::new(2.0, area.height())),
+                    0.0,
+                    cursor_color,
+                );
+            }
+            CursorShape::HollowBlock => {
+                painter.rect_stroke(
+                    area.shrink(0.5),
+                    0.0,
+                    Stroke::new(1.0, cursor_color),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            CursorShape::Hidden => {}
+        }
+    }
+}
+
+struct DrawnCell {
+    area: Rect,
+    c: char,
+    fg: Color32,
+    bg: Color32,
+    flags: Flags,
+}
+
+/// Consecutive ASCII cells with the same style, drawn as one string: a
+/// monospace font keeps them on the grid.
+#[derive(Default)]
+struct TextRun {
+    text: String,
+    start: Pos2,
+    end: Pos2,
+    style: Option<(Color32, bool)>,
+}
+
+impl TextRun {
+    fn flush(&mut self, painter: &egui::Painter, font: &TermFont) {
+        if let Some((color, bold)) = self.style.take()
+            && !self.text.is_empty()
+        {
+            painter.text(self.start, Align2::LEFT_TOP, &self.text, font.id.clone(), color);
+            if bold {
+                painter.text(
+                    self.start + Vec2::new(0.6, 0.0),
+                    Align2::LEFT_TOP,
+                    &self.text,
+                    font.id.clone(),
+                    color,
+                );
+            }
+        }
+        self.text.clear();
+    }
+}
+
+/// A character outside ASCII, centered in its cells so a glyph of another
+/// width does not push the rest of the line.
+fn draw_glyph(painter: &egui::Painter, font: &TermFont, area: Rect, c: char, color: Color32, bold: bool) {
+    let mut buffer = [0u8; 4];
+    let text: &str = c.encode_utf8(&mut buffer);
+    painter.text(area.center_top(), Align2::CENTER_TOP, text, font.id.clone(), color);
+    if bold {
+        painter.text(
+            area.center_top() + Vec2::new(0.6, 0.0),
+            Align2::CENTER_TOP,
+            text,
+            font.id.clone(),
+            color,
+        );
+    }
+}
+
+fn decorate(painter: &egui::Painter, area: Rect, flags: Flags, color: Color32) {
+    let stroke = Stroke::new(1.0, color);
+    if flags.intersects(Flags::ALL_UNDERLINES) {
+        painter.hline(area.x_range(), area.bottom() - 1.5, stroke);
+    }
+    if flags.contains(Flags::DOUBLE_UNDERLINE) {
+        painter.hline(area.x_range(), area.bottom() - 3.5, stroke);
+    }
+    if flags.contains(Flags::STRIKEOUT) {
+        painter.hline(area.x_range(), area.center().y, stroke);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_text_is_literal() {
+        assert_eq!(escape_regex("192.0.2.10"), r"192\.0\.2\.10");
+        assert_eq!(escape_regex("a+b (c)"), r"a\+b \(c\)");
+    }
+}

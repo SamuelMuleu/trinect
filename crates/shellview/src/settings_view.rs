@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use eframe::egui;
 use shellview_ssh::known_hosts;
 
-use crate::prefs::{Language, Preferences, RELEASE_KEYS, Theme};
+use crate::fonts::MonoFont;
+use crate::prefs::{FONT_SIZES, Language, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, Theme};
 
 #[derive(Default)]
 pub struct SettingsView {
@@ -29,7 +30,8 @@ impl SettingsView {
     }
 
     /// Returns `true` when the user goes back to the catalog.
-    pub fn show(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) -> bool {
+    /// `fonts` is `None` while the installed fonts are still being read.
+    pub fn show(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) -> bool {
         let mut back = false;
         egui::Panel::top("settings-toolbar").show(ui, |ui| {
             ui.add_space(6.0);
@@ -48,6 +50,7 @@ impl SettingsView {
                 self.general_ui(ui, prefs);
                 self.vnc_ui(ui, prefs);
                 self.ssh_ui(ui, prefs);
+                terminal_ui(ui, prefs, fonts);
                 self.host_keys_ui(ui, prefs);
             });
         });
@@ -183,6 +186,51 @@ impl SettingsView {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
     }
+}
+
+fn terminal_ui(ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
+    section(ui, "Terminal");
+    egui::Grid::new("terminal").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+        ui.label("Fonte");
+        ui.horizontal(|ui| {
+            let selected = prefs.terminal_font.clone().unwrap_or_else(|| "Padrão (Hack)".into());
+            egui::ComboBox::from_id_salt("terminal-font").selected_text(selected).width(260.0).show_ui(
+                ui,
+                |ui| {
+                    ui.selectable_value(&mut prefs.terminal_font, None, "Padrão (Hack)");
+                    for font in fonts.unwrap_or_default() {
+                        ui.selectable_value(
+                            &mut prefs.terminal_font,
+                            Some(font.family.clone()),
+                            &font.family,
+                        );
+                    }
+                },
+            );
+            match fonts {
+                None => {
+                    ui.spinner();
+                    ui.weak("lendo as fontes instaladas");
+                }
+                Some(fonts) => {
+                    ui.weak(format!("{} fontes monoespaçadas", fonts.len()));
+                }
+            }
+        });
+        ui.end_row();
+        ui.label("Tamanho");
+        ui.add(egui::Slider::new(&mut prefs.terminal_font_size, FONT_SIZES).step_by(0.5).suffix(" pt"));
+        ui.end_row();
+        ui.label("Histórico");
+        ui.add(
+            egui::DragValue::new(&mut prefs.terminal_scrollback)
+                .range(SCROLLBACK_LINES)
+                .speed(100)
+                .suffix(" linhas"),
+        );
+        ui.end_row();
+    });
+    ui.weak("Fonte e histórico valem também para os terminais abertos.");
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {

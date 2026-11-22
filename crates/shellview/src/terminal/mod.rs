@@ -1,0 +1,431 @@
+//! SSH terminal column: tabs of `alacritty_terminal` emulators, each on its
+//! own PTY channel of the session's SSH connection.
+
+pub mod keys;
+pub mod links;
+mod log;
+pub mod osc7;
+mod palette;
+mod view;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::SystemTime;
+
+use alacritty_terminal::Term;
+use alacritty_terminal::event::{Event as TermEvent, EventListener};
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::term::Config as TermConfig;
+use alacritty_terminal::vte::ansi::Processor;
+use eframe::egui;
+use shellview_ssh::{Link, PtySize};
+use tokio::runtime::Handle;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+use self::log::SessionLog;
+pub use self::view::Action;
+use self::view::TabView;
+
+/// What the emulator understands; servers without its terminfo entry fall
+/// back to `xterm`.
+const TERM: &str = "xterm-256color";
+
+/// Font and history, from the preferences.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TerminalSettings {
+    pub font_size: f32,
+    pub scrollback: usize,
+}
+
+/// Columns and rows of the visible screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct GridSize {
+    cols: usize,
+    rows: usize,
+}
+
+impl Dimensions for GridSize {
+    fn total_lines(&self) -> usize {
+        self.rows
+    }
+
+    fn screen_lines(&self) -> usize {
+        self.rows
+    }
+
+    fn columns(&self) -> usize {
+        self.cols
+    }
+}
+
+enum Command {
+    Write(Vec<u8>),
+    Resize(PtySize),
+    Log(Option<Box<SessionLog>>),
+}
+
+/// Answers the emulator's queries through the channel and keeps the window
+/// title a program sets.
+struct Proxy {
+    commands: UnboundedSender<Command>,
+    title: Arc<Mutex<Option<String>>>,
+}
+
+impl EventListener for Proxy {
+    fn send_event(&self, event: TermEvent) {
+        match event {
+            TermEvent::PtyWrite(text) => {
+                let _ = self.commands.send(Command::Write(text.into_bytes()));
+            }
+            TermEvent::Title(title) => *lock(&self.title) = Some(title),
+            TermEvent::ResetTitle => *lock(&self.title) = None,
+            TermEvent::ColorRequest(index, format) => {
+                // Programs such as vim ask for the background to pick a
+                // light or dark scheme.
+                let reply = format(palette::default_rgb(index));
+                let _ = self.commands.send(Command::Write(reply.into_bytes()));
+            }
+            _ => {}
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TabStatus {
+    Opening,
+    Open,
+    Closed(String),
+}
+
+/// What the I/O task and the UI share for one tab.
+struct Shared {
+    term: Mutex<Term<Proxy>>,
+    status: Mutex<TabStatus>,
+    title: Arc<Mutex<Option<String>>>,
+    /// The directory last reported by OSC 7, for the SFTP column.
+    cwd: Mutex<Option<String>>,
+}
+
+/// A poisoned lock only means a panic elsewhere; the terminal state is
+/// still drawable.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub struct Tab {
+    number: usize,
+    shared: Arc<Shared>,
+    commands: UnboundedSender<Command>,
+    size: GridSize,
+    log_path: Option<PathBuf>,
+    view: TabView,
+}
+
+impl Tab {
+    fn open(
+        number: usize,
+        link: Arc<Link>,
+        runtime: &Handle,
+        ctx: &egui::Context,
+        settings: &TerminalSettings,
+        size: GridSize,
+        pixels: (u32, u32),
+    ) -> Self {
+        let (commands, receiver) = unbounded_channel();
+        let title = Arc::new(Mutex::new(None));
+        let proxy = Proxy { commands: commands.clone(), title: Arc::clone(&title) };
+        let config = TermConfig { scrolling_history: settings.scrollback, ..TermConfig::default() };
+        let shared = Arc::new(Shared {
+            term: Mutex::new(Term::new(config, &size, proxy)),
+            status: Mutex::new(TabStatus::Opening),
+            title,
+            cwd: Mutex::new(None),
+        });
+        let pty = pty_size(size, pixels);
+        runtime.spawn(run(link, Arc::clone(&shared), receiver, pty, ctx.clone()));
+        Self { number, shared, commands, size, log_path: None, view: TabView::default() }
+    }
+
+    pub fn title(&self) -> String {
+        lock(&self.shared.title).clone().unwrap_or_else(|| format!("Terminal {}", self.number))
+    }
+
+    pub fn status(&self) -> TabStatus {
+        lock(&self.shared.status).clone()
+    }
+
+    pub fn cwd(&self) -> Option<String> {
+        lock(&self.shared.cwd).clone()
+    }
+
+    /// Resizes the emulator at once and tells the server, which sends
+    /// SIGWINCH to the programs in the PTY.
+    fn resize(&mut self, size: GridSize, pixels: (u32, u32)) {
+        if size == self.size {
+            return;
+        }
+        self.size = size;
+        lock(&self.shared.term).resize(size);
+        let _ = self.commands.send(Command::Resize(pty_size(size, pixels)));
+    }
+
+    fn set_log(&mut self, session_name: &str, on: bool) -> Result<(), String> {
+        if !on {
+            self.log_path = None;
+            let _ = self.commands.send(Command::Log(None));
+            return Ok(());
+        }
+        let dir = log_dir().ok_or("sem pasta de dados para o log")?;
+        let name = format!("{session_name}-terminal{}", self.number);
+        let log = SessionLog::create(&dir, &name, SystemTime::now())
+            .map_err(|error| format!("log não criado em {}: {error}", dir.display()))?;
+        self.log_path = Some(log.path().to_path_buf());
+        let _ = self.commands.send(Command::Log(Some(Box::new(log))));
+        Ok(())
+    }
+
+    fn apply(&mut self, settings: &TerminalSettings) {
+        let config = TermConfig { scrolling_history: settings.scrollback, ..TermConfig::default() };
+        lock(&self.shared.term).set_options(config);
+    }
+}
+
+fn pty_size(size: GridSize, (width, height): (u32, u32)) -> PtySize {
+    PtySize { cols: size.cols as u32, rows: size.rows as u32, width, height }
+}
+
+/// `$XDG_DATA_HOME/shellview/logs`, `%APPDATA%\shellview\logs` on Windows.
+pub fn log_dir() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|dirs| dirs.data_dir().join("shellview").join("logs"))
+}
+
+/// Opens the shell on the session's connection and moves bytes both ways
+/// until the channel or the tab closes.
+async fn run(
+    link: Arc<Link>,
+    shared: Arc<Shared>,
+    mut commands: UnboundedReceiver<Command>,
+    size: PtySize,
+    ctx: egui::Context,
+) {
+    let set_status = |status: TabStatus| {
+        *lock(&shared.status) = status;
+        ctx.request_repaint();
+    };
+    let opened = match link.connection().await {
+        Ok(connection) => connection.shell(TERM, size).await,
+        Err(error) => Err(error),
+    };
+    let (mut reader, writer) = match opened {
+        Ok(shell) => shell,
+        Err(error) => return set_status(TabStatus::Closed(format!("Terminal não aberto: {error}"))),
+    };
+    set_status(TabStatus::Open);
+    let mut processor: Processor = Processor::new();
+    let mut osc7 = osc7::Osc7Scanner::default();
+    let mut log: Option<Box<SessionLog>> = None;
+    let mut log_error = None;
+    let ended = loop {
+        tokio::select! {
+            output = reader.read() => {
+                let Some(bytes) = output else { break None };
+                processor.advance(&mut *lock(&shared.term), &bytes);
+                if let Some(cwd) = osc7.feed(&bytes) {
+                    *lock(&shared.cwd) = Some(cwd);
+                }
+                if let Some(file) = &mut log
+                    && let Err(error) = file.write(&bytes)
+                {
+                    log_error = Some(format!("log interrompido: {error}"));
+                    log = None;
+                }
+                ctx.request_repaint();
+            }
+            command = commands.recv() => match command {
+                Some(Command::Write(bytes)) => {
+                    if let Err(error) = writer.write(&bytes).await {
+                        break Some(error.to_string());
+                    }
+                }
+                Some(Command::Resize(size)) => {
+                    if let Err(error) = writer.resize(size).await {
+                        break Some(error.to_string());
+                    }
+                }
+                Some(Command::Log(new)) => {
+                    if let Some(old) = log.take() {
+                        let _ = old.finish();
+                    }
+                    log = new;
+                }
+                // The tab was closed or the session ended.
+                None => {
+                    let _ = writer.close().await;
+                    break None;
+                }
+            }
+        }
+    };
+    if let Some(file) = log {
+        let _ = file.finish();
+    }
+    let reason = match (ended, reader.exit_status()) {
+        (Some(error), _) => format!("Conexão perdida: {error}"),
+        (None, Some(code)) => format!("Shell encerrado (código {code})"),
+        (None, None) => "Shell encerrado".to_string(),
+    };
+    let reason = match log_error {
+        Some(error) => format!("{reason}; {error}"),
+        None => reason,
+    };
+    set_status(TabStatus::Closed(reason));
+}
+
+/// The terminal column of a session.
+pub struct TerminalColumn {
+    link: Arc<Link>,
+    runtime: Handle,
+    session_name: String,
+    tabs: Vec<Tab>,
+    active: usize,
+    next_number: usize,
+    settings: Option<TerminalSettings>,
+    error: Option<String>,
+}
+
+impl TerminalColumn {
+    pub fn new(link: Arc<Link>, runtime: Handle, session_name: String) -> Self {
+        Self {
+            link,
+            runtime,
+            session_name,
+            tabs: Vec::new(),
+            active: 0,
+            next_number: 1,
+            settings: None,
+            error: None,
+        }
+    }
+
+    /// The working directory of the active tab, when its shell reports it.
+    #[allow(dead_code, reason = "read by the SFTP column of phase 4")]
+    pub fn cwd(&self) -> Option<String> {
+        self.tabs.get(self.active).and_then(Tab::cwd)
+    }
+
+    /// Draws the tab bar and the active terminal.
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        settings: &TerminalSettings,
+        release_key: egui::Key,
+    ) -> Option<Action> {
+        if self.settings.as_ref() != Some(settings) {
+            for tab in &mut self.tabs {
+                tab.apply(settings);
+            }
+            self.settings = Some(settings.clone());
+        }
+        let mut new_tab = self.tabs.is_empty() && self.next_number == 1;
+        let mut close = None;
+        let mut toggle_log = None;
+        ui.horizontal(|ui| {
+            for (index, tab) in self.tabs.iter().enumerate() {
+                let label = match tab.status() {
+                    TabStatus::Closed(_) => format!("{} (encerrado)", tab.title()),
+                    _ => tab.title(),
+                };
+                let response = ui.selectable_label(index == self.active, label);
+                if response.clicked() {
+                    self.active = index;
+                }
+                if response.middle_clicked() {
+                    close = Some(index);
+                }
+                if ui.small_button("×").on_hover_text("Fechar a aba").clicked() {
+                    close = Some(index);
+                }
+            }
+            if ui.small_button("+").on_hover_text("Nova aba na mesma conexão").clicked() {
+                new_tab = true;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(tab) = self.tabs.get(self.active) {
+                    let mut logging = tab.log_path.is_some();
+                    let hover = match &tab.log_path {
+                        Some(path) => format!("Gravando em {}", path.display()),
+                        None => "Gravar a saída desta aba em arquivo de texto".to_string(),
+                    };
+                    if ui.toggle_value(&mut logging, "log").on_hover_text(hover).changed() {
+                        toggle_log = Some(logging);
+                    }
+                    if ui.small_button("buscar").on_hover_text("Ctrl+Shift+F").clicked() {
+                        self.tabs[self.active].view.open_search();
+                    }
+                }
+            });
+        });
+        if let Some(on) = toggle_log
+            && let Some(tab) = self.tabs.get_mut(self.active)
+        {
+            self.error = tab.set_log(&self.session_name, on).err();
+        }
+        if let Some(index) = close {
+            self.tabs.remove(index);
+            self.active = self.active.min(self.tabs.len().saturating_sub(1));
+        }
+        if let Some(error) = &self.error {
+            ui.colored_label(ui.visuals().warn_fg_color, error);
+        }
+
+        let font = view::TermFont::new(ui.ctx(), settings.font_size);
+        let available = ui.available_rect_before_wrap();
+        let (size, pixels) = view::grid_for(
+            available.size(),
+            &font,
+            self.tabs.get(self.active).is_some_and(|tab| tab.view.search_open()),
+        );
+        if new_tab {
+            let tab = Tab::open(
+                self.next_number,
+                Arc::clone(&self.link),
+                &self.runtime,
+                ui.ctx(),
+                settings,
+                size,
+                pixels,
+            );
+            self.next_number += 1;
+            self.tabs.push(tab);
+            self.active = self.tabs.len() - 1;
+            self.tabs[self.active].view.focus_next_frame();
+        }
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            ui.add_space(12.0);
+            ui.weak("Nenhuma aba aberta. Use + para abrir um terminal.");
+            return None;
+        };
+        tab.resize(size, pixels);
+        let status = tab.status();
+        let (shared, commands) = (Arc::clone(&tab.shared), tab.commands.clone());
+        let action = tab.view.show(ui, &shared, &font, release_key, &|bytes| {
+            let _ = commands.send(Command::Write(bytes));
+        });
+        if let TabStatus::Opening | TabStatus::Closed(_) = &status {
+            let text = match &status {
+                TabStatus::Closed(reason) => reason.clone(),
+                _ => "Abrindo o terminal…".to_string(),
+            };
+            let area = available;
+            ui.painter().rect_filled(area, 0.0, egui::Color32::from_black_alpha(140));
+            ui.painter().text(
+                area.center(),
+                egui::Align2::CENTER_CENTER,
+                text,
+                egui::FontId::proportional(16.0),
+                egui::Color32::WHITE,
+            );
+        }
+        action
+    }
+}
