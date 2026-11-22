@@ -1,47 +1,127 @@
+use std::collections::BTreeSet;
+
 use eframe::egui::{
-    self, Color32, ColorImage, EventFilter, Key, Modifiers, PointerButton, Pos2, Rect, Sense, TextureHandle,
-    TextureOptions, Vec2,
+    self, Align2, Color32, ColorImage, CursorIcon, EventFilter, FontId, Key, Modifiers, PointerButton, Pos2,
+    Rect, Sense, TextureHandle, TextureOptions, Vec2, ViewportCommand,
 };
 use shellview_rfb::{Changes, Input, Session, keysym};
 
+use crate::grab::KeyboardGrab;
 use crate::keyboard::{modifier_changes, shortcut_keysym, special_keysym};
 
 const RELEASE_FOCUS_KEY: Key = Key::F8;
 const WHEEL_UP: u8 = 1 << 3;
 const WHEEL_DOWN: u8 = 1 << 4;
 
-/// Remote screen widget: keeps the texture in sync with the framebuffer and
-/// forwards pointer and keyboard input while focused.
+struct RemoteCursor {
+    texture: TextureHandle,
+    hotspot: Vec2,
+}
+
+/// Remote screen widget: keeps the texture in sync with the framebuffer,
+/// draws the remote cursor and forwards pointer, keyboard and clipboard
+/// while focused.
 pub struct VncView {
     texture: Option<TextureHandle>,
     pub actual_size: bool,
+    /// Shown over the screen, e.g. while reconnecting.
+    pub status: Option<String>,
     last_pointer: Option<(u16, u16, u8)>,
     last_modifiers: Modifiers,
+    /// Keysyms pressed and not yet released, released when focus leaves.
+    held_keys: BTreeSet<u32>,
+    /// Set once the server sent a cursor shape; from then on the local
+    /// cursor is hidden over the screen, even when the shape is empty.
+    remote_cursor_known: bool,
+    remote_cursor_changed: bool,
+    remote_cursor: Option<RemoteCursor>,
+    /// Last text exchanged in either direction, so a copy is not echoed back.
+    clipboard: String,
+    /// Frames left in which a Paste event answers our own clipboard read.
+    clipboard_probe: u8,
+    was_focused: bool,
+    window_was_focused: bool,
 }
 
 impl VncView {
     pub fn new() -> Self {
-        Self { texture: None, actual_size: false, last_pointer: None, last_modifiers: Modifiers::NONE }
+        Self {
+            texture: None,
+            actual_size: false,
+            status: None,
+            last_pointer: None,
+            last_modifiers: Modifiers::NONE,
+            held_keys: BTreeSet::new(),
+            remote_cursor_known: false,
+            remote_cursor_changed: false,
+            remote_cursor: None,
+            clipboard: String::new(),
+            clipboard_probe: 0,
+            was_focused: false,
+            window_was_focused: false,
+        }
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, session: &Session) {
+    pub fn cursor_changed(&mut self) {
+        self.remote_cursor_known = true;
+        self.remote_cursor_changed = true;
+    }
+
+    /// Text the remote machine copied.
+    pub fn remote_clipboard(&mut self, ctx: &egui::Context, text: String) {
+        if text != self.clipboard {
+            ctx.copy_text(text.clone());
+            self.clipboard = text;
+        }
+    }
+
+    pub fn show(&mut self, ui: &mut egui::Ui, session: &Session, grab: &mut KeyboardGrab) {
         self.sync_texture(ui.ctx(), session);
+        self.sync_cursor(ui.ctx(), session);
         let Some(texture) = &self.texture else { return };
         let (texture_id, screen_size) = (texture.id(), texture.size_vec2());
 
-        if self.actual_size {
-            egui::ScrollArea::both().show(ui, |ui| {
-                let (rect, response) = ui.allocate_exact_size(screen_size, Sense::click_and_drag());
-                ui.painter().image(texture_id, rect, uv_full(), Color32::WHITE);
-                self.handle_input(ui, &response, rect, screen_size, session);
-            });
+        let focused = if self.actual_size {
+            egui::ScrollArea::both()
+                .show(ui, |ui| {
+                    let (rect, response) = ui.allocate_exact_size(screen_size, Sense::click_and_drag());
+                    ui.painter().image(texture_id, rect, uv_full(), Color32::WHITE);
+                    self.handle_input(ui, &response, rect, screen_size, session)
+                })
+                .inner
         } else {
             let available = ui.available_rect_before_wrap();
             let scale = (available.width() / screen_size.x).min(available.height() / screen_size.y);
             let rect = Rect::from_center_size(available.center(), screen_size * scale.max(0.01));
             let response = ui.allocate_rect(available, Sense::click_and_drag());
             ui.painter().image(texture_id, rect, uv_full(), Color32::WHITE);
-            self.handle_input(ui, &response, rect, screen_size, session);
+            self.handle_input(ui, &response, rect, screen_size, session)
+        };
+
+        let window_focused = ui.input(|input| input.focused);
+        grab.set_active(focused && window_focused);
+        for (keysym, down) in grab.take_keys() {
+            session.send(Input::Key { keysym, down });
+        }
+        // Whatever was copied on this machine while the screen was not in
+        // use goes to the remote clipboard when it is used again.
+        if focused && window_focused && !(self.was_focused && self.window_was_focused) {
+            ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaste);
+            self.clipboard_probe = 2;
+        }
+        self.was_focused = focused;
+        self.window_was_focused = window_focused;
+
+        if let Some(status) = &self.status {
+            let area = ui.clip_rect();
+            ui.painter().rect_filled(area, 0.0, Color32::from_black_alpha(160));
+            ui.painter().text(
+                area.center(),
+                Align2::CENTER_CENTER,
+                status,
+                FontId::proportional(20.0),
+                Color32::WHITE,
+            );
         }
     }
 
@@ -66,6 +146,22 @@ impl VncView {
         }
     }
 
+    fn sync_cursor(&mut self, ctx: &egui::Context, session: &Session) {
+        if !std::mem::take(&mut self.remote_cursor_changed) {
+            return;
+        }
+        let cursor = session.cursor.lock().expect("cursor lock poisoned");
+        self.remote_cursor = cursor.as_ref().map(|cursor| {
+            let size = [usize::from(cursor.width), usize::from(cursor.height)];
+            let image = ColorImage::from_rgba_unmultiplied(size, &cursor.rgba);
+            RemoteCursor {
+                texture: ctx.load_texture("vnc-cursor", image, TextureOptions::NEAREST),
+                hotspot: Vec2::new(f32::from(cursor.hotspot_x), f32::from(cursor.hotspot_y)),
+            }
+        });
+    }
+
+    /// Returns whether the screen has keyboard focus.
     fn handle_input(
         &mut self,
         ui: &mut egui::Ui,
@@ -73,12 +169,11 @@ impl VncView {
         rect: Rect,
         screen_size: Vec2,
         session: &Session,
-    ) {
+    ) -> bool {
         if response.clicked() || response.drag_started() {
             response.request_focus();
         }
-        let focused = response.has_focus();
-        if focused {
+        if response.has_focus() {
             // Without this, Tab, arrows and Esc would move egui's focus instead
             // of reaching the remote machine.
             let filter =
@@ -100,6 +195,9 @@ impl VncView {
         });
 
         if response.hovered() || response.dragged() {
+            if let Some(pos) = pointer_pos.filter(|pos| rect.contains(*pos)) {
+                self.draw_cursor(ui, pos, rect.width() / screen_size.x);
+            }
             if let Some(pos) = pointer_pos.and_then(|pos| to_remote(pos, rect, screen_size)) {
                 let state = (pos.0, pos.1, buttons);
                 if self.last_pointer != Some(state) {
@@ -107,60 +205,110 @@ impl VncView {
                     self.last_pointer = Some(state);
                 }
                 for event in &events {
-                    if let egui::Event::MouseWheel { delta, .. } = event {
-                        if delta.y != 0.0 {
-                            let wheel = if delta.y > 0.0 { WHEEL_UP } else { WHEEL_DOWN };
-                            session.send(Input::Pointer { x: pos.0, y: pos.1, buttons: buttons | wheel });
-                            session.send(Input::Pointer { x: pos.0, y: pos.1, buttons });
-                        }
+                    if let egui::Event::MouseWheel { delta, .. } = event
+                        && delta.y != 0.0
+                    {
+                        let wheel = if delta.y > 0.0 { WHEEL_UP } else { WHEEL_DOWN };
+                        session.send(Input::Pointer { x: pos.0, y: pos.1, buttons: buttons | wheel });
+                        session.send(Input::Pointer { x: pos.0, y: pos.1, buttons });
                     }
                 }
             }
         }
 
-        if !focused {
-            self.release_modifiers(session);
-            return;
+        if !response.has_focus() {
+            self.release_keys(session);
+            return false;
         }
         for (sym, down) in modifier_changes(self.last_modifiers, modifiers) {
             session.send(Input::Key { keysym: sym, down });
         }
         self.last_modifiers = modifiers;
 
+        let answers_probe = self.clipboard_probe > 0;
+        self.clipboard_probe = self.clipboard_probe.saturating_sub(1);
+        // egui turns Ctrl+C, Ctrl+X and Ctrl+V into Copy, Cut and Paste and
+        // drops the key press, so the key is sent from those events.
+        let (copy_key, cut_key, paste_key) = if modifiers.command {
+            (u32::from('c'), u32::from('x'), u32::from('v'))
+        } else {
+            (keysym::INSERT, keysym::DELETE, keysym::INSERT)
+        };
         for event in events {
             match event {
                 egui::Event::Key { key: RELEASE_FOCUS_KEY, pressed: true, .. } => {
                     response.surrender_focus();
-                    self.release_modifiers(session);
-                    return;
+                    self.release_keys(session);
+                    return false;
                 }
                 egui::Event::Key { key, pressed, modifiers, .. } => {
-                    let sym = special_keysym(key).or_else(|| {
-                        (modifiers.ctrl || modifiers.alt).then(|| shortcut_keysym(key)).flatten()
-                    });
-                    if let Some(sym) = sym {
-                        session.send(Input::Key { keysym: sym, down: pressed });
+                    if let Some(sym) = special_keysym(key) {
+                        self.send_key(session, sym, pressed);
+                    } else if pressed
+                        && (modifiers.ctrl || modifiers.alt)
+                        && let Some(sym) = shortcut_keysym(key)
+                    {
+                        // The release may come after Ctrl is up, when egui no
+                        // longer reports it as a shortcut, so tap the key now.
+                        tap(session, sym);
                     }
                 }
                 egui::Event::Text(text) => {
                     for c in text.chars() {
-                        let sym = keysym::from_char(c);
-                        session.send(Input::Key { keysym: sym, down: true });
-                        session.send(Input::Key { keysym: sym, down: false });
+                        tap(session, keysym::from_char(c));
                     }
                 }
-                egui::Event::Paste(text) => session.send(Input::CutText(text)),
+                egui::Event::Copy => tap(session, copy_key),
+                egui::Event::Cut => tap(session, cut_key),
+                egui::Event::Paste(text) => {
+                    if text != self.clipboard {
+                        session.send(Input::CutText(text.clone()));
+                        self.clipboard = text;
+                    }
+                    if !(answers_probe && !modifiers.command) {
+                        tap(session, paste_key);
+                    }
+                }
                 _ => {}
             }
         }
+        true
     }
 
-    fn release_modifiers(&mut self, session: &Session) {
+    fn draw_cursor(&self, ui: &egui::Ui, pos: Pos2, scale: f32) {
+        if !self.remote_cursor_known {
+            return;
+        }
+        ui.ctx().set_cursor_icon(CursorIcon::None);
+        if let Some(cursor) = &self.remote_cursor {
+            let rect = Rect::from_min_size(pos - cursor.hotspot * scale, cursor.texture.size_vec2() * scale);
+            ui.painter().image(cursor.texture.id(), rect, uv_full(), Color32::WHITE);
+        }
+    }
+
+    fn send_key(&mut self, session: &Session, keysym: u32, down: bool) {
+        if down {
+            self.held_keys.insert(keysym);
+        } else {
+            self.held_keys.remove(&keysym);
+        }
+        session.send(Input::Key { keysym, down });
+    }
+
+    fn release_keys(&mut self, session: &Session) {
+        for keysym in std::mem::take(&mut self.held_keys) {
+            session.send(Input::Key { keysym, down: false });
+        }
         for (sym, down) in modifier_changes(self.last_modifiers, Modifiers::NONE) {
             session.send(Input::Key { keysym: sym, down });
         }
         self.last_modifiers = Modifiers::NONE;
     }
+}
+
+fn tap(session: &Session, keysym: u32) {
+    session.send(Input::Key { keysym, down: true });
+    session.send(Input::Key { keysym, down: false });
 }
 
 pub fn send_ctrl_alt_del(session: &Session) {
@@ -184,4 +332,209 @@ fn to_remote(pos: Pos2, rect: Rect, screen_size: Vec2) -> Option<(u16, u16)> {
     let x = (relative.x * screen_size.x).clamp(0.0, screen_size.x - 1.0);
     let y = (relative.y * screen_size.y).clamp(0.0, screen_size.y - 1.0);
     Some((x as u16, y as u16))
+}
+
+#[cfg(test)]
+mod tests {
+    //! Feeds the view the events egui-winit 0.37 produces and checks the RFB
+    //! messages that reach the server. egui-winit turns the press of
+    //! Ctrl+C, Ctrl+X and Ctrl+V into `Copy`, `Cut` and `Paste` without a
+    //! `Key` event, while the release still arrives as `Key`.
+
+    use eframe::egui::{Event, RawInput};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
+
+    use super::*;
+
+    #[derive(Debug, PartialEq)]
+    enum Sent {
+        Key(u32, bool),
+        CutText(String),
+    }
+
+    struct Frame {
+        modifiers: Modifiers,
+        events: Vec<Event>,
+    }
+
+    fn frame(modifiers: Modifiers, events: Vec<Event>) -> Frame {
+        Frame { modifiers, events }
+    }
+
+    fn key(key: Key, pressed: bool, modifiers: Modifiers) -> Event {
+        Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers }
+    }
+
+    /// Like `play_from_focus`, after letting the clipboard read that focusing
+    /// asks for go unanswered, as with an empty clipboard.
+    fn play(frames: Vec<Frame>) -> Vec<Sent> {
+        let mut all = vec![frame(Modifiers::NONE, vec![]), frame(Modifiers::NONE, vec![])];
+        all.extend(frames);
+        play_from_focus(all)
+    }
+
+    /// Focuses the view with a click, plays `frames` and returns the key and
+    /// clipboard messages the client sent.
+    fn play_from_focus(frames: Vec<Frame>) -> Vec<Sent> {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (client_io, mut server) = duplex(1 << 16);
+        let server_task = runtime.spawn(async move {
+            server.write_all(b"RFB 003.008\n").await.unwrap();
+            server.read_exact(&mut [0u8; 12]).await.unwrap();
+            server.write_all(&[1, 1]).await.unwrap();
+            server.read_u8().await.unwrap();
+            server.write_all(&0u32.to_be_bytes()).await.unwrap();
+            server.read_u8().await.unwrap();
+            let mut init = vec![0, 8, 0, 8, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0];
+            init.extend_from_slice(&[0, 0, 0, 0]);
+            server.write_all(&init).await.unwrap();
+            let mut sent = Vec::new();
+            server.read_to_end(&mut sent).await.unwrap();
+            sent
+        });
+        let session = runtime
+            .block_on(shellview_rfb::connect(client_io, shellview_rfb::Config::default(), |_| {}))
+            .unwrap();
+
+        let ctx = egui::Context::default();
+        let mut view = VncView::new();
+        let mut grab = KeyboardGrab::unavailable();
+        let center = Pos2::new(400.0, 300.0);
+        let click = vec![
+            frame(Modifiers::NONE, vec![Event::PointerMoved(center)]),
+            frame(
+                Modifiers::NONE,
+                vec![Event::PointerButton {
+                    pos: center,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                }],
+            ),
+            frame(
+                Modifiers::NONE,
+                vec![Event::PointerButton {
+                    pos: center,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                }],
+            ),
+        ];
+        for Frame { modifiers, events } in click.into_iter().chain(frames) {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
+                events: std::iter::once(Event::ModifiersChanged(modifiers)).chain(events).collect(),
+                ..RawInput::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| view.show(ui, &session, &mut grab));
+            });
+            output.textures_delta.clear();
+        }
+        drop(session);
+        let bytes = runtime.block_on(server_task).unwrap();
+        parse_client_messages(&bytes)
+    }
+
+    fn parse_client_messages(bytes: &[u8]) -> Vec<Sent> {
+        let mut sent = Vec::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            at += match bytes[at] {
+                0 => 20,
+                2 => 4 + 4 * usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]])),
+                3 => 10,
+                4 => {
+                    let keysym = u32::from_be_bytes(bytes[at + 4..at + 8].try_into().unwrap());
+                    sent.push(Sent::Key(keysym, bytes[at + 1] == 1));
+                    8
+                }
+                5 => 6,
+                6 => {
+                    let length = u32::from_be_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
+                    let text = bytes[at + 8..at + 8 + length].iter().map(|&b| char::from(b)).collect();
+                    sent.push(Sent::CutText(text));
+                    8 + length
+                }
+                other => panic!("unexpected message {other}"),
+            };
+        }
+        sent
+    }
+
+    const CTRL: Modifiers = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
+
+    #[test]
+    fn ctrl_c_sends_one_press_and_one_release() {
+        let sent = play(vec![
+            frame(CTRL, vec![Event::Copy]),
+            frame(CTRL, vec![key(Key::C, false, CTRL)]),
+            frame(Modifiers::NONE, vec![]),
+        ]);
+        let c = u32::from('c');
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(c, true),
+                Sent::Key(c, false),
+                Sent::Key(keysym::CONTROL_L, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn ctrl_v_syncs_clipboard_before_the_keystroke() {
+        let sent = play(vec![
+            frame(CTRL, vec![Event::Paste("olá".into())]),
+            frame(CTRL, vec![key(Key::V, false, CTRL)]),
+            frame(Modifiers::NONE, vec![]),
+        ]);
+        let v = u32::from('v');
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::CutText("olá".into()),
+                Sent::Key(v, true),
+                Sent::Key(v, false),
+                Sent::Key(keysym::CONTROL_L, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn shortcut_released_after_ctrl_does_not_stick() {
+        let sent = play(vec![
+            frame(CTRL, vec![key(Key::A, true, CTRL)]),
+            frame(Modifiers::NONE, vec![key(Key::A, false, Modifiers::NONE)]),
+        ]);
+        let a = u32::from('a');
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(a, true),
+                Sent::Key(a, false),
+                Sent::Key(keysym::CONTROL_L, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn super_key_is_forwarded_and_released_on_f8() {
+        let sent = play(vec![
+            frame(Modifiers::NONE, vec![key(Key::SuperLeft, true, Modifiers::NONE)]),
+            frame(Modifiers::NONE, vec![key(Key::F8, true, Modifiers::NONE)]),
+        ]);
+        assert_eq!(sent, vec![Sent::Key(keysym::SUPER_L, true), Sent::Key(keysym::SUPER_L, false)]);
+    }
+
+    #[test]
+    fn clipboard_read_on_focus_sends_text_without_keystroke() {
+        // The frame right after the click answers the clipboard read.
+        let sent = play_from_focus(vec![frame(Modifiers::NONE, vec![Event::Paste("copiado aqui".into())])]);
+        assert_eq!(sent, vec![Sent::CutText("copiado aqui".into())]);
+    }
 }

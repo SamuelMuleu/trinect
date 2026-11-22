@@ -1,4 +1,5 @@
 mod address;
+mod grab;
 mod keyboard;
 mod vnc_view;
 
@@ -6,11 +7,12 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use eframe::egui;
-use shellview_rfb::{Config, Event, Session};
+use shellview_rfb::{Config, Event, ReconnectPolicy, Session, TlsConfig};
 use tokio::net::TcpStream;
 use tokio::runtime::Runtime;
 
 use crate::address::parse_vnc_address;
+use crate::grab::KeyboardGrab;
 use crate::vnc_view::{VncView, send_ctrl_alt_del};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -46,7 +48,7 @@ enum Message {
 enum State {
     Form,
     Connecting,
-    Connected { session: Session, view: VncView },
+    Connected { session: Session, view: Box<VncView> },
 }
 
 struct ShellView {
@@ -59,6 +61,8 @@ struct ShellView {
     show_ssh: bool,
     tx: mpsc::Sender<Message>,
     rx: mpsc::Receiver<Message>,
+    /// Created on the first frame, when the window handle exists.
+    grab: Option<KeyboardGrab>,
 }
 
 impl ShellView {
@@ -74,6 +78,7 @@ impl ShellView {
             show_ssh: false,
             tx,
             rx,
+            grab: None,
         }
     }
 
@@ -88,29 +93,38 @@ impl ShellView {
         let config = Config {
             password: (!self.password.is_empty()).then(|| self.password.clone()),
             shared: true,
+            tls: TlsConfig { server_name: Some(host.clone()), ca_pem: None },
             ..Config::default()
         };
+        let target = format!("{host}:{port}");
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         self.state = State::Connecting;
         self.status = None;
         self.runtime.spawn(async move {
-            let outcome = async {
-                let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((host.as_str(), port)))
-                    .await
-                    .map_err(|_| format!("tempo esgotado ao conectar em {host}:{port}"))?
-                    .map_err(|error| format!("{host}:{port}: {error}"))?;
-                stream.set_nodelay(true).map_err(|error| error.to_string())?;
-                let events_tx = tx.clone();
-                let repaint = ctx.clone();
-                shellview_rfb::connect(stream, config, move |event| {
+            let dial = move || {
+                let host = host.clone();
+                async move {
+                    let stream = TcpStream::connect((host.as_str(), port)).await?;
+                    stream.set_nodelay(true)?;
+                    Ok(stream)
+                }
+            };
+            let events_tx = tx.clone();
+            let repaint = ctx.clone();
+            let connecting = shellview_rfb::connect_with_reconnect(
+                dial,
+                config,
+                ReconnectPolicy::default(),
+                move |event| {
                     let _ = events_tx.send(Message::Session(event));
                     repaint.request_repaint();
-                })
-                .await
-                .map_err(|error| error.to_string())
-            }
-            .await;
+                },
+            );
+            let outcome = match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
+                Ok(result) => result.map_err(|error| format!("{target}: {error}")),
+                Err(_) => Err(format!("tempo esgotado ao conectar em {target}")),
+            };
             let _ = tx.send(match outcome {
                 Ok(session) => Message::Connected(session),
                 Err(message) => Message::Failed(message),
@@ -127,13 +141,33 @@ impl ShellView {
                         "{} - ShellView",
                         session.name
                     )));
-                    self.state = State::Connected { session, view: VncView::new() };
+                    self.state = State::Connected { session, view: Box::new(VncView::new()) };
                 }
                 Message::Failed(reason) => {
                     self.state = State::Form;
                     self.status = Some(reason);
                 }
-                Message::Session(Event::CutText(text)) => ctx.copy_text(text),
+                Message::Session(Event::CutText(text)) => {
+                    if let State::Connected { view, .. } = &mut self.state {
+                        view.remote_clipboard(ctx, text);
+                    }
+                }
+                Message::Session(Event::CursorChanged) => {
+                    if let State::Connected { view, .. } = &mut self.state {
+                        view.cursor_changed();
+                    }
+                }
+                Message::Session(Event::Reconnecting { attempt, error }) => {
+                    if let State::Connected { view, .. } = &mut self.state {
+                        view.status =
+                            Some(format!("Conexão perdida ({error}). Reconectando, tentativa {attempt}…"));
+                    }
+                }
+                Message::Session(Event::Reconnected) => {
+                    if let State::Connected { view, .. } = &mut self.state {
+                        view.status = None;
+                    }
+                }
                 Message::Session(Event::Disconnected(error)) => {
                     if matches!(self.state, State::Connected { .. }) {
                         self.state = State::Form;
@@ -144,13 +178,7 @@ impl ShellView {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Title("ShellView".into()));
                     }
                 }
-                Message::Session(
-                    Event::FramebufferUpdated
-                    | Event::Bell
-                    | Event::CursorChanged
-                    | Event::Reconnecting { .. }
-                    | Event::Reconnected,
-                ) => {}
+                Message::Session(Event::FramebufferUpdated | Event::Bell) => {}
             }
         }
     }
@@ -192,9 +220,10 @@ impl ShellView {
 }
 
 impl eframe::App for ShellView {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handle_messages(&ctx);
+        let grab = self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
 
         let State::Connected { session, view } = &mut self.state else {
             self.form_ui(ui);
@@ -211,7 +240,12 @@ impl eframe::App for ShellView {
                 }
                 ui.toggle_value(&mut self.show_ssh, "SSH");
                 ui.separator();
-                ui.label(format!("{}  ·  F8 libera o teclado", session.name));
+                let capture =
+                    if grab.available() { "captura total" } else { "sem captura de atalhos do sistema" };
+                ui.label(format!(
+                    "{}  ·  {}  ·  {capture}, F8 libera o teclado",
+                    session.name, session.security
+                ));
                 if ui.button("Desconectar").clicked() {
                     disconnect = true;
                 }
@@ -233,9 +267,10 @@ impl eframe::App for ShellView {
                 ui.label("Fases 2 e 3 do roadmap.");
             },
         );
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| view.show(ui, session));
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| view.show(ui, session, grab));
 
         if disconnect {
+            grab.set_active(false);
             // Dropping the session closes the input channel, which ends the
             // writer task and with it the TCP connection.
             self.state = State::Form;
