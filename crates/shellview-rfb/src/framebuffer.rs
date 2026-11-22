@@ -17,6 +17,13 @@ impl Rect {
     }
 }
 
+/// One monitor of the remote desktop, from ExtendedDesktopSize.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Screen {
+    pub id: u32,
+    pub rect: Rect,
+}
+
 /// Local copy of the remote screen as RGBA8, plus the region changed since
 /// the viewer last took it.
 #[derive(Debug, Clone)]
@@ -26,6 +33,7 @@ pub struct Framebuffer {
     rgba: Vec<u8>,
     dirty: Option<Rect>,
     resized: bool,
+    screens: Vec<Screen>,
 }
 
 impl Framebuffer {
@@ -36,6 +44,7 @@ impl Framebuffer {
             rgba: vec![0; usize::from(width) * usize::from(height) * 4],
             dirty: None,
             resized: true,
+            screens: Vec::new(),
         }
     }
 
@@ -45,6 +54,12 @@ impl Framebuffer {
 
     pub fn height(&self) -> u16 {
         self.height
+    }
+
+    /// Monitors of the remote desktop; empty unless the server supports
+    /// ExtendedDesktopSize.
+    pub fn screens(&self) -> &[Screen] {
+        &self.screens
     }
 
     pub fn rgba(&self) -> &[u8] {
@@ -79,6 +94,10 @@ impl Framebuffer {
         *self = Self::new(width, height);
     }
 
+    pub(crate) fn set_screens(&mut self, screens: Vec<Screen>) {
+        self.screens = screens;
+    }
+
     pub(crate) fn contains(&self, rect: Rect) -> bool {
         u32::from(rect.x) + u32::from(rect.width) <= u32::from(self.width)
             && u32::from(rect.y) + u32::from(rect.height) <= u32::from(self.height)
@@ -93,6 +112,26 @@ impl Framebuffer {
             let target = &mut self.rgba[start..start + width * 4];
             for (dst, src) in target.chunks_exact_mut(4).zip(row.chunks_exact(4)) {
                 dst.copy_from_slice(&[src[2], src[1], src[0], 0xff]);
+            }
+        }
+        self.mark_dirty(rect);
+    }
+
+    /// Writes RGBA pixels already converted by a decoder.
+    pub(crate) fn put_rgba(&mut self, rect: Rect, rgba: &[u8]) {
+        let row_bytes = usize::from(rect.width) * 4;
+        for (row_index, row) in rgba.chunks_exact(row_bytes).enumerate() {
+            let start = self.offset(rect.x, rect.y + row_index as u16);
+            self.rgba[start..start + row_bytes].copy_from_slice(row);
+        }
+        self.mark_dirty(rect);
+    }
+
+    pub(crate) fn fill(&mut self, rect: Rect, color: [u8; 4]) {
+        for row in rect.y..rect.y + rect.height {
+            let start = self.offset(rect.x, row);
+            for pixel in self.rgba[start..start + usize::from(rect.width) * 4].chunks_exact_mut(4) {
+                pixel.copy_from_slice(&color);
             }
         }
         self.mark_dirty(rect);
