@@ -8,7 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-tokio.workspace = true
+tokio = { workspace = true, features = ["fs"] }
 thiserror.workspace = true
 # ring instead of the default aws-lc-rs, as in shellview-rfb: no C toolchain
 # or NASM on Windows.

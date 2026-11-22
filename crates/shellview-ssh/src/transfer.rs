@@ -1,0 +1,634 @@
+//! A queue of SFTP transfers, one at a time, that resume from the byte where
+//! they stopped.
+//!
+//! Each file is copied into `<name>.part` beside its destination and renamed
+//! once complete; a later attempt starts from the size of that part, unless
+//! the source changed in between.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, UNIX_EPOCH};
+
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt};
+use tokio::sync::Notify;
+use tokio::task::JoinHandle;
+
+use crate::sftp::{self, Sftp, Stamp};
+use crate::{Error, Link};
+
+pub const PART_SUFFIX: &str = ".part";
+const CHUNK: usize = 256 * 1024;
+/// Automatic attempts after a network failure, before the job fails and
+/// waits for the user to retry it.
+const MAX_ATTEMPTS: u32 = 10;
+const MAX_DELAY: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Upload,
+    Download,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    pub direction: Direction,
+    pub local: PathBuf,
+    pub remote: String,
+}
+
+impl Request {
+    pub fn name(&self) -> &str {
+        match self.direction {
+            Direction::Upload => self.local.file_name().and_then(|name| name.to_str()).unwrap_or("?"),
+            Direction::Download => sftp::file_name(&self.remote),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JobState {
+    Waiting,
+    Running,
+    /// Waiting to try again after a network failure.
+    Retrying {
+        attempt: u32,
+        error: String,
+    },
+    Done,
+    Failed(String),
+    Cancelled,
+}
+
+impl JobState {
+    pub fn is_finished(&self) -> bool {
+        matches!(self, JobState::Done | JobState::Failed(_) | JobState::Cancelled)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Job {
+    pub id: u64,
+    pub request: Request,
+    pub state: JobState,
+    pub done: u64,
+    pub total: Option<u64>,
+    /// The byte the last attempt started from, when it was not the first.
+    pub resumed_from: Option<u64>,
+    /// The source as the first attempt saw it; a part copied from a
+    /// different source is discarded.
+    source: Option<Stamp>,
+    cancel: Arc<AtomicBool>,
+}
+
+/// The jobs and their states, without I/O.
+#[derive(Default)]
+pub struct Queue {
+    jobs: Vec<Job>,
+    next_id: u64,
+}
+
+impl Queue {
+    pub fn push(&mut self, request: Request) -> u64 {
+        self.next_id += 1;
+        self.jobs.push(Job {
+            id: self.next_id,
+            request,
+            state: JobState::Waiting,
+            done: 0,
+            total: None,
+            resumed_from: None,
+            source: None,
+            cancel: Arc::new(AtomicBool::new(false)),
+        });
+        self.next_id
+    }
+
+    pub fn jobs(&self) -> &[Job] {
+        &self.jobs
+    }
+
+    fn get(&mut self, id: u64) -> Option<&mut Job> {
+        self.jobs.iter_mut().find(|job| job.id == id)
+    }
+
+    /// Marks the oldest waiting job as running and returns it.
+    pub fn start_next(&mut self) -> Option<Job> {
+        let job = self.jobs.iter_mut().find(|job| job.state == JobState::Waiting)?;
+        job.state = JobState::Running;
+        Some(job.clone())
+    }
+
+    pub fn set_state(&mut self, id: u64, state: JobState) {
+        if let Some(job) = self.get(id)
+            && !job.state.is_finished()
+        {
+            job.state = state;
+        }
+    }
+
+    /// A state from the worker for the attempt `cancel` belongs to; ignored
+    /// once the user cancelled or retried the job in between.
+    fn report(&mut self, id: u64, cancel: &Arc<AtomicBool>, state: JobState) {
+        if self.get(id).is_some_and(|job| Arc::ptr_eq(&job.cancel, cancel)) {
+            self.set_state(id, state);
+        }
+    }
+
+    pub fn progress(&mut self, id: u64, done: u64, total: u64) {
+        if let Some(job) = self.get(id) {
+            job.done = done;
+            job.total = Some(total);
+        }
+    }
+
+    fn started(&mut self, id: u64, offset: u64, source: Stamp) {
+        if let Some(job) = self.get(id) {
+            job.resumed_from = (offset > 0).then_some(offset);
+            job.source = Some(source);
+            job.done = offset;
+            job.total = Some(source.size);
+        }
+    }
+
+    /// Stops a job that has not finished; the running one stops at its next
+    /// chunk and keeps its part for a retry.
+    pub fn cancel(&mut self, id: u64) {
+        if let Some(job) = self.get(id)
+            && !job.state.is_finished()
+        {
+            job.cancel.store(true, Ordering::Relaxed);
+            job.state = JobState::Cancelled;
+        }
+    }
+
+    /// Puts a failed or cancelled job back in line.
+    pub fn retry(&mut self, id: u64) {
+        if let Some(job) = self.get(id)
+            && matches!(job.state, JobState::Failed(_) | JobState::Cancelled)
+        {
+            job.cancel = Arc::new(AtomicBool::new(false));
+            job.state = JobState::Waiting;
+        }
+    }
+
+    pub fn clear_finished(&mut self) {
+        self.jobs.retain(|job| !job.state.is_finished());
+    }
+}
+
+/// Where a copy should start: the size of the part already there, when it
+/// can be a prefix of the source.
+pub fn resume_offset(part: Option<u64>, source: Stamp, first_seen: Option<Stamp>) -> u64 {
+    match (part, first_seen) {
+        (_, Some(first)) if first != source => 0,
+        (Some(len), _) if len <= source.size => len,
+        _ => 0,
+    }
+}
+
+#[derive(Debug)]
+pub enum CopyError {
+    Cancelled,
+    Read(std::io::Error),
+    Write(std::io::Error),
+}
+
+/// Copies `reader` into `writer` until the end, counting from `done`. Both
+/// must already be positioned at `done`.
+pub async fn copy(
+    reader: &mut (impl AsyncRead + Unpin),
+    writer: &mut (impl AsyncWrite + Unpin),
+    mut done: u64,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u64),
+) -> Result<u64, CopyError> {
+    let mut buffer = vec![0; CHUNK];
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(CopyError::Cancelled);
+        }
+        let read = reader.read(&mut buffer).await.map_err(CopyError::Read)?;
+        if read == 0 {
+            return Ok(done);
+        }
+        writer.write_all(&buffer[..read]).await.map_err(CopyError::Write)?;
+        done += read as u64;
+        progress(done);
+    }
+}
+
+/// Why an attempt ended without the file.
+enum Failure {
+    Cancelled,
+    /// Network trouble: another attempt may work.
+    Retry(String),
+    Fatal(String),
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        if error.is_retryable() {
+            Failure::Retry(error.to_string())
+        } else {
+            Failure::Fatal(error.to_string())
+        }
+    }
+}
+
+/// A local file error is the user's to fix; a remote one usually means the
+/// channel is gone.
+fn local(error: std::io::Error) -> Failure {
+    Failure::Fatal(error.to_string())
+}
+
+fn remote(error: std::io::Error) -> Failure {
+    Failure::Retry(error.to_string())
+}
+
+impl From<CopyError> for Failure {
+    fn from(error: CopyError) -> Self {
+        match error {
+            CopyError::Cancelled => Failure::Cancelled,
+            CopyError::Read(error) | CopyError::Write(error) => Failure::Retry(error.to_string()),
+        }
+    }
+}
+
+fn local_part(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(PART_SUFFIX);
+    PathBuf::from(name)
+}
+
+fn local_stamp(metadata: &std::fs::Metadata) -> Stamp {
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .and_then(|elapsed| u32::try_from(elapsed.as_secs()).ok());
+    Stamp { size: metadata.len(), modified }
+}
+
+struct Shared {
+    queue: Mutex<Queue>,
+    wake: Notify,
+    on_change: Box<dyn Fn() + Send + Sync>,
+}
+
+impl Shared {
+    fn queue(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn update(&self, change: impl FnOnce(&mut Queue)) {
+        change(&mut self.queue());
+        (self.on_change)();
+    }
+}
+
+/// The transfer queue of a session, worked by one task on the session's
+/// connection. Dropping it stops the task; the running file keeps its part.
+pub struct Transfers {
+    shared: Arc<Shared>,
+    worker: JoinHandle<()>,
+}
+
+impl Transfers {
+    /// `on_change` runs after every change of state or progress.
+    pub fn start(
+        link: Arc<Link>,
+        runtime: &tokio::runtime::Handle,
+        on_change: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        let shared = Arc::new(Shared {
+            queue: Mutex::new(Queue::default()),
+            wake: Notify::new(),
+            on_change: Box::new(on_change),
+        });
+        let worker = runtime.spawn(work(link, Arc::clone(&shared)));
+        Self { shared, worker }
+    }
+
+    pub fn push(&self, request: Request) -> u64 {
+        let mut id = 0;
+        self.shared.update(|queue| id = queue.push(request));
+        self.shared.wake.notify_one();
+        id
+    }
+
+    pub fn jobs(&self) -> Vec<Job> {
+        self.shared.queue().jobs().to_vec()
+    }
+
+    pub fn cancel(&self, id: u64) {
+        self.shared.update(|queue| queue.cancel(id));
+    }
+
+    pub fn retry(&self, id: u64) {
+        self.shared.update(|queue| queue.retry(id));
+        self.shared.wake.notify_one();
+    }
+
+    pub fn clear_finished(&self) {
+        self.shared.update(Queue::clear_finished);
+    }
+}
+
+impl Drop for Transfers {
+    fn drop(&mut self) {
+        self.worker.abort();
+    }
+}
+
+async fn work(link: Arc<Link>, shared: Arc<Shared>) {
+    let mut session: Option<Arc<Sftp>> = None;
+    loop {
+        let Some(job) = shared.queue().start_next() else {
+            shared.wake.notified().await;
+            continue;
+        };
+        (shared.on_change)();
+        let mut attempt = 0;
+        let state = loop {
+            attempt += 1;
+            let result = match open(&link, &mut session).await {
+                Ok(sftp) => run(&sftp, &job, &shared).await,
+                Err(error) => Err(error.into()),
+            };
+            match result {
+                Ok(()) => break JobState::Done,
+                Err(Failure::Cancelled) => break JobState::Cancelled,
+                Err(Failure::Fatal(error)) => break JobState::Failed(error),
+                Err(Failure::Retry(error)) => {
+                    session = None;
+                    if attempt >= MAX_ATTEMPTS {
+                        break JobState::Failed(error);
+                    }
+                    shared.update(|queue| {
+                        queue.report(job.id, &job.cancel, JobState::Retrying { attempt, error })
+                    });
+                    if !wait_or_cancel(backoff(attempt), &job.cancel).await {
+                        break JobState::Cancelled;
+                    }
+                    shared.update(|queue| queue.report(job.id, &job.cancel, JobState::Running));
+                }
+            }
+        };
+        shared.update(|queue| queue.report(job.id, &job.cancel, state));
+    }
+}
+
+/// 1, 2, 4… seconds up to [`MAX_DELAY`].
+fn backoff(attempt: u32) -> Duration {
+    Duration::from_secs(1u64 << attempt.saturating_sub(1).min(5)).min(MAX_DELAY)
+}
+
+/// `false` when the job was cancelled while waiting.
+async fn wait_or_cancel(delay: Duration, cancel: &AtomicBool) -> bool {
+    let step = Duration::from_millis(100);
+    let mut waited = Duration::ZERO;
+    while waited < delay {
+        if cancel.load(Ordering::Relaxed) {
+            return false;
+        }
+        tokio::time::sleep(step).await;
+        waited += step;
+    }
+    !cancel.load(Ordering::Relaxed)
+}
+
+async fn open(link: &Link, session: &mut Option<Arc<Sftp>>) -> Result<Arc<Sftp>, Error> {
+    if let Some(sftp) = session {
+        return Ok(Arc::clone(sftp));
+    }
+    let sftp = Arc::new(link.connection().await?.sftp().await?);
+    *session = Some(Arc::clone(&sftp));
+    Ok(sftp)
+}
+
+async fn run(sftp: &Sftp, job: &Job, shared: &Shared) -> Result<(), Failure> {
+    // The first attempt's view of the source, kept across attempts.
+    let first_seen = shared.queue().jobs().iter().find(|item| item.id == job.id).and_then(|item| item.source);
+    let progress = |done: u64, total: u64| shared.update(|queue| queue.progress(job.id, done, total));
+    match job.request.direction {
+        Direction::Download => download(sftp, job, first_seen, shared, progress).await,
+        Direction::Upload => upload(sftp, job, first_seen, shared, progress).await,
+    }
+}
+
+async fn download(
+    sftp: &Sftp,
+    job: &Job,
+    first_seen: Option<Stamp>,
+    shared: &Shared,
+    progress: impl Fn(u64, u64),
+) -> Result<(), Failure> {
+    let request = &job.request;
+    let source = sftp
+        .stamp(&request.remote)
+        .await?
+        .ok_or_else(|| Failure::Fatal(format!("{} não existe no servidor", request.remote)))?;
+    if let Some(parent) = request.local.parent() {
+        tokio::fs::create_dir_all(parent).await.map_err(local)?;
+    }
+    let part = local_part(&request.local);
+    let existing = tokio::fs::metadata(&part).await.ok().map(|metadata| metadata.len());
+    let offset = resume_offset(existing, source, first_seen);
+    shared.update(|queue| queue.started(job.id, offset, source));
+
+    let mut reader = sftp.open_read(&request.remote, offset).await?;
+    let mut writer = tokio::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&part)
+        .await
+        .map_err(local)?;
+    // Drops whatever lies past the offset, such as a part of another file.
+    writer.set_len(offset).await.map_err(local)?;
+    writer.seek(std::io::SeekFrom::Start(offset)).await.map_err(local)?;
+    let copied =
+        copy(&mut reader, &mut writer, offset, &job.cancel, |done| progress(done, source.size)).await;
+    // What reached the file is kept for the next attempt.
+    writer.flush().await.map_err(local)?;
+    writer.sync_all().await.map_err(local)?;
+    drop(writer);
+    let done = copied?;
+    if done != source.size {
+        return Err(Failure::Retry(format!("{done} de {} bytes recebidos", source.size)));
+    }
+    // Windows refuses to rename over an existing file.
+    if cfg!(windows) && tokio::fs::metadata(&request.local).await.is_ok() {
+        tokio::fs::remove_file(&request.local).await.map_err(local)?;
+    }
+    tokio::fs::rename(&part, &request.local).await.map_err(local)
+}
+
+async fn upload(
+    sftp: &Sftp,
+    job: &Job,
+    first_seen: Option<Stamp>,
+    shared: &Shared,
+    progress: impl Fn(u64, u64),
+) -> Result<(), Failure> {
+    let request = &job.request;
+    let metadata = tokio::fs::metadata(&request.local).await.map_err(local)?;
+    let source = local_stamp(&metadata);
+    sftp.mkdir_all(&sftp::parent(&request.remote)).await?;
+    let part = format!("{}{PART_SUFFIX}", request.remote);
+    let existing = sftp.stamp(&part).await?.map(|stamp| stamp.size);
+    let offset = resume_offset(existing, source, first_seen);
+    shared.update(|queue| queue.started(job.id, offset, source));
+
+    let mut reader = tokio::fs::File::open(&request.local).await.map_err(local)?;
+    reader.seek(std::io::SeekFrom::Start(offset)).await.map_err(local)?;
+    let mut writer = sftp.open_write(&part, offset).await?;
+    let done = copy(&mut reader, &mut writer, offset, &job.cancel, |done| progress(done, source.size)).await;
+    let done = match done {
+        Ok(done) => done,
+        Err(CopyError::Read(error)) => return Err(local(error)),
+        Err(error) => return Err(error.into()),
+    };
+    // Waits for the server to confirm every write.
+    writer.shutdown().await.map_err(remote)?;
+    if done != source.size {
+        return Err(Failure::Fatal(format!(
+            "o arquivo local mudou durante o envio ({done} de {} bytes)",
+            source.size
+        )));
+    }
+    sftp.replace(&part, &request.remote).await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+
+    use super::*;
+
+    fn request(name: &str) -> Request {
+        Request { direction: Direction::Download, local: PathBuf::from(name), remote: format!("/tmp/{name}") }
+    }
+
+    #[test]
+    fn queue_runs_jobs_in_order_and_retries_failed_ones() {
+        let mut queue = Queue::default();
+        let first = queue.push(request("a"));
+        let second = queue.push(request("b"));
+        assert_eq!(queue.start_next().unwrap().id, first);
+        // One job at a time: the second waits until the first ends.
+        queue.set_state(first, JobState::Failed("rede".into()));
+        assert_eq!(queue.start_next().unwrap().id, second);
+        assert!(queue.start_next().is_none());
+
+        queue.retry(first);
+        assert_eq!(queue.jobs()[0].state, JobState::Waiting);
+        assert_eq!(queue.start_next().unwrap().id, first);
+        queue.set_state(first, JobState::Done);
+        // A finished job is not retried or cancelled.
+        queue.retry(first);
+        queue.cancel(first);
+        assert_eq!(queue.jobs()[0].state, JobState::Done);
+
+        queue.clear_finished();
+        assert_eq!(queue.jobs().len(), 1);
+        assert_eq!(queue.jobs()[0].id, second);
+    }
+
+    #[test]
+    fn cancel_flags_the_running_copy_and_retry_clears_it() {
+        let mut queue = Queue::default();
+        let id = queue.push(request("a"));
+        let job = queue.start_next().unwrap();
+        queue.cancel(id);
+        assert!(job.cancel.load(Ordering::Relaxed));
+        assert_eq!(queue.jobs()[0].state, JobState::Cancelled);
+        // A late state from the worker does not undo the cancel.
+        queue.set_state(id, JobState::Running);
+        assert_eq!(queue.jobs()[0].state, JobState::Cancelled);
+
+        queue.retry(id);
+        // The cancelled attempt ending late does not touch the retry.
+        queue.report(id, &job.cancel, JobState::Cancelled);
+        assert_eq!(queue.jobs()[0].state, JobState::Waiting);
+        let again = queue.start_next().unwrap();
+        assert!(!again.cancel.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn resume_starts_at_the_part_unless_the_source_changed() {
+        let source = Stamp { size: 1000, modified: Some(10) };
+        assert_eq!(resume_offset(None, source, None), 0);
+        assert_eq!(resume_offset(Some(400), source, None), 400);
+        assert_eq!(resume_offset(Some(400), source, Some(source)), 400);
+        // A part longer than the source belongs to another file.
+        assert_eq!(resume_offset(Some(1001), source, None), 0);
+        let edited = Stamp { size: 1000, modified: Some(11) };
+        assert_eq!(resume_offset(Some(400), source, Some(edited)), 0);
+    }
+
+    #[test]
+    fn backoff_doubles_up_to_the_limit() {
+        let delays: Vec<u64> = (1..=8).map(|attempt| backoff(attempt).as_secs()).collect();
+        assert_eq!(delays, [1, 2, 4, 8, 16, 30, 30, 30]);
+    }
+
+    /// Fails with a broken pipe after `limit` bytes, like a dropped link.
+    struct Dropping {
+        inner: Cursor<Vec<u8>>,
+        limit: u64,
+    }
+
+    impl AsyncRead for Dropping {
+        fn poll_read(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &mut tokio::io::ReadBuf<'_>,
+        ) -> Poll<std::io::Result<()>> {
+            if self.inner.position() >= self.limit {
+                return Poll::Ready(Err(std::io::ErrorKind::BrokenPipe.into()));
+            }
+            let room = (self.limit - self.inner.position()).min(1000) as usize;
+            let mut limited = tokio::io::ReadBuf::new(buf.initialize_unfilled_to(room.min(buf.remaining())));
+            std::task::ready!(Pin::new(&mut self.inner).poll_read(cx, &mut limited))?;
+            let filled = limited.filled().len();
+            buf.advance(filled);
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn interrupted_copy_resumes_from_the_byte_it_reached() {
+        let source: Vec<u8> = (0..CHUNK as u32 * 3).map(|i| (i % 251) as u8).collect();
+        let cancel = AtomicBool::new(false);
+
+        let mut dropping = Dropping { inner: Cursor::new(source.clone()), limit: 300_000 };
+        let mut part = Vec::new();
+        let error = copy(&mut dropping, &mut part, 0, &cancel, |_| {}).await.unwrap_err();
+        assert!(matches!(error, CopyError::Read(_)));
+        assert_eq!(part.len(), 300_000);
+
+        let stamp = Stamp { size: source.len() as u64, modified: None };
+        let offset = resume_offset(Some(part.len() as u64), stamp, Some(stamp));
+        let mut rest = Cursor::new(source.clone());
+        rest.set_position(offset);
+        let mut seen = Vec::new();
+        let done = copy(&mut rest, &mut part, offset, &cancel, |done| seen.push(done)).await.unwrap();
+        assert_eq!(done, source.len() as u64);
+        assert_eq!(part, source);
+        assert!(seen.first().is_some_and(|&first| first > offset));
+    }
+
+    #[tokio::test]
+    async fn cancelled_copy_stops_before_the_next_chunk() {
+        let cancel = AtomicBool::new(true);
+        let mut output = Vec::new();
+        let result = copy(&mut Cursor::new(vec![1; 10]), &mut output, 0, &cancel, |_| {}).await;
+        assert!(matches!(result, Err(CopyError::Cancelled)));
+        assert!(output.is_empty());
+    }
+}

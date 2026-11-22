@@ -8,6 +8,7 @@ mod agent;
 pub mod known_hosts;
 pub mod sftp;
 mod shell;
+pub mod transfer;
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -25,6 +26,7 @@ use tokio::sync::Mutex;
 pub use known_hosts::HostKeyStatus;
 pub use sftp::{Entry, EntryKind, Sftp, Stamp};
 pub use shell::{PtySize, ShellReader, ShellWriter};
+pub use transfer::Transfers;
 
 /// A byte stream to a TCP port reached from the SSH server, without a local
 /// listening socket.
