@@ -52,6 +52,62 @@ pub fn learn(path: &Path, host: &str, port: u16, key: &PublicKey) -> Result<(), 
     Ok(())
 }
 
+/// One host key line of the file, for the settings screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// The host field as written: `host`, `[host]:port`, a comma list or a
+    /// hashed `|1|...` name.
+    pub hosts: String,
+    pub algorithm: String,
+    pub fingerprint: String,
+    line: usize,
+}
+
+/// Lists the keys in the file; a missing file has none. Lines that do not
+/// parse as keys (comments, markers) are skipped.
+pub fn list(path: &Path) -> Result<Vec<Entry>, Error> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+    Ok(parse(&text))
+}
+
+fn parse(text: &str) -> Vec<Entry> {
+    text.lines()
+        .enumerate()
+        .filter_map(|(line, text)| {
+            let mut fields = text.split_whitespace();
+            let hosts = fields.next().filter(|hosts| !hosts.starts_with('#') && !hosts.starts_with('@'))?;
+            let algorithm = fields.next()?;
+            let key = russh::keys::parse_public_key_base64(fields.next()?).ok()?;
+            Some(Entry {
+                hosts: hosts.to_string(),
+                algorithm: algorithm.to_string(),
+                fingerprint: fingerprint(&key),
+                line,
+            })
+        })
+        .collect()
+}
+
+/// Removes the line of `entry`, if the file still has it there unchanged.
+pub fn remove(path: &Path, entry: &Entry) -> Result<(), Error> {
+    let text = std::fs::read_to_string(path)?;
+    if !parse(&text).contains(entry) {
+        return Ok(());
+    }
+    let kept: String = text
+        .lines()
+        .enumerate()
+        .filter(|(line, _)| *line != entry.line)
+        .map(|(_, text)| format!("{text}\n"))
+        .collect();
+    std::fs::write(path, kept)?;
+    Ok(())
+}
+
 pub fn fingerprint(key: &PublicKey) -> String {
     key.fingerprint(HashAlg::Sha256).to_string()
 }
@@ -81,6 +137,17 @@ mod tests {
         );
         // Non-default ports are separate entries, as in OpenSSH.
         assert_eq!(check(&path, "pdv", 2222, &second).unwrap(), HostKeyStatus::Unknown);
+
+        learn(&path, "pdv", 2222, &second).unwrap();
+        let entries = list(&path).unwrap();
+        assert_eq!(
+            entries.iter().map(|entry| entry.hosts.as_str()).collect::<Vec<_>>(),
+            ["pdv", "[pdv]:2222"]
+        );
+        assert_eq!(entries[1].fingerprint, fingerprint(&second));
+        remove(&path, &entries[0]).unwrap();
+        assert_eq!(check(&path, "pdv", 22, &first).unwrap(), HostKeyStatus::Unknown);
+        assert_eq!(check(&path, "pdv", 2222, &second).unwrap(), HostKeyStatus::Known);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
