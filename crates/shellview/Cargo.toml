@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 shellview-rfb.workspace = true
+shellview-ssh.workspace = true
 tokio.workspace = true
 eframe = "0.37"
 raw-window-handle = "0.6"

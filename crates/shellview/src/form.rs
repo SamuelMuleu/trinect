@@ -1,0 +1,177 @@
+//! Connection form: the VNC address and, optionally, the SSH login whose
+//! connection carries the VNC tunnel.
+
+use std::path::PathBuf;
+
+use eframe::egui;
+
+use crate::address::parse_vnc_address;
+
+pub struct ConnectForm {
+    pub address: String,
+    pub vnc_password: String,
+    pub ssh_enabled: bool,
+    pub ssh_user: String,
+    pub ssh_port: String,
+    pub ssh_password: String,
+    pub ssh_key: String,
+    pub ssh_passphrase: String,
+}
+
+impl Default for ConnectForm {
+    fn default() -> Self {
+        Self {
+            address: String::new(),
+            vnc_password: String::new(),
+            ssh_enabled: false,
+            ssh_user: String::new(),
+            ssh_port: "22".into(),
+            ssh_password: String::new(),
+            ssh_key: String::new(),
+            ssh_passphrase: String::new(),
+        }
+    }
+}
+
+/// What the form asks to connect to.
+pub struct Target {
+    pub host: String,
+    pub vnc_port: u16,
+    pub vnc_password: Option<String>,
+    pub ssh: Option<shellview_ssh::Config>,
+}
+
+pub const USAGE: &str = "uso: shellview [--ssh USUÁRIO] [--ssh-port PORTA] [--ssh-key ARQUIVO] [ENDEREÇO]";
+
+impl ConnectForm {
+    /// Fills the form from the command line; with an address the app
+    /// connects on start, like vncviewer. Passwords are only typed in the
+    /// form, never passed as arguments.
+    pub fn from_args(args: impl IntoIterator<Item = String>) -> Result<(Self, bool), String> {
+        let mut form = Self::default();
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            let mut value = |name: &str| args.next().ok_or_else(|| format!("{name} pede um valor"));
+            match arg.as_str() {
+                "--ssh" => {
+                    form.ssh_user = value("--ssh")?;
+                    form.ssh_enabled = true;
+                }
+                "--ssh-port" => form.ssh_port = value("--ssh-port")?,
+                "--ssh-key" => form.ssh_key = value("--ssh-key")?,
+                _ if arg.starts_with('-') => return Err(format!("opção desconhecida: {arg}")),
+                _ if form.address.is_empty() => form.address = arg,
+                _ => return Err(format!("argumento a mais: {arg}")),
+            }
+        }
+        let connect_now = !form.address.is_empty();
+        Ok((form, connect_now))
+    }
+
+    pub fn target(&self) -> Result<Target, String> {
+        let (host, vnc_port) = parse_vnc_address(&self.address)?;
+        let ssh = if self.ssh_enabled { Some(self.ssh_config(&host)?) } else { None };
+        Ok(Target { host, vnc_port, vnc_password: non_empty(&self.vnc_password), ssh })
+    }
+
+    fn ssh_config(&self, host: &str) -> Result<shellview_ssh::Config, String> {
+        let user = self.ssh_user.trim();
+        if user.is_empty() {
+            return Err("informe o usuário SSH".into());
+        }
+        let port =
+            self.ssh_port.trim().parse().map_err(|_| format!("porta SSH inválida: {}", self.ssh_port))?;
+        let base = shellview_ssh::Config::new(host, user).map_err(|error| error.to_string())?;
+        Ok(shellview_ssh::Config {
+            port,
+            password: non_empty(&self.ssh_password),
+            key_file: non_empty(self.ssh_key.trim()).map(PathBuf::from),
+            key_passphrase: non_empty(&self.ssh_passphrase),
+            ..base
+        })
+    }
+
+    /// Returns `true` when the user submits with Enter.
+    pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut fields = Vec::new();
+        egui::Grid::new("connect-form").num_columns(2).spacing([8.0, 8.0]).show(ui, |ui| {
+            ui.label("Endereço VNC");
+            fields.push(
+                ui.add(egui::TextEdit::singleline(&mut self.address).hint_text("host, host:1 ou host::5900")),
+            );
+            ui.end_row();
+            ui.label("Senha VNC");
+            fields.push(ui.add(egui::TextEdit::singleline(&mut self.vnc_password).password(true)));
+            ui.end_row();
+            ui.label("");
+            ui.checkbox(&mut self.ssh_enabled, "Túnel SSH");
+            ui.end_row();
+            if self.ssh_enabled {
+                ui.label("Usuário SSH");
+                fields.push(ui.text_edit_singleline(&mut self.ssh_user));
+                ui.end_row();
+                ui.label("Porta SSH");
+                fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_port).desired_width(60.0)));
+                ui.end_row();
+                ui.label("Senha SSH");
+                fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_password).password(true)));
+                ui.end_row();
+                ui.label("Chave privada");
+                fields.push(
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.ssh_key)
+                            .hint_text("opcional; o agent é tentado antes"),
+                    ),
+                );
+                ui.end_row();
+                ui.label("Frase-senha");
+                fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_passphrase).password(true)));
+                ui.end_row();
+            }
+        });
+        fields.iter().any(egui::Response::lost_focus) && ui.input(|input| input.key_pressed(egui::Key::Enter))
+    }
+}
+
+fn non_empty(text: &str) -> Option<String> {
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ssh_uses_the_vnc_host() {
+        let form = ConnectForm {
+            address: "pdv:1".into(),
+            ssh_enabled: true,
+            ssh_user: " root ".into(),
+            ssh_port: "2222".into(),
+            ..ConnectForm::default()
+        };
+        let target = form.target().unwrap();
+        assert_eq!((target.host.as_str(), target.vnc_port), ("pdv", 5901));
+        let ssh = target.ssh.unwrap();
+        assert_eq!((ssh.host.as_str(), ssh.port, ssh.user.as_str()), ("pdv", 2222, "root"));
+        assert_eq!((ssh.password, ssh.key_file), (None, None));
+        assert!(ssh.use_agent);
+
+        let missing_user = ConnectForm { ssh_user: String::new(), ..form };
+        assert!(missing_user.target().is_err());
+    }
+
+    #[test]
+    fn command_line_fills_the_form() {
+        let args = ["--ssh", "root", "--ssh-port", "2222", "pdv"].map(String::from);
+        let (form, connect_now) = ConnectForm::from_args(args).unwrap();
+        assert!(connect_now && form.ssh_enabled);
+        assert_eq!(
+            (form.ssh_user.as_str(), form.ssh_port.as_str(), form.address.as_str()),
+            ("root", "2222", "pdv")
+        );
+        assert!(!ConnectForm::from_args([]).unwrap().1);
+        assert!(ConnectForm::from_args(["--ssh".to_string()]).is_err());
+        assert!(ConnectForm::from_args(["--senha".to_string()]).is_err());
+    }
+}

@@ -4032,6 +4032,7 @@ dependencies = [
  "eframe",
  "raw-window-handle",
  "shellview-rfb",
+ "shellview-ssh",
  "tokio",
  "wayland-backend",
  "wayland-client",
