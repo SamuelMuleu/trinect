@@ -13,12 +13,14 @@ pub const PAGE_UP: u32 = 0xff55;
 pub const PAGE_DOWN: u32 = 0xff56;
 pub const END: u32 = 0xff57;
 pub const INSERT: u32 = 0xff63;
+pub const MENU: u32 = 0xff67;
 pub const DELETE: u32 = 0xffff;
 pub const F1: u32 = 0xffbe;
 pub const SHIFT_L: u32 = 0xffe1;
 pub const CONTROL_L: u32 = 0xffe3;
 pub const ALT_L: u32 = 0xffe9;
 pub const SUPER_L: u32 = 0xffeb;
+pub const SUPER_R: u32 = 0xffec;
 
 /// Keysym for function key `n` (1 to 35).
 pub fn function_key(n: u8) -> u32 {

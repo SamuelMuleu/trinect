@@ -1,8 +1,8 @@
 use eframe::egui::{Key, Modifiers};
 use shellview_rfb::keysym;
 
-/// Keysym for keys that produce no text event: navigation, editing and
-/// function keys.
+/// Keysym for keys that produce no text event: navigation, editing,
+/// function and Super keys.
 pub fn special_keysym(key: Key) -> Option<u32> {
     Some(match key {
         Key::Enter => keysym::RETURN,
@@ -30,6 +30,9 @@ pub fn special_keysym(key: Key) -> Option<u32> {
         Key::F10 => keysym::function_key(10),
         Key::F11 => keysym::function_key(11),
         Key::F12 => keysym::function_key(12),
+        // egui tracks no Super modifier outside macOS, but reports the keys.
+        Key::SuperLeft => keysym::SUPER_L,
+        Key::SuperRight => keysym::SUPER_R,
         _ => return None,
     })
 }

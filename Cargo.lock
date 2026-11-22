@@ -2969,8 +2969,14 @@ name = "shellview"
 version = "0.1.0-dev"
 dependencies = [
  "eframe",
+ "raw-window-handle",
  "shellview-rfb",
  "tokio",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "windows-sys 0.61.2",
+ "x11-dl",
 ]
 
 [[package]]
