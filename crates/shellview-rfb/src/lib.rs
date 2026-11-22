@@ -4,8 +4,15 @@
 
 mod auth;
 mod client;
+mod encoding;
 mod framebuffer;
 pub mod keysym;
+mod vencrypt;
 
-pub use client::{Config, Error, Event, Input, Session, connect};
-pub use framebuffer::{Changes, Framebuffer, Rect};
+pub use client::{
+    Config, Error, Event, Input, ReconnectPolicy, Session, Transport, connect, connect_with_reconnect,
+};
+pub use encoding::cursor::Cursor;
+pub use encoding::{Encoding, encoding_name};
+pub use framebuffer::{Changes, Framebuffer, Rect, Screen};
+pub use vencrypt::TlsConfig;

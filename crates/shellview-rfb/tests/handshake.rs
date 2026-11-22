@@ -36,11 +36,14 @@ async fn rfb38_none_security_receives_raw_and_copyrect() {
         assert_eq!(read_n(&mut server, 1).await, [1], "shared flag");
         server_init(&mut server, 2, 2, "pdv-test").await;
 
-        // SetPixelFormat (20) + SetEncodings (4 + 3*4) + full update request (10).
-        let setup = read_n(&mut server, 20 + 16 + 10).await;
+        // SetPixelFormat (20), SetEncodings header (4) and its list.
+        let setup = read_n(&mut server, 24).await;
         assert_eq!(setup[0], 0);
         assert_eq!(setup[20], 2);
-        assert_eq!(&setup[36..], &[3, 0, 0, 0, 0, 0, 0, 2, 0, 2]);
+        let encodings =
+            read_n(&mut server, usize::from(u16::from_be_bytes([setup[22], setup[23]])) * 4).await;
+        assert!(encodings.chunks(4).any(|code| code == 0i32.to_be_bytes()), "Raw is offered");
+        assert_eq!(read_n(&mut server, 10).await, [3, 0, 0, 0, 0, 0, 0, 2, 0, 2]);
 
         let mut update = vec![0u8, 0, 0, 2];
         // Raw 1x2 at (0,0): blue pixel then green pixel, wire order B,G,R,X.
@@ -88,7 +91,7 @@ async fn rfb37_vnc_auth_failure_is_reported() {
         server.write_all(&1u32.to_be_bytes()).await.unwrap();
     });
 
-    let config = Config { password: Some("wrong".into()), shared: false };
+    let config = Config { password: Some("wrong".into()), ..Config::default() };
     let result = connect(client_io, config, |_| {}).await;
     assert!(matches!(result, Err(Error::AuthFailed(_))));
     server_task.await.unwrap();

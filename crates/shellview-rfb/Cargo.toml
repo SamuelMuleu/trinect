@@ -12,6 +12,11 @@ tokio.workspace = true
 thiserror.workspace = true
 # VNC authentication is DES by spec; 0.8 keeps the stable cipher 0.4 traits.
 des = "0.8"
+flate2 = "1.1"
+# ring instead of the default aws-lc-rs: no C toolchain or NASM on Windows.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+zune-jpeg = "0.5"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

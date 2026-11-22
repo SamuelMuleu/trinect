@@ -1,17 +1,26 @@
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
+use std::time::{Duration, Instant};
 
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
-use tokio::sync::mpsc;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf};
+use tokio::sync::{mpsc, oneshot};
 
 use crate::auth::vnc_auth_response;
-use crate::framebuffer::{Framebuffer, Rect};
+use crate::encoding::cursor::{self, Cursor};
+use crate::encoding::hextile;
+use crate::encoding::tight::{Tight, TightRect};
+use crate::encoding::zrle::Zrle;
+use crate::encoding::{self as enc, Encoding};
+use crate::framebuffer::{Framebuffer, Rect, Screen};
+use crate::vencrypt::{self, TlsConfig};
 
 const SECURITY_NONE: u8 = 1;
 const SECURITY_VNC: u8 = 2;
-
-const ENCODING_RAW: i32 = 0;
-const ENCODING_COPY_RECT: i32 = 1;
-const ENCODING_DESKTOP_SIZE: i32 = -223;
+const SECURITY_VENCRYPT: u8 = 19;
 
 /// 32 bpp, depth 24, little endian, true colour, max 255, shifts 16/8/0.
 const PIXEL_FORMAT: [u8; 16] = [32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0];
@@ -25,20 +34,66 @@ pub enum Error {
     #[error("server refused the connection: {0}")]
     Refused(String),
     #[error("server offers no supported security type (offered {0:?})")]
-    NoSupportedSecurity(Vec<u8>),
+    NoSupportedSecurity(Vec<u32>),
     #[error("server requires a password")]
     PasswordRequired,
     #[error("authentication failed: {0}")]
     AuthFailed(String),
+    #[error("TLS: {0}")]
+    Tls(String),
+    #[error("server stopped responding")]
+    Timeout,
     #[error("protocol violation: {0}")]
     Protocol(String),
+}
+
+impl Error {
+    /// Network failures are worth retrying; a wrong password or a protocol
+    /// mismatch will fail the same way on every attempt.
+    fn is_transient(&self) -> bool {
+        matches!(self, Error::Io(_) | Error::Timeout)
+    }
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Config {
     pub password: Option<String>,
+    /// User name for the VeNCrypt Plain subtypes.
+    pub username: Option<String>,
     /// Keep other viewers connected instead of asking the server to drop them.
     pub shared: bool,
+    /// Preferred encodings, best first; empty means `Encoding::DEFAULT_ORDER`.
+    pub encodings: Vec<Encoding>,
+    /// Tight JPEG quality 0..=9; `None` keeps Tight lossless.
+    pub jpeg_quality: Option<u8>,
+    /// Tight and ZRLE compression effort 0..=9; `None` leaves it to the server.
+    pub compress_level: Option<u8>,
+    pub tls: TlsConfig,
+}
+
+/// Link supervision and backoff. The defaults retry every 0.5 s at most and
+/// give each attempt 2 s, so a link that comes back is in use again in under
+/// 2 s.
+#[derive(Debug, Clone, Copy)]
+pub struct ReconnectPolicy {
+    pub first_delay: Duration,
+    pub max_delay: Duration,
+    pub attempt_timeout: Duration,
+    /// Silence after which the connection is considered dead. After a third
+    /// of it the client asks for one pixel, which a live server answers
+    /// within milliseconds, so this only fires on a broken link.
+    pub dead_after: Duration,
+}
+
+impl Default for ReconnectPolicy {
+    fn default() -> Self {
+        Self {
+            first_delay: Duration::from_millis(100),
+            max_delay: Duration::from_millis(500),
+            attempt_timeout: Duration::from_secs(2),
+            dead_after: Duration::from_secs(3),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -59,70 +114,208 @@ pub enum Input {
 #[derive(Debug)]
 pub enum Event {
     FramebufferUpdated,
+    CursorChanged,
     Bell,
     CutText(String),
+    /// The link dropped and attempt number `attempt` is about to start.
+    Reconnecting {
+        attempt: u32,
+        error: Error,
+    },
+    Reconnected,
     Disconnected(Option<Error>),
 }
 
+/// Byte stream an RFB session runs over: TCP, TLS or an SSH channel.
+pub trait Transport: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Transport for T {}
+
+type BoxedTransport = Box<dyn Transport>;
+type Dialer =
+    Box<dyn Fn() -> Pin<Box<dyn Future<Output = std::io::Result<BoxedTransport>> + Send>> + Send + Sync>;
+type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
+
 pub struct Session {
     pub name: String,
+    /// Security type in use, e.g. "VNC" or "VeNCrypt X509Vnc".
+    pub security: String,
     pub framebuffer: Arc<Mutex<Framebuffer>>,
+    /// Shape of the remote cursor; `None` until the server sends one.
+    pub cursor: Arc<Mutex<Option<Cursor>>>,
+    rect_counts: Arc<Mutex<BTreeMap<i32, u64>>>,
     input: mpsc::UnboundedSender<Vec<u8>>,
+    // Dropping the session drops this sender, which stops the session task.
+    _shutdown: oneshot::Sender<()>,
 }
 
 impl Session {
-    /// Queues an input event; silently dropped once the session has ended,
-    /// which the caller learns through `Event::Disconnected`.
+    /// Queues an input event; dropped while reconnecting or once the session
+    /// has ended, which the caller learns through `Event`.
     pub fn send(&self, input: Input) {
         let _ = self.input.send(encode_input(&input));
     }
+
+    /// Rectangles received so far per encoding number, including
+    /// pseudo-encodings.
+    pub fn rect_counts(&self) -> Vec<(i32, u64)> {
+        let counts = self.rect_counts.lock().expect("rect counts lock poisoned");
+        counts.iter().map(|(&code, &count)| (code, count)).collect()
+    }
 }
 
-/// Performs the RFB handshake over `stream` and spawns the session tasks on
-/// the current Tokio runtime. `on_event` runs on a runtime thread.
-pub async fn connect<S, F>(mut stream: S, config: Config, on_event: F) -> Result<Session, Error>
+#[derive(Clone)]
+struct Shared {
+    framebuffer: Arc<Mutex<Framebuffer>>,
+    cursor: Arc<Mutex<Option<Cursor>>>,
+    rect_counts: Arc<Mutex<BTreeMap<i32, u64>>>,
+}
+
+struct Handshake {
+    transport: BoxedTransport,
+    width: u16,
+    height: u16,
+    name: String,
+    security: String,
+}
+
+/// Performs the RFB handshake over `stream` and spawns the session task on
+/// the current Tokio runtime. `on_event` runs on a runtime thread. The
+/// session ends when the connection drops.
+pub async fn connect<S, F>(stream: S, config: Config, on_event: F) -> Result<Session, Error>
 where
-    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    S: Transport + 'static,
     F: Fn(Event) + Send + Sync + 'static,
 {
+    let handshake = handshake(Box::new(stream), &config).await?;
+    Ok(start(handshake, None, config, ReconnectPolicy::default(), Arc::new(on_event)))
+}
+
+/// Like `connect`, but opens the stream with `dial` and, when the link drops,
+/// dials again with backoff until it is back or the session is dropped.
+/// Errors of the first attempt are returned; later ones arrive as events.
+pub async fn connect_with_reconnect<D, Fut, S, F>(
+    dial: D,
+    config: Config,
+    policy: ReconnectPolicy,
+    on_event: F,
+) -> Result<Session, Error>
+where
+    D: Fn() -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = std::io::Result<S>> + Send + 'static,
+    S: Transport + 'static,
+    F: Fn(Event) + Send + Sync + 'static,
+{
+    let dialer: Dialer = Box::new(move || {
+        let attempt = dial();
+        Box::pin(async move { attempt.await.map(|stream| Box::new(stream) as BoxedTransport) })
+    });
+    let handshake = handshake(dialer().await?, &config).await?;
+    Ok(start(handshake, Some(dialer), config, policy, Arc::new(on_event)))
+}
+
+fn start(
+    handshake: Handshake,
+    dialer: Option<Dialer>,
+    config: Config,
+    policy: ReconnectPolicy,
+    on_event: EventSink,
+) -> Session {
+    let shared = Shared {
+        framebuffer: Arc::new(Mutex::new(Framebuffer::new(handshake.width, handshake.height))),
+        cursor: Arc::new(Mutex::new(None)),
+        rect_counts: Arc::new(Mutex::new(BTreeMap::new())),
+    };
+    let (input_tx, input_rx) = mpsc::unbounded_channel();
+    let (shutdown_tx, shutdown_rx) = oneshot::channel();
+    let session = Session {
+        name: handshake.name.clone(),
+        security: handshake.security.clone(),
+        framebuffer: Arc::clone(&shared.framebuffer),
+        cursor: Arc::clone(&shared.cursor),
+        rect_counts: Arc::clone(&shared.rect_counts),
+        input: input_tx,
+        _shutdown: shutdown_tx,
+    };
+    tokio::spawn(supervise(handshake, dialer, config, policy, shared, input_rx, on_event, shutdown_rx));
+    session
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn supervise(
+    mut current: Handshake,
+    dialer: Option<Dialer>,
+    config: Config,
+    policy: ReconnectPolicy,
+    shared: Shared,
+    mut input: mpsc::UnboundedReceiver<Vec<u8>>,
+    on_event: EventSink,
+    mut shutdown: oneshot::Receiver<()>,
+) {
+    loop {
+        let result = tokio::select! {
+            result = run_connection(current, &config, policy.dead_after, &shared, &mut input, on_event.as_ref()) => result,
+            _ = &mut shutdown => return,
+        };
+        let error = match result {
+            // The input channel closed: the session was dropped.
+            Ok(()) => return,
+            Err(error) => error,
+        };
+        let Some(dial) = &dialer else {
+            on_event(Event::Disconnected(Some(error)));
+            return;
+        };
+        if !error.is_transient() {
+            on_event(Event::Disconnected(Some(error)));
+            return;
+        }
+
+        let mut delay = policy.first_delay;
+        let mut last_error = error;
+        let mut attempt = 0u32;
+        current = loop {
+            attempt += 1;
+            on_event(Event::Reconnecting { attempt, error: last_error });
+            tokio::select! {
+                _ = tokio::time::sleep(delay) => {}
+                _ = &mut shutdown => return,
+            }
+            // Keys typed while the link was down would land in whatever has
+            // focus by now; drop them.
+            while input.try_recv().is_ok() {}
+            let attempt_result = tokio::select! {
+                result = tokio::time::timeout(policy.attempt_timeout, async {
+                    handshake(dial().await?, &config).await
+                }) => result,
+                _ = &mut shutdown => return,
+            };
+            match attempt_result {
+                Ok(Ok(reconnected)) => break reconnected,
+                Ok(Err(error)) if !error.is_transient() => {
+                    on_event(Event::Disconnected(Some(error)));
+                    return;
+                }
+                Ok(Err(error)) => last_error = error,
+                Err(_) => last_error = Error::Timeout,
+            }
+            delay = (delay * 2).min(policy.max_delay);
+        };
+        on_event(Event::Reconnected);
+    }
+}
+
+async fn handshake(mut stream: BoxedTransport, config: &Config) -> Result<Handshake, Error> {
     let minor = negotiate_version(&mut stream).await?;
-    authenticate(&mut stream, minor, config.password.as_deref()).await?;
+    let (mut stream, security) = authenticate(stream, minor, config).await?;
 
     stream.write_u8(u8::from(config.shared)).await?;
+    stream.flush().await?;
     let width = stream.read_u16().await?;
     let height = stream.read_u16().await?;
     let mut server_format = [0u8; 16];
     stream.read_exact(&mut server_format).await?;
     let name = read_string(&mut stream).await?;
-
-    let framebuffer = Arc::new(Mutex::new(Framebuffer::new(width, height)));
-    let (reader, writer) = tokio::io::split(stream);
-    let (tx, rx) = mpsc::unbounded_channel();
-
-    let mut setup = vec![0u8, 0, 0, 0];
-    setup.extend_from_slice(&PIXEL_FORMAT);
-    let encodings = [ENCODING_COPY_RECT, ENCODING_RAW, ENCODING_DESKTOP_SIZE];
-    setup.extend_from_slice(&[2, 0]);
-    setup.extend_from_slice(&(encodings.len() as u16).to_be_bytes());
-    for encoding in encodings {
-        setup.extend_from_slice(&encoding.to_be_bytes());
-    }
-    setup.extend_from_slice(&update_request(false, width, height));
-    tx.send(setup).expect("receiver is alive until the writer task starts");
-
-    let on_event = Arc::new(on_event);
-    tokio::spawn(write_loop(writer, rx));
-    tokio::spawn({
-        let framebuffer = Arc::clone(&framebuffer);
-        let tx = tx.clone();
-        let on_event = Arc::clone(&on_event);
-        async move {
-            let error = read_loop(reader, &framebuffer, &tx, on_event.as_ref()).await.err();
-            on_event(Event::Disconnected(error));
-        }
-    });
-
-    Ok(Session { name, framebuffer, input: tx })
+    Ok(Handshake { transport: stream, width, height, name, security })
 }
 
 async fn negotiate_version<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S) -> Result<u8, Error> {
@@ -147,30 +340,35 @@ async fn negotiate_version<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S) ->
     Ok(minor)
 }
 
-async fn authenticate<S: AsyncRead + AsyncWrite + Unpin>(
-    stream: &mut S,
+async fn authenticate(
+    mut stream: BoxedTransport,
     minor: u8,
-    password: Option<&str>,
-) -> Result<(), Error> {
+    config: &Config,
+) -> Result<(BoxedTransport, String), Error> {
     let security = if minor == 3 {
         let chosen = stream.read_u32().await?;
         if chosen == 0 {
-            return Err(Error::Refused(read_string(stream).await?));
+            return Err(Error::Refused(read_string(&mut stream).await?));
         }
         u8::try_from(chosen).map_err(|_| Error::Protocol(format!("security type {chosen}")))?
     } else {
         let count = stream.read_u8().await?;
         if count == 0 {
-            return Err(Error::Refused(read_string(stream).await?));
+            return Err(Error::Refused(read_string(&mut stream).await?));
         }
         let mut offered = vec![0u8; usize::from(count)];
         stream.read_exact(&mut offered).await?;
-        let chosen = if offered.contains(&SECURITY_NONE) {
-            SECURITY_NONE
-        } else if offered.contains(&SECURITY_VNC) {
-            SECURITY_VNC
+        // VeNCrypt is the only type that encrypts, but without a CA only its
+        // TLS subtypes are possible, and TigerVNC and x11vnc run those with
+        // anonymous Diffie-Hellman, which rustls does not implement. Their
+        // default "TLSVnc,VncAuth" must still connect, through VncAuth.
+        let preference = if config.tls.ca_pem.is_some() {
+            [SECURITY_VENCRYPT, SECURITY_NONE, SECURITY_VNC]
         } else {
-            return Err(Error::NoSupportedSecurity(offered));
+            [SECURITY_NONE, SECURITY_VNC, SECURITY_VENCRYPT]
+        };
+        let Some(chosen) = preference.into_iter().find(|kind| offered.contains(kind)) else {
+            return Err(Error::NoSupportedSecurity(offered.into_iter().map(u32::from).collect()));
         };
         stream.write_u8(chosen).await?;
         chosen
@@ -180,22 +378,43 @@ async fn authenticate<S: AsyncRead + AsyncWrite + Unpin>(
         SECURITY_NONE => {
             // 3.3 and 3.7 send no SecurityResult for type None.
             if minor == 8 {
-                check_security_result(stream, minor).await?;
+                check_security_result(&mut stream, minor).await?;
             }
+            Ok((stream, "None".into()))
         }
         SECURITY_VNC => {
-            let password = password.ok_or(Error::PasswordRequired)?;
-            let mut challenge = [0u8; 16];
-            stream.read_exact(&mut challenge).await?;
-            stream.write_all(&vnc_auth_response(password, &challenge)).await?;
-            check_security_result(stream, minor).await?;
+            vnc_auth(&mut stream, config.password.as_deref()).await?;
+            check_security_result(&mut stream, minor).await?;
+            Ok((stream, "VNC".into()))
         }
-        other => return Err(Error::NoSupportedSecurity(vec![other])),
+        SECURITY_VENCRYPT => {
+            let (stream, subtype) = vencrypt::negotiate(stream, config).await?;
+            let mut stream = stream;
+            check_security_result(&mut stream, minor).await?;
+            Ok((stream, format!("VeNCrypt {subtype}")))
+        }
+        other => Err(Error::NoSupportedSecurity(vec![u32::from(other)])),
     }
+}
+
+/// DES challenge-response of security type 2, also used inside VeNCrypt.
+pub(crate) async fn vnc_auth<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    password: Option<&str>,
+) -> Result<(), Error> {
+    let password = password.ok_or(Error::PasswordRequired)?;
+    let mut challenge = [0u8; 16];
+    stream.read_exact(&mut challenge).await?;
+    stream.write_all(&vnc_auth_response(password, &challenge)).await?;
+    stream.flush().await?;
     Ok(())
 }
 
-async fn check_security_result<S: AsyncRead + Unpin>(stream: &mut S, minor: u8) -> Result<(), Error> {
+async fn check_security_result<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    minor: u8,
+) -> Result<(), Error> {
+    stream.flush().await?;
     if stream.read_u32().await? == 0 {
         return Ok(());
     }
@@ -218,11 +437,35 @@ fn latin1_to_string(bytes: &[u8]) -> String {
     bytes.iter().map(|&byte| char::from(byte)).collect()
 }
 
-fn update_request(incremental: bool, width: u16, height: u16) -> Vec<u8> {
-    let mut message = vec![3, u8::from(incremental), 0, 0, 0, 0];
-    message.extend_from_slice(&width.to_be_bytes());
-    message.extend_from_slice(&height.to_be_bytes());
+fn update_request(incremental: bool, rect: Rect) -> Vec<u8> {
+    let mut message = vec![3, u8::from(incremental)];
+    for value in [rect.x, rect.y, rect.width, rect.height] {
+        message.extend_from_slice(&value.to_be_bytes());
+    }
     message
+}
+
+fn setup_messages(config: &Config, width: u16, height: u16) -> Vec<u8> {
+    let mut setup = vec![0u8, 0, 0, 0];
+    setup.extend_from_slice(&PIXEL_FORMAT);
+
+    let preferred =
+        if config.encodings.is_empty() { &Encoding::DEFAULT_ORDER[..] } else { &config.encodings[..] };
+    let mut encodings: Vec<i32> = preferred.iter().map(|encoding| encoding.code()).collect();
+    encodings.extend([enc::EXTENDED_DESKTOP_SIZE, enc::DESKTOP_SIZE, enc::CURSOR, enc::LAST_RECT]);
+    if let Some(quality) = config.jpeg_quality {
+        encodings.push(enc::JPEG_QUALITY_0 + i32::from(quality.min(9)));
+    }
+    if let Some(level) = config.compress_level {
+        encodings.push(enc::COMPRESS_LEVEL_0 + i32::from(level.min(9)));
+    }
+    setup.extend_from_slice(&[2, 0]);
+    setup.extend_from_slice(&(encodings.len() as u16).to_be_bytes());
+    for encoding in encodings {
+        setup.extend_from_slice(&encoding.to_be_bytes());
+    }
+    setup.extend_from_slice(&update_request(false, Rect { x: 0, y: 0, width, height }));
+    setup
 }
 
 fn encode_input(input: &Input) -> Vec<u8> {
@@ -249,32 +492,143 @@ fn encode_input(input: &Input) -> Vec<u8> {
     }
 }
 
-async fn write_loop<S: AsyncWrite>(mut writer: WriteHalf<S>, mut rx: mpsc::UnboundedReceiver<Vec<u8>>) {
-    while let Some(message) = rx.recv().await {
-        if writer.write_all(&message).await.is_err() {
-            break;
+/// Runs one connection until it fails or the input channel closes (`Ok`).
+async fn run_connection(
+    handshake: Handshake,
+    config: &Config,
+    dead_after: Duration,
+    shared: &Shared,
+    input: &mut mpsc::UnboundedReceiver<Vec<u8>>,
+    on_event: &(dyn Fn(Event) + Send + Sync),
+) -> Result<(), Error> {
+    let (width, height) = (handshake.width, handshake.height);
+    {
+        let mut fb = shared.framebuffer.lock().expect("framebuffer lock poisoned");
+        // After a reconnect to the same screen, keep showing the old picture
+        // until the full update arrives.
+        if fb.width() != width || fb.height() != height {
+            fb.resize(width, height);
+        }
+    }
+
+    let started = Instant::now();
+    let last_received = Arc::new(AtomicU64::new(0));
+    let (reader, mut writer) = tokio::io::split(handshake.transport);
+    let mut reader = BufReader::with_capacity(
+        256 * 1024,
+        Watched { inner: reader, started, last_received: Arc::clone(&last_received) },
+    );
+    let (requests_tx, mut requests_rx) = mpsc::unbounded_channel();
+    requests_tx.send(setup_messages(config, width, height)).expect("receiver is alive");
+
+    let mut decoders = Decoders { zrle: Zrle::new(), tight: Tight::new() };
+    tokio::select! {
+        result = read_loop(&mut reader, shared, &mut decoders, &requests_tx, on_event) => result,
+        result = write_loop(&mut writer, &mut requests_rx, input) => result,
+        error = watchdog(started, &last_received, &requests_tx, dead_after) => Err(error),
+    }
+}
+
+/// Reader wrapper that records when bytes last arrived, for the watchdog.
+struct Watched<R> {
+    inner: R,
+    started: Instant,
+    last_received: Arc<AtomicU64>,
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for Watched<R> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let before = buf.filled().len();
+        let result = Pin::new(&mut self.inner).poll_read(cx, buf);
+        if matches!(result, Poll::Ready(Ok(()))) && buf.filled().len() > before {
+            let elapsed = self.started.elapsed().as_millis() as u64;
+            self.last_received.store(elapsed, Ordering::Relaxed);
+        }
+        result
+    }
+}
+
+async fn watchdog(
+    started: Instant,
+    last_received: &AtomicU64,
+    requests: &mpsc::UnboundedSender<Vec<u8>>,
+    dead_after: Duration,
+) -> Error {
+    let probe_after = dead_after / 3;
+    let mut ticker = tokio::time::interval(Duration::from_millis(100).min(probe_after));
+    let mut probed_after = None;
+    loop {
+        ticker.tick().await;
+        let last = last_received.load(Ordering::Relaxed);
+        let silence = started.elapsed().saturating_sub(Duration::from_millis(last));
+        if silence >= dead_after {
+            return Error::Timeout;
+        }
+        // A non-incremental request must be answered even when nothing on
+        // the screen changed, so one pixel proves the link is alive.
+        if silence >= probe_after && probed_after != Some(last) {
+            let _ = requests.send(update_request(false, Rect { x: 0, y: 0, width: 1, height: 1 }));
+            probed_after = Some(last);
         }
     }
 }
 
-async fn read_loop<S: AsyncRead>(
-    mut reader: ReadHalf<S>,
-    framebuffer: &Mutex<Framebuffer>,
-    tx: &mpsc::UnboundedSender<Vec<u8>>,
+async fn write_loop<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    requests: &mut mpsc::UnboundedReceiver<Vec<u8>>,
+    input: &mut mpsc::UnboundedReceiver<Vec<u8>>,
+) -> Result<(), Error> {
+    loop {
+        let message = tokio::select! {
+            biased;
+            Some(message) = requests.recv() => message,
+            message = input.recv() => match message {
+                Some(message) => message,
+                None => return Ok(()),
+            },
+        };
+        writer.write_all(&message).await?;
+        writer.flush().await?;
+    }
+}
+
+struct Decoders {
+    zrle: Zrle,
+    tight: Tight,
+}
+
+#[derive(Default)]
+struct UpdateOutcome {
+    resized: bool,
+    cursor_changed: bool,
+}
+
+async fn read_loop<R: AsyncRead + Unpin>(
+    reader: &mut R,
+    shared: &Shared,
+    decoders: &mut Decoders,
+    requests: &mpsc::UnboundedSender<Vec<u8>>,
     on_event: &(dyn Fn(Event) + Send + Sync),
 ) -> Result<(), Error> {
     loop {
         match reader.read_u8().await? {
             0 => {
-                read_framebuffer_update(&mut reader, framebuffer).await?;
+                let outcome = read_framebuffer_update(reader, shared, decoders).await?;
                 on_event(Event::FramebufferUpdated);
+                if outcome.cursor_changed {
+                    on_event(Event::CursorChanged);
+                }
                 let (width, height) = {
-                    let fb = framebuffer.lock().expect("framebuffer lock poisoned");
+                    let fb = shared.framebuffer.lock().expect("framebuffer lock poisoned");
                     (fb.width(), fb.height())
                 };
-                if tx.send(update_request(true, width, height)).is_err() {
-                    return Ok(());
-                }
+                let full = Rect { x: 0, y: 0, width, height };
+                // After a resize the new area is blank, so ask for all of it.
+                let _ = requests.send(update_request(!outcome.resized, full));
             }
             1 => {
                 let mut header = [0u8; 5];
@@ -287,7 +641,7 @@ async fn read_loop<S: AsyncRead>(
             3 => {
                 let mut padding = [0u8; 3];
                 reader.read_exact(&mut padding).await?;
-                on_event(Event::CutText(read_string(&mut reader).await?));
+                on_event(Event::CutText(read_string(reader).await?));
             }
             other => return Err(Error::Protocol(format!("unknown server message {other}"))),
         }
@@ -296,8 +650,10 @@ async fn read_loop<S: AsyncRead>(
 
 async fn read_framebuffer_update<R: AsyncRead + Unpin>(
     reader: &mut R,
-    framebuffer: &Mutex<Framebuffer>,
-) -> Result<(), Error> {
+    shared: &Shared,
+    decoders: &mut Decoders,
+) -> Result<UpdateOutcome, Error> {
+    let mut outcome = UpdateOutcome::default();
     let _padding = reader.read_u8().await?;
     let rect_count = reader.read_u16().await?;
     for _ in 0..rect_count {
@@ -308,32 +664,90 @@ async fn read_framebuffer_update<R: AsyncRead + Unpin>(
             height: reader.read_u16().await?,
         };
         let encoding = reader.read_i32().await?;
+        *shared.rect_counts.lock().expect("rect counts lock poisoned").entry(encoding).or_default() += 1;
+        let (w, h) = (usize::from(rect.width), usize::from(rect.height));
+        let framebuffer = &shared.framebuffer;
+
         match encoding {
-            ENCODING_RAW => {
-                let mut pixels = vec![0u8; usize::from(rect.width) * usize::from(rect.height) * 4];
+            enc::RAW => {
+                ensure_inside(framebuffer, rect)?;
+                let mut pixels = vec![0u8; w * h * 4];
                 reader.read_exact(&mut pixels).await?;
-                let mut fb = framebuffer.lock().expect("framebuffer lock poisoned");
-                ensure_inside(&fb, rect)?;
-                fb.put_bgrx(rect, &pixels);
+                lock(framebuffer).put_bgrx(rect, &pixels);
             }
-            ENCODING_COPY_RECT => {
+            enc::COPY_RECT => {
                 let src_x = reader.read_u16().await?;
                 let src_y = reader.read_u16().await?;
-                let mut fb = framebuffer.lock().expect("framebuffer lock poisoned");
-                ensure_inside(&fb, rect)?;
-                ensure_inside(&fb, Rect { x: src_x, y: src_y, ..rect })?;
-                fb.copy_rect(rect, src_x, src_y);
+                ensure_inside(framebuffer, rect)?;
+                ensure_inside(framebuffer, Rect { x: src_x, y: src_y, ..rect })?;
+                lock(framebuffer).copy_rect(rect, src_x, src_y);
             }
-            ENCODING_DESKTOP_SIZE => {
-                framebuffer.lock().expect("framebuffer lock poisoned").resize(rect.width, rect.height);
+            enc::HEXTILE => {
+                ensure_inside(framebuffer, rect)?;
+                let rgba = hextile::read(reader, w, h).await?;
+                lock(framebuffer).put_rgba(rect, &rgba);
             }
+            enc::ZRLE => {
+                ensure_inside(framebuffer, rect)?;
+                let rgba = decoders.zrle.read(reader, w, h).await?;
+                lock(framebuffer).put_rgba(rect, &rgba);
+            }
+            enc::TIGHT => {
+                ensure_inside(framebuffer, rect)?;
+                match decoders.tight.read(reader, w, h).await? {
+                    TightRect::Pixels(rgba) => lock(framebuffer).put_rgba(rect, &rgba),
+                    TightRect::Fill(color) => lock(framebuffer).fill(rect, color),
+                }
+            }
+            enc::DESKTOP_SIZE => {
+                lock(framebuffer).resize(rect.width, rect.height);
+                outcome.resized = true;
+            }
+            enc::EXTENDED_DESKTOP_SIZE => {
+                let count = usize::from(reader.read_u8().await?);
+                let mut padding = [0u8; 3];
+                reader.read_exact(&mut padding).await?;
+                let mut entries = vec![0u8; count * 16];
+                reader.read_exact(&mut entries).await?;
+                // x is the reason and y the status; a non-zero status
+                // answers a resize request this client never sends.
+                if rect.y == 0 {
+                    let screens = entries.chunks_exact(16).map(parse_screen).collect();
+                    let mut fb = lock(framebuffer);
+                    if fb.width() != rect.width || fb.height() != rect.height {
+                        fb.resize(rect.width, rect.height);
+                        outcome.resized = true;
+                    }
+                    fb.set_screens(screens);
+                }
+            }
+            enc::CURSOR => {
+                let shape = cursor::read(reader, rect.width, rect.height, rect.x, rect.y).await?;
+                let visible = rect.width > 0 && rect.height > 0;
+                *shared.cursor.lock().expect("cursor lock poisoned") = visible.then_some(shape);
+                outcome.cursor_changed = true;
+            }
+            enc::LAST_RECT => break,
             other => return Err(Error::Protocol(format!("unrequested encoding {other}"))),
         }
     }
-    Ok(())
+    Ok(outcome)
 }
 
-fn ensure_inside(fb: &Framebuffer, rect: Rect) -> Result<(), Error> {
+fn parse_screen(entry: &[u8]) -> Screen {
+    let u16_at = |at: usize| u16::from_be_bytes([entry[at], entry[at + 1]]);
+    Screen {
+        id: u32::from_be_bytes([entry[0], entry[1], entry[2], entry[3]]),
+        rect: Rect { x: u16_at(4), y: u16_at(6), width: u16_at(8), height: u16_at(10) },
+    }
+}
+
+fn lock(framebuffer: &Mutex<Framebuffer>) -> std::sync::MutexGuard<'_, Framebuffer> {
+    framebuffer.lock().expect("framebuffer lock poisoned")
+}
+
+fn ensure_inside(framebuffer: &Mutex<Framebuffer>, rect: Rect) -> Result<(), Error> {
+    let fb = lock(framebuffer);
     if fb.contains(rect) {
         Ok(())
     } else {

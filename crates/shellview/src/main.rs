@@ -85,8 +85,11 @@ impl ShellView {
                 return;
             }
         };
-        let config =
-            Config { password: (!self.password.is_empty()).then(|| self.password.clone()), shared: true };
+        let config = Config {
+            password: (!self.password.is_empty()).then(|| self.password.clone()),
+            shared: true,
+            ..Config::default()
+        };
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         self.state = State::Connecting;
@@ -141,7 +144,13 @@ impl ShellView {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Title("ShellView".into()));
                     }
                 }
-                Message::Session(Event::FramebufferUpdated | Event::Bell) => {}
+                Message::Session(
+                    Event::FramebufferUpdated
+                    | Event::Bell
+                    | Event::CursorChanged
+                    | Event::Reconnecting { .. }
+                    | Event::Reconnected,
+                ) => {}
             }
         }
     }
