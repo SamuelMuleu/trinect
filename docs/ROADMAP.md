@@ -16,4 +16,6 @@ Todo o escopo de [VISAO.md](VISAO.md) entra na v0.1. As fases abaixo são marcos
 
 ## Ordem de execução
 
-O catálogo, o cofre, o formulário de conexão, as colunas minimizáveis e a tela de configurações da fase 5 foram feitos antes das fases 3 e 4, em 22/11/2026, para o app abrir na lista de conexões em vez do formulário de endereço. As colunas SFTP e SSH aparecem quando marcadas na conexão e ficam vazias até as fases 4 e 3. Da fase 5 falta verificar o cofre no Windows (Credential Manager).
+O catálogo, o cofre, o formulário de conexão, as colunas minimizáveis e a tela de configurações da fase 5 foram feitos antes das fases 3 e 4, em 22/11/2026, para o app abrir na lista de conexões em vez do formulário de endereço. A coluna SFTP aparece quando marcada na conexão e fica vazia até a fase 4. Da fase 5 falta verificar o cofre no Windows (Credential Manager).
+
+A fase 3 ficou pronta em 22/11/2026. Fora dela: relatório de mouse ao programa remoto (cliques e roda em `htop` ou `vim` com `mouse=a`; a roda já rola o `less` e o `vim` sem ele), itálico e ligaduras de fonte.

@@ -57,5 +57,6 @@ SFTP, terminais e o túnel do VNC compartilham uma única conexão SSH.
 ## Limitações conhecidas
 
 - VeNCrypt sem certificado (TLSNone, TLSVnc, TLSPlain) não é suportado; o cliente cai para None ou VNC auth, ou usa o túnel SSH.
-- SFTP seguir o terminal depende de o shell remoto emitir OSC 7.
+- SFTP seguir o terminal depende de o shell remoto emitir OSC 7; o bash dos PDVs Econect não emite.
+- O terminal não repassa cliques do mouse a programas remotos; a roda vira setas na tela alternativa.
 - Instalador Windows sem certificado de assinatura de código gera alerta do SmartScreen.
