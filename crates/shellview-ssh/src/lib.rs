@@ -6,6 +6,7 @@
 
 mod agent;
 pub mod known_hosts;
+pub mod sftp;
 mod shell;
 
 use std::future::Future;
@@ -22,6 +23,7 @@ use tokio::net::TcpStream;
 use tokio::sync::Mutex;
 
 pub use known_hosts::HostKeyStatus;
+pub use sftp::{Entry, EntryKind, Sftp, Stamp};
 pub use shell::{PtySize, ShellReader, ShellWriter};
 
 /// A byte stream to a TCP port reached from the SSH server, without a local
@@ -34,6 +36,8 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("SSH: {0}")]
     Ssh(#[from] russh::Error),
+    #[error("SFTP: {0}")]
+    Sftp(#[from] russh_sftp::client::error::Error),
     #[error("chave: {0}")]
     Key(#[from] russh::keys::Error),
     #[error("a chave privada pede frase-senha")]
@@ -61,7 +65,12 @@ impl Error {
     /// Whether trying again later may work: network trouble, as opposed to
     /// a refused host key or login, or a key that needs a passphrase.
     pub fn is_retryable(&self) -> bool {
-        matches!(self, Error::Io(_) | Error::Ssh(_) | Error::Timeout(_) | Error::Refused(_))
+        match self {
+            // A status reply is the server's answer, such as permission denied.
+            Error::Sftp(russh_sftp::client::error::Error::Status(_)) => false,
+            Error::Io(_) | Error::Ssh(_) | Error::Timeout(_) | Error::Refused(_) | Error::Sftp(_) => true,
+            _ => false,
+        }
     }
 }
 
