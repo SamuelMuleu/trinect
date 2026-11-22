@@ -1,0 +1,19 @@
+[package]
+name = "shellview-ssh"
+description = "SSH connection, authentication and tunnels used by ShellView"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tokio.workspace = true
+thiserror.workspace = true
+# ring instead of the default aws-lc-rs, as in shellview-rfb: no C toolchain
+# or NASM on Windows.
+russh = { version = "0.65", default-features = false, features = ["ring", "rsa", "flate2"] }
+
+[dev-dependencies]
+shellview-rfb.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

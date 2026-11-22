@@ -1,0 +1,129 @@
+//! Connection, authentication, host keys and tunnels against an in-process
+//! russh server.
+
+mod common;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use common::*;
+use russh::MethodKind;
+use shellview_ssh::{Config, Connection, Error, Link};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+#[tokio::test]
+async fn password_auth_and_tunnel() {
+    let port = start_server("host_a", ALL_METHODS).await;
+    let echo = start_echo().await;
+    let dir = TempDir::new("password");
+    let config = Config { password: Some(PASSWORD.into()), ..config(port, &dir) };
+    let connection = Connection::open(&config, accept_all()).await.unwrap();
+    assert_echo(&connection, echo).await;
+    // Channels are independent: a second tunnel on the same connection.
+    assert_echo(&connection, echo).await;
+}
+
+#[tokio::test]
+async fn keyboard_interactive_when_password_is_disabled() {
+    let port = start_server("host_a", &[MethodKind::PublicKey, MethodKind::KeyboardInteractive]).await;
+    let dir = TempDir::new("kbd");
+    let config = Config { password: Some(PASSWORD.into()), ..config(port, &dir) };
+    Connection::open(&config, accept_all()).await.unwrap();
+}
+
+#[tokio::test]
+async fn wrong_password_lists_what_was_tried() {
+    let port = start_server("host_a", ALL_METHODS).await;
+    let dir = TempDir::new("wrong");
+    let config = Config { password: Some("errada".into()), ..config(port, &dir) };
+    let error = Connection::open(&config, accept_all()).await.err().unwrap();
+    let Error::AuthFailed { tried, .. } = &error else { panic!("{error}") };
+    assert_eq!(tried, &["senha recusada", "keyboard-interactive recusado"]);
+}
+
+#[tokio::test]
+async fn key_files_of_each_type() {
+    let port = start_server("host_a", ALL_METHODS).await;
+    let dir = TempDir::new("keys");
+    for (name, passphrase) in [
+        ("id_ed25519", None),
+        ("id_ed25519_pass", Some(PASSPHRASE)),
+        ("id_rsa", None),
+        ("id_rsa_pem", None),
+        ("id_ecdsa_pass", Some(PASSPHRASE)),
+    ] {
+        let config = Config {
+            key_file: Some(fixture(name)),
+            key_passphrase: passphrase.map(String::from),
+            ..config(port, &dir)
+        };
+        if let Err(error) = Connection::open(&config, accept_all()).await {
+            panic!("{name}: {error}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn encrypted_key_without_passphrase_asks_for_it() {
+    let port = start_server("host_a", ALL_METHODS).await;
+    let dir = TempDir::new("needs-pass");
+    let config = Config { key_file: Some(fixture("id_ed25519_pass")), ..config(port, &dir) };
+    let error = Connection::open(&config, accept_all()).await.err().unwrap();
+    assert!(matches!(error, Error::KeyNeedsPassphrase), "{error}");
+}
+
+#[tokio::test]
+async fn host_key_is_asked_once_and_refused_when_it_changes() {
+    let dir = TempDir::new("host-key");
+    let asked = Arc::new(AtomicUsize::new(0));
+
+    let port = start_server("host_a", ALL_METHODS).await;
+    let config = Config { password: Some(PASSWORD.into()), ..config(port, &dir) };
+    let refused = Connection::open(&config, prompt(false, Arc::clone(&asked))).await.err().unwrap();
+    assert!(matches!(refused, Error::HostKeyRejected(_)), "{refused}");
+    Connection::open(&config, prompt(true, Arc::clone(&asked))).await.unwrap();
+    Connection::open(&config, prompt(true, Arc::clone(&asked))).await.unwrap();
+    assert_eq!(asked.load(Ordering::Relaxed), 2);
+    let recorded = std::fs::read_to_string(&config.known_hosts).unwrap();
+    assert!(recorded.trim_start().starts_with(&format!("[127.0.0.1]:{port} ssh-ed25519 ")), "{recorded}");
+
+    // Another server answering on the same host and port.
+    let other_port = start_server("host_b", ALL_METHODS).await;
+    std::fs::write(&config.known_hosts, recorded.replace(&format!(":{port} "), &format!(":{other_port} ")))
+        .unwrap();
+    let config = Config { port: other_port, ..config };
+    let changed = Connection::open(&config, prompt(true, Arc::clone(&asked))).await.err().unwrap();
+    assert!(matches!(changed, Error::HostKeyChanged { .. }), "{changed}");
+    assert_eq!(asked.load(Ordering::Relaxed), 2);
+}
+
+#[tokio::test]
+async fn link_reuses_and_replaces_the_connection() {
+    let port = start_server("host_a", ALL_METHODS).await;
+    let echo = start_echo().await;
+    let dir = TempDir::new("link");
+    let config = Config { password: Some(PASSWORD.into()), ..config(port, &dir) };
+    let link = Link::new(config, accept_all());
+
+    let first = link.connection().await.unwrap();
+    let again = link.connection().await.unwrap();
+    assert!(first.same_as(&again));
+    let mut tunnel = link.tunnel("127.0.0.1", echo, Duration::from_secs(1)).await.unwrap();
+    tunnel.write_all(b"x").await.unwrap();
+    let mut byte = [0u8; 1];
+    tunnel.read_exact(&mut byte).await.unwrap();
+
+    first.close().await;
+    // The session task ends shortly after the disconnect is sent.
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while !first.is_closed() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let replaced = link.connection().await.unwrap();
+    assert!(!replaced.same_as(&first));
+    assert_echo(&replaced, echo).await;
+}

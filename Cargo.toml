@@ -11,5 +11,6 @@ rust-version = "1.89"
 
 [workspace.dependencies]
 shellview-rfb = { path = "crates/shellview-rfb" }
+shellview-ssh = { path = "crates/shellview-ssh" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
 thiserror = "2.0"

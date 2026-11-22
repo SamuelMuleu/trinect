@@ -1,0 +1,373 @@
+//! SSH client for ShellView, independent of any GUI toolkit.
+//!
+//! One [`Connection`] per host carries the VNC tunnel, the terminals and SFTP
+//! as separate channels. [`Link`] keeps that connection alive across network
+//! drops for all of them.
+
+mod agent;
+pub mod known_hosts;
+
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use russh::client::{self, AuthResult, Handle, KeyboardInteractiveAuthResponse, Msg};
+use russh::keys::{Algorithm, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
+use russh::{ChannelStream, MethodKind, MethodSet};
+use tokio::net::TcpStream;
+use tokio::sync::Mutex;
+
+pub use known_hosts::HostKeyStatus;
+
+/// A byte stream to a TCP port reached from the SSH server, without a local
+/// listening socket.
+pub type Tunnel = ChannelStream<Msg>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+    #[error("SSH: {0}")]
+    Ssh(#[from] russh::Error),
+    #[error("chave: {0}")]
+    Key(#[from] russh::keys::Error),
+    #[error("a chave privada pede frase-senha")]
+    KeyNeedsPassphrase,
+    #[error("tempo esgotado ao conectar em {0}")]
+    Timeout(String),
+    #[error(
+        "a chave do host {host} mudou: oferecida {offered}, registrada {}; conexão recusada",
+        recorded.join(", ")
+    )]
+    HostKeyChanged { host: String, offered: String, recorded: Vec<String> },
+    #[error("chave do host {0} recusada")]
+    HostKeyRejected(String),
+    #[error("certificado de host não suportado")]
+    HostCertificate,
+    #[error("sem arquivo known_hosts: defina HOME ou APPDATA")]
+    NoKnownHostsPath,
+    #[error("autenticação recusada para {user}; tentado: {}", tried.join("; "))]
+    AuthFailed { user: String, tried: Vec<String> },
+}
+
+/// Credentials are tried in this order: agent, key file, password (also
+/// answered to keyboard-interactive prompts, which PAM-only servers use).
+#[derive(Clone)]
+pub struct Config {
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    pub password: Option<String>,
+    pub key_file: Option<PathBuf>,
+    pub key_passphrase: Option<String>,
+    pub use_agent: bool,
+    pub known_hosts: PathBuf,
+    /// Covers TCP connect, key exchange and authentication, but not the time
+    /// the user takes to answer the host key question.
+    pub connect_timeout: Duration,
+}
+
+impl Config {
+    /// Port 22, agent on, ShellView's own `known_hosts`.
+    pub fn new(host: impl Into<String>, user: impl Into<String>) -> Result<Self, Error> {
+        Ok(Self {
+            host: host.into(),
+            port: 22,
+            user: user.into(),
+            password: None,
+            key_file: None,
+            key_passphrase: None,
+            use_agent: true,
+            known_hosts: known_hosts::default_path().ok_or(Error::NoKnownHostsPath)?,
+            connect_timeout: Duration::from_secs(10),
+        })
+    }
+}
+
+/// A host key seen for the first time, for the user to accept or refuse.
+#[derive(Debug, Clone)]
+pub struct UnknownHostKey {
+    pub host: String,
+    pub port: u16,
+    pub algorithm: String,
+    pub fingerprint: String,
+}
+
+/// Asks the user about an unknown host key; `true` records and accepts it.
+pub type HostKeyPrompt =
+    Arc<dyn Fn(UnknownHostKey) -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync>;
+
+struct ClientHandler {
+    host: String,
+    port: u16,
+    known_hosts: PathBuf,
+    prompt: HostKeyPrompt,
+}
+
+impl client::Handler for ClientHandler {
+    type Error = Error;
+
+    async fn check_server_key(&mut self, offered: &PublicKeyOrCertificate) -> Result<bool, Error> {
+        let PublicKeyOrCertificate::PublicKey { key, .. } = offered else {
+            return Err(Error::HostCertificate);
+        };
+        match known_hosts::check(&self.known_hosts, &self.host, self.port, key)? {
+            HostKeyStatus::Known => Ok(true),
+            HostKeyStatus::Changed { recorded } => Err(Error::HostKeyChanged {
+                host: self.host.clone(),
+                offered: known_hosts::fingerprint(key),
+                recorded,
+            }),
+            HostKeyStatus::Unknown => {
+                let question = UnknownHostKey {
+                    host: self.host.clone(),
+                    port: self.port,
+                    algorithm: key.algorithm().to_string(),
+                    fingerprint: known_hosts::fingerprint(key),
+                };
+                if (self.prompt)(question).await {
+                    known_hosts::learn(&self.known_hosts, &self.host, self.port, key)?;
+                    Ok(true)
+                } else {
+                    Err(Error::HostKeyRejected(self.host.clone()))
+                }
+            }
+        }
+    }
+}
+
+/// An authenticated SSH connection. Clones share it; it closes when the last
+/// clone is dropped or the server goes away.
+#[derive(Clone)]
+pub struct Connection {
+    handle: Arc<Handle<ClientHandler>>,
+}
+
+impl Connection {
+    pub async fn open(config: &Config, prompt: HostKeyPrompt) -> Result<Self, Error> {
+        let target = format!("{}:{}", config.host, config.port);
+        let tcp = tokio::time::timeout(
+            config.connect_timeout,
+            TcpStream::connect((config.host.as_str(), config.port)),
+        )
+        .await
+        .map_err(|_| Error::Timeout(target.clone()))??;
+        tcp.set_nodelay(true)?;
+        let ssh_config = Arc::new(client::Config {
+            // Two missed keepalives a second apart end the connection, so a
+            // dead link is noticed while the VNC watchdog is still waiting.
+            keepalive_interval: Some(Duration::from_secs(1)),
+            keepalive_max: 2,
+            nodelay: true,
+            ..client::Config::default()
+        });
+        let handler = ClientHandler {
+            host: config.host.clone(),
+            port: config.port,
+            known_hosts: config.known_hosts.clone(),
+            prompt,
+        };
+        // The host key question is asked during the handshake, so the
+        // timeout cannot cover it.
+        let mut handle = client::connect_stream(ssh_config, tcp, handler).await?;
+        tokio::time::timeout(config.connect_timeout, authenticate(&mut handle, config))
+            .await
+            .map_err(|_| Error::Timeout(target))??;
+        Ok(Self { handle: Arc::new(handle) })
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.handle.is_closed()
+    }
+
+    /// Whether both are clones of the same connection.
+    pub fn same_as(&self, other: &Connection) -> bool {
+        Arc::ptr_eq(&self.handle, &other.handle)
+    }
+
+    /// Ends the connection for every clone and channel.
+    pub async fn close(&self) {
+        // A connection that is already gone has nothing left to close.
+        let _ = self.handle.disconnect(russh::Disconnect::ByApplication, "", "en").await;
+    }
+
+    /// Opens a direct-tcpip channel to `host:port` as seen from the server.
+    pub async fn tunnel(&self, host: &str, port: u16) -> Result<Tunnel, Error> {
+        let channel = self.handle.channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0).await?;
+        Ok(channel.into_stream())
+    }
+}
+
+async fn authenticate(handle: &mut Handle<ClientHandler>, config: &Config) -> Result<(), Error> {
+    let user = config.user.as_str();
+    let mut tried = Vec::new();
+    let mut methods = MethodSet::client_supported();
+
+    if config.use_agent {
+        match agent_auth(handle, user, &mut methods).await {
+            Ok(true) => return Ok(()),
+            Ok(false) => tried.push("agent sem chave aceita".to_string()),
+            Err(reason) => tried.push(format!("agent indisponível ({reason})")),
+        }
+    }
+
+    if let Some(path) = &config.key_file {
+        let key = match russh::keys::load_secret_key(path, config.key_passphrase.as_deref()) {
+            Ok(key) => key,
+            Err(russh::keys::Error::KeyIsEncrypted) => return Err(Error::KeyNeedsPassphrase),
+            Err(error) => return Err(error.into()),
+        };
+        let hash = rsa_hash(handle, key.algorithm()).await?;
+        let result =
+            handle.authenticate_publickey(user, PrivateKeyWithHashAlg::new(Arc::new(key), hash)).await?;
+        if accepted(result, &mut methods) {
+            return Ok(());
+        }
+        tried.push(format!("chave {} recusada", path.display()));
+    }
+
+    if let Some(password) = &config.password {
+        if methods.contains(&MethodKind::Password) {
+            if accepted(handle.authenticate_password(user, password).await?, &mut methods) {
+                return Ok(());
+            }
+            tried.push("senha recusada".to_string());
+        }
+        if methods.contains(&MethodKind::KeyboardInteractive) {
+            if keyboard_interactive(handle, user, password).await? {
+                return Ok(());
+            }
+            tried.push("keyboard-interactive recusado".to_string());
+        }
+    }
+
+    if tried.is_empty() {
+        tried.push("nenhuma credencial informada".to_string());
+    }
+    Err(Error::AuthFailed { user: user.to_string(), tried })
+}
+
+fn accepted(result: AuthResult, methods: &mut MethodSet) -> bool {
+    match result {
+        AuthResult::Success => true,
+        AuthResult::Failure { remaining_methods, .. } => {
+            *methods = remaining_methods;
+            false
+        }
+    }
+}
+
+/// `None` (SHA-1 `ssh-rsa`) for servers without `server-sig-algs`, such as
+/// OpenSSH before 7.2.
+async fn rsa_hash(
+    handle: &Handle<ClientHandler>,
+    algorithm: Algorithm,
+) -> Result<Option<russh::keys::HashAlg>, Error> {
+    if !matches!(algorithm, Algorithm::Rsa { .. }) {
+        return Ok(None);
+    }
+    Ok(handle.best_supported_rsa_hash().await?.flatten())
+}
+
+/// `Err` only when the agent cannot be reached; a refused key is `Ok(false)`.
+async fn agent_auth(
+    handle: &mut Handle<ClientHandler>,
+    user: &str,
+    methods: &mut MethodSet,
+) -> Result<bool, String> {
+    let mut agent = agent::connect().await?;
+    let identities = agent.request_identities().await.map_err(|error| error.to_string())?;
+    for identity in identities {
+        let russh::keys::agent::AgentIdentity::PublicKey { key, .. } = identity else {
+            continue;
+        };
+        if !methods.contains(&MethodKind::PublicKey) {
+            break;
+        }
+        let hash = rsa_hash(handle, key.algorithm()).await.map_err(|error| error.to_string())?;
+        // An agent that refuses to sign (locked, or the key needs a touch)
+        // moves on to the next identity.
+        if let Ok(result) = handle.authenticate_publickey_with(user, key, hash, &mut agent).await
+            && accepted(result, methods)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Answers every hidden prompt with the password and visible ones with an
+/// empty string, which covers PAM's single "Password:" prompt.
+async fn keyboard_interactive(
+    handle: &mut Handle<ClientHandler>,
+    user: &str,
+    password: &str,
+) -> Result<bool, Error> {
+    let mut response = handle.authenticate_keyboard_interactive_start(user, None).await?;
+    // A server may send several rounds; a bound keeps a misbehaving one from
+    // looping forever.
+    for _ in 0..5 {
+        match response {
+            KeyboardInteractiveAuthResponse::Success => return Ok(true),
+            KeyboardInteractiveAuthResponse::Failure { .. } => return Ok(false),
+            KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } => {
+                let answers = prompts
+                    .iter()
+                    .map(|prompt| if prompt.echo { String::new() } else { password.to_string() })
+                    .collect();
+                response = handle.authenticate_keyboard_interactive_respond(answers).await?;
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Keeps one [`Connection`] to a host and replaces it when it drops, for the
+/// VNC tunnel, terminals and SFTP of a session to share.
+pub struct Link {
+    config: Config,
+    prompt: HostKeyPrompt,
+    current: Mutex<Option<Connection>>,
+}
+
+impl Link {
+    pub fn new(config: Config, prompt: HostKeyPrompt) -> Self {
+        Self { config, prompt, current: Mutex::new(None) }
+    }
+
+    /// The live connection, opening a new one when there is none or the last
+    /// one closed.
+    pub async fn connection(&self) -> Result<Connection, Error> {
+        let mut current = self.current.lock().await;
+        if let Some(connection) = current.as_ref().filter(|connection| !connection.is_closed()) {
+            return Ok(connection.clone());
+        }
+        *current = None;
+        let connection = Connection::open(&self.config, Arc::clone(&self.prompt)).await?;
+        *current = Some(connection.clone());
+        Ok(connection)
+    }
+
+    /// Opens a tunnel, replacing the connection once when the channel does
+    /// not open within `channel_timeout`: on a link that died silently,
+    /// keepalives may not have closed it yet.
+    pub async fn tunnel(&self, host: &str, port: u16, channel_timeout: Duration) -> Result<Tunnel, Error> {
+        let connection = self.connection().await?;
+        match tokio::time::timeout(channel_timeout, connection.tunnel(host, port)).await {
+            Ok(result) => result,
+            Err(_) => {
+                self.forget(&connection).await;
+                self.connection().await?.tunnel(host, port).await
+            }
+        }
+    }
+
+    async fn forget(&self, stale: &Connection) {
+        let mut current = self.current.lock().await;
+        if current.as_ref().is_some_and(|connection| connection.same_as(stale)) {
+            *current = None;
+        }
+    }
+}
