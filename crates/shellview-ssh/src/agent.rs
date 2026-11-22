@@ -7,7 +7,9 @@ pub type Agent = AgentClient<Box<dyn AgentStream + Send + Unpin>>;
 /// The agent named by `SSH_AUTH_SOCK`.
 #[cfg(unix)]
 pub async fn connect() -> Result<Agent, String> {
-    AgentClient::connect_env().await.map(AgentClient::dynamic).map_err(|error| error.to_string())
+    let socket = std::env::var_os("SSH_AUTH_SOCK").filter(|socket| !socket.is_empty());
+    let socket = socket.ok_or("SSH_AUTH_SOCK não definido")?;
+    AgentClient::connect_uds(&socket).await.map(AgentClient::dynamic).map_err(|error| error.to_string())
 }
 
 /// `SSH_AUTH_SOCK` when set (a named pipe), then the Windows OpenSSH agent,
