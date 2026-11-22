@@ -6,6 +6,7 @@
 
 mod agent;
 pub mod known_hosts;
+mod shell;
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -21,6 +22,7 @@ use tokio::net::TcpStream;
 use tokio::sync::Mutex;
 
 pub use known_hosts::HostKeyStatus;
+pub use shell::{PtySize, ShellReader, ShellWriter};
 
 /// A byte stream to a TCP port reached from the SSH server, without a local
 /// listening socket.
@@ -49,6 +51,8 @@ pub enum Error {
     HostCertificate,
     #[error("sem arquivo known_hosts: defina HOME ou APPDATA")]
     NoKnownHostsPath,
+    #[error("o servidor recusou abrir {0}")]
+    Refused(String),
     #[error("autenticação recusada para {user}; tentado: {}", tried.join("; "))]
     AuthFailed { user: String, tried: Vec<String> },
 }
