@@ -85,7 +85,7 @@ impl Perform for PlainText {
 }
 
 /// `YYYY-MM-DD HH:MM:SS` in UTC, without a date library.
-fn utc(time: SystemTime) -> String {
+pub fn utc(time: SystemTime) -> String {
     let seconds = time.duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_secs());
     let (days, rest) = (seconds / 86_400, seconds % 86_400);
     // Howard Hinnant's days-to-civil algorithm.

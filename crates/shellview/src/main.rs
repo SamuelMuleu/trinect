@@ -8,6 +8,7 @@ mod grab;
 mod keyboard;
 mod prefs;
 mod settings_view;
+mod sftp;
 mod target;
 mod terminal;
 mod vault;
@@ -33,6 +34,7 @@ use crate::form::ConnectForm;
 use crate::grab::KeyboardGrab;
 use crate::prefs::Preferences;
 use crate::settings_view::SettingsView;
+use crate::sftp::SftpColumn;
 use crate::target::{Secrets, Target};
 use crate::terminal::{TerminalColumn, TerminalSettings};
 use crate::vault::{Change, Secret};
@@ -111,6 +113,7 @@ struct OpenSession {
     vnc: Option<(Session, Box<VncView>)>,
     ssh: Option<SshLink>,
     terminal: Option<TerminalColumn>,
+    sftp: Option<SftpColumn>,
     columns: Columns,
 }
 
@@ -813,6 +816,10 @@ fn session_ui(
         });
     });
 
+    if let Some(sftp) = &mut session.sftp {
+        sftp.poll();
+        sftp.follow(session.terminal.as_ref().and_then(TerminalColumn::cwd));
+    }
     let services = session.services;
     let columns = &mut session.columns;
     // The first open column of VNC, SSH and SFTP fills the middle; the
@@ -846,14 +853,22 @@ fn session_ui(
             let panel = if is_minimized {
                 panel.exact_size(34.0).resizable(false)
             } else {
-                panel.resizable(true).default_size(if position == 2 { 420.0 } else { 260.0 })
+                panel.resizable(true).default_size(if position == 2 { 420.0 } else { 330.0 })
             };
             panel.show(ui, |ui| {
                 if is_minimized {
                     minimized_strip(ui, title, minimized[position]);
                 } else {
                     column_header(ui, title, minimized[position]);
-                    column_body(ui, position, &mut session.terminal, terminal, release_key, &mut action);
+                    column_body(
+                        ui,
+                        position,
+                        &mut session.terminal,
+                        &mut session.sftp,
+                        terminal,
+                        release_key,
+                        &mut action,
+                    );
                 }
             });
         }
@@ -873,7 +888,15 @@ fn session_ui(
         Some(position) => {
             egui::Frame::central_panel(ui.style()).show(ui, |ui| {
                 column_header(ui, COLUMN_TITLES[position], minimized[position]);
-                column_body(ui, position, &mut session.terminal, terminal, release_key, &mut action);
+                column_body(
+                    ui,
+                    position,
+                    &mut session.terminal,
+                    &mut session.sftp,
+                    terminal,
+                    release_key,
+                    &mut action,
+                );
             });
         }
         None => {
@@ -913,19 +936,17 @@ fn column_body(
     ui: &mut egui::Ui,
     position: usize,
     terminal: &mut Option<TerminalColumn>,
+    sftp: &mut Option<SftpColumn>,
     settings: &TerminalSettings,
     release_key: egui::Key,
     action: &mut Option<terminal::Action>,
 ) {
-    match (position, terminal) {
-        (2, Some(terminal)) => *action = terminal.show(ui, settings, release_key).or(action.take()),
-        (2, None) => {
-            ui.add_space(12.0);
-            ui.weak("Sem login SSH nesta conexão.");
-        }
+    match (position, terminal, sftp) {
+        (2, Some(terminal), _) => *action = terminal.show(ui, settings, release_key).or(action.take()),
+        (0, _, Some(sftp)) => sftp.show(ui),
         _ => {
             ui.add_space(12.0);
-            ui.weak("Árvore de arquivos na fase 4 do roadmap.");
+            ui.weak("Sem login SSH nesta conexão.");
         }
     }
 }
@@ -972,12 +993,17 @@ async fn open_session(
     let terminal = ssh.as_ref().filter(|_| target.services.ssh).map(|ssh| {
         TerminalColumn::new(Arc::clone(&ssh.link), tokio::runtime::Handle::current(), target.name.clone())
     });
+    let sftp = ssh
+        .as_ref()
+        .filter(|_| target.services.sftp)
+        .map(|ssh| SftpColumn::new(Arc::clone(&ssh.link), tokio::runtime::Handle::current(), ctx));
     Ok(OpenSession {
         name: target.name,
         services: target.services,
         vnc,
         ssh,
         terminal,
+        sftp,
         columns: Columns::default(),
     })
 }

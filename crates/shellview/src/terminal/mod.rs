@@ -3,7 +3,7 @@
 
 pub mod keys;
 pub mod links;
-mod log;
+pub mod log;
 pub mod osc7;
 mod palette;
 mod view;
@@ -308,7 +308,6 @@ impl TerminalColumn {
     }
 
     /// The working directory of the active tab, when its shell reports it.
-    #[allow(dead_code, reason = "read by the SFTP column of phase 4")]
     pub fn cwd(&self) -> Option<String> {
         self.tabs.get(self.active).and_then(Tab::cwd)
     }
