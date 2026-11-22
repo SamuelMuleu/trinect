@@ -28,8 +28,9 @@ SFTP, terminais e o túnel do VNC compartilham uma única conexão SSH.
 | Plataformas | Linux e Windows |
 | Interface | `egui`/`eframe`, binário único |
 | Idioma | pt-BR por padrão, inglês como opção |
-| VNC | RFB 3.3, 3.7 e 3.8; autenticação None, VNC e VeNCrypt (TLS, X509); codificações Raw, CopyRect, Hextile, ZRLE, Tight; pseudo-codificações DesktopSize, ExtendedDesktopSize e Cursor |
+| VNC | RFB 3.3, 3.7 e 3.8; autenticação None, VNC e VeNCrypt com certificado (X509None, X509Vnc, X509Plain); codificações Raw, CopyRect, Hextile, ZRLE, Tight; pseudo-codificações DesktopSize, ExtendedDesktopSize e Cursor |
 | RealVNC | Servidor RealVNC só com autenticação VNC padrão; o protocolo proprietário RA2 fica de fora |
+| VeNCrypt anônimo | TLSNone, TLSVnc e TLSPlain ficam de fora: exigem Diffie-Hellman anônimo, que o `rustls` não implementa, e OpenSSL complicaria o build no Windows. Nesses servidores a criptografia vem do túnel SSH |
 | Túnel | VNC pelo túnel SSH quando a conexão tem SSH; opção por conexão, ligada por padrão |
 | SSH | `russh`; senha, chave (ed25519, RSA, ECDSA) e agent do sistema |
 | Chave de host | Pergunta na primeira conexão; recusa se mudar |
@@ -55,5 +56,6 @@ SFTP, terminais e o túnel do VNC compartilham uma única conexão SSH.
 
 ## Limitações conhecidas
 
+- VeNCrypt sem certificado (TLSNone, TLSVnc, TLSPlain) não é suportado; o cliente cai para None ou VNC auth, ou usa o túnel SSH.
 - SFTP seguir o terminal depende de o shell remoto emitir OSC 7.
 - Instalador Windows sem certificado de assinatura de código gera alerta do SmartScreen.

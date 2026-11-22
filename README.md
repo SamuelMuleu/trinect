@@ -2,7 +2,7 @@
 
 Cliente de acesso remoto que abre VNC, SSH e SFTP do mesmo host numa única janela, para Linux e Windows.
 
-Em desenvolvimento: a versão atual conecta por VNC (RFB 3.3, 3.7 e 3.8, autenticação None e VNC, codificações Raw e CopyRect). O escopo completo da v0.1 está em [docs/VISAO.md](docs/VISAO.md) e as fases em [docs/ROADMAP.md](docs/ROADMAP.md).
+Em desenvolvimento: a versão atual conecta por VNC (RFB 3.3, 3.7 e 3.8; autenticação None, VNC e VeNCrypt com certificado; codificações Raw, CopyRect, Hextile, ZRLE e Tight), com reconexão automática e área de transferência. O escopo completo da v0.1 está em [docs/VISAO.md](docs/VISAO.md) e as fases em [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
 
@@ -42,8 +42,9 @@ cargo run -p shellview-rfb --example probe -- 10.0.0.5:5901 SENHA
 
 ## Limitações
 
-- Codificações Hextile, ZRLE e Tight, VeNCrypt, SSH e SFTP ainda não existem.
-- Atalhos do sistema (Alt+Tab, Super) não são capturados.
+- SSH e SFTP ainda não existem.
+- VeNCrypt sem certificado (TLSNone, TLSVnc, TLSPlain) não é suportado.
+- No GNOME Wayland, capturar Alt+Tab e Super pede permissão na primeira vez.
 - O tráfego VNC não é criptografado até existir o túnel SSH.
 
 ## Licença

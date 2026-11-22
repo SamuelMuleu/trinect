@@ -5,7 +5,7 @@ Todo o escopo de [VISAO.md](VISAO.md) entra na v0.1. As fases abaixo são marcos
 | Fase | Entrega | Verificação |
 |------|---------|-------------|
 | 0 | Workspace, cliente RFB mínimo (3.3/3.7/3.8, None, VNC auth, Raw, CopyRect, DesktopSize), janela `egui` mostrando a tela, mouse e teclado | Testes com servidor RFB falso; conexão a TigerVNC em Docker |
-| 1 | Codificações Hextile, ZRLE, Tight (JPEG), Cursor, ExtendedDesktopSize; VeNCrypt TLS/X509; área de transferência; escala e 1:1; reconexão automática; captura de teclado com F8 | Testes por codificação com dados de referência; medição de latência e memória |
+| 1 | Codificações Hextile, ZRLE, Tight (JPEG), Cursor, ExtendedDesktopSize; VeNCrypt X509 (subtipos TLS anônimos fora, ver VISAO.md); área de transferência; escala e 1:1; reconexão automática; captura de teclado com F8 | Testes por codificação com dados de referência; medição de latência e memória |
 | 2 | SSH com `russh`: senha, chave, agent, `known_hosts` próprio; túnel local para o VNC | Teste contra `sshd` em Docker |
 | 3 | Terminal com `alacritty_terminal`: abas, busca, links, log, fonte e histórico | Rodar `vim`, `htop` e `less` sem quebra de tela |
 | 4 | SFTP: árvore, fila, retomada, arrastar, `chmod`/`chown`; integrações entre colunas | Transferir 1 GB com queda de rede no meio |
