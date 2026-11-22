@@ -25,6 +25,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use self::log::SessionLog;
 pub use self::view::Action;
 use self::view::TabView;
+use crate::sftp::{RemotePath, shell_quote};
 
 /// What the emulator understands; servers without its terminfo entry fall
 /// back to `xterm`.
@@ -410,6 +411,9 @@ impl TerminalColumn {
         let action = tab.view.show(ui, &shared, &font, release_key, &|bytes| {
             let _ = commands.send(Command::Write(bytes));
         });
+        if let Some(path) = sftp_drop(ui, available) {
+            let _ = commands.send(Command::Write(format!("{} ", shell_quote(&path.0)).into_bytes()));
+        }
         if let TabStatus::Opening | TabStatus::Closed(_) = &status {
             let text = match &status {
                 TabStatus::Closed(reason) => reason.clone(),
@@ -427,4 +431,24 @@ impl TerminalColumn {
         }
         action
     }
+}
+
+/// A path dragged from the SFTP tree and released over `area`; outlines the
+/// area while the path is held over it.
+fn sftp_drop(ui: &egui::Ui, area: egui::Rect) -> Option<Arc<RemotePath>> {
+    egui::DragAndDrop::payload::<RemotePath>(ui.ctx())?;
+    let inside = ui.ctx().pointer_latest_pos().is_some_and(|pos| area.contains(pos));
+    if !inside {
+        return None;
+    }
+    if ui.input(|input| input.pointer.any_released()) {
+        return egui::DragAndDrop::take_payload::<RemotePath>(ui.ctx());
+    }
+    ui.painter().rect_stroke(
+        area.shrink(2.0),
+        4.0,
+        egui::Stroke::new(2.0, ui.visuals().selection.stroke.color),
+        egui::StrokeKind::Inside,
+    );
+    None
 }

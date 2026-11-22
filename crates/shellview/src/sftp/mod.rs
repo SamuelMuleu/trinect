@@ -18,6 +18,17 @@ use tokio::runtime::Handle;
 
 use edit::{Edit, EditState};
 
+/// A remote path dragged out of the tree, for the terminal to paste.
+pub struct RemotePath(pub String);
+
+/// `path` as one shell word: unchanged when it has no special characters,
+/// single-quoted otherwise.
+pub fn shell_quote(path: &str) -> String {
+    let plain =
+        !path.is_empty() && path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+,:@%=".contains(c));
+    if plain { path.to_string() } else { format!("'{}'", path.replace('\'', r"'\''")) }
+}
+
 enum Listing {
     Loading,
     Loaded(Vec<Entry>),
@@ -663,6 +674,10 @@ impl SftpColumn {
                     _ => Action::Edit(entry.clone()),
                 });
             }
+            response.dnd_set_drag_payload(RemotePath(entry.path.clone()));
+            if response.dragged() {
+                drag_label(ui.ctx(), &entry.name);
+            }
             response.context_menu(|ui| self.menu(ui, entry, actions));
         });
     }
@@ -1067,6 +1082,17 @@ fn permissions_grid(ui: &mut egui::Ui, mode: &mut u32, octal: &mut String) {
     });
 }
 
+fn drag_label(ctx: &egui::Context, name: &str) {
+    let Some(pointer) = ctx.pointer_latest_pos() else { return };
+    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("sftp-drag")));
+    let text =
+        painter.layout_no_wrap(name.to_string(), egui::FontId::proportional(13.0), egui::Color32::WHITE);
+    let rect = egui::Rect::from_min_size(pointer + egui::vec2(14.0, 6.0), text.size()).expand(4.0);
+    painter.rect_filled(rect, 3.0, egui::Color32::from_black_alpha(200));
+    painter.galley(rect.min + egui::vec2(4.0, 4.0), text, egui::Color32::WHITE);
+}
+
 /// One request per file under `path`, keeping the folder structure below
 /// `dir`.
 fn upload_requests(path: &Path, dir: &str) -> std::io::Result<Vec<Request>> {
@@ -1133,6 +1159,14 @@ fn mode_string(mode: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quotes_paths_for_the_shell_only_when_needed() {
+        assert_eq!(shell_quote("/var/log/syslog"), "/var/log/syslog");
+        assert_eq!(shell_quote("/tmp/a b"), "'/tmp/a b'");
+        assert_eq!(shell_quote("/tmp/it's"), r"'/tmp/it'\''s'");
+        assert_eq!(shell_quote("/tmp/$HOME;rm"), "'/tmp/$HOME;rm'");
+    }
 
     #[test]
     fn formats_sizes_modes_and_dates() {
