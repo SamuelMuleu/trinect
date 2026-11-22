@@ -220,28 +220,27 @@ impl VncView {
             self.release_keys(session);
             return false;
         }
-        for (sym, down) in modifier_changes(self.last_modifiers, modifiers) {
-            session.send(Input::Key { keysym: sym, down });
-        }
-        self.last_modifiers = modifiers;
-
         let answers_probe = self.clipboard_probe > 0;
         self.clipboard_probe = self.clipboard_probe.saturating_sub(1);
-        // egui turns Ctrl+C, Ctrl+X and Ctrl+V into Copy, Cut and Paste and
-        // drops the key press, so the key is sent from those events.
-        let (copy_key, cut_key, paste_key) = if modifiers.command {
-            (u32::from('c'), u32::from('x'), u32::from('v'))
-        } else {
-            (keysym::INSERT, keysym::DELETE, keysym::INSERT)
-        };
+        // Modifiers follow the event order: a quick Ctrl+C presses and
+        // releases Ctrl within one frame, so the frame's final state misses it.
         for event in events {
+            // egui turns Ctrl+C, Ctrl+X and Ctrl+V into Copy, Cut and Paste
+            // and drops the key press, so the key is sent from those events.
+            let (copy_key, cut_key, paste_key) = if self.last_modifiers.command {
+                (u32::from('c'), u32::from('x'), u32::from('v'))
+            } else {
+                (keysym::INSERT, keysym::DELETE, keysym::INSERT)
+            };
             match event {
+                egui::Event::ModifiersChanged(modifiers) => self.sync_modifiers(session, modifiers),
                 egui::Event::Key { key: RELEASE_FOCUS_KEY, pressed: true, .. } => {
                     response.surrender_focus();
                     self.release_keys(session);
                     return false;
                 }
                 egui::Event::Key { key, pressed, modifiers, .. } => {
+                    self.sync_modifiers(session, modifiers);
                     if let Some(sym) = special_keysym(key) {
                         self.send_key(session, sym, pressed);
                     } else if pressed
@@ -265,14 +264,22 @@ impl VncView {
                         session.send(Input::CutText(text.clone()));
                         self.clipboard = text;
                     }
-                    if !(answers_probe && !modifiers.command) {
+                    if !(answers_probe && !self.last_modifiers.command) {
                         tap(session, paste_key);
                     }
                 }
                 _ => {}
             }
         }
+        self.sync_modifiers(session, modifiers);
         true
+    }
+
+    fn sync_modifiers(&mut self, session: &Session, modifiers: Modifiers) {
+        for (sym, down) in modifier_changes(self.last_modifiers, modifiers) {
+            session.send(Input::Key { keysym: sym, down });
+        }
+        self.last_modifiers = modifiers;
     }
 
     fn draw_cursor(&self, ui: &egui::Ui, pos: Pos2, scale: f32) {
@@ -479,6 +486,37 @@ mod tests {
                 Sent::Key(keysym::CONTROL_L, true),
                 Sent::Key(c, true),
                 Sent::Key(c, false),
+                Sent::Key(keysym::CONTROL_L, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn ctrl_pressed_and_released_within_one_frame_still_reaches_the_server() {
+        let sent = play(vec![frame(
+            Modifiers::NONE,
+            vec![
+                Event::ModifiersChanged(CTRL),
+                Event::Copy,
+                key(Key::C, false, CTRL),
+                Event::ModifiersChanged(Modifiers::NONE),
+                Event::ModifiersChanged(CTRL),
+                key(Key::A, true, CTRL),
+                Event::ModifiersChanged(Modifiers::NONE),
+                key(Key::A, false, Modifiers::NONE),
+            ],
+        )]);
+        let (a, c) = (u32::from('a'), u32::from('c'));
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(c, true),
+                Sent::Key(c, false),
+                Sent::Key(keysym::CONTROL_L, false),
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(a, true),
+                Sent::Key(a, false),
                 Sent::Key(keysym::CONTROL_L, false),
             ]
         );
