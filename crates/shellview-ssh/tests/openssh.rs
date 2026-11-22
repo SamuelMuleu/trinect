@@ -10,7 +10,7 @@
 mod common;
 
 use common::*;
-use shellview_ssh::{Config, Connection};
+use shellview_ssh::{Config, Connection, PtySize, ShellReader};
 
 fn sshd_config(dir: &TempDir) -> Config {
     let port = std::env::var("SHELLVIEW_SSHD_PORT").map_or(2222, |port| port.parse().unwrap());
@@ -51,4 +51,40 @@ async fn openssh_vnc_through_tunnel() {
     let session = shellview_rfb::connect(tunnel, shellview_rfb::Config::default(), |_| {}).await.unwrap();
     let framebuffer = session.framebuffer.lock().unwrap();
     assert_eq!((framebuffer.width(), framebuffer.height()), (800, 600));
+}
+
+/// Reads until `needle` shows up in the output.
+async fn read_until(reader: &mut ShellReader, needle: &str) -> String {
+    let mut seen = String::new();
+    let wait = async {
+        while !seen.contains(needle) {
+            seen.push_str(&String::from_utf8_lossy(&reader.read().await.expect("shell closed")));
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), wait)
+        .await
+        .unwrap_or_else(|_| panic!("no {needle:?} in {seen:?}"));
+    seen
+}
+
+#[tokio::test]
+#[ignore = "needs the shellview-sshd container"]
+async fn openssh_shell_resizes_and_shares_the_connection() {
+    let dir = TempDir::new("openssh-shell");
+    let config = Config { key_file: Some(fixture("id_ed25519")), ..sshd_config(&dir) };
+    let connection = Connection::open(&config, accept_all()).await.unwrap();
+    let size = PtySize { cols: 80, rows: 24, width: 640, height: 384 };
+    let (mut reader, writer) = connection.shell("xterm-256color", size).await.unwrap();
+    writer.write(b"echo T=$TERM; stty size\r").await.unwrap();
+    read_until(&mut reader, "24 80").await;
+    writer.resize(PtySize { cols: 132, rows: 43, ..size }).await.unwrap();
+    writer.write(b"stty size\r").await.unwrap();
+    read_until(&mut reader, "43 132").await;
+
+    let (mut second, second_writer) = connection.shell("xterm-256color", size).await.unwrap();
+    second_writer.write(b"exit 7\r").await.unwrap();
+    while second.read().await.is_some() {}
+    assert_eq!(second.exit_status(), Some(7));
+    writer.write(b"echo still-here\r").await.unwrap();
+    read_until(&mut reader, "still-here\r\n").await;
 }

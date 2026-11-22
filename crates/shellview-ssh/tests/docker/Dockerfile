@@ -2,9 +2,9 @@
 # only inside the container, so the VNC screen is reachable through the SSH
 # tunnel alone. User pdv, password secret; keys from tests/fixtures/keys.
 FROM alpine:3.22
-RUN apk add --no-cache openssh-server x11vnc xvfb xterm \
+RUN apk add --no-cache openssh-server x11vnc xvfb xterm bash vim htop less ncurses-terminfo-base \
     && ssh-keygen -A \
-    && adduser -D -s /bin/sh pdv \
+    && adduser -D -s /bin/bash pdv \
     && echo 'pdv:secret' | chpasswd \
     && printf 'PasswordAuthentication yes\nKbdInteractiveAuthentication yes\nAllowTcpForwarding yes\n' \
        > /etc/ssh/sshd_config.d/shellview.conf
