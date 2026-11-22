@@ -252,10 +252,10 @@ async fn supervise(
     mut shutdown: oneshot::Receiver<()>,
 ) {
     loop {
-        let result = tokio::select! {
-            result = run_connection(current, &config, policy.dead_after, &shared, &mut input, on_event.as_ref()) => result,
-            _ = &mut shutdown => return,
-        };
+        // Dropping the session closes the input channel, which ends the
+        // connection after the queued input is written.
+        let result =
+            run_connection(current, &config, policy.dead_after, &shared, &mut input, on_event.as_ref()).await;
         let error = match result {
             // The input channel closed: the session was dropped.
             Ok(()) => return,
