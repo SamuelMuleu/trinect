@@ -27,6 +27,8 @@ pub struct VncView {
     release_key: Key,
     /// Shown over the screen, e.g. while reconnecting.
     pub status: Option<String>,
+    /// The client stopped reconnecting; the status gets a retry button.
+    pub gave_up: bool,
     last_pointer: Option<(u16, u16, u8)>,
     last_modifiers: Modifiers,
     /// Keysyms pressed and not yet released, released when focus leaves.
@@ -51,6 +53,7 @@ impl VncView {
             actual_size: false,
             release_key,
             status: None,
+            gave_up: false,
             last_pointer: None,
             last_modifiers: Modifiers::NONE,
             held_keys: BTreeSet::new(),
@@ -124,6 +127,12 @@ impl VncView {
                 FontId::proportional(20.0),
                 Color32::WHITE,
             );
+            let button = Rect::from_center_size(area.center() + egui::vec2(0.0, 44.0), egui::vec2(160.0, 32.0));
+            if self.gave_up && ui.put(button, egui::Button::new("Tentar de novo")).clicked() {
+                session.retry();
+                self.gave_up = false;
+                self.status = Some("Tentando de novo…".into());
+            }
         }
     }
 

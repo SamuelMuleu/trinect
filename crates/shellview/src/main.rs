@@ -414,7 +414,14 @@ impl ShellView {
             Event::Reconnecting { attempt, error } => {
                 view.status = Some(format!("Conexão perdida ({error}). Reconectando, tentativa {attempt}…"));
             }
-            Event::Reconnected => view.status = None,
+            Event::GaveUp { failures, error } => {
+                view.status = Some(format!("O servidor não responde ({error}); {failures} tentativas sem resposta."));
+                view.gave_up = true;
+            }
+            Event::Reconnected => {
+                view.status = None;
+                view.gave_up = false;
+            }
             Event::Disconnected(error) => {
                 self.status = Some(Status::error(match error {
                     Some(error) => format!("Conexão encerrada: {error}"),
@@ -1002,9 +1009,14 @@ async fn open_vnc(
         async move {
             let stream: Box<dyn Transport> = match link {
                 Some(link) => Box::new(
-                    link.tunnel(TUNNEL_HOST, vnc_port, TUNNEL_OPEN_TIMEOUT)
-                        .await
-                        .map_err(std::io::Error::other)?,
+                    link.tunnel(TUNNEL_HOST, vnc_port, TUNNEL_OPEN_TIMEOUT).await.map_err(|error| {
+                        // Tells the reconnect loop not to try again.
+                        let kind = match error.is_retryable() {
+                            true => std::io::ErrorKind::Other,
+                            false => std::io::ErrorKind::PermissionDenied,
+                        };
+                        std::io::Error::new(kind, error)
+                    })?,
                 ),
                 None => {
                     let stream = TcpStream::connect((host.as_str(), vnc_port)).await?;

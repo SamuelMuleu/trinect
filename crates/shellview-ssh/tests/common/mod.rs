@@ -142,6 +142,15 @@ impl server::Handler for TestServer {
         reply: ChannelOpenHandle,
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if port == u32::from(HANGING_PORT) {
+            // Never answers, like sshd waiting on a target whose accept queue
+            // is full, while the connection itself stays responsive.
+            tokio::spawn(async move {
+                std::future::pending::<()>().await;
+                drop(reply);
+            });
+            return Ok(());
+        }
         let Ok(mut target) = TcpStream::connect((host, port as u16)).await else {
             reply.reject(russh::ChannelOpenFailure::ConnectFailed).await;
             return Ok(());
@@ -154,6 +163,9 @@ impl server::Handler for TestServer {
         Ok(())
     }
 }
+
+/// Direct-tcpip channels to this port never get an answer.
+pub const HANGING_PORT: u16 = 1;
 
 /// Serves SSH on a local port with `host_key` and the given methods.
 pub async fn start_server(host_key: &str, methods: &[MethodKind]) -> u16 {

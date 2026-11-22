@@ -4,10 +4,13 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
-use std::time::{Duration, Instant};
+use std::hash::{BuildHasher, RandomState};
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::time::Instant;
 
 use crate::auth::vnc_auth_response;
 use crate::encoding::cursor::{self, Cursor};
@@ -49,9 +52,15 @@ pub enum Error {
 
 impl Error {
     /// Network failures are worth retrying; a wrong password or a protocol
-    /// mismatch will fail the same way on every attempt.
+    /// mismatch will fail the same way on every attempt. A dial error of kind
+    /// `PermissionDenied` is how the dialer says the same, for example when
+    /// an SSH tunnel's host key or login is refused.
     fn is_transient(&self) -> bool {
-        matches!(self, Error::Io(_) | Error::Timeout)
+        match self {
+            Error::Io(error) => error.kind() != std::io::ErrorKind::PermissionDenied,
+            Error::Timeout => true,
+            _ => false,
+        }
     }
 }
 
@@ -71,13 +80,22 @@ pub struct Config {
     pub tls: TlsConfig,
 }
 
-/// Link supervision and backoff. The defaults retry every 0.5 s at most and
-/// give each attempt 2 s, so a link that comes back is in use again in under
-/// 2 s.
+/// Link supervision and backoff. The wait before an attempt starts at
+/// `first_delay` and doubles after every failure up to `max_delay`, each
+/// wait shortened by a random amount of up to half so that viewers of one
+/// server do not retry in step. A connection or attempt that ends without a
+/// framebuffer update counts as a failure, even when the handshake passed;
+/// only a session that received one starts the count over. After
+/// `max_failures` failures in a row the client stops and waits for
+/// `Session::retry`. With the defaults a short drop is over in under 2 s and
+/// a server that accepts connections without answering is tried 15 times
+/// over about 3 minutes.
 #[derive(Debug, Clone, Copy)]
 pub struct ReconnectPolicy {
     pub first_delay: Duration,
     pub max_delay: Duration,
+    pub max_failures: u32,
+    /// Limit for dialing plus the handshake up to ServerInit.
     pub attempt_timeout: Duration,
     /// Silence after which the connection is considered dead. After a third
     /// of it the client asks for one pixel, which a live server answers
@@ -89,7 +107,8 @@ impl Default for ReconnectPolicy {
     fn default() -> Self {
         Self {
             first_delay: Duration::from_millis(100),
-            max_delay: Duration::from_millis(500),
+            max_delay: Duration::from_secs(30),
+            max_failures: 15,
             attempt_timeout: Duration::from_secs(2),
             dead_after: Duration::from_secs(3),
         }
@@ -123,6 +142,12 @@ pub enum Event {
         error: Error,
     },
     Reconnected,
+    /// `max_failures` attempts in a row failed; nothing more is tried until
+    /// `Session::retry`.
+    GaveUp {
+        failures: u32,
+        error: Error,
+    },
     Disconnected(Option<Error>),
 }
 
@@ -144,6 +169,7 @@ pub struct Session {
     pub cursor: Arc<Mutex<Option<Cursor>>>,
     rect_counts: Arc<Mutex<BTreeMap<i32, u64>>>,
     input: mpsc::UnboundedSender<Vec<u8>>,
+    retry: Arc<Notify>,
     // Dropping the session drops this sender, which stops the session task.
     _shutdown: oneshot::Sender<()>,
 }
@@ -153,6 +179,11 @@ impl Session {
     /// has ended, which the caller learns through `Event`.
     pub fn send(&self, input: Input) {
         let _ = self.input.send(encode_input(&input));
+    }
+
+    /// After `Event::GaveUp`, tries again at once with the backoff reset.
+    pub fn retry(&self) {
+        self.retry.notify_one();
     }
 
     /// Rectangles received so far per encoding number, including
@@ -227,6 +258,7 @@ fn start(
     };
     let (input_tx, input_rx) = mpsc::unbounded_channel();
     let (shutdown_tx, shutdown_rx) = oneshot::channel();
+    let retry = Arc::new(Notify::new());
     let session = Session {
         name: handshake.name.clone(),
         security: handshake.security.clone(),
@@ -234,28 +266,73 @@ fn start(
         cursor: Arc::clone(&shared.cursor),
         rect_counts: Arc::clone(&shared.rect_counts),
         input: input_tx,
+        retry: Arc::clone(&retry),
         _shutdown: shutdown_tx,
     };
-    tokio::spawn(supervise(handshake, dialer, config, policy, shared, input_rx, on_event, shutdown_rx));
+    let control = Control { input: input_rx, retry, shutdown: shutdown_rx };
+    tokio::spawn(supervise(handshake, dialer, config, policy, shared, control, on_event));
     session
 }
 
-#[allow(clippy::too_many_arguments)]
+/// What the `Session` handle controls in the session task.
+struct Control {
+    input: mpsc::UnboundedReceiver<Vec<u8>>,
+    retry: Arc<Notify>,
+    shutdown: oneshot::Receiver<()>,
+}
+
+/// Consecutive failures and the wait they lead to.
+struct Backoff {
+    policy: ReconnectPolicy,
+    failures: u32,
+    attempts: u32,
+}
+
+impl Backoff {
+    fn reset(&mut self) {
+        self.failures = 0;
+        self.attempts = 0;
+    }
+
+    fn exhausted(&self) -> bool {
+        self.failures >= self.policy.max_failures
+    }
+
+    /// Wait before the next attempt: the doubled delay minus up to half of
+    /// it at random.
+    fn next_delay(&mut self) -> Duration {
+        self.attempts += 1;
+        let doubled = self.policy.first_delay.saturating_mul(1u32 << self.failures.min(20));
+        let ceiling = doubled.min(self.policy.max_delay);
+        let fraction = (RandomState::new().hash_one(self.attempts) % 1000) as u32;
+        ceiling - ceiling / 2 * fraction / 1000
+    }
+}
+
 async fn supervise(
     mut current: Handshake,
     dialer: Option<Dialer>,
     config: Config,
     policy: ReconnectPolicy,
     shared: Shared,
-    mut input: mpsc::UnboundedReceiver<Vec<u8>>,
+    mut control: Control,
     on_event: EventSink,
-    mut shutdown: oneshot::Receiver<()>,
 ) {
+    let mut backoff = Backoff { policy, failures: 0, attempts: 0 };
     loop {
         // Dropping the session closes the input channel, which ends the
         // connection after the queued input is written.
-        let result =
-            run_connection(current, &config, policy.dead_after, &shared, &mut input, on_event.as_ref()).await;
+        let received_update = AtomicBool::new(false);
+        let result = run_connection(
+            current,
+            &config,
+            policy.dead_after,
+            &shared,
+            &mut control.input,
+            &received_update,
+            on_event.as_ref(),
+        )
+        .await;
         let error = match result {
             // The input channel closed: the session was dropped.
             Ok(()) => return,
@@ -269,25 +346,39 @@ async fn supervise(
             on_event(Event::Disconnected(Some(error)));
             return;
         }
+        // A server that completes the handshake and then sends nothing must
+        // not restart the backoff on every attempt.
+        if received_update.load(Ordering::Relaxed) {
+            backoff.reset();
+        } else {
+            backoff.failures += 1;
+        }
 
-        let mut delay = policy.first_delay;
         let mut last_error = error;
-        let mut attempt = 0u32;
         current = loop {
-            attempt += 1;
-            on_event(Event::Reconnecting { attempt, error: last_error });
-            tokio::select! {
-                _ = tokio::time::sleep(delay) => {}
-                _ = &mut shutdown => return,
+            if backoff.exhausted() {
+                on_event(Event::GaveUp { failures: backoff.failures, error: last_error });
+                tokio::select! {
+                    _ = control.retry.notified() => backoff.reset(),
+                    _ = &mut control.shutdown => return,
+                }
+                backoff.attempts += 1;
+            } else {
+                let delay = backoff.next_delay();
+                on_event(Event::Reconnecting { attempt: backoff.attempts, error: last_error });
+                tokio::select! {
+                    _ = tokio::time::sleep(delay) => {}
+                    _ = &mut control.shutdown => return,
+                }
             }
             // Keys typed while the link was down would land in whatever has
             // focus by now; drop them.
-            while input.try_recv().is_ok() {}
+            while control.input.try_recv().is_ok() {}
             let attempt_result = tokio::select! {
                 result = tokio::time::timeout(policy.attempt_timeout, async {
                     handshake(dial().await?, &config).await
                 }) => result,
-                _ = &mut shutdown => return,
+                _ = &mut control.shutdown => return,
             };
             match attempt_result {
                 Ok(Ok(reconnected)) => break reconnected,
@@ -298,7 +389,7 @@ async fn supervise(
                 Ok(Err(error)) => last_error = error,
                 Err(_) => last_error = Error::Timeout,
             }
-            delay = (delay * 2).min(policy.max_delay);
+            backoff.failures += 1;
         };
         on_event(Event::Reconnected);
     }
@@ -499,6 +590,7 @@ async fn run_connection(
     dead_after: Duration,
     shared: &Shared,
     input: &mut mpsc::UnboundedReceiver<Vec<u8>>,
+    received_update: &AtomicBool,
     on_event: &(dyn Fn(Event) + Send + Sync),
 ) -> Result<(), Error> {
     let (width, height) = (handshake.width, handshake.height);
@@ -523,7 +615,7 @@ async fn run_connection(
 
     let mut decoders = Decoders { zrle: Zrle::new(), tight: Tight::new() };
     tokio::select! {
-        result = read_loop(&mut reader, shared, &mut decoders, &requests_tx, on_event) => result,
+        result = read_loop(&mut reader, shared, &mut decoders, &requests_tx, received_update, on_event) => result,
         result = write_loop(&mut writer, &mut requests_rx, input) => result,
         error = watchdog(started, &last_received, &requests_tx, dead_after) => Err(error),
     }
@@ -612,12 +704,14 @@ async fn read_loop<R: AsyncRead + Unpin>(
     shared: &Shared,
     decoders: &mut Decoders,
     requests: &mpsc::UnboundedSender<Vec<u8>>,
+    received_update: &AtomicBool,
     on_event: &(dyn Fn(Event) + Send + Sync),
 ) -> Result<(), Error> {
     loop {
         match reader.read_u8().await? {
             0 => {
                 let outcome = read_framebuffer_update(reader, shared, decoders).await?;
+                received_update.store(true, Ordering::Relaxed);
                 on_event(Event::FramebufferUpdated);
                 if outcome.cursor_changed {
                     on_event(Event::CursorChanged);

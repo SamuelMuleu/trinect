@@ -57,6 +57,14 @@ pub enum Error {
     AuthFailed { user: String, tried: Vec<String> },
 }
 
+impl Error {
+    /// Whether trying again later may work: network trouble, as opposed to
+    /// a refused host key or login, or a key that needs a passphrase.
+    pub fn is_retryable(&self) -> bool {
+        matches!(self, Error::Io(_) | Error::Ssh(_) | Error::Timeout(_) | Error::Refused(_))
+    }
+}
+
 /// Credentials are tried in this order: agent, key file, password (also
 /// answered to keyboard-interactive prompts, which PAM-only servers use).
 #[derive(Clone)]
@@ -201,6 +209,13 @@ impl Connection {
     /// Whether both are clones of the same connection.
     pub fn same_as(&self, other: &Connection) -> bool {
         Arc::ptr_eq(&self.handle, &other.handle)
+    }
+
+    /// Whether the server answers a keepalive within `limit`.
+    pub async fn responds_within(&self, limit: Duration) -> bool {
+        // `send_ping` also returns once the connection is gone.
+        tokio::time::timeout(limit, self.handle.send_ping()).await.is_ok_and(|sent| sent.is_ok())
+            && !self.is_closed()
     }
 
     /// Ends the connection for every clone and channel.
@@ -367,13 +382,18 @@ impl Link {
     }
 
     /// Opens a tunnel, replacing the connection once when the channel does
-    /// not open within `channel_timeout`: on a link that died silently,
-    /// keepalives may not have closed it yet.
+    /// not open within `channel_timeout` and the server does not answer a
+    /// keepalive either: on a link that died silently, keepalives may not
+    /// have closed it yet. When the server answers, the target behind it is
+    /// what hangs, and the connection is kept.
     pub async fn tunnel(&self, host: &str, port: u16, channel_timeout: Duration) -> Result<Tunnel, Error> {
         let connection = self.connection().await?;
         match tokio::time::timeout(channel_timeout, connection.tunnel(host, port)).await {
             Ok(result) => result,
             Err(_) => {
+                if connection.responds_within(channel_timeout).await {
+                    return Err(Error::Timeout(format!("{host}:{port}")));
+                }
                 self.forget(&connection).await;
                 self.connection().await?.tunnel(host, port).await
             }

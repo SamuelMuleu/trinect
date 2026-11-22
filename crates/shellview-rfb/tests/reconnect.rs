@@ -141,7 +141,7 @@ async fn reconnects_within_two_seconds_after_the_network_returns() {
     assert!(detected < Duration::from_millis(1500), "dead link noticed after {detected:?}");
     assert!(matches!(first, Event::Reconnecting { attempt: 1, .. }));
 
-    // Stay down long enough for the backoff to reach its ceiling.
+    // A short drop: several attempts fail, and the backoff is still under 2 s.
     tokio::time::sleep(Duration::from_millis(1500)).await;
     while events.try_recv().is_ok() {}
     up_tx.send(true).unwrap();
