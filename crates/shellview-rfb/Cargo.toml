@@ -1,0 +1,17 @@
+[package]
+name = "shellview-rfb"
+description = "Async RFB (VNC) client protocol used by ShellView"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tokio.workspace = true
+thiserror.workspace = true
+# VNC authentication is DES by spec; 0.8 keeps the stable cipher 0.4 traits.
+des = "0.8"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
