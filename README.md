@@ -42,6 +42,8 @@ O endereço aceita `host` (display 0, porta 5900), `host:N` (display N, ou porta
 
 Na tela remota, clique para enviar teclado e mouse; `F8` (configurável) devolve o teclado ao ShellView.
 
+Na coluna SFTP, a árvore abre na pasta de login e segue o `cd` do terminal quando o shell emite OSC 7. O botão direito num item baixa, renomeia, muda permissões e dono, copia o caminho ou exclui; duplo clique numa pasta a torna raiz, e num arquivo o abre no programa do sistema para aquele tipo, reenviando a cada salvamento. Arquivos e pastas soltos na coluna vindos do gerenciador de arquivos vão para a pasta selecionada; um item arrastado da árvore para o terminal cola o caminho completo. As transferências passam por `<nome>.part` e, se a conexão cair, recomeçam do byte onde pararam.
+
 Para testar um servidor sem abrir a janela:
 
 ```bash
@@ -53,12 +55,16 @@ cargo run -p shellview-rfb --example probe -- 10.0.0.5:5901 SENHA
 | Crate | Conteúdo |
 |-------|----------|
 | `shellview-rfb` | Cliente RFB assíncrono (Tokio), sem dependência de interface |
-| `shellview-ssh` | Cliente SSH sobre `russh`: autenticação, `known_hosts` próprio e túnel |
+| `shellview-ssh` | Cliente SSH sobre `russh`: autenticação, `known_hosts` próprio, túnel, shell e SFTP com fila de transferências |
 | `shellview` | Aplicativo `egui` |
 
 ## Limitações
 
-- As colunas de terminal SSH e SFTP ainda não têm conteúdo (fases 3 e 4).
+- Arrastar da árvore SFTP para o gerenciador de arquivos não existe: o `winit` não inicia arrasto para fora da janela. "Baixar" grava na pasta de downloads, que o botão "abrir" mostra.
+- Soltar arquivos do gerenciador na coluna SFTP funciona no X11 e não numa sessão Wayland, onde o `winit` não recebe arrasto; no Wayland, use "enviar" ou rode com `WAYLAND_DISPLAY` vazio para abrir pelo XWayland. No Windows não foi verificado.
+- `chown` usa números de usuário e grupo: o SFTP versão 3 não leva nomes.
+- Datas de arquivos remotos aparecem em UTC.
+- Um arquivo aberto no editor local deixa de ser reenviado quando a sessão fecha; a cópia local é apagada junto.
 - Sem Secret Service na sessão, as senhas não são guardadas e a conexão é tentada sem elas.
 - VeNCrypt sem certificado (TLSNone, TLSVnc, TLSPlain) não é suportado.
 - No GNOME Wayland, capturar Alt+Tab e Super pede permissão na primeira vez.

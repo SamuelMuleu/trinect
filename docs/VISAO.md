@@ -58,5 +58,6 @@ SFTP, terminais e o túnel do VNC compartilham uma única conexão SSH.
 
 - VeNCrypt sem certificado (TLSNone, TLSVnc, TLSPlain) não é suportado; o cliente cai para None ou VNC auth, ou usa o túnel SSH.
 - SFTP seguir o terminal depende de o shell remoto emitir OSC 7; o bash dos PDVs Econect não emite.
+- Arrastar da árvore SFTP para o gerenciador de arquivos não é possível com o `winit`, que não inicia arrasto para fora da janela; soltar arquivos vindos do gerenciador funciona no X11, não no Wayland.
 - O terminal não repassa cliques do mouse a programas remotos; a roda vira setas na tela alternativa.
 - Instalador Windows sem certificado de assinatura de código gera alerta do SmartScreen.
