@@ -127,3 +127,36 @@ async fn link_reuses_and_replaces_the_connection() {
     assert!(!replaced.same_as(&first));
     assert_echo(&replaced, echo).await;
 }
+
+#[tokio::test]
+async fn silent_server_times_out() {
+    // Accepts TCP and never sends the SSH banner, like a frozen host.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let _held = listener.accept().await;
+        std::future::pending::<()>().await;
+    });
+    let dir = TempDir::new("silent");
+    let config = Config { connect_timeout: Duration::from_millis(300), ..config(port, &dir) };
+    let error = Connection::open(&config, accept_all()).await.err().unwrap();
+    assert!(matches!(error, Error::Timeout(_)), "{error}");
+}
+
+#[tokio::test]
+async fn host_key_question_is_not_cut_by_the_timeout() {
+    let port = start_server("host_a", ALL_METHODS).await;
+    let dir = TempDir::new("slow-answer");
+    let config = Config {
+        password: Some(PASSWORD.into()),
+        connect_timeout: Duration::from_millis(200),
+        ..config(port, &dir)
+    };
+    let slow: shellview_ssh::HostKeyPrompt = Arc::new(|_| {
+        Box::pin(async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            true
+        })
+    });
+    Connection::open(&config, slow).await.unwrap();
+}

@@ -11,6 +11,7 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use russh::client::{self, AuthResult, Handle, KeyboardInteractiveAuthResponse, Msg};
@@ -104,6 +105,8 @@ struct ClientHandler {
     port: u16,
     known_hosts: PathBuf,
     prompt: HostKeyPrompt,
+    /// Set once the user is asked, which lifts the handshake timeout.
+    asked: Arc<AtomicBool>,
 }
 
 impl client::Handler for ClientHandler {
@@ -127,6 +130,7 @@ impl client::Handler for ClientHandler {
                     algorithm: key.algorithm().to_string(),
                     fingerprint: known_hosts::fingerprint(key),
                 };
+                self.asked.store(true, Ordering::Relaxed);
                 if (self.prompt)(question).await {
                     known_hosts::learn(&self.known_hosts, &self.host, self.port, key)?;
                     Ok(true)
@@ -163,15 +167,23 @@ impl Connection {
             nodelay: true,
             ..client::Config::default()
         });
+        let asked = Arc::new(AtomicBool::new(false));
         let handler = ClientHandler {
             host: config.host.clone(),
             port: config.port,
             known_hosts: config.known_hosts.clone(),
             prompt,
+            asked: Arc::clone(&asked),
         };
-        // The host key question is asked during the handshake, so the
-        // timeout cannot cover it.
-        let mut handle = client::connect_stream(ssh_config, tcp, handler).await?;
+        let handshake = client::connect_stream(ssh_config, tcp, handler);
+        tokio::pin!(handshake);
+        let mut handle = match tokio::time::timeout(config.connect_timeout, &mut handshake).await {
+            Ok(result) => result?,
+            // The user may take longer than the timeout to answer the host
+            // key question.
+            Err(_) if asked.load(Ordering::Relaxed) => handshake.await?,
+            Err(_) => return Err(Error::Timeout(target)),
+        };
         tokio::time::timeout(config.connect_timeout, authenticate(&mut handle, config))
             .await
             .map_err(|_| Error::Timeout(target))??;
