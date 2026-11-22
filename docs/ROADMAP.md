@@ -9,7 +9,11 @@ Todo o escopo de [VISAO.md](VISAO.md) entra na v0.1. As fases abaixo são marcos
 | 2 | SSH com `russh`: senha, chave, agent, `known_hosts` próprio; túnel local para o VNC | Teste contra `sshd` em Docker |
 | 3 | Terminal com `alacritty_terminal`: abas, busca, links, log, fonte e histórico | Rodar `vim`, `htop` e `less` sem quebra de tela |
 | 4 | SFTP: árvore, fila, retomada, arrastar, `chmod`/`chown`; integrações entre colunas | Transferir 1 GB com queda de rede no meio |
-| 5 | Catálogo TOML com pastas, tags, busca, export/import; cofre do sistema; formulário de conexão com escolha de serviços; layout de três colunas minimizáveis | Teste de ida e volta do TOML; cofre no Linux e no Windows |
+| 5 | Catálogo TOML com pastas, tags, busca, export/import; cofre do sistema; formulário de conexão com escolha de serviços; layout de três colunas minimizáveis; tela de configurações | Teste de ida e volta do TOML; cofre no Linux e no Windows |
 | 6 | Grade de miniaturas com taxa e qualidade ajustáveis; seletor de monitor | 20 sessões abertas com consumo medido |
 | 7 | Temas personalizáveis; tradução pt-BR e inglês (Fluent) | Troca de idioma e tema sem reiniciar |
 | 8 | CI, AppImage, `.deb`, instalador Windows, atualização automática assinada | Instalar e atualizar em Debian e Windows 11 limpos |
+
+## Ordem de execução
+
+O catálogo, o cofre, o formulário de conexão, as colunas minimizáveis e a tela de configurações da fase 5 foram feitos antes das fases 3 e 4, em 22/11/2026, para o app abrir na lista de conexões em vez do formulário de endereço. As colunas SFTP e SSH aparecem quando marcadas na conexão e ficam vazias até as fases 4 e 3. Da fase 5 falta verificar o cofre no Windows (Credential Manager).
