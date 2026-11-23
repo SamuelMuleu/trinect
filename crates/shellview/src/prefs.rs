@@ -40,7 +40,7 @@ pub const SCROLLBACK_LINES: std::ops::RangeInclusive<usize> = 0..=100_000;
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            language: Language::PtBr,
+            language: Language::System,
             theme: Theme::System,
             release_key: egui::Key::F8.name().to_string(),
             jpeg_quality: None,
@@ -59,6 +59,9 @@ impl Default for Preferences {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Language {
+    /// Portuguese on a Portuguese system, English on any other.
+    #[serde(rename = "system")]
+    System,
     #[serde(rename = "pt-BR")]
     PtBr,
     #[serde(rename = "en")]
@@ -66,10 +69,11 @@ pub enum Language {
 }
 
 impl Language {
-    pub const ALL: [Language; 2] = [Language::PtBr, Language::En];
+    pub const ALL: [Language; 3] = [Language::System, Language::PtBr, Language::En];
 
     pub fn label(self) -> &'static str {
         match self {
+            Language::System => "Do sistema",
             Language::PtBr => "Português (Brasil)",
             Language::En => "English",
         }

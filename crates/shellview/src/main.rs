@@ -6,6 +6,7 @@ mod fonts;
 mod form;
 mod grab;
 mod grid;
+mod i18n;
 mod keyboard;
 mod prefs;
 mod settings_view;
@@ -34,7 +35,8 @@ use crate::fonts::MonoFont;
 use crate::form::ConnectForm;
 use crate::grab::KeyboardGrab;
 use crate::grid::{GridAction, GridView};
-use crate::prefs::Preferences;
+use crate::i18n::t;
+use crate::prefs::{Language, Preferences};
 use crate::settings_view::SettingsView;
 use crate::sftp::SftpColumn;
 use crate::target::{Secrets, Target};
@@ -198,6 +200,8 @@ struct ShellView {
     fonts: Option<Vec<MonoFont>>,
     /// The terminal font family installed in egui.
     installed_font: Option<String>,
+    /// The language the text is formatted in.
+    language: Language,
 }
 
 impl ShellView {
@@ -214,11 +218,12 @@ impl ShellView {
                 });
                 (prefs, catalog)
             }
-            None => {
-                problems.push("sem pasta de configuração: o catálogo não será salvo".into());
-                (Preferences::default(), Catalog::default())
-            }
+            None => (Preferences::default(), Catalog::default()),
         };
+        i18n::set_locale(i18n::Locale::of(prefs.language));
+        if config_dir.is_none() {
+            problems.push(t!("app-no-config-dir"));
+        }
         Self {
             runtime,
             state: State::Idle,
@@ -226,6 +231,7 @@ impl ShellView {
             config_dir,
             catalog,
             saved_prefs: prefs.clone(),
+            language: prefs.language,
             prefs,
             catalog_view: CatalogView::default(),
             editor: None,
@@ -272,6 +278,14 @@ impl ShellView {
         if let Err(error) = result {
             let _ = fonts::install(ctx, None);
             self.status = Some(Status::error(error));
+        }
+    }
+
+    /// A language picked in the settings applies from the next frame on.
+    fn sync_language(&mut self) {
+        if self.language != self.prefs.language {
+            self.language = self.prefs.language;
+            i18n::set_locale(i18n::Locale::of(self.language));
         }
     }
 
@@ -766,6 +780,7 @@ impl eframe::App for ShellView {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handle_messages(&ctx);
+        self.sync_language();
         self.sync_terminal_font(&ctx);
         self.host_key_ui(&ctx);
         let grab = self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
