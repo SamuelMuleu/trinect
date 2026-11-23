@@ -268,7 +268,6 @@ mod tests {
     /// paths, formats and panic messages for developers do not reach the
     /// screen.
     #[test]
-    #[ignore = "strings are being moved to Fluent"]
     fn no_visible_text_outside_fluent() {
         // Panics, and file parse errors that join the parser's own English
         // message.

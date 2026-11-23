@@ -60,6 +60,11 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_title("ShellView").with_inner_size([1280.0, 860.0]),
         ..Default::default()
     };
+    // Argument errors and the usage text come before the window, in the
+    // language of the preferences.
+    if let Some(dir) = config_dir() {
+        i18n::set_locale(i18n::Locale::of(Preferences::load(&dir.join(PREFERENCES_FILE)).0.language));
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let quick = if args.is_empty() {
         None

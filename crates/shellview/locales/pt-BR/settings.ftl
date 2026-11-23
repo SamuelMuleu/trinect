@@ -64,7 +64,7 @@ settings-font = Fonte
 settings-default-font = Padrão (Hack)
 settings-reading-fonts = lendo as fontes instaladas
 settings-font-count = { $count ->
-    [one] 1 fonte monoespaçada
+    [1] 1 fonte monoespaçada
    *[other] { $count } fontes monoespaçadas
 }
 settings-font-size = Tamanho

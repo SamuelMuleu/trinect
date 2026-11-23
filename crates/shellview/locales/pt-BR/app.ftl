@@ -20,12 +20,12 @@ app-export-title = Exportar catálogo
 app-export = Exportar
 app-catalog-file-hint = Arquivo TOML; senhas nunca entram nele.
 app-exported = { $count ->
-    [one] 1 conexão exportada para { $path }
+    [1] 1 conexão exportada para { $path }
    *[other] { $count } conexões exportadas para { $path }
 }
 app-export-failed = exportação falhou: { $error }
 app-imported = { $count ->
-    [one] 1 conexão importada de { $path }; a senha fica por cadastrar
+    [1] 1 conexão importada de { $path }; a senha fica por cadastrar
    *[other] { $count } conexões importadas de { $path }; as senhas ficam por cadastrar
 }
 app-import-failed = importação falhou: { $path }: { $error }
