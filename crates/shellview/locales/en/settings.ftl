@@ -1,1 +1,82 @@
-# settings
+# Settings screen, preference options and theme names.
+
+settings-back = ← Back
+settings-title = Settings
+settings-general = General
+settings-language = Language
+language-system = System default
+language-pt-br = Português (Brasil)
+language-en = English
+settings-release-key = Key that releases the keyboard
+
+settings-appearance = Appearance
+settings-app-theme = App theme
+settings-terminal-theme = Terminal theme
+settings-theme-copy = Copy
+settings-theme-delete = Delete
+settings-theme-name = Name
+settings-theme-name-taken = name empty or already used
+settings-theme-dark-base = Dark base
+settings-theme-background = Background
+settings-theme-surface = Windows and menus
+settings-theme-text = Text
+settings-theme-accent = Accent
+settings-theme-normal-colors = Normal colors
+settings-theme-bright-colors = Bright colors
+settings-theme-cursor = Cursor
+settings-theme-selection = Selection
+settings-theme-hint = Built-in themes do not change: copy one to edit it. Changes apply at once, open sessions included.
+theme-system = System default
+theme-light = Light
+theme-dark = Dark
+theme-shellview-dark = ShellView dark
+theme-shellview-light = ShellView light
+
+settings-jpeg-quality = JPEG quality
+settings-lossless = lossless
+settings-jpeg-hint = 0 smallest, 9 best
+settings-compression = Compression
+settings-server-default = server default
+settings-compression-hint = 0 fastest, 9 smallest
+settings-auto-reconnect = Automatic reconnection
+settings-auto-reconnect-hint = reconnect when the network drops
+
+settings-thumbnails = Thumbnail grid
+settings-thumbnail-rate = Rate
+settings-thumbnail-quality = Quality
+settings-thumbnail-params = JPEG { $jpeg }, compression { $compression }, up to { $width } px wide; also changes in the grid itself
+rate-every-5-seconds = 1 frame every 5 s
+rate-every-2-seconds = 1 frame every 2 s
+rate-per-second = 1 frame/s
+rate-twice-per-second = 2 frames/s
+rate-five-per-second = 5 frames/s
+quality-minimal = Minimal
+quality-low = Low
+quality-medium = Medium
+quality-high = High
+
+settings-known-hosts = known_hosts file
+settings-keys-dir = Keys folder
+settings-keys-dir-hint = Keys with a relative path in the connections are looked up in the keys folder.
+
+settings-terminal = Terminal
+settings-font = Font
+settings-default-font = Default (Hack)
+settings-reading-fonts = reading the installed fonts
+settings-font-count = { $count ->
+    [one] 1 monospace font
+   *[other] { $count } monospace fonts
+}
+settings-font-size = Size
+settings-scrollback = Scrollback
+settings-lines = lines
+settings-terminal-hint = Font and scrollback also apply to open terminals.
+
+settings-host-keys = Saved host keys
+settings-no-config-dir = No configuration folder: set HOME or APPDATA.
+settings-no-host-keys = No saved keys yet. The first SSH connection to each host asks and saves here.
+settings-host = Host
+settings-algorithm = Algorithm
+settings-fingerprint = Fingerprint
+settings-remove = Remove
+settings-remove-hint = The next connection asks again

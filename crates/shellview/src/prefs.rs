@@ -6,12 +6,17 @@ use eframe::egui;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::write_atomically;
+use crate::i18n::t;
+use crate::theme::{self, AppTheme, TerminalTheme};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     pub language: Language,
-    pub theme: Theme,
+    /// Name of the app theme, or `theme::SYSTEM` to follow the system
+    /// between the built-in light and dark ones.
+    pub theme: String,
+    pub terminal_theme: String,
     /// Name of the key that gives the keyboard back to this machine, as
     /// `egui::Key::name` writes it ("F8", "Pause").
     pub release_key: String,
@@ -32,6 +37,9 @@ pub struct Preferences {
     pub terminal_font_size: f32,
     /// Lines of terminal history kept above the screen.
     pub terminal_scrollback: usize,
+    /// The user's themes; the built-in ones are not saved.
+    pub app_themes: Vec<AppTheme>,
+    pub terminal_themes: Vec<TerminalTheme>,
 }
 
 pub const FONT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=32.0;
@@ -41,7 +49,8 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             language: Language::System,
-            theme: Theme::System,
+            theme: theme::SYSTEM.into(),
+            terminal_theme: theme::SHELLVIEW_TERMINAL.into(),
             release_key: egui::Key::F8.name().to_string(),
             jpeg_quality: None,
             compress_level: None,
@@ -53,6 +62,8 @@ impl Default for Preferences {
             terminal_font: None,
             terminal_font_size: 14.0,
             terminal_scrollback: 10_000,
+            app_themes: Vec::new(),
+            terminal_themes: Vec::new(),
         }
     }
 }
@@ -71,39 +82,11 @@ pub enum Language {
 impl Language {
     pub const ALL: [Language; 3] = [Language::System, Language::PtBr, Language::En];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Language::System => "Do sistema",
-            Language::PtBr => "Português (Brasil)",
-            Language::En => "English",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Theme {
-    System,
-    Light,
-    Dark,
-}
-
-impl Theme {
-    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Theme::System => "Do sistema",
-            Theme::Light => "Claro",
-            Theme::Dark => "Escuro",
-        }
-    }
-
-    pub fn preference(self) -> egui::ThemePreference {
-        match self {
-            Theme::System => egui::ThemePreference::System,
-            Theme::Light => egui::ThemePreference::Light,
-            Theme::Dark => egui::ThemePreference::Dark,
+            Language::System => t!("language-system"),
+            Language::PtBr => t!("language-pt-br"),
+            Language::En => t!("language-en"),
         }
     }
 }
@@ -128,13 +111,13 @@ impl ThumbnailRate {
         ThumbnailRate::FivePerSecond,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            ThumbnailRate::Every5Seconds => "1 quadro a cada 5 s",
-            ThumbnailRate::Every2Seconds => "1 quadro a cada 2 s",
-            ThumbnailRate::PerSecond => "1 quadro/s",
-            ThumbnailRate::TwicePerSecond => "2 quadros/s",
-            ThumbnailRate::FivePerSecond => "5 quadros/s",
+            ThumbnailRate::Every5Seconds => t!("rate-every-5-seconds"),
+            ThumbnailRate::Every2Seconds => t!("rate-every-2-seconds"),
+            ThumbnailRate::PerSecond => t!("rate-per-second"),
+            ThumbnailRate::TwicePerSecond => t!("rate-twice-per-second"),
+            ThumbnailRate::FivePerSecond => t!("rate-five-per-second"),
         }
     }
 
@@ -175,12 +158,12 @@ impl ThumbnailQuality {
     pub const ALL: [ThumbnailQuality; 4] =
         [ThumbnailQuality::Minimal, ThumbnailQuality::Low, ThumbnailQuality::Medium, ThumbnailQuality::High];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            ThumbnailQuality::Minimal => "Mínima",
-            ThumbnailQuality::Low => "Baixa",
-            ThumbnailQuality::Medium => "Média",
-            ThumbnailQuality::High => "Alta",
+            ThumbnailQuality::Minimal => t!("quality-minimal"),
+            ThumbnailQuality::Low => t!("quality-low"),
+            ThumbnailQuality::Medium => t!("quality-medium"),
+            ThumbnailQuality::High => t!("quality-high"),
         }
     }
 
@@ -216,6 +199,27 @@ impl Preferences {
             font_size: size.clamp(*FONT_SIZES.start(), *FONT_SIZES.end()),
             scrollback: self.terminal_scrollback.min(*SCROLLBACK_LINES.end()),
         }
+    }
+
+    /// Built-in app themes, then the user's.
+    pub fn app_themes(&self) -> Vec<AppTheme> {
+        AppTheme::builtin().into_iter().chain(self.app_themes.iter().cloned()).collect()
+    }
+
+    pub fn terminal_themes(&self) -> Vec<TerminalTheme> {
+        TerminalTheme::builtin().into_iter().chain(self.terminal_themes.iter().cloned()).collect()
+    }
+
+    /// `None` follows the system; so does a name no theme has.
+    pub fn app_theme(&self) -> Option<AppTheme> {
+        self.app_themes().into_iter().find(|theme| theme.name == self.theme)
+    }
+
+    /// A name no theme has gives ShellView's own.
+    pub fn terminal_theme(&self) -> TerminalTheme {
+        let mut themes = self.terminal_themes();
+        let chosen = themes.iter().position(|theme| theme.name == self.terminal_theme).unwrap_or(0);
+        themes.swap_remove(chosen)
     }
 
     pub fn known_hosts_path(&self) -> Option<PathBuf> {
@@ -259,7 +263,8 @@ mod tests {
     fn toml_round_trip_and_defaults() {
         let prefs = Preferences {
             language: Language::En,
-            theme: Theme::Dark,
+            theme: theme::DARK.into(),
+            terminal_theme: "Meu".into(),
             release_key: "Pause".into(),
             jpeg_quality: Some(6),
             compress_level: Some(2),
@@ -271,13 +276,25 @@ mod tests {
             terminal_font: Some("DejaVu Sans Mono".into()),
             terminal_font_size: 12.5,
             terminal_scrollback: 5000,
+            app_themes: vec![AppTheme { name: "Meu app".into(), ..AppTheme::builtin()[2].clone() }],
+            terminal_themes: vec![TerminalTheme {
+                name: "Meu".into(),
+                ..TerminalTheme::builtin()[1].clone()
+            }],
         };
         let text = toml::to_string_pretty(&prefs).unwrap();
         assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), prefs);
         assert_eq!(prefs.release_key(), egui::Key::Pause);
+        assert_eq!(prefs.app_theme().unwrap().name, theme::DARK);
+        assert_eq!(prefs.terminal_theme(), prefs.terminal_themes[0]);
 
         let defaults: Preferences = toml::from_str("theme = \"light\"").unwrap();
-        assert_eq!(defaults, Preferences { theme: Theme::Light, ..Preferences::default() });
+        assert_eq!(defaults, Preferences { theme: theme::LIGHT.into(), ..Preferences::default() });
+        assert!(Preferences::default().app_theme().is_none());
+        let unknown =
+            Preferences { theme: "apagado".into(), terminal_theme: "apagado".into(), ..defaults.clone() };
+        assert!(unknown.app_theme().is_none());
+        assert_eq!(unknown.terminal_theme().name, theme::SHELLVIEW_TERMINAL);
         assert_eq!(defaults.release_key(), egui::Key::F8);
         assert_eq!(Preferences { release_key: "A".into(), ..defaults.clone() }.release_key(), egui::Key::F8);
 

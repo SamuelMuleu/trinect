@@ -5,7 +5,7 @@ pub mod keys;
 pub mod links;
 pub mod log;
 pub mod osc7;
-mod palette;
+pub mod palette;
 mod view;
 
 use std::path::PathBuf;
@@ -83,7 +83,7 @@ impl EventListener for Proxy {
             TermEvent::ColorRequest(index, format) => {
                 // Programs such as vim ask for the background to pick a
                 // light or dark scheme.
-                let reply = format(palette::default_rgb(index));
+                let reply = format(palette::current().default_rgb(index));
                 let _ = self.commands.send(Command::Write(reply.into_bytes()));
             }
             _ => {}

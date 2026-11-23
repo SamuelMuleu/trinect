@@ -499,7 +499,8 @@ fn draw(
     let painter = ui.painter_at(rect);
     let content = term.renderable_content();
     let colors = content.colors;
-    let default_bg = palette::to_color32(palette::lookup(colors, NamedColor::Background as usize));
+    let theme = palette::current();
+    let default_bg = palette::to_color32(theme.lookup(colors, NamedColor::Background as usize));
     painter.rect_filled(rect, 0.0, default_bg);
     let offset = content.display_offset as i32;
     let cell_rect = |point: Point, width: usize| {
@@ -519,8 +520,8 @@ fn draw(
             continue;
         }
         let width = if cell.flags.contains(Flags::WIDE_CHAR) { 2 } else { 1 };
-        let mut fg = palette::resolve(colors, cell.fg, cell.flags);
-        let mut bg = palette::resolve(colors, cell.bg, cell.flags - Flags::BOLD - Flags::DIM);
+        let mut fg = theme.resolve(colors, cell.fg, cell.flags);
+        let mut bg = theme.resolve(colors, cell.bg, cell.flags - Flags::BOLD - Flags::DIM);
         if cell.flags.contains(Flags::INVERSE) {
             std::mem::swap(&mut fg, &mut bg);
         }
@@ -532,7 +533,7 @@ fn draw(
         } else if highlights.iter().any(|found| found.contains(&point)) {
             bg = palette::MATCH;
         } else if selection.is_some_and(|range| range.contains(point)) {
-            bg = palette::SELECTION;
+            bg = theme.selection;
         }
         let area = cell_rect(point, width);
         if point == cursor.point {
@@ -589,14 +590,10 @@ fn draw(
     if let Some((range, _)) = hovered_link {
         let (start, end) = (cell_rect(*range.start(), 1), cell_rect(*range.end(), 1));
         let y = start.bottom() - 1.0;
-        painter.hline(
-            start.left()..=end.right(),
-            y,
-            Stroke::new(1.0, palette::to_color32(palette::FOREGROUND)),
-        );
+        painter.hline(start.left()..=end.right(), y, Stroke::new(1.0, palette::to_color32(theme.foreground)));
     }
 
-    let cursor_color = palette::to_color32(palette::lookup(colors, NamedColor::Cursor as usize));
+    let cursor_color = palette::to_color32(theme.lookup(colors, NamedColor::Cursor as usize));
     if let Some((c, bg, area)) = under_cursor {
         let shape = if focused { cursor.shape } else { CursorShape::HollowBlock };
         match shape {

@@ -7,9 +7,11 @@ use eframe::egui;
 use shellview_ssh::known_hosts;
 
 use crate::fonts::MonoFont;
+use crate::i18n::t;
 use crate::prefs::{
-    FONT_SIZES, Language, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, Theme, ThumbnailQuality, ThumbnailRate,
+    FONT_SIZES, Language, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, ThumbnailQuality, ThumbnailRate,
 };
+use crate::theme::{self, AppTheme, Hex, TerminalTheme};
 
 #[derive(Default)]
 pub struct SettingsView {
@@ -17,6 +19,10 @@ pub struct SettingsView {
     keys_dir_text: String,
     host_keys: Option<Result<Vec<known_hosts::Entry>, String>>,
     error: Option<String>,
+    /// Name fields of the edited themes: the theme each one belongs to and
+    /// the text typed, applied once it is a free name.
+    app_theme_name: (String, String),
+    terminal_theme_name: (String, String),
 }
 
 impl SettingsView {
@@ -28,6 +34,8 @@ impl SettingsView {
             keys_dir_text: text(&prefs.ssh_keys_dir),
             host_keys: None,
             error: None,
+            app_theme_name: Default::default(),
+            terminal_theme_name: Default::default(),
         }
     }
 
@@ -38,11 +46,12 @@ impl SettingsView {
         egui::Panel::top("settings-toolbar").show(ui, |ui| {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.button("← Voltar").clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape))
+                if ui.button(t!("settings-back")).clicked()
+                    || ui.input(|input| input.key_pressed(egui::Key::Escape))
                 {
                     back = true;
                 }
-                ui.heading("Configurações");
+                ui.heading(t!("settings-title"));
             });
             ui.add_space(6.0);
         });
@@ -50,6 +59,7 @@ impl SettingsView {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 ui.set_max_width(760.0);
                 self.general_ui(ui, prefs);
+                self.appearance_ui(ui, prefs);
                 self.vnc_ui(ui, prefs);
                 thumbnails_ui(ui, prefs);
                 self.ssh_ui(ui, prefs);
@@ -61,31 +71,19 @@ impl SettingsView {
     }
 
     fn general_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
-        section(ui, "Geral");
+        section(ui, &t!("settings-general"));
         egui::Grid::new("general").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-            ui.label("Idioma");
-            ui.horizontal(|ui| {
-                egui::ComboBox::from_id_salt("language").selected_text(prefs.language.label()).show_ui(
-                    ui,
-                    |ui| {
-                        for language in Language::ALL {
-                            ui.selectable_value(&mut prefs.language, language, language.label());
-                        }
-                    },
-                );
-                ui.weak("a tradução da interface chega numa próxima versão");
-            });
-            ui.end_row();
-            ui.label("Tema");
-            ui.horizontal(|ui| {
-                for theme in Theme::ALL {
-                    if ui.radio_value(&mut prefs.theme, theme, theme.label()).changed() {
-                        ui.ctx().set_theme(theme.preference());
+            ui.label(t!("settings-language"));
+            egui::ComboBox::from_id_salt("language").selected_text(prefs.language.label()).show_ui(
+                ui,
+                |ui| {
+                    for language in Language::ALL {
+                        ui.selectable_value(&mut prefs.language, language, language.label());
                     }
-                }
-            });
+                },
+            );
             ui.end_row();
-            ui.label("Tecla que solta o teclado");
+            ui.label(t!("settings-release-key"));
             let current = prefs.release_key();
             egui::ComboBox::from_id_salt("release-key").selected_text(current.name()).show_ui(ui, |ui| {
                 for key in RELEASE_KEYS {
@@ -101,14 +99,20 @@ impl SettingsView {
     fn vnc_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         section(ui, "VNC");
         egui::Grid::new("vnc").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-            ui.label("Qualidade JPEG");
-            level_ui(ui, &mut prefs.jpeg_quality, "sem perdas", 6, "0 menor, 9 melhor");
+            ui.label(t!("settings-jpeg-quality"));
+            level_ui(ui, &mut prefs.jpeg_quality, &t!("settings-lossless"), 6, &t!("settings-jpeg-hint"));
             ui.end_row();
-            ui.label("Compressão");
-            level_ui(ui, &mut prefs.compress_level, "a do servidor", 6, "0 rápida, 9 menor");
+            ui.label(t!("settings-compression"));
+            level_ui(
+                ui,
+                &mut prefs.compress_level,
+                &t!("settings-server-default"),
+                6,
+                &t!("settings-compression-hint"),
+            );
             ui.end_row();
-            ui.label("Reconexão automática");
-            ui.checkbox(&mut prefs.auto_reconnect, "reconectar quando a rede cair");
+            ui.label(t!("settings-auto-reconnect"));
+            ui.checkbox(&mut prefs.auto_reconnect, t!("settings-auto-reconnect-hint"));
             ui.end_row();
         });
     }
@@ -118,7 +122,7 @@ impl SettingsView {
         let default_known_hosts = known_hosts::default_path().map(|path| path.display().to_string());
         let default_keys = std::env::home_dir().map(|home| home.join(".ssh").display().to_string());
         egui::Grid::new("ssh").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-            ui.label("Arquivo known_hosts");
+            ui.label(t!("settings-known-hosts"));
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.known_hosts_text)
                     .hint_text(default_known_hosts.unwrap_or_default())
@@ -129,7 +133,7 @@ impl SettingsView {
                 self.host_keys = None;
             }
             ui.end_row();
-            ui.label("Pasta das chaves");
+            ui.label(t!("settings-keys-dir"));
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.keys_dir_text)
                     .hint_text(default_keys.unwrap_or_default())
@@ -140,13 +144,13 @@ impl SettingsView {
             }
             ui.end_row();
         });
-        ui.weak("Chaves com caminho relativo nas conexões são procuradas na pasta das chaves.");
+        ui.weak(t!("settings-keys-dir-hint"));
     }
 
     fn host_keys_ui(&mut self, ui: &mut egui::Ui, prefs: &Preferences) {
-        section(ui, "Chaves de host salvas");
+        section(ui, &t!("settings-host-keys"));
         let Some(path) = prefs.known_hosts_path() else {
-            ui.weak("Sem pasta de configuração: defina HOME ou APPDATA.");
+            ui.weak(t!("settings-no-config-dir"));
             return;
         };
         let entries = self.host_keys.get_or_insert_with(|| {
@@ -160,21 +164,21 @@ impl SettingsView {
             }
         };
         if entries.is_empty() {
-            ui.weak("Nenhuma chave salva ainda. A primeira conexão SSH a cada host pergunta e grava aqui.");
+            ui.weak(t!("settings-no-host-keys"));
             return;
         }
         let mut remove = None;
         egui::Grid::new("host-keys").num_columns(4).striped(true).spacing([16.0, 6.0]).show(ui, |ui| {
-            ui.strong("Host");
-            ui.strong("Algoritmo");
-            ui.strong("Impressão digital");
+            ui.strong(t!("settings-host"));
+            ui.strong(t!("settings-algorithm"));
+            ui.strong(t!("settings-fingerprint"));
             ui.label("");
             ui.end_row();
             for entry in &entries {
                 ui.monospace(&entry.hosts);
                 ui.label(&entry.algorithm);
                 ui.monospace(&entry.fingerprint);
-                if ui.small_button("Remover").on_hover_text("A próxima conexão volta a perguntar").clicked()
+                if ui.small_button(t!("settings-remove")).on_hover_text(t!("settings-remove-hint")).clicked()
                 {
                     remove = Some(entry.clone());
                 }
@@ -191,16 +195,227 @@ impl SettingsView {
     }
 }
 
-fn terminal_ui(ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
-    section(ui, "Terminal");
-    egui::Grid::new("terminal").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-        ui.label("Fonte");
+impl SettingsView {
+    fn appearance_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
+        section(ui, &t!("settings-appearance"));
+        egui::Grid::new("appearance").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+            ui.label(t!("settings-app-theme"));
+            self.app_theme_picker(ui, prefs);
+            ui.end_row();
+            if let Some(index) = prefs.app_themes.iter().position(|custom| custom.name == prefs.theme) {
+                let taken = theme_names(prefs);
+                let edited = &mut prefs.app_themes[index];
+                if let Some(name) = name_row(ui, &mut self.app_theme_name, &edited.name, &taken) {
+                    edited.name = name.clone();
+                    prefs.theme = name;
+                }
+                let edited = &mut prefs.app_themes[index];
+                ui.label(t!("settings-theme-dark-base"));
+                ui.checkbox(&mut edited.dark, "");
+                ui.end_row();
+                color_row(ui, &t!("settings-theme-background"), &mut edited.background);
+                color_row(ui, &t!("settings-theme-surface"), &mut edited.surface);
+                color_row(ui, &t!("settings-theme-text"), &mut edited.text);
+                color_row(ui, &t!("settings-theme-accent"), &mut edited.accent);
+            }
+            ui.label(t!("settings-terminal-theme"));
+            self.terminal_theme_picker(ui, prefs);
+            ui.end_row();
+            if let Some(index) =
+                prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme)
+            {
+                let taken = theme_names(prefs);
+                let edited = &mut prefs.terminal_themes[index];
+                if let Some(name) = name_row(ui, &mut self.terminal_theme_name, &edited.name, &taken) {
+                    edited.name = name.clone();
+                    prefs.terminal_theme = name;
+                }
+                let edited = &mut prefs.terminal_themes[index];
+                let (normal, bright) = edited.palette.split_at_mut(8);
+                for (label, colors) in [
+                    (t!("settings-theme-normal-colors"), normal),
+                    (t!("settings-theme-bright-colors"), bright),
+                ] {
+                    ui.label(label);
+                    ui.horizontal(|ui| {
+                        for color in colors {
+                            ui.color_edit_button_srgb(&mut color.0);
+                        }
+                    });
+                    ui.end_row();
+                }
+                color_row(ui, &t!("settings-theme-background"), &mut edited.background);
+                color_row(ui, &t!("settings-theme-text"), &mut edited.foreground);
+                color_row(ui, &t!("settings-theme-cursor"), &mut edited.cursor);
+                color_row(ui, &t!("settings-theme-selection"), &mut edited.selection);
+            }
+        });
+        terminal_preview(ui, &prefs.terminal_theme());
+        ui.weak(t!("settings-theme-hint"));
+    }
+
+    fn app_theme_picker(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
+        let themes = prefs.app_themes();
         ui.horizontal(|ui| {
-            let selected = prefs.terminal_font.clone().unwrap_or_else(|| "Padrão (Hack)".into());
+            egui::ComboBox::from_id_salt("app-theme")
+                .selected_text(theme::label(&prefs.theme))
+                .width(200.0)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(
+                        &mut prefs.theme,
+                        theme::SYSTEM.to_string(),
+                        theme::label(theme::SYSTEM),
+                    );
+                    for choice in &themes {
+                        ui.selectable_value(
+                            &mut prefs.theme,
+                            choice.name.clone(),
+                            theme::label(&choice.name),
+                        );
+                    }
+                });
+            if ui.button(t!("settings-theme-copy")).clicked() {
+                // "Follow the system" copies the built-in theme on screen.
+                let shown = if ui.visuals().dark_mode { theme::DARK } else { theme::LIGHT };
+                let source = prefs.app_theme().unwrap_or_else(|| {
+                    themes.iter().find(|builtin| builtin.name == shown).cloned().expect("built-in theme")
+                });
+                let name = theme::copy_name(
+                    &source.name,
+                    &theme_names(prefs).iter().map(String::as_str).collect::<Vec<_>>(),
+                );
+                prefs.app_themes.push(AppTheme { name: name.clone(), ..source });
+                prefs.theme = name;
+            }
+            let custom = prefs.app_themes.iter().position(|custom| custom.name == prefs.theme);
+            if let Some(index) = custom
+                && ui.button(t!("settings-theme-delete")).clicked()
+            {
+                prefs.app_themes.remove(index);
+                prefs.theme = theme::SYSTEM.into();
+            }
+        });
+    }
+
+    fn terminal_theme_picker(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
+        let themes = prefs.terminal_themes();
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt("terminal-theme")
+                .selected_text(theme::label(&prefs.terminal_theme().name))
+                .width(200.0)
+                .show_ui(ui, |ui| {
+                    for choice in &themes {
+                        ui.selectable_value(
+                            &mut prefs.terminal_theme,
+                            choice.name.clone(),
+                            theme::label(&choice.name),
+                        );
+                    }
+                });
+            if ui.button(t!("settings-theme-copy")).clicked() {
+                let source = prefs.terminal_theme();
+                let name = theme::copy_name(
+                    &source.name,
+                    &theme_names(prefs).iter().map(String::as_str).collect::<Vec<_>>(),
+                );
+                prefs.terminal_themes.push(TerminalTheme { name: name.clone(), ..source });
+                prefs.terminal_theme = name;
+            }
+            let custom = prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme);
+            if let Some(index) = custom
+                && ui.button(t!("settings-theme-delete")).clicked()
+            {
+                prefs.terminal_themes.remove(index);
+                prefs.terminal_theme = theme::SHELLVIEW_TERMINAL.into();
+            }
+        });
+    }
+}
+
+/// Every theme name in use, app and terminal alike, so a name always
+/// means one theme in the file.
+fn theme_names(prefs: &Preferences) -> Vec<String> {
+    let app = prefs.app_themes().into_iter().map(|theme| theme.name);
+    let terminal = prefs.terminal_themes().into_iter().map(|theme| theme.name);
+    std::iter::once(theme::SYSTEM.to_string()).chain(app).chain(terminal).collect()
+}
+
+/// The name field of an edited theme; returns the new name once it is
+/// free.
+fn name_row(ui: &mut egui::Ui, field: &mut (String, String), name: &str, taken: &[String]) -> Option<String> {
+    if field.0 != name {
+        *field = (name.to_string(), name.to_string());
+    }
+    ui.label(t!("settings-theme-name"));
+    let mut renamed = None;
+    ui.horizontal(|ui| {
+        let edit = ui.add(egui::TextEdit::singleline(&mut field.1).desired_width(200.0));
+        let wanted = field.1.trim();
+        let free = !wanted.is_empty() && !taken.iter().any(|used| used == wanted);
+        if edit.changed() && free {
+            field.0 = wanted.to_string();
+            renamed = Some(wanted.to_string());
+        } else if wanted != name {
+            ui.weak(t!("settings-theme-name-taken"));
+        }
+    });
+    ui.end_row();
+    renamed
+}
+
+fn color_row(ui: &mut egui::Ui, label: &str, color: &mut Hex) {
+    ui.label(label);
+    ui.color_edit_button_srgb(&mut color.0);
+    ui.end_row();
+}
+
+/// A few lines in the terminal theme's colors.
+fn terminal_preview(ui: &mut egui::Ui, chosen: &TerminalTheme) {
+    let font = egui::FontId::monospace(13.0);
+    let line_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width().min(520.0), line_height * 3.0 + 12.0),
+        egui::Sense::hover(),
+    );
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 4.0, chosen.background.color32());
+    let mut position = rect.min + egui::vec2(8.0, 6.0);
+    let prompt = [
+        ("user@host", chosen.palette[2]),
+        (":", chosen.foreground),
+        ("~/logs", chosen.palette[4]),
+        ("$ ls", chosen.foreground),
+    ];
+    for (text, color) in prompt {
+        let galley = painter.layout_no_wrap(text.to_string(), font.clone(), color.color32());
+        let width = galley.size().x;
+        painter.galley(position, galley, color.color32());
+        position.x += width;
+    }
+    for (row, colors) in chosen.palette.chunks(8).enumerate() {
+        let mut x = rect.min.x + 8.0;
+        let y = rect.min.y + 6.0 + line_height * (row + 1) as f32;
+        for color in colors {
+            let galley = painter.layout_no_wrap("■ ".into(), font.clone(), color.color32());
+            let width = galley.size().x;
+            painter.galley(egui::pos2(x, y), galley, color.color32());
+            x += width;
+        }
+    }
+    let cursor = egui::Rect::from_min_size(position + egui::vec2(4.0, 0.0), egui::vec2(8.0, line_height));
+    painter.rect_filled(cursor, 0.0, chosen.cursor.color32());
+}
+
+fn terminal_ui(ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
+    section(ui, &t!("settings-terminal"));
+    egui::Grid::new("terminal").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+        ui.label(t!("settings-font"));
+        ui.horizontal(|ui| {
+            let selected = prefs.terminal_font.clone().unwrap_or_else(|| t!("settings-default-font"));
             egui::ComboBox::from_id_salt("terminal-font").selected_text(selected).width(260.0).show_ui(
                 ui,
                 |ui| {
-                    ui.selectable_value(&mut prefs.terminal_font, None, "Padrão (Hack)");
+                    ui.selectable_value(&mut prefs.terminal_font, None, t!("settings-default-font"));
                     for font in fonts.unwrap_or_default() {
                         ui.selectable_value(
                             &mut prefs.terminal_font,
@@ -213,33 +428,33 @@ fn terminal_ui(ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoF
             match fonts {
                 None => {
                     ui.spinner();
-                    ui.weak("lendo as fontes instaladas");
+                    ui.weak(t!("settings-reading-fonts"));
                 }
                 Some(fonts) => {
-                    ui.weak(format!("{} fontes monoespaçadas", fonts.len()));
+                    ui.weak(t!("settings-font-count", count = fonts.len()));
                 }
             }
         });
         ui.end_row();
-        ui.label("Tamanho");
+        ui.label(t!("settings-font-size"));
         ui.add(egui::Slider::new(&mut prefs.terminal_font_size, FONT_SIZES).step_by(0.5).suffix(" pt"));
         ui.end_row();
-        ui.label("Histórico");
+        ui.label(t!("settings-scrollback"));
         ui.add(
             egui::DragValue::new(&mut prefs.terminal_scrollback)
                 .range(SCROLLBACK_LINES)
                 .speed(100)
-                .suffix(" linhas"),
+                .suffix(format!(" {}", t!("settings-lines"))),
         );
         ui.end_row();
     });
-    ui.weak("Fonte e histórico valem também para os terminais abertos.");
+    ui.weak(t!("settings-terminal-hint"));
 }
 
 fn thumbnails_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
-    section(ui, "Grade de miniaturas");
+    section(ui, &t!("settings-thumbnails"));
     egui::Grid::new("thumbnails").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-        ui.label("Taxa");
+        ui.label(t!("settings-thumbnail-rate"));
         egui::ComboBox::from_id_salt("thumbnail-rate").selected_text(prefs.thumbnail_rate.label()).show_ui(
             ui,
             |ui| {
@@ -249,7 +464,7 @@ fn thumbnails_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
             },
         );
         ui.end_row();
-        ui.label("Qualidade");
+        ui.label(t!("settings-thumbnail-quality"));
         ui.horizontal(|ui| {
             for quality in ThumbnailQuality::ALL {
                 ui.radio_value(&mut prefs.thumbnail_quality, quality, quality.label());
@@ -258,9 +473,11 @@ fn thumbnails_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
         ui.end_row();
         ui.label("");
         let params = prefs.thumbnail_quality.params();
-        ui.weak(format!(
-            "JPEG {}, compressão {}, até {} px de largura; também muda na própria grade",
-            params.jpeg_quality, params.compress_level, params.max_width
+        ui.weak(t!(
+            "settings-thumbnail-params",
+            jpeg = params.jpeg_quality,
+            compression = params.compress_level,
+            width = params.max_width
         ));
         ui.end_row();
     });

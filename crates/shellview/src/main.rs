@@ -13,6 +13,7 @@ mod settings_view;
 mod sftp;
 mod target;
 mod terminal;
+mod theme;
 mod vault;
 mod vnc_view;
 
@@ -76,7 +77,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             let mut app = ShellView::new(runtime, config_dir());
-            cc.egui_ctx.set_theme(app.prefs.theme.preference());
+            app.sync_theme(&cc.egui_ctx);
             // The terminal family must exist before the first frame; the
             // chosen font replaces it once the installed fonts are read.
             let _ = fonts::install(&cc.egui_ctx, None);
@@ -202,6 +203,8 @@ struct ShellView {
     installed_font: Option<String>,
     /// The language the text is formatted in.
     language: Language,
+    /// The app and terminal themes in use, to apply a change once.
+    themes: Option<(Option<theme::AppTheme>, theme::TerminalTheme)>,
 }
 
 impl ShellView {
@@ -232,6 +235,7 @@ impl ShellView {
             catalog,
             saved_prefs: prefs.clone(),
             language: prefs.language,
+            themes: None,
             prefs,
             catalog_view: CatalogView::default(),
             editor: None,
@@ -287,6 +291,33 @@ impl ShellView {
             self.language = self.prefs.language;
             i18n::set_locale(i18n::Locale::of(self.language));
         }
+    }
+
+    /// A theme picked or edited in the settings applies from the next
+    /// frame on.
+    fn sync_theme(&mut self, ctx: &egui::Context) {
+        let wanted = (self.prefs.app_theme(), self.prefs.terminal_theme());
+        if self.themes.as_ref() == Some(&wanted) {
+            return;
+        }
+        match &wanted.0 {
+            Some(chosen) => {
+                ctx.set_visuals_of(chosen.egui_theme(), chosen.visuals());
+                ctx.set_theme(chosen.egui_theme());
+            }
+            None => {
+                for builtin in theme::AppTheme::builtin()
+                    .iter()
+                    .filter(|builtin| builtin.name == theme::LIGHT || builtin.name == theme::DARK)
+                {
+                    ctx.set_visuals_of(builtin.egui_theme(), builtin.visuals());
+                }
+                ctx.set_theme(egui::ThemePreference::System);
+            }
+        }
+        terminal::palette::set_current(wanted.1.colors());
+        ctx.request_repaint();
+        self.themes = Some(wanted);
     }
 
     fn save_catalog(&mut self) {
@@ -781,6 +812,7 @@ impl eframe::App for ShellView {
         let ctx = ui.ctx().clone();
         self.handle_messages(&ctx);
         self.sync_language();
+        self.sync_theme(&ctx);
         self.sync_terminal_font(&ctx);
         self.host_key_ui(&ctx);
         let grab = self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
