@@ -824,6 +824,7 @@ fn session_ui(
             ui.strong(&session.name);
             if let Some((vnc, view)) = &mut session.vnc {
                 ui.toggle_value(&mut view.actual_size, "1:1");
+                monitor_picker(ui, view);
                 if ui.button("Ctrl+Alt+Del").clicked() {
                     send_ctrl_alt_del(vnc);
                 }
@@ -933,6 +934,27 @@ fn session_ui(
         }
     });
     (disconnect, action)
+}
+
+/// Shows one remote monitor or all of them, when the server has several.
+fn monitor_picker(ui: &mut egui::Ui, view: &mut VncView) {
+    let screens = view.screens().to_vec();
+    if screens.is_empty() {
+        return;
+    }
+    let label = |index: usize, screen: &shellview_rfb::Screen| {
+        format!("Monitor {} ({}×{})", index + 1, screen.rect.width, screen.rect.height)
+    };
+    let selected = match screens.iter().position(|screen| Some(screen.id) == view.monitor) {
+        Some(index) => label(index, &screens[index]),
+        None => format!("Todos os {} monitores", screens.len()),
+    };
+    egui::ComboBox::from_id_salt("monitor").selected_text(selected).show_ui(ui, |ui| {
+        ui.selectable_value(&mut view.monitor, None, "Todos");
+        for (index, screen) in screens.iter().enumerate() {
+            ui.selectable_value(&mut view.monitor, Some(screen.id), label(index, screen));
+        }
+    });
 }
 
 const COLUMN_TITLES: [&str; 3] = ["SFTP", "VNC", "SSH"];

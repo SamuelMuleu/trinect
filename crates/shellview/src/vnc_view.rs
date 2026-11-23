@@ -4,7 +4,7 @@ use eframe::egui::{
     self, Align2, Color32, ColorImage, CursorIcon, EventFilter, FontId, Key, Modifiers, PointerButton, Pos2,
     Rect, Sense, TextureHandle, TextureOptions, Vec2, ViewportCommand,
 };
-use shellview_rfb::{Changes, Input, Session, keysym};
+use shellview_rfb::{Changes, Input, Screen, Session, keysym};
 
 use crate::grab::KeyboardGrab;
 use crate::keyboard::{modifier_changes, shortcut_keysym, special_keysym};
@@ -23,6 +23,10 @@ struct RemoteCursor {
 pub struct VncView {
     texture: Option<TextureHandle>,
     pub actual_size: bool,
+    /// Id of the remote monitor shown alone; `None` shows the whole desktop.
+    pub monitor: Option<u32>,
+    /// Monitors of the remote desktop, from ExtendedDesktopSize.
+    screens: Vec<Screen>,
     /// Gives the keyboard back to this machine.
     release_key: Key,
     /// Shown over the screen, e.g. while reconnecting.
@@ -51,6 +55,8 @@ impl VncView {
         Self {
             texture: None,
             actual_size: false,
+            monitor: None,
+            screens: Vec::new(),
             release_key,
             status: None,
             gave_up: false,
@@ -65,6 +71,11 @@ impl VncView {
             was_focused: false,
             window_was_focused: false,
         }
+    }
+
+    /// Remote monitors, when the server reports more than one.
+    pub fn screens(&self) -> &[Screen] {
+        if self.screens.len() > 1 { &self.screens } else { &[] }
     }
 
     pub fn cursor_changed(&mut self) {
@@ -84,23 +95,28 @@ impl VncView {
         self.sync_texture(ui.ctx(), session);
         self.sync_cursor(ui.ctx(), session);
         let Some(texture) = &self.texture else { return };
-        let (texture_id, screen_size) = (texture.id(), texture.size_vec2());
+        let (texture_id, desktop) = (texture.id(), texture.size_vec2());
+        let area = visible_area(&self.screens, self.monitor, desktop);
+        let uv = Rect::from_min_max(
+            (area.min.to_vec2() / desktop).to_pos2(),
+            (area.max.to_vec2() / desktop).to_pos2(),
+        );
 
         let focused = if self.actual_size {
             egui::ScrollArea::both()
                 .show(ui, |ui| {
-                    let (rect, response) = ui.allocate_exact_size(screen_size, Sense::click_and_drag());
-                    ui.painter().image(texture_id, rect, uv_full(), Color32::WHITE);
-                    self.handle_input(ui, &response, rect, screen_size, session)
+                    let (rect, response) = ui.allocate_exact_size(area.size(), Sense::click_and_drag());
+                    ui.painter().image(texture_id, rect, uv, Color32::WHITE);
+                    self.handle_input(ui, &response, rect, area, session)
                 })
                 .inner
         } else {
             let available = ui.available_rect_before_wrap();
-            let scale = (available.width() / screen_size.x).min(available.height() / screen_size.y);
-            let rect = Rect::from_center_size(available.center(), screen_size * scale.max(0.01));
+            let scale = (available.width() / area.width()).min(available.height() / area.height());
+            let rect = Rect::from_center_size(available.center(), area.size() * scale.max(0.01));
             let response = ui.allocate_rect(available, Sense::click_and_drag());
-            ui.painter().image(texture_id, rect, uv_full(), Color32::WHITE);
-            self.handle_input(ui, &response, rect, screen_size, session)
+            ui.painter().image(texture_id, rect, uv, Color32::WHITE);
+            self.handle_input(ui, &response, rect, area, session)
         };
 
         let window_focused = ui.input(|input| input.focused);
@@ -127,7 +143,8 @@ impl VncView {
                 FontId::proportional(20.0),
                 Color32::WHITE,
             );
-            let button = Rect::from_center_size(area.center() + egui::vec2(0.0, 44.0), egui::vec2(160.0, 32.0));
+            let button =
+                Rect::from_center_size(area.center() + egui::vec2(0.0, 44.0), egui::vec2(160.0, 32.0));
             if self.gave_up && ui.put(button, egui::Button::new("Tentar de novo")).clicked() {
                 session.retry();
                 self.gave_up = false;
@@ -139,6 +156,13 @@ impl VncView {
     fn sync_texture(&mut self, ctx: &egui::Context, session: &Session) {
         let mut fb = session.framebuffer.lock().expect("framebuffer lock poisoned");
         let size = [usize::from(fb.width()), usize::from(fb.height())];
+        if fb.screens() != self.screens.as_slice() {
+            self.screens = fb.screens().to_vec();
+            // A monitor that went away gives the whole desktop back.
+            if !self.screens.iter().any(|screen| Some(screen.id) == self.monitor) {
+                self.monitor = None;
+            }
+        }
         match (fb.take_changes(), &mut self.texture) {
             (Changes::Full, _) | (_, None) => {
                 let image = ColorImage::from_rgba_unmultiplied(size, fb.rgba());
@@ -178,7 +202,7 @@ impl VncView {
         ui: &mut egui::Ui,
         response: &egui::Response,
         rect: Rect,
-        screen_size: Vec2,
+        area: Rect,
         session: &Session,
     ) -> bool {
         if response.clicked() || response.drag_started() {
@@ -207,9 +231,9 @@ impl VncView {
 
         if response.hovered() || response.dragged() {
             if let Some(pos) = pointer_pos.filter(|pos| rect.contains(*pos)) {
-                self.draw_cursor(ui, pos, rect.width() / screen_size.x);
+                self.draw_cursor(ui, pos, rect.width() / area.width());
             }
-            if let Some(pos) = pointer_pos.and_then(|pos| to_remote(pos, rect, screen_size)) {
+            if let Some(pos) = pointer_pos.and_then(|pos| to_remote(pos, rect, area)) {
                 let state = (pos.0, pos.1, buttons);
                 if self.last_pointer != Some(state) {
                     session.send(Input::Pointer { x: pos.0, y: pos.1, buttons });
@@ -342,13 +366,31 @@ fn uv_full() -> Rect {
     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
 }
 
-fn to_remote(pos: Pos2, rect: Rect, screen_size: Vec2) -> Option<(u16, u16)> {
+/// The part of the desktop drawn, in framebuffer pixels: the chosen
+/// monitor cut to the desktop, or the whole desktop.
+fn visible_area(screens: &[Screen], monitor: Option<u32>, desktop: Vec2) -> Rect {
+    let whole = Rect::from_min_size(Pos2::ZERO, desktop);
+    let Some(screen) = monitor.and_then(|id| screens.iter().find(|screen| screen.id == id)) else {
+        return whole;
+    };
+    let r = screen.rect;
+    let area = Rect::from_min_size(
+        Pos2::new(f32::from(r.x), f32::from(r.y)),
+        Vec2::new(f32::from(r.width), f32::from(r.height)),
+    )
+    .intersect(whole);
+    if area.width() >= 1.0 && area.height() >= 1.0 { area } else { whole }
+}
+
+/// Where `pos`, inside `rect` on this screen, falls on the remote desktop
+/// when `rect` shows `area` of it.
+fn to_remote(pos: Pos2, rect: Rect, area: Rect) -> Option<(u16, u16)> {
     if !rect.contains(pos) {
         return None;
     }
     let relative = (pos - rect.min) / rect.size();
-    let x = (relative.x * screen_size.x).clamp(0.0, screen_size.x - 1.0);
-    let y = (relative.y * screen_size.y).clamp(0.0, screen_size.y - 1.0);
+    let x = area.min.x + (relative.x * area.width()).clamp(0.0, area.width() - 1.0);
+    let y = area.min.y + (relative.y * area.height()).clamp(0.0, area.height() - 1.0);
     Some((x as u16, y as u16))
 }
 
@@ -585,5 +627,38 @@ mod tests {
         // The frame right after the click answers the clipboard read.
         let sent = play_from_focus(vec![frame(Modifiers::NONE, vec![Event::Paste("copiado aqui".into())])]);
         assert_eq!(sent, vec![Sent::CutText("copiado aqui".into())]);
+    }
+
+    fn screen(id: u32, x: u16, y: u16, width: u16, height: u16) -> Screen {
+        Screen { id, rect: shellview_rfb::Rect { x, y, width, height } }
+    }
+
+    #[test]
+    fn chosen_monitor_is_cut_from_the_desktop() {
+        let desktop = Vec2::new(3840.0, 1080.0);
+        let screens = [screen(10, 0, 0, 1920, 1080), screen(11, 1920, 0, 1920, 1080)];
+        let whole = Rect::from_min_size(Pos2::ZERO, desktop);
+        assert_eq!(visible_area(&screens, None, desktop), whole);
+        assert_eq!(
+            visible_area(&screens, Some(11), desktop),
+            Rect::from_min_size(Pos2::new(1920.0, 0.0), Vec2::new(1920.0, 1080.0))
+        );
+        // An unknown id, or a monitor outside the desktop, shows it all.
+        assert_eq!(visible_area(&screens, Some(99), desktop), whole);
+        assert_eq!(visible_area(&[screen(1, 4000, 0, 800, 600)], Some(1), desktop), whole);
+        // A monitor reaching past the edge is cut to it.
+        let past = visible_area(&[screen(1, 3000, 500, 1920, 1080)], Some(1), desktop);
+        assert_eq!(past, Rect::from_min_max(Pos2::new(3000.0, 500.0), Pos2::new(3840.0, 1080.0)));
+    }
+
+    #[test]
+    fn pointer_on_a_scaled_monitor_lands_on_that_monitor() {
+        // The right monitor of 3840x1080 drawn at half size at (100, 50).
+        let area = Rect::from_min_size(Pos2::new(1920.0, 0.0), Vec2::new(1920.0, 1080.0));
+        let rect = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(960.0, 540.0));
+        assert_eq!(to_remote(Pos2::new(100.0, 50.0), rect, area), Some((1920, 0)));
+        assert_eq!(to_remote(Pos2::new(580.0, 320.0), rect, area), Some((2880, 540)));
+        assert_eq!(to_remote(Pos2::new(1060.0, 590.0), rect, area), Some((3839, 1079)));
+        assert_eq!(to_remote(Pos2::new(99.0, 50.0), rect, area), None);
     }
 }
