@@ -11,6 +11,7 @@ mod keyboard;
 mod prefs;
 mod settings_view;
 mod sftp;
+mod style;
 mod target;
 mod terminal;
 mod theme;
@@ -82,6 +83,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             let mut app = ShellView::new(runtime, config_dir());
+            style::apply(&cc.egui_ctx);
             app.sync_theme(&cc.egui_ctx);
             // The terminal family must exist before the first frame; the
             // chosen font replaces it once the installed fonts are read.
@@ -582,7 +584,7 @@ impl ShellView {
             let modal = egui::Modal::new(egui::Id::unique("confirm-delete")).show(ctx, |ui| {
                 ui.heading(t!("app-delete-title"));
                 ui.label(t!("app-delete-question", name = name.as_str()));
-                ui.add_space(8.0);
+                ui.add_space(style::SPACE_M);
                 ui.horizontal(|ui| {
                     if ui.button(t!("app-delete")).clicked() {
                         answer = Some(true);
@@ -633,7 +635,7 @@ impl ShellView {
         };
         let mut done = None;
         let modal = egui::Modal::new(egui::Id::unique("catalog-file")).show(ctx, |ui| {
-            ui.set_width(480.0);
+            ui.set_width(style::DIALOG_XL);
             ui.heading(title);
             ui.label(t!("app-catalog-file-hint"));
             let field = ui.add(egui::TextEdit::singleline(path).desired_width(f32::INFINITY));
@@ -641,7 +643,7 @@ impl ShellView {
                 field.request_focus();
             }
             let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            ui.add_space(8.0);
+            ui.add_space(style::SPACE_M);
             ui.horizontal(|ui| {
                 if ui.button(action).clicked() || enter {
                     done = Some(true);
@@ -690,9 +692,9 @@ impl ShellView {
         let modal = egui::Modal::new(egui::Id::unique("quick-connect")).show(ctx, |ui| {
             ui.heading(t!("app-quick-connect"));
             ui.weak(t!("app-quick-connect-hint"));
-            ui.add_space(8.0);
+            ui.add_space(style::SPACE_M);
             connect = form.ui(ui);
-            ui.add_space(8.0);
+            ui.add_space(style::SPACE_M);
             ui.horizontal(|ui| {
                 connect |= ui.add_enabled(!connecting, egui::Button::new(t!("app-connect"))).clicked();
                 close = ui.button(t!("app-close")).clicked();
@@ -716,7 +718,7 @@ impl ShellView {
                 ui.spinner();
                 ui.label(t!("app-connecting", name = name.as_str()));
             });
-            ui.add_space(8.0);
+            ui.add_space(style::SPACE_M);
             cancel = ui.button(t!("app-cancel")).clicked();
         });
         if cancel {
@@ -740,7 +742,7 @@ impl ShellView {
             ));
             ui.monospace(&question.fingerprint);
             ui.label(t!("app-host-key-check"));
-            ui.add_space(8.0);
+            ui.add_space(style::SPACE_M);
             ui.horizontal(|ui| {
                 if ui.button(t!("app-host-key-trust")).clicked() {
                     trust = Some(true);
@@ -927,9 +929,13 @@ fn session_ui(
             let id = format!("column-{title}-{is_minimized}");
             let panel = if side_left { egui::Panel::left(id) } else { egui::Panel::right(id) };
             let panel = if is_minimized {
-                panel.exact_size(34.0).resizable(false)
+                panel.exact_size(style::COLUMN_MINIMIZED).resizable(false)
             } else {
-                panel.resizable(true).default_size(if position == 2 { 420.0 } else { 330.0 })
+                panel.resizable(true).default_size(if position == 2 {
+                    style::COLUMN_TERMINAL
+                } else {
+                    style::COLUMN_SIDE
+                })
             };
             panel.show(ui, |ui| {
                 if is_minimized {
@@ -954,7 +960,7 @@ fn session_ui(
             if let Some((vnc, view)) = &mut session.vnc {
                 egui::Frame::NONE
                     .fill(ui.visuals().panel_fill)
-                    .inner_margin(egui::Margin::symmetric(6, 2))
+                    .inner_margin(style::COLUMN_HEADER_MARGIN)
                     .show(ui, |ui| {
                         column_header(ui, COLUMN_TITLES[1], minimized[1]);
                     });
@@ -1021,7 +1027,7 @@ fn minimized_strip(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
         if ui.small_button("+").on_hover_text(t!("app-show-column", column = title)).clicked() {
             *minimized = false;
         }
-        ui.add_space(6.0);
+        ui.add_space(style::SPACE_S);
         for letter in title.chars() {
             ui.weak(letter.to_string());
         }
@@ -1042,7 +1048,7 @@ fn column_body(
         (2, Some(terminal), _) => *action = terminal.show(ui, settings, release_key).or(action.take()),
         (0, _, Some(sftp)) => sftp.show(ui),
         _ => {
-            ui.add_space(12.0);
+            ui.add_space(style::SPACE_XL);
             ui.weak(t!("app-no-ssh-login"));
         }
     }

@@ -8,7 +8,7 @@
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use eframe::egui::{self, Align2, Color32, ColorImage, FontId, Rect, Sense, TextureHandle, TextureOptions};
+use eframe::egui::{self, Align2, ColorImage, Rect, Sense, TextureHandle, TextureOptions};
 use shellview_rfb::{Changes, Event, Session};
 use shellview_ssh::{HostKeyPrompt, Link};
 use tokio::runtime::Handle;
@@ -17,12 +17,13 @@ use tokio::task::JoinHandle;
 use crate::catalog::Connection;
 use crate::i18n::t;
 use crate::prefs::{Preferences, ThumbnailParams, ThumbnailQuality, ThumbnailRate};
+use crate::style;
 use crate::target::{Secrets, Target};
 
 /// Narrowest a thumbnail is drawn; the columns are as many as fit.
-const MIN_TILE_WIDTH: f32 = 260.0;
-const GAP: f32 = 10.0;
-const LABEL_HEIGHT: f32 = 22.0;
+const MIN_TILE_WIDTH: f32 = style::TILE_MIN_WIDTH;
+const GAP: f32 = style::TILE_GAP;
+const LABEL_HEIGHT: f32 = style::TILE_LABEL_HEIGHT;
 /// Longest an update waits for its repaint. Updates of every server within
 /// one rate interval, up to this, share one repaint.
 const MAX_REPAINT_DELAY: Duration = Duration::from_secs(1);
@@ -117,7 +118,7 @@ impl GridView {
     pub fn show(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) -> Option<GridAction> {
         let mut action = None;
         egui::Panel::top("grid-toolbar").show(ui, |ui| {
-            ui.add_space(6.0);
+            ui.add_space(style::SPACE_S);
             ui.horizontal(|ui| {
                 if ui.button(t!("grid-back")).clicked()
                     || ui.input(|input| input.key_pressed(egui::Key::Escape))
@@ -146,7 +147,7 @@ impl GridView {
                     });
                 ui.weak(t!("grid-click-hint"));
             });
-            ui.add_space(6.0);
+            ui.add_space(style::SPACE_S);
         });
         if (prefs.thumbnail_rate, prefs.thumbnail_quality) != (self.rate, self.quality) {
             self.rate = prefs.thumbnail_rate;
@@ -157,7 +158,7 @@ impl GridView {
         let params = self.quality.params();
         egui::CentralPanel::default().show(ui, |ui| {
             if self.tiles.is_empty() {
-                ui.add_space(40.0);
+                ui.add_space(style::SPACE_EMPTY);
                 ui.vertical_centered(|ui| ui.weak(t!("grid-empty")));
                 return;
             }
@@ -199,33 +200,37 @@ fn tile_ui(ui: &mut egui::Ui, tile: &mut Tile, size: egui::Vec2, params: Thumbna
     let visuals = ui.visuals();
     let picture = Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.max.y - LABEL_HEIGHT));
     let painter = ui.painter();
-    painter.rect_filled(picture, 4.0, visuals.extreme_bg_color);
+    painter.rect_filled(picture, style::RADIUS_M, visuals.extreme_bg_color);
     if let Some(texture) = &tile.texture {
         let fitted = fit(texture.size_vec2(), picture);
         painter.image(
             texture.id(),
             fitted,
             Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-            Color32::WHITE,
+            style::OVERLAY_TEXT,
         );
     }
     if let Some(status) = status {
         if tile.texture.is_some() {
-            painter.rect_filled(picture, 4.0, Color32::from_black_alpha(150));
+            painter.rect_filled(picture, style::RADIUS_M, style::OVERLAY_SCRIM);
         }
-        let galley =
-            painter.layout(status, FontId::proportional(13.0), Color32::WHITE, picture.width() - 16.0);
+        let galley = painter.layout(
+            status,
+            style::proportional(style::TEXT_BODY),
+            style::OVERLAY_TEXT,
+            picture.width() - 2.0 * style::SPACE_M,
+        );
         let at = picture.center() - galley.size() / 2.0;
-        painter.galley(at, galley, Color32::WHITE);
+        painter.galley(at, galley, style::OVERLAY_TEXT);
     }
     let stroke =
         if response.hovered() { visuals.selection.stroke } else { visuals.widgets.noninteractive.bg_stroke };
-    painter.rect_stroke(picture, 4.0, stroke, egui::StrokeKind::Inside);
+    painter.rect_stroke(picture, style::RADIUS_M, stroke, egui::StrokeKind::Inside);
     painter.text(
         egui::pos2(rect.min.x + 2.0, rect.max.y - LABEL_HEIGHT / 2.0),
         Align2::LEFT_CENTER,
         &tile.name,
-        FontId::proportional(14.0),
+        style::proportional(style::TEXT_EMPHASIS),
         visuals.text_color(),
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()

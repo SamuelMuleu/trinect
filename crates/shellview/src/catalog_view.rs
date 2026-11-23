@@ -1,10 +1,11 @@
 //! Start screen: folder tree on the left, connections on the right, search
 //! on top. Returns what the user asked for; the app does it.
 
-use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Key, Sense, Stroke, StrokeKind, vec2};
+use eframe::egui::{self, Align2, Color32, CornerRadius, Key, Sense, Stroke, StrokeKind, vec2};
 
 use crate::catalog::{Catalog, Connection, FOLDER_SEPARATOR};
 use crate::i18n::t;
+use crate::style;
 
 pub enum CatalogAction {
     Open(String),
@@ -33,7 +34,7 @@ pub struct CatalogView {
     new_folder: Option<(String, String)>,
 }
 
-const ROW_HEIGHT: f32 = 52.0;
+const ROW_HEIGHT: f32 = style::CATALOG_ROW_HEIGHT;
 
 impl CatalogView {
     /// `keyboard` is false while a dialog is open over the screen.
@@ -41,14 +42,14 @@ impl CatalogView {
         let mut action = None;
         let mut search_id = None;
         egui::Panel::top("catalog-toolbar").show(ui, |ui| {
-            ui.add_space(6.0);
+            ui.add_space(style::SPACE_S);
             ui.horizontal(|ui| {
                 ui.heading("ShellView");
-                ui.add_space(12.0);
+                ui.add_space(style::SPACE_XL);
                 let search = ui.add(
                     egui::TextEdit::singleline(&mut self.query)
                         .hint_text(t!("catalog-search-hint"))
-                        .desired_width(320.0),
+                        .desired_width(style::FIELD_SEARCH),
                 );
                 search_id = Some(search.id);
                 if !self.query.is_empty()
@@ -79,13 +80,16 @@ impl CatalogView {
                     }
                 });
             });
-            ui.add_space(6.0);
+            ui.add_space(style::SPACE_S);
         });
 
-        egui::Panel::left("catalog-folders").resizable(true).default_size(220.0).show(ui, |ui| {
-            ui.add_space(6.0);
-            egui::ScrollArea::vertical().show(ui, |ui| self.folders_ui(ui, catalog, &mut action));
-        });
+        egui::Panel::left("catalog-folders").resizable(true).default_size(style::FOLDERS_PANEL).show(
+            ui,
+            |ui| {
+                ui.add_space(style::SPACE_S);
+                egui::ScrollArea::vertical().show(ui, |ui| self.folders_ui(ui, catalog, &mut action));
+            },
+        );
 
         let visible = catalog.filtered(&self.folder, &self.query);
         if !visible.iter().any(|connection| Some(&connection.id) == self.selected.as_ref()) {
@@ -102,9 +106,9 @@ impl CatalogView {
                     total = catalog.connections.len()
                 ));
             });
-            ui.add_space(4.0);
+            ui.add_space(style::SPACE_XS);
             if visible.is_empty() {
-                ui.add_space(40.0);
+                ui.add_space(style::SPACE_EMPTY);
                 ui.vertical_centered(|ui| {
                     ui.weak(if catalog.connections.is_empty() {
                         t!("catalog-empty")
@@ -179,7 +183,7 @@ impl CatalogView {
             let count = catalog.connections.iter().filter(|connection| connection.in_folder(folder)).count();
             let response = ui
                 .horizontal(|ui| {
-                    ui.add_space(12.0 + 14.0 * depth as f32);
+                    ui.add_space(style::SPACE_XL + style::TREE_INDENT * depth as f32);
                     ui.selectable_label(
                         self.folder == *folder,
                         t!("catalog-folder-row", name = name, count = count),
@@ -201,7 +205,7 @@ impl CatalogView {
                 }
             });
         }
-        ui.add_space(8.0);
+        ui.add_space(style::SPACE_M);
         if let Some((parent, name)) = &mut self.new_folder {
             let label = if parent.is_empty() {
                 t!("catalog-new-folder")
@@ -248,10 +252,10 @@ impl CatalogView {
             Color32::TRANSPARENT
         };
         let inner = rect.shrink2(vec2(2.0, 2.0));
-        painter.rect(inner, CornerRadius::same(6), fill, Stroke::NONE, StrokeKind::Inside);
+        painter.rect(inner, CornerRadius::same(style::RADIUS_L), fill, Stroke::NONE, StrokeKind::Inside);
         if selected {
             let bar = egui::Rect::from_min_size(inner.min, vec2(3.0, inner.height()));
-            painter.rect_filled(bar, CornerRadius::same(2), visuals.selection.bg_fill);
+            painter.rect_filled(bar, CornerRadius::same(style::RADIUS_S), visuals.selection.bg_fill);
         }
         let text = visuals.strong_text_color();
         let weak = visuals.weak_text_color();
@@ -260,14 +264,14 @@ impl CatalogView {
             egui::pos2(left, inner.top() + 8.0),
             Align2::LEFT_TOP,
             &connection.name,
-            FontId::proportional(15.0),
+            style::proportional(style::TEXT_TITLE),
             text,
         );
         painter.text(
             egui::pos2(name.right() + 10.0, inner.top() + 10.0),
             Align2::LEFT_TOP,
             &connection.host,
-            FontId::monospace(12.0),
+            style::monospace(style::TEXT_CAPTION),
             weak,
         );
         let mut x = left;
@@ -277,7 +281,7 @@ impl CatalogView {
                 egui::pos2(x, line),
                 Align2::LEFT_TOP,
                 &connection.folder,
-                FontId::proportional(12.0),
+                style::proportional(style::TEXT_CAPTION),
                 weak,
             );
             x = folder.right() + 10.0;
@@ -287,7 +291,7 @@ impl CatalogView {
                 egui::pos2(x, line),
                 Align2::LEFT_TOP,
                 format!("#{tag}"),
-                FontId::proportional(12.0),
+                style::proportional(style::TEXT_CAPTION),
                 visuals.hyperlink_color,
             );
             x = tag.right() + 8.0;
@@ -337,17 +341,20 @@ impl CatalogView {
 
 /// Draws a service badge ending at `right`; returns where the next one ends.
 fn badge(painter: &egui::Painter, right: f32, center_y: f32, label: &str, visuals: &egui::Visuals) -> f32 {
-    let galley =
-        painter.layout_no_wrap(label.to_string(), FontId::monospace(11.0), visuals.strong_text_color());
-    let size = galley.size() + vec2(12.0, 6.0);
+    let galley = painter.layout_no_wrap(
+        label.to_string(),
+        style::monospace(style::TEXT_SMALL),
+        visuals.strong_text_color(),
+    );
+    let size = galley.size() + 2.0 * style::BADGE_PADDING;
     let rect = egui::Rect::from_min_size(egui::pos2(right - size.x, center_y - size.y / 2.0), size);
     painter.rect(
         rect,
-        CornerRadius::same(4),
+        CornerRadius::same(style::RADIUS_M),
         visuals.extreme_bg_color,
-        Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color),
+        Stroke::new(style::STROKE_THIN, visuals.widgets.noninteractive.bg_stroke.color),
         StrokeKind::Inside,
     );
-    painter.galley(rect.min + vec2(6.0, 3.0), galley, visuals.strong_text_color());
+    painter.galley(rect.min + style::BADGE_PADDING, galley, visuals.strong_text_color());
     rect.left() - 6.0
 }

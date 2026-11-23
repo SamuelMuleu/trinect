@@ -20,6 +20,7 @@ pub struct TerminalColors {
 
 pub const MATCH: Color32 = Color32::from_rgb(0x8a, 0x6d, 0x1f);
 pub const CURRENT_MATCH: Color32 = Color32::from_rgb(0xe0, 0x9a, 0x2a);
+pub const CURRENT_MATCH_TEXT: Color32 = Color32::BLACK;
 
 /// Process-wide like the language: the emulator answers color queries from
 /// the SSH tasks, outside the frame that knows the preferences.

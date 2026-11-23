@@ -114,6 +114,7 @@ impl AppTheme {
         visuals.widgets.noninteractive.fg_stroke.color = self.text.color32();
         visuals.selection.bg_fill = self.accent.color32();
         visuals.hyperlink_color = self.accent.color32();
+        crate::style::round(&mut visuals);
         visuals
     }
 }

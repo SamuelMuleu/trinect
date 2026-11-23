@@ -7,6 +7,7 @@ use eframe::egui;
 
 use crate::catalog::{Connection, clean_folder, parse_tags};
 use crate::i18n::t;
+use crate::style;
 use crate::vault::{Change, Secret};
 
 pub struct ConnectionForm {
@@ -84,11 +85,11 @@ impl ConnectionForm {
     pub fn show(&mut self, ctx: &egui::Context, folders: &[String]) -> FormResult {
         let mut result = FormResult::Open;
         let modal = egui::Modal::new(egui::Id::unique("connection-form")).show(ctx, |ui| {
-            ui.set_width(460.0);
+            ui.set_width(style::DIALOG_L);
             ui.heading(if self.is_new { t!("catalog-form-new") } else { t!("catalog-form-edit") });
-            ui.add_space(8.0);
+            ui.add_space(style::SPACE_M);
             let enter = self.fields_ui(ui, folders);
-            ui.add_space(10.0);
+            ui.add_space(style::SPACE_L);
             if let Some(error) = &self.error {
                 ui.colored_label(ui.visuals().error_fg_color, error);
             }
@@ -115,7 +116,7 @@ impl ConnectionForm {
         let saved_hint = if self.is_new { String::new() } else { t!("catalog-form-saved-hint") };
         let mut fields = Vec::new();
         let connection = &mut self.connection;
-        egui::Grid::new("connection-fields").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
+        egui::Grid::new("connection-fields").num_columns(2).spacing(style::GRID_FORM).show(ui, |ui| {
             ui.label(t!("catalog-form-name"));
             let name = ui.add(
                 egui::TextEdit::singleline(&mut connection.name).hint_text(t!("catalog-form-name-hint")),
@@ -136,7 +137,7 @@ impl ConnectionForm {
                     ui.add(
                         egui::TextEdit::singleline(&mut connection.folder)
                             .hint_text(t!("catalog-form-folder-hint"))
-                            .desired_width(250.0),
+                            .desired_width(style::FIELD_L),
                     ),
                 );
                 egui::ComboBox::from_id_salt("folder-pick").selected_text("").width(24.0).show_ui(ui, |ui| {
@@ -164,9 +165,11 @@ impl ConnectionForm {
         let uses_ssh = connection.services.uses_ssh_login();
         if connection.services.vnc {
             section(ui, "VNC");
-            egui::Grid::new("vnc-fields").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
+            egui::Grid::new("vnc-fields").num_columns(2).spacing(style::GRID_FORM).show(ui, |ui| {
                 ui.label(t!("catalog-form-port"));
-                fields.push(ui.add(egui::TextEdit::singleline(&mut self.vnc_port).desired_width(70.0)));
+                fields.push(
+                    ui.add(egui::TextEdit::singleline(&mut self.vnc_port).desired_width(style::FIELD_PORT)),
+                );
                 ui.end_row();
                 secret_row(
                     ui,
@@ -187,9 +190,11 @@ impl ConnectionForm {
         }
         if uses_ssh {
             section(ui, &t!("catalog-form-ssh-section"));
-            egui::Grid::new("ssh-fields").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
+            egui::Grid::new("ssh-fields").num_columns(2).spacing(style::GRID_FORM).show(ui, |ui| {
                 ui.label(t!("catalog-form-port"));
-                fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_port).desired_width(70.0)));
+                fields.push(
+                    ui.add(egui::TextEdit::singleline(&mut self.ssh_port).desired_width(style::FIELD_PORT)),
+                );
                 ui.end_row();
                 ui.label(t!("catalog-form-user"));
                 fields.push(ui.text_edit_singleline(&mut connection.ssh.user));
@@ -225,7 +230,7 @@ impl ConnectionForm {
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(10.0);
+    ui.add_space(style::SPACE_L);
     ui.label(egui::RichText::new(title).strong());
     ui.separator();
 }
@@ -240,10 +245,15 @@ fn secret_row(
 ) {
     ui.label(label);
     ui.horizontal(|ui| {
-        fields.push(ui.add_enabled(
-            !field.forget,
-            egui::TextEdit::singleline(&mut field.typed).password(true).hint_text(hint).desired_width(220.0),
-        ));
+        fields.push(
+            ui.add_enabled(
+                !field.forget,
+                egui::TextEdit::singleline(&mut field.typed)
+                    .password(true)
+                    .hint_text(hint)
+                    .desired_width(style::FIELD_M),
+            ),
+        );
         if !is_new {
             ui.checkbox(&mut field.forget, t!("catalog-form-forget"));
         }

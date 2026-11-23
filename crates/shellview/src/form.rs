@@ -8,6 +8,7 @@ use eframe::egui;
 use crate::address::parse_vnc_address;
 use crate::catalog::Services;
 use crate::i18n::t;
+use crate::style;
 use crate::target::Target;
 
 pub struct ConnectForm {
@@ -102,7 +103,7 @@ impl ConnectForm {
     /// Returns `true` when the user submits with Enter.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
         let mut fields = Vec::new();
-        egui::Grid::new("connect-form").num_columns(2).spacing([8.0, 8.0]).show(ui, |ui| {
+        egui::Grid::new("connect-form").num_columns(2).spacing(style::GRID_COMPACT).show(ui, |ui| {
             ui.label(t!("form-vnc-address"));
             fields.push(
                 ui.add(egui::TextEdit::singleline(&mut self.address).hint_text(t!("form-vnc-address-hint"))),
@@ -119,7 +120,9 @@ impl ConnectForm {
                 fields.push(ui.text_edit_singleline(&mut self.ssh_user));
                 ui.end_row();
                 ui.label(t!("form-ssh-port"));
-                fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_port).desired_width(60.0)));
+                fields.push(
+                    ui.add(egui::TextEdit::singleline(&mut self.ssh_port).desired_width(style::FIELD_TINY)),
+                );
                 ui.end_row();
                 ui.label(t!("form-ssh-password"));
                 fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_password).password(true)));

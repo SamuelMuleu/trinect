@@ -11,6 +11,7 @@ use crate::i18n::t;
 use crate::prefs::{
     FONT_SIZES, Language, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, ThumbnailQuality, ThumbnailRate,
 };
+use crate::style;
 use crate::theme::{self, AppTheme, Hex, TerminalTheme};
 
 #[derive(Default)]
@@ -44,7 +45,7 @@ impl SettingsView {
     pub fn show(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) -> bool {
         let mut back = false;
         egui::Panel::top("settings-toolbar").show(ui, |ui| {
-            ui.add_space(6.0);
+            ui.add_space(style::SPACE_S);
             ui.horizontal(|ui| {
                 if ui.button(t!("settings-back")).clicked()
                     || ui.input(|input| input.key_pressed(egui::Key::Escape))
@@ -53,11 +54,11 @@ impl SettingsView {
                 }
                 ui.heading(t!("settings-title"));
             });
-            ui.add_space(6.0);
+            ui.add_space(style::SPACE_S);
         });
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                ui.set_max_width(760.0);
+                ui.set_max_width(style::SETTINGS_WIDTH);
                 self.general_ui(ui, prefs);
                 self.appearance_ui(ui, prefs);
                 self.vnc_ui(ui, prefs);
@@ -72,7 +73,7 @@ impl SettingsView {
 
     fn general_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         section(ui, &t!("settings-general"));
-        egui::Grid::new("general").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+        egui::Grid::new("general").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
             ui.label(t!("settings-language"));
             egui::ComboBox::from_id_salt("language").selected_text(prefs.language.label()).show_ui(
                 ui,
@@ -98,7 +99,7 @@ impl SettingsView {
 
     fn vnc_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         section(ui, "VNC");
-        egui::Grid::new("vnc").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+        egui::Grid::new("vnc").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
             ui.label(t!("settings-jpeg-quality"));
             level_ui(ui, &mut prefs.jpeg_quality, &t!("settings-lossless"), 6, &t!("settings-jpeg-hint"));
             ui.end_row();
@@ -121,12 +122,12 @@ impl SettingsView {
         section(ui, "SSH");
         let default_known_hosts = known_hosts::default_path().map(|path| path.display().to_string());
         let default_keys = std::env::home_dir().map(|home| home.join(".ssh").display().to_string());
-        egui::Grid::new("ssh").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+        egui::Grid::new("ssh").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
             ui.label(t!("settings-known-hosts"));
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.known_hosts_text)
                     .hint_text(default_known_hosts.unwrap_or_default())
-                    .desired_width(420.0),
+                    .desired_width(style::FIELD_PATH),
             );
             if field.changed() {
                 prefs.known_hosts = path_or_none(&self.known_hosts_text);
@@ -137,7 +138,7 @@ impl SettingsView {
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.keys_dir_text)
                     .hint_text(default_keys.unwrap_or_default())
-                    .desired_width(420.0),
+                    .desired_width(style::FIELD_PATH),
             );
             if field.changed() {
                 prefs.ssh_keys_dir = path_or_none(&self.keys_dir_text);
@@ -168,7 +169,7 @@ impl SettingsView {
             return;
         }
         let mut remove = None;
-        egui::Grid::new("host-keys").num_columns(4).striped(true).spacing([16.0, 6.0]).show(ui, |ui| {
+        egui::Grid::new("host-keys").num_columns(4).striped(true).spacing(style::GRID_TABLE).show(ui, |ui| {
             ui.strong(t!("settings-host"));
             ui.strong(t!("settings-algorithm"));
             ui.strong(t!("settings-fingerprint"));
@@ -198,7 +199,7 @@ impl SettingsView {
 impl SettingsView {
     fn appearance_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         section(ui, &t!("settings-appearance"));
-        egui::Grid::new("appearance").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+        egui::Grid::new("appearance").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
             ui.label(t!("settings-app-theme"));
             self.app_theme_picker(ui, prefs);
             ui.end_row();
@@ -259,7 +260,7 @@ impl SettingsView {
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("app-theme")
                 .selected_text(theme::label(&prefs.theme))
-                .width(200.0)
+                .width(style::COMBO_WIDTH)
                 .show_ui(ui, |ui| {
                     ui.selectable_value(
                         &mut prefs.theme,
@@ -302,7 +303,7 @@ impl SettingsView {
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("terminal-theme")
                 .selected_text(theme::label(&prefs.terminal_theme().name))
-                .width(200.0)
+                .width(style::COMBO_WIDTH)
                 .show_ui(ui, |ui| {
                     for choice in &themes {
                         ui.selectable_value(
@@ -349,7 +350,7 @@ fn name_row(ui: &mut egui::Ui, field: &mut (String, String), name: &str, taken: 
     ui.label(t!("settings-theme-name"));
     let mut renamed = None;
     ui.horizontal(|ui| {
-        let edit = ui.add(egui::TextEdit::singleline(&mut field.1).desired_width(200.0));
+        let edit = ui.add(egui::TextEdit::singleline(&mut field.1).desired_width(style::FIELD_S));
         let wanted = field.1.trim();
         let free = !wanted.is_empty() && !taken.iter().any(|used| used == wanted);
         if edit.changed() && free {
@@ -371,14 +372,14 @@ fn color_row(ui: &mut egui::Ui, label: &str, color: &mut Hex) {
 
 /// A few lines in the terminal theme's colors.
 fn terminal_preview(ui: &mut egui::Ui, chosen: &TerminalTheme) {
-    let font = egui::FontId::monospace(13.0);
+    let font = style::monospace(style::TEXT_BODY);
     let line_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
     let (rect, _) = ui.allocate_exact_size(
         egui::vec2(ui.available_width().min(520.0), line_height * 3.0 + 12.0),
         egui::Sense::hover(),
     );
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 4.0, chosen.background.color32());
+    painter.rect_filled(rect, style::RADIUS_M, chosen.background.color32());
     let mut position = rect.min + egui::vec2(8.0, 6.0);
     let prompt = [
         ("user@host", chosen.palette[2]),
@@ -408,13 +409,14 @@ fn terminal_preview(ui: &mut egui::Ui, chosen: &TerminalTheme) {
 
 fn terminal_ui(ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
     section(ui, &t!("settings-terminal"));
-    egui::Grid::new("terminal").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+    egui::Grid::new("terminal").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
         ui.label(t!("settings-font"));
         ui.horizontal(|ui| {
             let selected = prefs.terminal_font.clone().unwrap_or_else(|| t!("settings-default-font"));
-            egui::ComboBox::from_id_salt("terminal-font").selected_text(selected).width(260.0).show_ui(
-                ui,
-                |ui| {
+            egui::ComboBox::from_id_salt("terminal-font")
+                .selected_text(selected)
+                .width(style::COMBO_WIDE)
+                .show_ui(ui, |ui| {
                     ui.selectable_value(&mut prefs.terminal_font, None, t!("settings-default-font"));
                     for font in fonts.unwrap_or_default() {
                         ui.selectable_value(
@@ -423,8 +425,7 @@ fn terminal_ui(ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoF
                             &font.family,
                         );
                     }
-                },
-            );
+                });
             match fonts {
                 None => {
                     ui.spinner();
@@ -453,7 +454,7 @@ fn terminal_ui(ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoF
 
 fn thumbnails_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
     section(ui, &t!("settings-thumbnails"));
-    egui::Grid::new("thumbnails").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+    egui::Grid::new("thumbnails").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
         ui.label(t!("settings-thumbnail-rate"));
         egui::ComboBox::from_id_salt("thumbnail-rate").selected_text(prefs.thumbnail_rate.label()).show_ui(
             ui,
@@ -484,8 +485,8 @@ fn thumbnails_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(14.0);
-    ui.label(egui::RichText::new(title).strong().size(16.0));
+    ui.add_space(style::SPACE_SECTION);
+    ui.label(egui::RichText::new(title).strong().size(style::TEXT_SECTION));
     ui.separator();
 }
 

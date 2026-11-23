@@ -18,8 +18,9 @@ use super::links::{self, Target};
 use super::{GridSize, Proxy, Shared, keys, lock, palette};
 use crate::fonts::TERMINAL_FAMILY;
 use crate::i18n::t;
+use crate::style;
 
-const SEARCH_BAR_HEIGHT: f32 = 30.0;
+const SEARCH_BAR_HEIGHT: f32 = style::SEARCH_BAR_HEIGHT;
 /// Visible matches highlighted at most, so a one-letter search on a large
 /// screen stays cheap.
 const MAX_HIGHLIGHTS: usize = 2000;
@@ -320,7 +321,7 @@ impl TabView {
             let field = ui.add(
                 egui::TextEdit::singleline(&mut search.query)
                     .hint_text(t!("terminal-search-hint"))
-                    .desired_width(200.0),
+                    .desired_width(style::FIELD_S),
             );
             if std::mem::take(&mut search.focus_field) {
                 field.request_focus();
@@ -527,7 +528,7 @@ fn draw(
             fg = bg;
         }
         if current.is_some_and(|found| found.contains(&point)) {
-            (bg, fg) = (palette::CURRENT_MATCH, Color32::BLACK);
+            (bg, fg) = (palette::CURRENT_MATCH, palette::CURRENT_MATCH_TEXT);
         } else if highlights.iter().any(|found| found.contains(&point)) {
             bg = palette::MATCH;
         } else if selection.is_some_and(|range| range.contains(point)) {

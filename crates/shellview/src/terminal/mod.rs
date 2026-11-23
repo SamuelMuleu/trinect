@@ -27,6 +27,7 @@ pub use self::view::Action;
 use self::view::TabView;
 use crate::i18n::t;
 use crate::sftp::{RemotePath, shell_quote};
+use crate::style;
 
 /// What the emulator understands; servers without its terminfo entry fall
 /// back to `xterm`.
@@ -409,7 +410,7 @@ impl TerminalColumn {
             self.tabs[self.active].view.focus_next_frame();
         }
         let Some(tab) = self.tabs.get_mut(self.active) else {
-            ui.add_space(12.0);
+            ui.add_space(style::SPACE_XL);
             ui.weak(t!("terminal-no-tabs"));
             return None;
         };
@@ -428,13 +429,13 @@ impl TerminalColumn {
                 _ => t!("terminal-opening"),
             };
             let area = available;
-            ui.painter().rect_filled(area, 0.0, egui::Color32::from_black_alpha(140));
+            ui.painter().rect_filled(area, 0.0, style::OVERLAY_SCRIM);
             ui.painter().text(
                 area.center(),
                 egui::Align2::CENTER_CENTER,
                 text,
-                egui::FontId::proportional(16.0),
-                egui::Color32::WHITE,
+                style::proportional(style::TEXT_SECTION),
+                style::OVERLAY_TEXT,
             );
         }
         action
@@ -455,7 +456,7 @@ fn sftp_drop(ui: &egui::Ui, area: egui::Rect) -> Option<Arc<RemotePath>> {
     ui.painter().rect_stroke(
         area.shrink(2.0),
         4.0,
-        egui::Stroke::new(2.0, ui.visuals().selection.stroke.color),
+        egui::Stroke::new(style::STROKE_FOCUS, ui.visuals().selection.stroke.color),
         egui::StrokeKind::Inside,
     );
     None

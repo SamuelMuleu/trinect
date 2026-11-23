@@ -19,6 +19,7 @@ use tokio::runtime::Handle;
 use edit::{Edit, EditState};
 
 use crate::i18n::t;
+use crate::style;
 
 /// A remote path dragged out of the tree, for the terminal to paste.
 pub struct RemotePath(pub String);
@@ -301,10 +302,10 @@ impl SftpColumn {
         let mut answer = None;
         let ctx = self.ctx.clone();
         egui::Modal::new(egui::Id::unique("sftp-edit-conflict")).show(&ctx, |ui| {
-            ui.set_width(420.0);
+            ui.set_width(style::DIALOG_M);
             ui.heading(t!("sftp-conflict-title"));
             ui.label(t!("sftp-conflict-body", remote = remote.as_str()));
-            ui.add_space(8.0);
+            ui.add_space(style::SPACE_M);
             ui.horizontal(|ui| {
                 if ui.button(t!("sftp-conflict-send-mine")).clicked() {
                     answer = Some(true);
@@ -546,9 +547,12 @@ impl SftpColumn {
             });
         }
         let mut actions = Vec::new();
-        egui::Panel::bottom("sftp-transfers").resizable(true).default_size(190.0).show(ui, |ui| {
-            self.transfers_ui(ui);
-        });
+        egui::Panel::bottom("sftp-transfers").resizable(true).default_size(style::TRANSFERS_PANEL).show(
+            ui,
+            |ui| {
+                self.transfers_ui(ui);
+            },
+        );
         egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
             if let Some(root) = self.root.clone() {
                 self.rows(ui, &root, 0, &mut actions);
@@ -616,14 +620,14 @@ impl SftpColumn {
             Some(Listing::Loaded(entries)) => entries.clone(),
             Some(Listing::Failed(error)) => {
                 ui.horizontal(|ui| {
-                    ui.add_space(depth as f32 * 14.0 + 14.0);
+                    ui.add_space((depth + 1) as f32 * style::TREE_INDENT);
                     ui.colored_label(ui.visuals().warn_fg_color, error);
                 });
                 return;
             }
             Some(Listing::Loading) | None => {
                 ui.horizontal(|ui| {
-                    ui.add_space(depth as f32 * 14.0 + 14.0);
+                    ui.add_space((depth + 1) as f32 * style::TREE_INDENT);
                     ui.weak(t!("sftp-loading"));
                 });
                 return;
@@ -633,7 +637,7 @@ impl SftpColumn {
             entries.iter().filter(|entry| self.show_hidden || !entry.is_hidden()).collect();
         if visible.is_empty() {
             ui.horizontal(|ui| {
-                ui.add_space(depth as f32 * 14.0 + 14.0);
+                ui.add_space((depth + 1) as f32 * style::TREE_INDENT);
                 ui.weak(t!("sftp-empty"));
             });
         }
@@ -649,14 +653,14 @@ impl SftpColumn {
     fn row(&self, ui: &mut egui::Ui, entry: &Entry, depth: usize, expanded: bool, actions: &mut Vec<Action>) {
         let dir = entry.kind == EntryKind::Dir;
         ui.horizontal(|ui| {
-            ui.add_space(depth as f32 * 14.0);
+            ui.add_space(depth as f32 * style::TREE_INDENT);
             if dir {
                 let arrow = if expanded { "▾" } else { "▸" };
                 if ui.add(egui::Label::new(arrow).sense(egui::Sense::click())).clicked() {
                     actions.push(Action::Toggle(entry.path.clone()));
                 }
             } else {
-                ui.add_space(14.0);
+                ui.add_space(style::SPACE_SECTION);
             }
             let name = if entry.symlink { format!("{} →", entry.name) } else { entry.name.clone() };
             let selected = self.selected.as_ref() == Some(&entry.path);
@@ -668,7 +672,7 @@ impl SftpColumn {
                 .right_text(egui::RichText::new(details).weak().small())
                 .truncate()
                 .sense(egui::Sense::click_and_drag());
-            let response = ui.add_sized([ui.available_width(), 18.0], button);
+            let response = ui.add_sized([ui.available_width(), style::TREE_ROW_HEIGHT], button);
             let response = response.on_hover_text(format!(
                 "{}\n{} {}",
                 entry.path,
@@ -792,13 +796,13 @@ impl SftpColumn {
             let painter = ui
                 .ctx()
                 .layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("sftp-drop")));
-            painter.rect_filled(column, 4.0, egui::Color32::from_black_alpha(150));
+            painter.rect_filled(column, style::RADIUS_M, style::OVERLAY_SCRIM);
             painter.text(
                 column.center(),
                 egui::Align2::CENTER_CENTER,
                 t!("sftp-drop-to-upload", dir = dir.as_str()),
-                egui::FontId::proportional(15.0),
-                egui::Color32::WHITE,
+                style::proportional(style::TEXT_TITLE),
+                style::OVERLAY_TEXT,
             );
         }
         if !dropped.is_empty() {
@@ -941,7 +945,7 @@ impl SftpColumn {
         let mut close = false;
         let mut confirm = false;
         let modal = egui::Modal::new(egui::Id::unique("sftp-dialog")).show(ctx, |ui| {
-            ui.set_width(380.0);
+            ui.set_width(style::DIALOG_S);
             match dialog {
                 Dialog::NewFolder { parent, name } => {
                     ui.heading(t!("sftp-new-folder-title"));
@@ -967,9 +971,9 @@ impl SftpColumn {
                     permissions_grid(ui, mode, octal);
                     ui.horizontal(|ui| {
                         ui.label(t!("sftp-uid"));
-                        ui.add(egui::TextEdit::singleline(uid).desired_width(70.0));
+                        ui.add(egui::TextEdit::singleline(uid).desired_width(style::FIELD_PORT));
                         ui.label(t!("sftp-gid"));
-                        ui.add(egui::TextEdit::singleline(gid).desired_width(70.0));
+                        ui.add(egui::TextEdit::singleline(gid).desired_width(style::FIELD_PORT));
                     });
                     ui.weak(t!("sftp-owner-note"));
                 }
@@ -980,7 +984,7 @@ impl SftpColumn {
                     confirm |= text_field(ui, local);
                 }
             }
-            ui.add_space(8.0);
+            ui.add_space(style::SPACE_M);
             ui.horizontal(|ui| {
                 let label = match dialog {
                     Dialog::Delete { .. } => t!("sftp-delete"),
@@ -1110,7 +1114,7 @@ fn permissions_grid(ui: &mut egui::Ui, mode: &mut u32, octal: &mut String) {
     });
     ui.horizontal(|ui| {
         ui.label(t!("sftp-octal"));
-        if ui.add(egui::TextEdit::singleline(octal).desired_width(60.0)).changed()
+        if ui.add(egui::TextEdit::singleline(octal).desired_width(style::FIELD_TINY)).changed()
             && let Ok(parsed) = u32::from_str_radix(octal.trim(), 8)
             && parsed <= 0o7777
         {
@@ -1124,10 +1128,11 @@ fn drag_label(ctx: &egui::Context, name: &str) {
     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("sftp-drag")));
     let text =
-        painter.layout_no_wrap(name.to_string(), egui::FontId::proportional(13.0), egui::Color32::WHITE);
-    let rect = egui::Rect::from_min_size(pointer + egui::vec2(14.0, 6.0), text.size()).expand(4.0);
-    painter.rect_filled(rect, 3.0, egui::Color32::from_black_alpha(200));
-    painter.galley(rect.min + egui::vec2(4.0, 4.0), text, egui::Color32::WHITE);
+        painter.layout_no_wrap(name.to_string(), style::proportional(style::TEXT_BODY), style::OVERLAY_TEXT);
+    let rect =
+        egui::Rect::from_min_size(pointer + egui::vec2(14.0, 6.0), text.size()).expand(style::SPACE_XS);
+    painter.rect_filled(rect, style::RADIUS_M, style::OVERLAY_SCRIM_STRONG);
+    painter.galley(rect.min + egui::Vec2::splat(style::SPACE_XS), text, style::OVERLAY_TEXT);
 }
 
 /// One request per file under `path`, keeping the folder structure below
