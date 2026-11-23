@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use eframe::egui;
 
 use crate::catalog::{Connection, clean_folder, parse_tags};
+use crate::i18n::t;
 use crate::vault::{Change, Secret};
 
 pub struct ConnectionForm {
@@ -84,7 +85,7 @@ impl ConnectionForm {
         let mut result = FormResult::Open;
         let modal = egui::Modal::new(egui::Id::unique("connection-form")).show(ctx, |ui| {
             ui.set_width(460.0);
-            ui.heading(if self.is_new { "Nova conexão" } else { "Editar conexão" });
+            ui.heading(if self.is_new { t!("catalog-form-new") } else { t!("catalog-form-edit") });
             ui.add_space(8.0);
             let enter = self.fields_ui(ui, folders);
             ui.add_space(10.0);
@@ -92,13 +93,13 @@ impl ConnectionForm {
                 ui.colored_label(ui.visuals().error_fg_color, error);
             }
             ui.horizontal(|ui| {
-                if ui.button("Salvar").clicked() || enter {
+                if ui.button(t!("catalog-form-save")).clicked() || enter {
                     match self.finish() {
                         Ok(done) => result = done,
                         Err(error) => self.error = Some(error),
                     }
                 }
-                if ui.button("Cancelar").clicked() {
+                if ui.button(t!("catalog-form-cancel")).clicked() {
                     result = FormResult::Cancel;
                 }
             });
@@ -111,44 +112,47 @@ impl ConnectionForm {
 
     /// Returns `true` when Enter leaves a text field.
     fn fields_ui(&mut self, ui: &mut egui::Ui, folders: &[String]) -> bool {
-        let saved_hint = if self.is_new { "" } else { "em branco mantém a do cofre" };
+        let saved_hint = if self.is_new { String::new() } else { t!("catalog-form-saved-hint") };
         let mut fields = Vec::new();
         let connection = &mut self.connection;
         egui::Grid::new("connection-fields").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
-            ui.label("Nome");
-            let name = ui.add(egui::TextEdit::singleline(&mut connection.name).hint_text("PDV 301"));
+            ui.label(t!("catalog-form-name"));
+            let name = ui.add(
+                egui::TextEdit::singleline(&mut connection.name).hint_text(t!("catalog-form-name-hint")),
+            );
             if self.is_new && connection.name.is_empty() && !ui.memory(|memory| memory.has_focus(name.id)) {
                 name.request_focus();
             }
             fields.push(name);
             ui.end_row();
-            ui.label("Host");
+            ui.label(t!("catalog-form-host"));
             fields.push(ui.add(
-                egui::TextEdit::singleline(&mut connection.host).hint_text("192.0.2.10 ou pdv301.loja"),
+                egui::TextEdit::singleline(&mut connection.host).hint_text(t!("catalog-form-host-hint")),
             ));
             ui.end_row();
-            ui.label("Pasta");
+            ui.label(t!("catalog-form-folder"));
             ui.horizontal(|ui| {
                 fields.push(
                     ui.add(
                         egui::TextEdit::singleline(&mut connection.folder)
-                            .hint_text("Loja 117 ou Lojas/Loja 117")
+                            .hint_text(t!("catalog-form-folder-hint"))
                             .desired_width(250.0),
                     ),
                 );
                 egui::ComboBox::from_id_salt("folder-pick").selected_text("").width(24.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut connection.folder, String::new(), "(raiz)");
+                    ui.selectable_value(&mut connection.folder, String::new(), t!("catalog-root"));
                     for folder in folders {
                         ui.selectable_value(&mut connection.folder, folder.clone(), folder);
                     }
                 });
             });
             ui.end_row();
-            ui.label("Tags");
-            fields
-                .push(ui.add(egui::TextEdit::singleline(&mut self.tags).hint_text("separadas por vírgula")));
+            ui.label(t!("catalog-form-tags"));
+            fields.push(
+                ui.add(egui::TextEdit::singleline(&mut self.tags).hint_text(t!("catalog-form-tags-hint"))),
+            );
             ui.end_row();
-            ui.label("Serviços");
+            ui.label(t!("catalog-form-services"));
             ui.horizontal(|ui| {
                 ui.checkbox(&mut connection.services.sftp, "SFTP");
                 ui.checkbox(&mut connection.services.vnc, "VNC");
@@ -161,35 +165,59 @@ impl ConnectionForm {
         if connection.services.vnc {
             section(ui, "VNC");
             egui::Grid::new("vnc-fields").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
-                ui.label("Porta");
+                ui.label(t!("catalog-form-port"));
                 fields.push(ui.add(egui::TextEdit::singleline(&mut self.vnc_port).desired_width(70.0)));
                 ui.end_row();
-                secret_row(ui, "Senha", &mut self.secrets[0], saved_hint, self.is_new, &mut fields);
+                secret_row(
+                    ui,
+                    &t!("catalog-form-password"),
+                    &mut self.secrets[0],
+                    &saved_hint,
+                    self.is_new,
+                    &mut fields,
+                );
                 ui.label("");
-                ui.add_enabled(uses_ssh, egui::Checkbox::new(&mut connection.vnc.tunnel, "Pelo túnel SSH"))
-                    .on_disabled_hover_text("Marque SSH ou SFTP para levar o VNC pelo túnel");
+                ui.add_enabled(
+                    uses_ssh,
+                    egui::Checkbox::new(&mut connection.vnc.tunnel, t!("catalog-form-tunnel")),
+                )
+                .on_disabled_hover_text(t!("catalog-form-tunnel-disabled"));
                 ui.end_row();
             });
         }
         if uses_ssh {
-            section(ui, "SSH (terminal e SFTP usam a mesma conexão)");
+            section(ui, &t!("catalog-form-ssh-section"));
             egui::Grid::new("ssh-fields").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
-                ui.label("Porta");
+                ui.label(t!("catalog-form-port"));
                 fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_port).desired_width(70.0)));
                 ui.end_row();
-                ui.label("Usuário");
+                ui.label(t!("catalog-form-user"));
                 fields.push(ui.text_edit_singleline(&mut connection.ssh.user));
                 ui.end_row();
-                secret_row(ui, "Senha", &mut self.secrets[1], saved_hint, self.is_new, &mut fields);
-                ui.label("Chave privada");
+                secret_row(
+                    ui,
+                    &t!("catalog-form-password"),
+                    &mut self.secrets[1],
+                    &saved_hint,
+                    self.is_new,
+                    &mut fields,
+                );
+                ui.label(t!("catalog-form-key-file"));
                 fields.push(
                     ui.add(
                         egui::TextEdit::singleline(&mut self.key_file)
-                            .hint_text("opcional; o agent é tentado antes"),
+                            .hint_text(t!("catalog-form-key-file-hint")),
                     ),
                 );
                 ui.end_row();
-                secret_row(ui, "Frase-senha", &mut self.secrets[2], saved_hint, self.is_new, &mut fields);
+                secret_row(
+                    ui,
+                    &t!("catalog-form-passphrase"),
+                    &mut self.secrets[2],
+                    &saved_hint,
+                    self.is_new,
+                    &mut fields,
+                );
             });
         }
         fields.iter().any(egui::Response::lost_focus) && ui.input(|input| input.key_pressed(egui::Key::Enter))
@@ -217,7 +245,7 @@ fn secret_row(
             egui::TextEdit::singleline(&mut field.typed).password(true).hint_text(hint).desired_width(220.0),
         ));
         if !is_new {
-            ui.checkbox(&mut field.forget, "apagar");
+            ui.checkbox(&mut field.forget, t!("catalog-form-forget"));
         }
     });
     ui.end_row();
@@ -228,7 +256,7 @@ fn parse_port(text: &str, service: &str) -> Result<u16, String> {
         .parse()
         .ok()
         .filter(|port| *port > 0)
-        .ok_or_else(|| format!("porta {service} inválida: {text}"))
+        .ok_or_else(|| t!("catalog-invalid-port", service = service, text = text))
 }
 
 #[cfg(test)]

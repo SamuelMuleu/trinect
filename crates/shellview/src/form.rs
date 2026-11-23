@@ -7,6 +7,7 @@ use eframe::egui;
 
 use crate::address::parse_vnc_address;
 use crate::catalog::Services;
+use crate::i18n::t;
 use crate::target::Target;
 
 pub struct ConnectForm {
@@ -35,7 +36,9 @@ impl Default for ConnectForm {
     }
 }
 
-pub const USAGE: &str = "uso: shellview [--ssh USUÁRIO] [--ssh-port PORTA] [--ssh-key ARQUIVO] [ENDEREÇO]";
+pub fn usage() -> String {
+    t!("form-usage")
+}
 
 impl ConnectForm {
     /// Fills the form from the command line; with an address the app
@@ -45,7 +48,7 @@ impl ConnectForm {
         let mut form = Self::default();
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
-            let mut value = |name: &str| args.next().ok_or_else(|| format!("{name} pede um valor"));
+            let mut value = |name: &str| args.next().ok_or_else(|| t!("form-missing-value", option = name));
             match arg.as_str() {
                 "--ssh" => {
                     form.ssh_user = value("--ssh")?;
@@ -53,9 +56,9 @@ impl ConnectForm {
                 }
                 "--ssh-port" => form.ssh_port = value("--ssh-port")?,
                 "--ssh-key" => form.ssh_key = value("--ssh-key")?,
-                _ if arg.starts_with('-') => return Err(format!("opção desconhecida: {arg}")),
+                _ if arg.starts_with('-') => return Err(t!("form-unknown-option", arg = arg.as_str())),
                 _ if form.address.is_empty() => form.address = arg,
-                _ => return Err(format!("argumento a mais: {arg}")),
+                _ => return Err(t!("form-extra-argument", arg = arg.as_str())),
             }
         }
         let connect_now = !form.address.is_empty();
@@ -79,10 +82,13 @@ impl ConnectForm {
     fn ssh_config(&self, host: &str) -> Result<shellview_ssh::Config, String> {
         let user = self.ssh_user.trim();
         if user.is_empty() {
-            return Err("informe o usuário SSH".into());
+            return Err(t!("catalog-missing-ssh-user"));
         }
-        let port =
-            self.ssh_port.trim().parse().map_err(|_| format!("porta SSH inválida: {}", self.ssh_port))?;
+        let port = self
+            .ssh_port
+            .trim()
+            .parse()
+            .map_err(|_| t!("catalog-invalid-port", service = "SSH", text = self.ssh_port.as_str()))?;
         let base = shellview_ssh::Config::new(host, user).map_err(|error| error.to_string())?;
         Ok(shellview_ssh::Config {
             port,
@@ -97,36 +103,33 @@ impl ConnectForm {
     pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
         let mut fields = Vec::new();
         egui::Grid::new("connect-form").num_columns(2).spacing([8.0, 8.0]).show(ui, |ui| {
-            ui.label("Endereço VNC");
+            ui.label(t!("form-vnc-address"));
             fields.push(
-                ui.add(egui::TextEdit::singleline(&mut self.address).hint_text("host, host:1 ou host::5900")),
+                ui.add(egui::TextEdit::singleline(&mut self.address).hint_text(t!("form-vnc-address-hint"))),
             );
             ui.end_row();
-            ui.label("Senha VNC");
+            ui.label(t!("form-vnc-password"));
             fields.push(ui.add(egui::TextEdit::singleline(&mut self.vnc_password).password(true)));
             ui.end_row();
             ui.label("");
-            ui.checkbox(&mut self.ssh_enabled, "Túnel SSH");
+            ui.checkbox(&mut self.ssh_enabled, t!("form-ssh-tunnel"));
             ui.end_row();
             if self.ssh_enabled {
-                ui.label("Usuário SSH");
+                ui.label(t!("form-ssh-user"));
                 fields.push(ui.text_edit_singleline(&mut self.ssh_user));
                 ui.end_row();
-                ui.label("Porta SSH");
+                ui.label(t!("form-ssh-port"));
                 fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_port).desired_width(60.0)));
                 ui.end_row();
-                ui.label("Senha SSH");
+                ui.label(t!("form-ssh-password"));
                 fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_password).password(true)));
                 ui.end_row();
-                ui.label("Chave privada");
-                fields.push(
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.ssh_key)
-                            .hint_text("opcional; o agent é tentado antes"),
-                    ),
-                );
+                ui.label(t!("catalog-form-key-file"));
+                fields.push(ui.add(
+                    egui::TextEdit::singleline(&mut self.ssh_key).hint_text(t!("catalog-form-key-file-hint")),
+                ));
                 ui.end_row();
-                ui.label("Frase-senha");
+                ui.label(t!("catalog-form-passphrase"));
                 fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_passphrase).password(true)));
                 ui.end_row();
             }

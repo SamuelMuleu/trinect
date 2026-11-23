@@ -6,6 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::t;
+
 pub const DEFAULT_VNC_PORT: u16 = 5900;
 pub const DEFAULT_SSH_PORT: u16 = 22;
 /// Separates the levels of a folder path, as in "Lojas/Loja 117".
@@ -113,16 +115,16 @@ impl Connection {
 
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() {
-            return Err("informe o nome".into());
+            return Err(t!("catalog-missing-name"));
         }
         if self.host.trim().is_empty() {
-            return Err("informe o host".into());
+            return Err(t!("catalog-missing-host"));
         }
         if !self.services.any() {
-            return Err("marque ao menos um serviço".into());
+            return Err(t!("catalog-missing-service"));
         }
         if self.services.uses_ssh_login() && self.ssh.user.trim().is_empty() {
-            return Err("informe o usuário SSH".into());
+            return Err(t!("catalog-missing-ssh-user"));
         }
         Ok(())
     }

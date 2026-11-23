@@ -67,7 +67,7 @@ fn main() -> eframe::Result {
         match ConnectForm::from_args(args) {
             Ok(parsed) => Some(parsed),
             Err(message) => {
-                eprintln!("{message}\n{}", form::USAGE);
+                eprintln!("{message}\n{}", form::usage());
                 std::process::exit(2);
             }
         }

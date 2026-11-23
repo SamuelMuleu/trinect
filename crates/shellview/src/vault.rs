@@ -4,6 +4,8 @@
 
 use keyring::Entry;
 
+use crate::i18n::t;
+
 const SERVICE: &str = "shellview";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,7 +40,7 @@ fn entry(connection_id: &str, secret: Secret) -> Result<Entry, String> {
 }
 
 fn describe(error: keyring::Error) -> String {
-    format!("cofre do sistema: {error}")
+    t!("vault-error", error = error.to_string())
 }
 
 pub fn get(connection_id: &str, secret: Secret) -> Result<Option<String>, String> {

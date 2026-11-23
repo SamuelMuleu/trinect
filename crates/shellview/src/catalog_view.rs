@@ -4,6 +4,7 @@
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Key, Sense, Stroke, StrokeKind, vec2};
 
 use crate::catalog::{Catalog, Connection, FOLDER_SEPARATOR};
+use crate::i18n::t;
 
 pub enum CatalogAction {
     Open(String),
@@ -46,36 +47,34 @@ impl CatalogView {
                 ui.add_space(12.0);
                 let search = ui.add(
                     egui::TextEdit::singleline(&mut self.query)
-                        .hint_text("Buscar por nome, host, pasta ou tag")
+                        .hint_text(t!("catalog-search-hint"))
                         .desired_width(320.0),
                 );
                 search_id = Some(search.id);
-                if !self.query.is_empty() && ui.small_button("×").on_hover_text("Limpar a busca").clicked() {
+                if !self.query.is_empty()
+                    && ui.small_button("×").on_hover_text(t!("catalog-clear-search")).clicked()
+                {
                     self.query.clear();
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("⚙ Configurações").clicked() {
+                    if ui.button(t!("catalog-settings")).clicked() {
                         action = Some(CatalogAction::Settings);
                     }
-                    ui.menu_button("Arquivo", |ui| {
-                        if ui.button("Importar catálogo…").clicked() {
+                    ui.menu_button(t!("catalog-file-menu"), |ui| {
+                        if ui.button(t!("catalog-import")).clicked() {
                             action = Some(CatalogAction::Import);
                         }
-                        if ui.button("Exportar catálogo…").clicked() {
+                        if ui.button(t!("catalog-export")).clicked() {
                             action = Some(CatalogAction::Export);
                         }
                     });
-                    if ui
-                        .button("Grade")
-                        .on_hover_text("Miniaturas ao vivo das conexões VNC listadas")
-                        .clicked()
-                    {
+                    if ui.button(t!("catalog-grid")).on_hover_text(t!("catalog-grid-hint")).clicked() {
                         action = Some(CatalogAction::Grid);
                     }
-                    if ui.button("Conexão rápida").clicked() {
+                    if ui.button(t!("catalog-quick-connect")).clicked() {
                         action = Some(CatalogAction::QuickConnect);
                     }
-                    if ui.button("+ Nova conexão").clicked() {
+                    if ui.button(t!("catalog-new-connection")).clicked() {
                         action = Some(CatalogAction::New);
                     }
                 });
@@ -93,19 +92,24 @@ impl CatalogView {
             self.selected = visible.first().map(|connection| connection.id.clone());
         }
         egui::CentralPanel::default().show(ui, |ui| {
-            let title = if self.folder.is_empty() { "Todas as conexões" } else { self.folder.as_str() };
+            let title =
+                if self.folder.is_empty() { t!("catalog-all-connections") } else { self.folder.clone() };
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(title).strong());
-                ui.weak(format!("{} de {}", visible.len(), catalog.connections.len()));
+                ui.weak(t!(
+                    "catalog-shown-of-total",
+                    shown = visible.len(),
+                    total = catalog.connections.len()
+                ));
             });
             ui.add_space(4.0);
             if visible.is_empty() {
                 ui.add_space(40.0);
                 ui.vertical_centered(|ui| {
                     ui.weak(if catalog.connections.is_empty() {
-                        "Nenhuma conexão ainda. Crie a primeira com “+ Nova conexão”."
+                        t!("catalog-empty")
                     } else {
-                        "Nada encontrado."
+                        t!("catalog-nothing-found")
                     });
                 });
                 return;
@@ -159,13 +163,13 @@ impl CatalogView {
     fn folders_ui(&mut self, ui: &mut egui::Ui, catalog: &Catalog, action: &mut Option<CatalogAction>) {
         let all = ui.selectable_label(
             self.folder.is_empty(),
-            format!("Todas as conexões  ({})", catalog.connections.len()),
+            t!("catalog-all-connections-count", count = catalog.connections.len()),
         );
         if all.clicked() {
             self.folder.clear();
         }
         all.context_menu(|ui| {
-            if ui.button("Nova pasta").clicked() {
+            if ui.button(t!("catalog-new-folder")).clicked() {
                 self.new_folder = Some((String::new(), String::new()));
             }
         });
@@ -176,19 +180,22 @@ impl CatalogView {
             let response = ui
                 .horizontal(|ui| {
                     ui.add_space(12.0 + 14.0 * depth as f32);
-                    ui.selectable_label(self.folder == *folder, format!("▸ {name}  ({count})"))
+                    ui.selectable_label(
+                        self.folder == *folder,
+                        t!("catalog-folder-row", name = name, count = count),
+                    )
                 })
                 .inner;
             if response.clicked() {
                 self.folder = folder.clone();
             }
             response.context_menu(|ui| {
-                if ui.button("Nova subpasta").clicked() {
+                if ui.button(t!("catalog-new-subfolder")).clicked() {
                     self.new_folder = Some((folder.clone(), String::new()));
                 }
                 let delete = ui
-                    .add_enabled(count == 0, egui::Button::new("Excluir pasta"))
-                    .on_disabled_hover_text("Mova ou exclua as conexões da pasta antes");
+                    .add_enabled(count == 0, egui::Button::new(t!("catalog-delete-folder")))
+                    .on_disabled_hover_text(t!("catalog-delete-folder-disabled"));
                 if delete.clicked() {
                     *action = Some(CatalogAction::DeleteFolder(folder.clone()));
                 }
@@ -196,8 +203,11 @@ impl CatalogView {
         }
         ui.add_space(8.0);
         if let Some((parent, name)) = &mut self.new_folder {
-            let label =
-                if parent.is_empty() { "Nova pasta".to_string() } else { format!("Nova pasta em {parent}") };
+            let label = if parent.is_empty() {
+                t!("catalog-new-folder")
+            } else {
+                t!("catalog-new-folder-in", parent = parent.as_str())
+            };
             ui.weak(label);
             let field = ui.text_edit_singleline(name);
             field.request_focus();
@@ -214,7 +224,7 @@ impl CatalogView {
             if submitted || cancelled {
                 self.new_folder = None;
             }
-        } else if ui.small_button("+ Pasta").clicked() {
+        } else if ui.small_button(t!("catalog-add-folder")).clicked() {
             self.new_folder = Some((String::new(), String::new()));
         }
     }
@@ -299,18 +309,18 @@ impl CatalogView {
         response.context_menu(|ui| {
             self.selected = Some(connection.id.clone());
             let id = &connection.id;
-            if ui.button("Abrir").clicked() {
+            if ui.button(t!("catalog-open")).clicked() {
                 *action = Some(CatalogAction::Open(id.clone()));
             }
-            if ui.button("Editar…").clicked() {
+            if ui.button(t!("catalog-edit")).clicked() {
                 *action = Some(CatalogAction::Edit(id.clone()));
             }
-            if ui.button("Duplicar").clicked() {
+            if ui.button(t!("catalog-duplicate")).clicked() {
                 *action = Some(CatalogAction::Duplicate(id.clone()));
             }
-            ui.menu_button("Mover para pasta", |ui| {
+            ui.menu_button(t!("catalog-move-to-folder"), |ui| {
                 for folder in std::iter::once("").chain(catalog.folders.iter().map(String::as_str)) {
-                    let label = if folder.is_empty() { "(raiz)" } else { folder };
+                    let label = if folder.is_empty() { t!("catalog-root") } else { folder.to_string() };
                     let button = ui.add_enabled(folder != connection.folder, egui::Button::new(label));
                     if button.clicked() {
                         *action = Some(CatalogAction::Move(id.clone(), folder.to_string()));
@@ -318,7 +328,7 @@ impl CatalogView {
                 }
             });
             ui.separator();
-            if ui.button("Excluir…").clicked() {
+            if ui.button(t!("catalog-delete")).clicked() {
                 *action = Some(CatalogAction::Delete(id.clone()));
             }
         });

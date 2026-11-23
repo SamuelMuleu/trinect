@@ -1,3 +1,5 @@
+use crate::i18n::t;
+
 const VNC_BASE_PORT: u16 = 5900;
 
 /// Parses a VNC address the way VNC viewers accept it:
@@ -6,11 +8,10 @@ const VNC_BASE_PORT: u16 = 5900;
 pub fn parse_vnc_address(input: &str) -> Result<(String, u16), String> {
     let input = input.trim();
     if input.is_empty() {
-        return Err("informe o endereço".into());
+        return Err(t!("address-missing"));
     }
     let (host, rest) = if let Some(after_bracket) = input.strip_prefix('[') {
-        let (host, rest) =
-            after_bracket.split_once(']').ok_or_else(|| "colchete do IPv6 não fechado".to_string())?;
+        let (host, rest) = after_bracket.split_once(']').ok_or_else(|| t!("address-unclosed-bracket"))?;
         (host, rest)
     } else {
         match input.find(':') {
@@ -19,17 +20,17 @@ pub fn parse_vnc_address(input: &str) -> Result<(String, u16), String> {
         }
     };
     if host.is_empty() {
-        return Err("host vazio".into());
+        return Err(t!("address-empty-host"));
     }
     let port = if rest.is_empty() {
         VNC_BASE_PORT
     } else if let Some(port) = rest.strip_prefix("::") {
-        port.parse().map_err(|_| format!("porta inválida: {port}"))?
+        port.parse().map_err(|_| t!("address-invalid-port", port = port))?
     } else if let Some(display) = rest.strip_prefix(':') {
-        let number: u16 = display.parse().map_err(|_| format!("display inválido: {display}"))?;
+        let number: u16 = display.parse().map_err(|_| t!("address-invalid-display", display = display))?;
         if number < 100 { VNC_BASE_PORT + number } else { number }
     } else {
-        return Err(format!("endereço inválido: {input}"));
+        return Err(t!("address-invalid", input = input));
     };
     Ok((host.to_string(), port))
 }
