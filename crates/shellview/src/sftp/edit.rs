@@ -7,6 +7,8 @@ use std::time::SystemTime;
 
 use shellview_ssh::Stamp;
 
+use crate::i18n::t;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditState {
     Watching,
@@ -65,7 +67,9 @@ pub fn open_with_system(path: &Path) -> Result<(), String> {
         std::process::Command::new("xdg-open")
     };
     command.arg(path);
-    command.spawn().map(drop).map_err(|error| format!("{} não abriu: {error}", path.display()))
+    command.spawn().map(drop).map_err(|error| {
+        t!("sftp-open-local-failed", path = path.display().to_string(), error = error.to_string())
+    })
 }
 
 #[cfg(test)]

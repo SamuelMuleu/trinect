@@ -18,6 +18,8 @@ use tokio::runtime::Handle;
 
 use edit::{Edit, EditState};
 
+use crate::i18n::t;
+
 /// A remote path dragged out of the tree, for the terminal to paste.
 pub struct RemotePath(pub String);
 
@@ -300,17 +302,17 @@ impl SftpColumn {
         let ctx = self.ctx.clone();
         egui::Modal::new(egui::Id::unique("sftp-edit-conflict")).show(&ctx, |ui| {
             ui.set_width(420.0);
-            ui.heading("Arquivo mudou no servidor");
-            ui.label(format!(
-                "{remote} foi alterado no servidor depois que você o abriu. Enviar a sua versão \
-                 sobrescreve a alteração de lá."
-            ));
+            ui.heading(t!("sftp-conflict-title"));
+            ui.label(t!("sftp-conflict-body", remote = remote.as_str()));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button("Enviar a minha versão").clicked() {
+                if ui.button(t!("sftp-conflict-send-mine")).clicked() {
                     answer = Some(true);
                 }
-                if ui.button("Manter a do servidor").on_hover_text("Para de reenviar este arquivo").clicked()
+                if ui
+                    .button(t!("sftp-conflict-keep-server"))
+                    .on_hover_text(t!("sftp-conflict-keep-server-hint"))
+                    .clicked()
                 {
                     answer = Some(false);
                 }
@@ -413,7 +415,13 @@ impl SftpColumn {
         let edit_dir = self.edit_dir.clone();
         let remote = entry.path.clone();
         self.task(
-            move |error| Reply::Failed(format!("{remote} não foi aberto: {error}")),
+            move |error| {
+                Reply::Failed(t!(
+                    "sftp-open-remote-failed",
+                    remote = remote.as_str(),
+                    error = error.to_string()
+                ))
+            },
             move |sftp| {
                 let (edit_dir, entry) = (edit_dir.clone(), entry.clone());
                 async move {
@@ -463,7 +471,9 @@ impl SftpColumn {
         }
         let path = entry.path.clone();
         self.task(
-            move |error| Reply::Failed(format!("{path} não foi lido: {error}")),
+            move |error| {
+                Reply::Failed(t!("sftp-read-failed", path = path.as_str(), error = error.to_string()))
+            },
             move |sftp| {
                 let (root, target) = (entry.path.clone(), target.clone());
                 async move {
@@ -543,7 +553,7 @@ impl SftpColumn {
             if let Some(root) = self.root.clone() {
                 self.rows(ui, &root, 0, &mut actions);
             } else {
-                ui.weak("Abrindo o SFTP…");
+                ui.weak(t!("sftp-opening"));
             }
         });
         for action in actions {
@@ -556,30 +566,33 @@ impl SftpColumn {
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let root = self.root.clone();
-            if ui.small_button("↑").on_hover_text("Pasta acima").clicked()
+            if ui.small_button("↑").on_hover_text(t!("sftp-up-hint")).clicked()
                 && let Some(root) = &root
             {
                 self.set_root(sftp::parent(root));
             }
-            if ui.small_button("⟳").on_hover_text("Atualizar").clicked() {
+            if ui.small_button("⟳").on_hover_text(t!("sftp-refresh")).clicked() {
                 self.refresh();
             }
-            if ui.small_button("+ pasta").on_hover_text("Criar pasta").clicked()
+            if ui
+                .small_button(t!("sftp-new-folder-button"))
+                .on_hover_text(t!("sftp-new-folder-hint"))
+                .clicked()
                 && let Some(dir) = self.target_dir()
             {
                 self.dialog = Some(Dialog::NewFolder { parent: dir, name: String::new() });
             }
-            if ui.small_button("enviar").on_hover_text("Enviar arquivo ou pasta do computador").clicked()
+            if ui.small_button(t!("sftp-upload-button")).on_hover_text(t!("sftp-upload-hint")).clicked()
                 && let Some(dir) = self.target_dir()
             {
                 self.dialog = Some(Dialog::Upload { dir, local: String::new() });
             }
-            ui.toggle_value(&mut self.show_hidden, "ocultos").on_hover_text("Mostrar arquivos ocultos");
+            ui.toggle_value(&mut self.show_hidden, t!("sftp-hidden")).on_hover_text(t!("sftp-hidden-hint"));
             let can_follow = self.followed.is_some() || !self.follow_terminal;
             let follow = ui
-                .add_enabled(can_follow, egui::Checkbox::new(&mut self.follow_terminal, "seguir"))
-                .on_hover_text("Seguir a pasta do terminal")
-                .on_disabled_hover_text("O shell do servidor não informa a pasta (OSC 7)");
+                .add_enabled(can_follow, egui::Checkbox::new(&mut self.follow_terminal, t!("sftp-follow")))
+                .on_hover_text(t!("sftp-follow-hint"))
+                .on_disabled_hover_text(t!("sftp-follow-unavailable"));
             if follow.changed() && self.follow_terminal {
                 // Picks up the terminal's directory on the next frame.
                 self.followed = None;
@@ -588,7 +601,7 @@ impl SftpColumn {
         let path = ui.add(
             egui::TextEdit::singleline(&mut self.path_input)
                 .desired_width(f32::INFINITY)
-                .hint_text("/caminho"),
+                .hint_text(t!("sftp-path-hint")),
         );
         if path.lost_focus()
             && ui.input(|input| input.key_pressed(egui::Key::Enter))
@@ -611,7 +624,7 @@ impl SftpColumn {
             Some(Listing::Loading) | None => {
                 ui.horizontal(|ui| {
                     ui.add_space(depth as f32 * 14.0 + 14.0);
-                    ui.weak("carregando…");
+                    ui.weak(t!("sftp-loading"));
                 });
                 return;
             }
@@ -621,7 +634,7 @@ impl SftpColumn {
         if visible.is_empty() {
             ui.horizontal(|ui| {
                 ui.add_space(depth as f32 * 14.0 + 14.0);
-                ui.weak("vazia");
+                ui.weak(t!("sftp-empty"));
             });
         }
         for entry in visible {
@@ -661,7 +674,7 @@ impl SftpColumn {
                 entry.path,
                 entry.mode.map(mode_string).unwrap_or_default(),
                 match (entry.uid, entry.gid) {
-                    (Some(uid), Some(gid)) => format!("uid {uid} gid {gid}"),
+                    (Some(uid), Some(gid)) => t!("sftp-owner-ids", uid = uid, gid = gid),
                     _ => String::new(),
                 }
             ));
@@ -684,36 +697,40 @@ impl SftpColumn {
 
     fn menu(&self, ui: &mut egui::Ui, entry: &Entry, actions: &mut Vec<Action>) {
         let dir = entry.kind == EntryKind::Dir;
-        if dir && ui.button("Abrir como raiz").clicked() {
+        if dir && ui.button(t!("sftp-menu-open-as-root")).clicked() {
             actions.push(Action::Enter(entry.path.clone()));
         }
-        if !dir && ui.button("Abrir no editor local").clicked() {
+        if !dir && ui.button(t!("sftp-menu-open-in-editor")).clicked() {
             actions.push(Action::Edit(entry.clone()));
         }
-        if ui.button("Baixar").on_hover_text(format!("Para {}", self.download_dir)).clicked() {
+        if ui
+            .button(t!("sftp-download"))
+            .on_hover_text(t!("sftp-to-dir", dir = self.download_dir.as_str()))
+            .clicked()
+        {
             actions.push(Action::Download(entry.clone()));
         }
         if dir {
-            if ui.button("Enviar para esta pasta…").clicked() {
+            if ui.button(t!("sftp-menu-upload-here")).clicked() {
                 actions
                     .push(Action::Dialog(Dialog::Upload { dir: entry.path.clone(), local: String::new() }));
             }
-            if ui.button("Nova pasta…").clicked() {
+            if ui.button(t!("sftp-menu-new-folder")).clicked() {
                 actions.push(Action::Dialog(Dialog::NewFolder {
                     parent: entry.path.clone(),
                     name: String::new(),
                 }));
             }
-            if ui.button("Atualizar").clicked() {
+            if ui.button(t!("sftp-refresh")).clicked() {
                 actions.push(Action::Refresh(entry.path.clone()));
             }
         }
         ui.separator();
-        if ui.button("Renomear…").clicked() {
+        if ui.button(t!("sftp-menu-rename")).clicked() {
             actions
                 .push(Action::Dialog(Dialog::Rename { path: entry.path.clone(), name: entry.name.clone() }));
         }
-        if ui.button("Permissões e dono…").clicked() {
+        if ui.button(t!("sftp-menu-permissions")).clicked() {
             let mode = entry.mode.unwrap_or(0);
             let uid = entry.uid.map(|uid| uid.to_string()).unwrap_or_default();
             let gid = entry.gid.map(|gid| gid.to_string()).unwrap_or_default();
@@ -726,11 +743,11 @@ impl SftpColumn {
                 gid,
             }));
         }
-        if ui.button("Copiar caminho").clicked() {
+        if ui.button(t!("sftp-menu-copy-path")).clicked() {
             actions.push(Action::CopyPath(entry.path.clone()));
         }
         ui.separator();
-        if ui.button("Excluir…").clicked() {
+        if ui.button(t!("sftp-menu-delete")).clicked() {
             actions.push(Action::Dialog(Dialog::Delete { path: entry.path.clone(), dir }));
         }
     }
@@ -779,7 +796,7 @@ impl SftpColumn {
             painter.text(
                 column.center(),
                 egui::Align2::CENTER_CENTER,
-                format!("Solte para enviar para\n{dir}"),
+                t!("sftp-drop-to-upload", dir = dir.as_str()),
                 egui::FontId::proportional(15.0),
                 egui::Color32::WHITE,
             );
@@ -791,16 +808,16 @@ impl SftpColumn {
 
     fn transfers_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.strong("Transferências");
+            ui.strong(t!("sftp-transfers"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("limpar").on_hover_text("Tirar da lista as que terminaram").clicked() {
+                if ui.small_button(t!("sftp-clear")).on_hover_text(t!("sftp-clear-hint")).clicked() {
                     self.transfers.clear_finished();
                 }
             });
         });
         ui.horizontal(|ui| {
-            ui.label("Baixar em");
-            if ui.small_button("abrir").on_hover_text("Abrir a pasta no gerenciador de arquivos").clicked() {
+            ui.label(t!("sftp-download-to"));
+            if ui.small_button(t!("sftp-open-folder")).on_hover_text(t!("sftp-open-folder-hint")).clicked() {
                 self.error = edit::open_with_system(Path::new(&self.download_dir)).err();
             }
             ui.add(egui::TextEdit::singleline(&mut self.download_dir).desired_width(f32::INFINITY));
@@ -808,28 +825,29 @@ impl SftpColumn {
         egui::ScrollArea::vertical().id_salt("sftp-jobs").auto_shrink(false).show(ui, |ui| {
             let jobs = self.transfers.jobs();
             if jobs.is_empty() && self.edits.is_empty() {
-                ui.weak("Arraste arquivos do computador para a árvore, ou use Baixar no menu de um item.");
+                ui.weak(t!("sftp-transfers-empty"));
             }
             for job in jobs.iter().rev() {
                 let arrow = match job.request.direction {
                     Direction::Upload => "↑",
                     Direction::Download => "↓",
                 };
+                let name = format!("{arrow} {}", job.request.name());
                 ui.horizontal(|ui| {
-                    ui.label(format!("{arrow} {}", job.request.name())).on_hover_text(format!(
+                    ui.label(name).on_hover_text(format!(
                         "{}\n{}",
                         job.request.remote,
                         job.request.local.display()
                     ));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match &job.state {
                         JobState::Failed(_) | JobState::Cancelled => {
-                            if ui.small_button("repetir").clicked() {
+                            if ui.small_button(t!("sftp-retry")).clicked() {
                                 self.transfers.retry(job.id);
                             }
                         }
                         JobState::Done => {}
                         _ => {
-                            if ui.small_button("cancelar").clicked() {
+                            if ui.small_button(t!("sftp-cancel-job")).clicked() {
                                 self.transfers.cancel(job.id);
                             }
                         }
@@ -841,21 +859,28 @@ impl SftpColumn {
                     None => 0.0,
                 };
                 let status = match &job.state {
-                    JobState::Waiting => "na fila".to_string(),
-                    JobState::Running => format!(
-                        "{} de {}{}",
-                        human_size(job.done),
-                        job.total.map(human_size).unwrap_or_else(|| "?".into()),
-                        job.resumed_from
-                            .map(|from| format!(", retomado de {}", human_size(from)))
-                            .unwrap_or_default()
-                    ),
-                    JobState::Retrying { attempt, error } => {
-                        format!("conexão perdida ({error}); tentativa {attempt}")
+                    JobState::Waiting => t!("sftp-job-waiting"),
+                    JobState::Running => {
+                        let done = human_size(job.done);
+                        let total = job.total.map(human_size).unwrap_or_else(|| "?".into());
+                        match job.resumed_from {
+                            Some(from) => {
+                                t!(
+                                    "sftp-job-progress-resumed",
+                                    done = done,
+                                    total = total,
+                                    from = human_size(from)
+                                )
+                            }
+                            None => t!("sftp-job-progress", done = done, total = total),
+                        }
                     }
-                    JobState::Done => format!("concluído, {}", human_size(job.done)),
-                    JobState::Failed(error) => format!("falhou: {error}"),
-                    JobState::Cancelled => "cancelado".to_string(),
+                    JobState::Retrying { attempt, error } => {
+                        t!("sftp-job-retrying", error = error.as_str(), attempt = *attempt)
+                    }
+                    JobState::Done => t!("sftp-job-done", size = human_size(job.done)),
+                    JobState::Failed(error) => t!("sftp-job-failed", error = error.as_str()),
+                    JobState::Cancelled => t!("sftp-job-cancelled"),
                 };
                 ui.add(egui::ProgressBar::new(fraction).desired_height(14.0).text(status));
             }
@@ -870,23 +895,30 @@ impl SftpColumn {
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(format!("✎ {}", sftp::file_name(&edit.remote))).on_hover_text(format!(
-                    "{}\nCópia local: {}",
+                    "{}\n{}",
                     edit.remote,
-                    edit.local.display()
+                    t!("sftp-edit-local-copy", path = edit.local.display().to_string())
                 ));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("parar").on_hover_text("Parar de reenviar ao salvar").clicked() {
+                    if ui
+                        .small_button(t!("sftp-edit-stop"))
+                        .on_hover_text(t!("sftp-edit-stop-hint"))
+                        .clicked()
+                    {
                         stop = Some(index);
                     }
                 });
             });
             match &edit.state {
-                EditState::Watching => ui.weak("Em edição: salvar no editor reenvia ao servidor."),
-                EditState::Sending => ui.weak("Enviando…"),
-                EditState::Conflict => ui.colored_label(ui.visuals().warn_fg_color, "Mudou no servidor."),
+                EditState::Watching => ui.weak(t!("sftp-edit-watching")),
+                EditState::Sending => ui.weak(t!("sftp-edit-sending")),
+                EditState::Conflict => ui.colored_label(ui.visuals().warn_fg_color, t!("sftp-edit-conflict")),
                 EditState::Failed(error) => {
-                    ui.colored_label(ui.visuals().warn_fg_color, format!("Não enviado: {error}"));
-                    if ui.button("Tentar de novo").clicked() {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        t!("sftp-edit-failed", error = error.as_str()),
+                    );
+                    if ui.button(t!("sftp-edit-retry")).clicked() {
                         force = Some(index);
                     }
                     ui.response()
@@ -912,51 +944,51 @@ impl SftpColumn {
             ui.set_width(380.0);
             match dialog {
                 Dialog::NewFolder { parent, name } => {
-                    ui.heading("Nova pasta");
+                    ui.heading(t!("sftp-new-folder-title"));
                     ui.weak(parent.as_str());
                     confirm |= text_field(ui, name);
                 }
                 Dialog::Rename { path, name } => {
-                    ui.heading("Renomear");
+                    ui.heading(t!("sftp-rename-title"));
                     ui.weak(path.as_str());
                     confirm |= text_field(ui, name);
                 }
                 Dialog::Delete { path, dir } => {
-                    ui.heading("Excluir");
+                    ui.heading(t!("sftp-delete"));
                     ui.label(if *dir {
-                        format!("Excluir a pasta {path} e tudo o que há nela? Não há como desfazer.")
+                        t!("sftp-delete-folder-confirm", path = path.as_str())
                     } else {
-                        format!("Excluir {path}? Não há como desfazer.")
+                        t!("sftp-delete-file-confirm", path = path.as_str())
                     });
                 }
                 Dialog::Permissions { path, mode, octal, uid, gid, .. } => {
-                    ui.heading("Permissões e dono");
+                    ui.heading(t!("sftp-permissions-title"));
                     ui.weak(path.as_str());
                     permissions_grid(ui, mode, octal);
                     ui.horizontal(|ui| {
-                        ui.label("uid");
+                        ui.label(t!("sftp-uid"));
                         ui.add(egui::TextEdit::singleline(uid).desired_width(70.0));
-                        ui.label("gid");
+                        ui.label(t!("sftp-gid"));
                         ui.add(egui::TextEdit::singleline(gid).desired_width(70.0));
                     });
-                    ui.weak("O SFTP só leva números de usuário e grupo; mudar o dono pede root.");
+                    ui.weak(t!("sftp-owner-note"));
                 }
                 Dialog::Upload { dir, local } => {
-                    ui.heading("Enviar");
-                    ui.weak(format!("Para {dir}"));
-                    ui.label("Arquivo ou pasta do computador:");
+                    ui.heading(t!("sftp-upload-title"));
+                    ui.weak(t!("sftp-to-dir", dir = dir.as_str()));
+                    ui.label(t!("sftp-upload-local"));
                     confirm |= text_field(ui, local);
                 }
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 let label = match dialog {
-                    Dialog::Delete { .. } => "Excluir",
-                    Dialog::Upload { .. } => "Enviar",
-                    _ => "Aplicar",
+                    Dialog::Delete { .. } => t!("sftp-delete"),
+                    Dialog::Upload { .. } => t!("sftp-upload-title"),
+                    _ => t!("sftp-apply"),
                 };
                 confirm |= ui.button(label).clicked();
-                close |= ui.button("Cancelar").clicked();
+                close |= ui.button(t!("sftp-cancel")).clicked();
             });
         });
         close |= modal.should_close();
@@ -1004,7 +1036,7 @@ impl SftpColumn {
                     match (uid.trim().parse::<u32>(), gid.trim().parse::<u32>()) {
                         (Ok(uid), Ok(gid)) => Some((uid, gid)),
                         _ => {
-                            self.error = Some("uid e gid precisam ser números".into());
+                            self.error = Some(t!("sftp-ids-not-numbers"));
                             return;
                         }
                     }
@@ -1054,11 +1086,16 @@ fn text_field(ui: &mut egui::Ui, text: &mut String) -> bool {
 fn permissions_grid(ui: &mut egui::Ui, mode: &mut u32, octal: &mut String) {
     egui::Grid::new("sftp-permissions").show(ui, |ui| {
         ui.label("");
-        for title in ["ler", "gravar", "executar"] {
+        for title in [t!("sftp-permission-read"), t!("sftp-permission-write"), t!("sftp-permission-execute")]
+        {
             ui.label(title);
         }
         ui.end_row();
-        for (row, who) in ["dono", "grupo", "outros"].into_iter().enumerate() {
+        for (row, who) in
+            [t!("sftp-permission-owner"), t!("sftp-permission-group"), t!("sftp-permission-others")]
+                .into_iter()
+                .enumerate()
+        {
             ui.label(who);
             for column in 0..3 {
                 let bit = 1 << (8 - (row * 3 + column));
@@ -1072,7 +1109,7 @@ fn permissions_grid(ui: &mut egui::Ui, mode: &mut u32, octal: &mut String) {
         }
     });
     ui.horizontal(|ui| {
-        ui.label("octal");
+        ui.label(t!("sftp-octal"));
         if ui.add(egui::TextEdit::singleline(octal).desired_width(60.0)).changed()
             && let Ok(parsed) = u32::from_str_radix(octal.trim(), 8)
             && parsed <= 0o7777
@@ -1099,7 +1136,7 @@ fn upload_requests(path: &Path, dir: &str) -> std::io::Result<Vec<Request>> {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or_else(|| std::io::Error::other("nome de arquivo inválido"))?;
+        .ok_or_else(|| std::io::Error::other(t!("sftp-invalid-file-name")))?;
     let remote = sftp::join(dir, name);
     let metadata = std::fs::metadata(path)?;
     if !metadata.is_dir() {
@@ -1125,7 +1162,7 @@ fn unique_local(dir: &Path, name: &str) -> PathBuf {
         _ => (name, String::new()),
     };
     (2..)
-        .map(|number| dir.join(format!("{stem} ({number}){extension}")))
+        .map(|number| dir.join([stem, &format!(" ({number})"), &extension].concat()))
         .find(|candidate| !candidate.exists())
         .unwrap_or(first)
 }
