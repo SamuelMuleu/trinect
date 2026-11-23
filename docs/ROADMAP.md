@@ -21,3 +21,19 @@ O catálogo, o cofre, o formulário de conexão, as colunas minimizáveis e a te
 A fase 3 ficou pronta em 22/11/2026. Fora dela: relatório de mouse ao programa remoto (cliques e roda em `htop` ou `vim` com `mouse=a`; a roda já rola o `less` e o `vim` sem ele), itálico e ligaduras de fonte.
 
 A fase 4 ficou pronta em 22/11/2026: 1 GB baixado e enviado de volta contra o `sshd` em Docker com `docker pause` de 8 s no meio, retomado de mais de 340 MB e com o sha256 conferido nos dois sentidos. Fora dela, por limite do `winit`: arrastar da árvore para o gerenciador de arquivos, e soltar arquivos do gerenciador numa sessão Wayland.
+
+A fase 6 ficou pronta em 22/11/2026. A taxa das miniaturas é imposta ao servidor: o cliente só pede a próxima atualização depois do intervalo (`Config::update_interval`), e as sondas de 1 pixel do vigia de conexão não aumentam a taxa. A qualidade combina JPEG e compressão Tight com redução no cliente antes da textura.
+
+Medição de 20 sessões na grade, em 22/11/2026: build release, Xvfb 1600x1000 com renderização por software (llvmpipe), 20 Xvnc 1024x768 do TigerVNC num container Docker, cada um com `top -d 1` num xterm. Média de 60 s depois de 15 s de aquecimento; o tráfego é o enviado pelo container.
+
+| Taxa e qualidade | RSS | CPU (um núcleo) | Tráfego |
+|------------------|-----|-----------------|---------|
+| Catálogo, sem grade | 169 MB | 0% | 0 |
+| 1 quadro a cada 5 s, mínima | 249 MB | 18% | 23 KB/s |
+| 1 quadro/s, baixa (padrão) | 272 MB | 24% | 100 KB/s |
+| 5 quadros/s, alta | 390 MB (pico 415) | 77% | 108 KB/s |
+
+No padrão, a CPU se divide em cerca de 9% do llvmpipe, 8% da thread da interface (redução das imagens) e 4% das threads do Tokio (decodificação); com GPU a parte do llvmpipe sai do processo. Ao voltar ao catálogo as 20 conexões fecham: 0 sockets, 0 bytes do servidor e 0% de CPU em 20 s; o RSS não volta ao valor inicial porque o alocador guarda a memória liberada.
+
+O seletor de monitor foi verificado num Xvnc 3200x900 com dois monitores de 1600x900 criados por SetDesktopSize: o monitor 2 aparece recortado e ampliado, e um clique em (500, 600) da janela chegou ao servidor em (2100, 524), dentro dele. A grade pelo túnel foi verificada com o `sshd` em Docker, cujo x11vnc só escuta em `localhost`.
+

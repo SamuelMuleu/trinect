@@ -26,7 +26,7 @@ Cada conexão marca os serviços que usa (SFTP, VNC e SSH), com porta, usuário 
 | Arquivo | Conteúdo |
 |---------|----------|
 | `catalog.toml` | Conexões e pastas, sem senhas |
-| `preferences.toml` | Idioma, tema, tecla que solta o teclado, qualidade do VNC, reconexão, caminhos do SSH |
+| `preferences.toml` | Idioma, tema, tecla que solta o teclado, qualidade do VNC, taxa e qualidade das miniaturas, reconexão, caminhos do SSH |
 | `known_hosts` | Chaves de host aceitas, separadas das do `ssh` do sistema |
 
 Os arquivos ficam em `~/.config/shellview` no Linux e em `%APPDATA%\shellview` no Windows. As senhas vão para o cofre do sistema (Secret Service no Linux, Credential Manager no Windows). "Arquivo > Exportar catálogo" grava o catálogo sem senhas em outro arquivo.
@@ -40,7 +40,9 @@ shellview --ssh root 10.0.0.5
 
 O endereço aceita `host` (display 0, porta 5900), `host:N` (display N, ou porta N quando N >= 100) e `host::PORTA`. Com `--ssh USUÁRIO` o VNC vai pelo túnel SSH; as senhas são pedidas na janela, nunca na linha de comando.
 
-Na tela remota, clique para enviar teclado e mouse; `F8` (configurável) devolve o teclado ao ShellView.
+Na tela remota, clique para enviar teclado e mouse; `F8` (configurável) devolve o teclado ao ShellView. Quando o servidor informa mais de um monitor (ExtendedDesktopSize), a barra da sessão ganha um seletor que mostra só o monitor escolhido, ampliado na coluna VNC.
+
+"Grade" no catálogo abre miniaturas ao vivo das conexões VNC listadas (pasta e busca atuais), cada uma pelo túnel SSH quando a conexão o usa. Por padrão cada servidor envia no máximo 1 quadro/s, com JPEG 2 e a imagem reduzida a 360 px de largura no cliente; taxa (de 1 quadro a cada 5 s a 5 quadros/s) e qualidade (mínima a alta) mudam na própria grade ou nas configurações. Clicar numa miniatura abre a sessão. As conexões da grade são compartilhadas, não enviam teclado nem mouse e fecham ao sair dela.
 
 Na coluna SFTP, a árvore abre na pasta de login e segue o `cd` do terminal quando o shell emite OSC 7. O botão direito num item baixa, renomeia, muda permissões e dono, copia o caminho ou exclui; duplo clique numa pasta a torna raiz, e num arquivo o abre no programa do sistema para aquele tipo, reenviando a cada salvamento. Arquivos e pastas soltos na coluna vindos do gerenciador de arquivos vão para a pasta selecionada; um item arrastado da árvore para o terminal cola o caminho completo. As transferências passam por `<nome>.part` e, se a conexão cair, recomeçam do byte onde pararam.
 
@@ -68,6 +70,8 @@ cargo run -p shellview-rfb --example probe -- 10.0.0.5:5901 SENHA
 - Sem Secret Service na sessão, as senhas não são guardadas e a conexão é tentada sem elas.
 - VeNCrypt sem certificado (TLSNone, TLSVnc, TLSPlain) não é suportado.
 - No GNOME Wayland, capturar Alt+Tab e Super pede permissão na primeira vez.
+- Duas conexões novas da grade com chave de host desconhecida ao mesmo tempo: só a última pergunta fica na tela, e a outra é recusada até a grade ser aberta de novo.
+- A miniatura guarda a tela inteira em memória antes de reduzi-la: 20 telas de 1024x768 somam cerca de 60 MB.
 - Sem o túnel SSH, o tráfego VNC só é criptografado com VeNCrypt X509.
 
 ## Licença
