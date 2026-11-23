@@ -272,10 +272,9 @@ impl ShellView {
         let chosen =
             self.prefs.terminal_font.as_ref().map(|family| fonts.iter().find(|font| &font.family == family));
         let result = match chosen {
-            Some(None) => Err(format!(
-                "fonte {} não encontrada; o terminal usa a padrão",
-                self.prefs.terminal_font.as_deref().unwrap_or_default()
-            )),
+            Some(None) => {
+                Err(t!("app-font-missing", font = self.prefs.terminal_font.as_deref().unwrap_or_default()))
+            }
             Some(Some(font)) => fonts::install(ctx, Some(font)),
             None => fonts::install(ctx, None),
         };
@@ -323,7 +322,7 @@ impl ShellView {
     fn save_catalog(&mut self) {
         let Some(dir) = &self.config_dir else { return };
         if let Err(error) = self.catalog.save(&dir.join(CATALOG_FILE)) {
-            self.status = Some(Status::error(format!("catálogo não salvo: {error}")));
+            self.status = Some(Status::error(t!("app-catalog-not-saved", error = error)));
         }
     }
 
@@ -335,7 +334,7 @@ impl ShellView {
         if let Some(dir) = &self.config_dir
             && let Err(error) = self.prefs.save(&dir.join(PREFERENCES_FILE))
         {
-            self.status = Some(Status::error(format!("configurações não salvas: {error}")));
+            self.status = Some(Status::error(t!("app-settings-not-saved", error = error)));
         }
     }
 
@@ -464,11 +463,10 @@ impl ShellView {
             Event::CutText(text) => view.remote_clipboard(ctx, text),
             Event::CursorChanged => view.cursor_changed(),
             Event::Reconnecting { attempt, error } => {
-                view.status = Some(format!("Conexão perdida ({error}). Reconectando, tentativa {attempt}…"));
+                view.status = Some(t!("app-reconnecting", error = error.to_string(), attempt = attempt));
             }
             Event::GaveUp { failures, error } => {
-                view.status =
-                    Some(format!("O servidor não responde ({error}); {failures} tentativas sem resposta."));
+                view.status = Some(t!("app-gave-up", error = error.to_string(), failures = failures));
                 view.gave_up = true;
             }
             Event::Reconnected => {
@@ -477,8 +475,8 @@ impl ShellView {
             }
             Event::Disconnected(error) => {
                 self.status = Some(Status::error(match error {
-                    Some(error) => format!("Conexão encerrada: {error}"),
-                    None => "Conexão encerrada pelo servidor".into(),
+                    Some(error) => t!("app-disconnected", error = error.to_string()),
+                    None => t!("app-disconnected-by-server"),
                 }));
                 self.close_session(ctx);
             }
@@ -513,7 +511,7 @@ impl ShellView {
                 let Some(original) = self.catalog.get(&id) else { return };
                 let copy = Connection {
                     id: catalog::new_id(),
-                    name: format!("{} (cópia)", original.name),
+                    name: t!("app-copy-of", name = original.name.as_str()),
                     ..original.clone()
                 };
                 let new_id = copy.id.clone();
@@ -577,16 +575,14 @@ impl ShellView {
             let name = self.catalog.get(&id).map(|connection| connection.name.clone()).unwrap_or_default();
             let mut answer = None;
             let modal = egui::Modal::new(egui::Id::unique("confirm-delete")).show(ctx, |ui| {
-                ui.heading("Excluir conexão");
-                ui.label(format!(
-                    "Excluir “{name}”? As senhas dela no cofre do sistema também são apagadas."
-                ));
+                ui.heading(t!("app-delete-title"));
+                ui.label(t!("app-delete-question", name = name.as_str()));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Excluir").clicked() {
+                    if ui.button(t!("app-delete")).clicked() {
                         answer = Some(true);
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button(t!("app-cancel")).clicked() {
                         answer = Some(false);
                     }
                 });
@@ -627,14 +623,14 @@ impl ShellView {
     fn file_dialog_ui(&mut self, ctx: &egui::Context) {
         let Some(dialog) = &mut self.file_dialog else { return };
         let (title, action, path) = match dialog {
-            FileDialog::Import(path) => ("Importar catálogo", "Importar", path),
-            FileDialog::Export(path) => ("Exportar catálogo", "Exportar", path),
+            FileDialog::Import(path) => (t!("app-import-title"), t!("app-import"), path),
+            FileDialog::Export(path) => (t!("app-export-title"), t!("app-export"), path),
         };
         let mut done = None;
         let modal = egui::Modal::new(egui::Id::unique("catalog-file")).show(ctx, |ui| {
             ui.set_width(480.0);
             ui.heading(title);
-            ui.label("Arquivo TOML; senhas nunca entram nele.");
+            ui.label(t!("app-catalog-file-hint"));
             let field = ui.add(egui::TextEdit::singleline(path).desired_width(f32::INFINITY));
             if ui.memory(|memory| memory.focused().is_none()) {
                 field.request_focus();
@@ -645,7 +641,7 @@ impl ShellView {
                 if ui.button(action).clicked() || enter {
                     done = Some(true);
                 }
-                if ui.button("Cancelar").clicked() {
+                if ui.button(t!("app-cancel")).clicked() {
                     done = Some(false);
                 }
             });
@@ -660,12 +656,12 @@ impl ShellView {
         }
         self.status = Some(match dialog {
             FileDialog::Export(path) => match self.catalog.save(Path::new(path.trim())) {
-                Ok(()) => Status::info(format!(
-                    "{} conexões exportadas para {}",
-                    self.catalog.connections.len(),
-                    path.trim()
+                Ok(()) => Status::info(t!(
+                    "app-exported",
+                    count = self.catalog.connections.len(),
+                    path = path.trim()
                 )),
-                Err(error) => Status::error(format!("exportação falhou: {error}")),
+                Err(error) => Status::error(t!("app-export-failed", error = error)),
             },
             FileDialog::Import(path) => match std::fs::read_to_string(path.trim())
                 .map_err(|error| error.to_string())
@@ -674,12 +670,9 @@ impl ShellView {
                 Ok(imported) => {
                     let count = self.catalog.import(imported);
                     self.save_catalog();
-                    Status::info(format!(
-                        "{count} conexões importadas de {}; as senhas ficam por cadastrar",
-                        path.trim()
-                    ))
+                    Status::info(t!("app-imported", count = count, path = path.trim()))
                 }
-                Err(error) => Status::error(format!("importação falhou: {}: {error}", path.trim())),
+                Err(error) => Status::error(t!("app-import-failed", path = path.trim(), error = error)),
             },
         });
     }
@@ -690,14 +683,14 @@ impl ShellView {
         let mut connect = false;
         let mut close = false;
         let modal = egui::Modal::new(egui::Id::unique("quick-connect")).show(ctx, |ui| {
-            ui.heading("Conexão rápida");
-            ui.weak("Nada do que for digitado aqui é salvo.");
+            ui.heading(t!("app-quick-connect"));
+            ui.weak(t!("app-quick-connect-hint"));
             ui.add_space(8.0);
             connect = form.ui(ui);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                connect |= ui.add_enabled(!connecting, egui::Button::new("Conectar")).clicked();
-                close = ui.button("Fechar").clicked();
+                connect |= ui.add_enabled(!connecting, egui::Button::new(t!("app-connect"))).clicked();
+                close = ui.button(t!("app-close")).clicked();
             });
         });
         if close || (modal.should_close() && !connecting) {
@@ -716,10 +709,10 @@ impl ShellView {
         egui::Modal::new(egui::Id::unique("connecting")).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(format!("Conectando a {name}…"));
+                ui.label(t!("app-connecting", name = name.as_str()));
             });
             ui.add_space(8.0);
-            cancel = ui.button("Cancelar").clicked();
+            cancel = ui.button(t!("app-cancel")).clicked();
         });
         if cancel {
             task.abort();
@@ -733,19 +726,21 @@ impl ShellView {
         };
         let mut trust = None;
         let modal = egui::Modal::new(egui::Id::unique("host-key")).show(ctx, |ui| {
-            ui.heading("Chave de host desconhecida");
-            ui.label(format!(
-                "Primeira conexão SSH a {}:{}. Chave {}:",
-                question.host, question.port, question.algorithm
+            ui.heading(t!("app-host-key-title"));
+            ui.label(t!(
+                "app-host-key-first",
+                host = question.host.as_str(),
+                port = question.port,
+                algorithm = question.algorithm.as_str()
             ));
             ui.monospace(&question.fingerprint);
-            ui.label("Confira a impressão digital com quem administra o host antes de confiar.");
+            ui.label(t!("app-host-key-check"));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button("Confiar e conectar").clicked() {
+                if ui.button(t!("app-host-key-trust")).clicked() {
                     trust = Some(true);
                 }
-                if ui.button("Cancelar").clicked() {
+                if ui.button(t!("app-cancel")).clicked() {
                     trust = Some(false);
                 }
             });
@@ -852,7 +847,7 @@ fn quick_connect_window(target: &terminal::links::Target) -> Result<(), String> 
         None => host.clone(),
     };
     command.arg(address);
-    command.spawn().map(drop).map_err(|error| format!("nova janela não aberta: {error}"))
+    command.spawn().map(drop).map_err(|error| t!("app-new-window-failed", error = error.to_string()))
 }
 
 /// Draws the session; returns whether the user disconnects and what the
@@ -876,17 +871,16 @@ fn session_ui(
                     send_ctrl_alt_del(vnc);
                 }
                 ui.separator();
-                let capture =
-                    if grab.available() { "captura total" } else { "sem captura de atalhos do sistema" };
+                let capture = if grab.available() { t!("app-grab-full") } else { t!("app-grab-none") };
                 ui.label(format!("{}  ·  {}", vnc.name, vnc.security));
-                ui.weak(format!("{capture}, {} libera o teclado", release_key.name()));
+                ui.weak(t!("app-grab-release", capture = capture, key = release_key.name()));
             }
             if let Some(ssh) = &session.ssh {
                 ui.separator();
                 ui.label(&ssh.label);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Desconectar").clicked() {
+                if ui.button(t!("app-disconnect")).clicked() {
                     disconnect = true;
                 }
             });
@@ -977,7 +971,7 @@ fn session_ui(
             });
         }
         None => {
-            ui.centered_and_justified(|ui| ui.weak("Todas as colunas estão minimizadas."));
+            ui.centered_and_justified(|ui| ui.weak(t!("app-all-minimized")));
         }
     });
     (disconnect, action)
@@ -990,14 +984,14 @@ fn monitor_picker(ui: &mut egui::Ui, view: &mut VncView) {
         return;
     }
     let label = |index: usize, screen: &shellview_rfb::Screen| {
-        format!("Monitor {} ({}×{})", index + 1, screen.rect.width, screen.rect.height)
+        t!("app-monitor", number = index + 1, width = screen.rect.width, height = screen.rect.height)
     };
     let selected = match screens.iter().position(|screen| Some(screen.id) == view.monitor) {
         Some(index) => label(index, &screens[index]),
-        None => format!("Todos os {} monitores", screens.len()),
+        None => t!("app-all-monitors", count = screens.len()),
     };
     egui::ComboBox::from_id_salt("monitor").selected_text(selected).show_ui(ui, |ui| {
-        ui.selectable_value(&mut view.monitor, None, "Todos");
+        ui.selectable_value(&mut view.monitor, None, t!("app-all"));
         for (index, screen) in screens.iter().enumerate() {
             ui.selectable_value(&mut view.monitor, Some(screen.id), label(index, screen));
         }
@@ -1010,7 +1004,7 @@ fn column_header(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
     ui.horizontal(|ui| {
         ui.strong(title);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("–").on_hover_text("Minimizar a coluna").clicked() {
+            if ui.small_button("–").on_hover_text(t!("app-minimize-column")).clicked() {
                 *minimized = true;
             }
         });
@@ -1019,7 +1013,7 @@ fn column_header(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
 
 fn minimized_strip(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
     ui.vertical_centered(|ui| {
-        if ui.small_button("+").on_hover_text(format!("Mostrar {title}")).clicked() {
+        if ui.small_button("+").on_hover_text(t!("app-show-column", column = title)).clicked() {
             *minimized = false;
         }
         ui.add_space(6.0);
@@ -1044,7 +1038,7 @@ fn column_body(
         (0, _, Some(sftp)) => sftp.show(ui),
         _ => {
             ui.add_space(12.0);
-            ui.weak("Sem login SSH nesta conexão.");
+            ui.weak(t!("app-no-ssh-login"));
         }
     }
 }
@@ -1127,7 +1121,7 @@ async fn open_vnc(
         ..Config::default()
     };
     let described = match link {
-        Some(_) => format!("{TUNNEL_HOST}:{vnc_port} pelo túnel SSH de {host}"),
+        Some(_) => t!("app-via-tunnel", address = format!("{TUNNEL_HOST}:{vnc_port}"), host = host.as_str()),
         None => format!("{host}:{vnc_port}"),
     };
     let dial = move || {
@@ -1164,6 +1158,6 @@ async fn open_vnc(
     };
     match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
         Ok(result) => result.map_err(|error| format!("{described}: {error}")),
-        Err(_) => Err(format!("tempo esgotado ao conectar em {described}")),
+        Err(_) => Err(t!("app-connect-timeout", address = described)),
     }
 }

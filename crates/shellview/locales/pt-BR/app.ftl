@@ -1,2 +1,53 @@
-# app
+# Janela principal: sessão, diálogos e linha de status.
+
 app-no-config-dir = sem pasta de configuração: o catálogo não será salvo
+app-font-missing = fonte { $font } não encontrada; o terminal usa a padrão
+app-catalog-not-saved = catálogo não salvo: { $error }
+app-settings-not-saved = configurações não salvas: { $error }
+app-reconnecting = Conexão perdida ({ $error }). Reconectando, tentativa { $attempt }…
+app-gave-up = O servidor não responde ({ $error }); { $failures } tentativas sem resposta.
+app-disconnected = Conexão encerrada: { $error }
+app-disconnected-by-server = Conexão encerrada pelo servidor
+app-copy-of = { $name } (cópia)
+app-delete-title = Excluir conexão
+app-delete-question = Excluir “{ $name }”? As senhas dela no cofre do sistema também são apagadas.
+app-delete = Excluir
+app-cancel = Cancelar
+app-close = Fechar
+app-import-title = Importar catálogo
+app-import = Importar
+app-export-title = Exportar catálogo
+app-export = Exportar
+app-catalog-file-hint = Arquivo TOML; senhas nunca entram nele.
+app-exported = { $count ->
+    [one] 1 conexão exportada para { $path }
+   *[other] { $count } conexões exportadas para { $path }
+}
+app-export-failed = exportação falhou: { $error }
+app-imported = { $count ->
+    [one] 1 conexão importada de { $path }; a senha fica por cadastrar
+   *[other] { $count } conexões importadas de { $path }; as senhas ficam por cadastrar
+}
+app-import-failed = importação falhou: { $path }: { $error }
+app-quick-connect = Conexão rápida
+app-quick-connect-hint = Nada do que for digitado aqui é salvo.
+app-connect = Conectar
+app-connecting = Conectando a { $name }…
+app-host-key-title = Chave de host desconhecida
+app-host-key-first = Primeira conexão SSH a { $host }:{ $port }. Chave { $algorithm }:
+app-host-key-check = Confira a impressão digital com quem administra o host antes de confiar.
+app-host-key-trust = Confiar e conectar
+app-new-window-failed = nova janela não aberta: { $error }
+app-grab-full = captura total
+app-grab-none = sem captura de atalhos do sistema
+app-grab-release = { $capture }, { $key } libera o teclado
+app-disconnect = Desconectar
+app-all-minimized = Todas as colunas estão minimizadas.
+app-monitor = Monitor { $number } ({ $width }×{ $height })
+app-all-monitors = Todos os { $count } monitores
+app-all = Todos
+app-minimize-column = Minimizar a coluna
+app-show-column = Mostrar { $column }
+app-no-ssh-login = Sem login SSH nesta conexão.
+app-via-tunnel = { $address } pelo túnel SSH de { $host }
+app-connect-timeout = tempo esgotado ao conectar em { $address }

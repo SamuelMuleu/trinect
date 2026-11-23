@@ -1,2 +1,53 @@
-# app
+# Main window: session, dialogs and status line.
+
 app-no-config-dir = no configuration folder: the catalog will not be saved
+app-font-missing = font { $font } not found; the terminal uses the default
+app-catalog-not-saved = catalog not saved: { $error }
+app-settings-not-saved = settings not saved: { $error }
+app-reconnecting = Connection lost ({ $error }). Reconnecting, attempt { $attempt }…
+app-gave-up = The server does not respond ({ $error }); { $failures } attempts without an answer.
+app-disconnected = Connection closed: { $error }
+app-disconnected-by-server = Connection closed by the server
+app-copy-of = { $name } (copy)
+app-delete-title = Delete connection
+app-delete-question = Delete “{ $name }”? Its passwords in the system vault are deleted too.
+app-delete = Delete
+app-cancel = Cancel
+app-close = Close
+app-import-title = Import catalog
+app-import = Import
+app-export-title = Export catalog
+app-export = Export
+app-catalog-file-hint = TOML file; passwords never go into it.
+app-exported = { $count ->
+    [one] 1 connection exported to { $path }
+   *[other] { $count } connections exported to { $path }
+}
+app-export-failed = export failed: { $error }
+app-imported = { $count ->
+    [one] 1 connection imported from { $path }; its password still has to be entered
+   *[other] { $count } connections imported from { $path }; passwords still have to be entered
+}
+app-import-failed = import failed: { $path }: { $error }
+app-quick-connect = Quick connection
+app-quick-connect-hint = Nothing typed here is saved.
+app-connect = Connect
+app-connecting = Connecting to { $name }…
+app-host-key-title = Unknown host key
+app-host-key-first = First SSH connection to { $host }:{ $port }. { $algorithm } key:
+app-host-key-check = Check the fingerprint with whoever runs the host before trusting it.
+app-host-key-trust = Trust and connect
+app-new-window-failed = new window not opened: { $error }
+app-grab-full = full capture
+app-grab-none = no capture of system shortcuts
+app-grab-release = { $capture }, { $key } releases the keyboard
+app-disconnect = Disconnect
+app-all-minimized = All columns are minimized.
+app-monitor = Monitor { $number } ({ $width }×{ $height })
+app-all-monitors = All { $count } monitors
+app-all = All
+app-minimize-column = Minimize the column
+app-show-column = Show { $column }
+app-no-ssh-login = No SSH login in this connection.
+app-via-tunnel = { $address } through the SSH tunnel of { $host }
+app-connect-timeout = timed out connecting to { $address }

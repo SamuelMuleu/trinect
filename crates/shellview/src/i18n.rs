@@ -183,21 +183,22 @@ mod tests {
         source.find("#[cfg(test)]").map_or(source, |end| &source[..end])
     }
 
-    /// String literals of a line of code, comments left out.
-    fn literals(line: &str) -> Vec<String> {
+    /// String literals of a line of code with the code before each one,
+    /// comments left out.
+    fn literals(line: &str) -> Vec<(String, String)> {
         let code = line.trim_start();
         if code.starts_with("//") {
             return Vec::new();
         }
         let mut found = Vec::new();
+        let mut before = String::new();
         let mut chars = code.chars().peekable();
-        let mut previous = ' ';
         while let Some(c) = chars.next() {
             if c == '/' && chars.peek() == Some(&'/') {
                 break;
             }
             // Char literals such as '"' are not strings.
-            if c == '"' && previous != '\'' {
+            if c == '"' && !before.ends_with('\'') {
                 let mut literal = String::new();
                 while let Some(c) = chars.next() {
                     match c {
@@ -208,11 +209,26 @@ mod tests {
                         _ => literal.push(c),
                     }
                 }
-                found.push(literal);
+                found.push((before.clone(), literal));
             }
-            previous = c;
+            before.push(c);
         }
         found
+    }
+
+    /// `literal` without its `{placeholders}`.
+    fn without_placeholders(literal: &str) -> String {
+        let mut text = String::new();
+        let mut depth = 0;
+        for c in literal.chars() {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ if depth == 0 => text.push(c),
+                _ => {}
+            }
+        }
+        text
     }
 
     /// Keys of the `t!` calls in `source`; `format!(` does not count.
@@ -254,7 +270,11 @@ mod tests {
     #[test]
     #[ignore = "strings are being moved to Fluent"]
     fn no_visible_text_outside_fluent() {
-        const DEVELOPER_ONLY: [&str; 3] = [".expect(", "panic!(", "unreachable!("];
+        // Panics, and file parse errors that join the parser's own English
+        // message.
+        const DEVELOPER_ONLY: [&str; 4] = [".expect(", "panic!(", "unreachable!(", "Error::custom("];
+        // Widget ids are never shown.
+        const IDS: [&str; 5] = ["from_id_salt(", "Id::new(", "Id::unique(", "Grid::new(", "Panel::"];
         // A single word given straight to a widget is shown as it is.
         const WIDGETS: [&str; 16] = [
             ".button(",
@@ -274,8 +294,18 @@ mod tests {
             "toggle_value(",
             "RichText::new(",
         ];
-        // Protocol and product names.
-        const SAME_IN_EVERY_LANGUAGE: [&str; 6] = ["ShellView", "SFTP", "VNC", "SSH", "Ctrl+Alt+Del", "1:1"];
+        // Protocol, product and theme names.
+        const SAME_IN_EVERY_LANGUAGE: [&str; 9] = [
+            "ShellView",
+            "SFTP",
+            "VNC",
+            "SSH",
+            "Ctrl+Alt+Del",
+            "1:1",
+            "Nord",
+            "Solarized Dark",
+            "Gruvbox Dark",
+        ];
         let mut found = Vec::new();
         for (path, source) in sources() {
             if path.ends_with("i18n.rs") {
@@ -287,17 +317,23 @@ mod tests {
                 }
                 let keys = keys_used(line);
                 let widget = WIDGETS.iter().any(|call| line.contains(call));
-                for literal in literals(line) {
-                    if keys.contains(&literal.as_str()) || SAME_IN_EVERY_LANGUAGE.contains(&literal.as_str())
+                for (before, literal) in literals(line) {
+                    let is_id = IDS.iter().any(|call| {
+                        before.rsplit_once(call).is_some_and(|(_, arguments)| !arguments.contains(')'))
+                    });
+                    if is_id
+                        || keys.contains(&literal.as_str())
+                        || SAME_IN_EVERY_LANGUAGE.contains(&literal.as_str())
                     {
                         continue;
                     }
-                    let accented = literal.chars().any(|c| c.is_alphabetic() && !c.is_ascii());
-                    let words = literal
+                    let text = without_placeholders(&literal);
+                    let accented = text.chars().any(|c| c.is_alphabetic() && !c.is_ascii());
+                    let words = text
                         .split_whitespace()
                         .filter(|word| word.chars().filter(|c| c.is_alphabetic()).count() >= 2)
                         .count();
-                    let on_widget = widget && literal.chars().any(char::is_alphabetic);
+                    let on_widget = widget && text.chars().any(char::is_alphabetic);
                     if accented || words >= 2 || on_widget {
                         found.push(format!("{path}:{}: {literal:?}", number + 1));
                     }
