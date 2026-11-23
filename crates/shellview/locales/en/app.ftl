@@ -41,6 +41,7 @@ app-new-window-failed = new window not opened: { $error }
 app-grab-full = full capture
 app-grab-none = no capture of system shortcuts
 app-grab-release = { $capture }, { $key } releases the keyboard
+app-settings = Settings
 app-disconnect = Disconnect
 app-all-minimized = All columns are minimized.
 app-monitor = Monitor { $number } ({ $width }×{ $height })

@@ -69,6 +69,7 @@ pub const TILE_LABEL_HEIGHT: f32 = 22.0;
 
 /// Panels and session columns.
 pub const SETTINGS_WIDTH: f32 = 760.0;
+pub const SETTINGS_WINDOW_HEIGHT: f32 = 560.0;
 pub const FOLDERS_PANEL: f32 = 220.0;
 pub const TRANSFERS_PANEL: f32 = 190.0;
 pub const COLUMN_SIDE: f32 = 330.0;

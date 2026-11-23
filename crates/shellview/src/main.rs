@@ -208,6 +208,8 @@ struct ShellView {
     fonts: Option<Vec<MonoFont>>,
     /// The terminal font family installed in egui.
     installed_font: Option<String>,
+    /// The settings window over an open session.
+    session_settings: Option<SettingsView>,
     /// The language the text is formatted in.
     language: Language,
     /// The app and terminal themes in use, to apply a change once.
@@ -243,6 +245,7 @@ impl ShellView {
             saved_prefs: prefs.clone(),
             language: prefs.language,
             themes: None,
+            session_settings: None,
             prefs,
             catalog_view: CatalogView::default(),
             editor: None,
@@ -499,6 +502,7 @@ impl ShellView {
         // writer task and with it the TCP connection or the tunnel; the SSH
         // connection closes with the last reference to its link.
         self.state = State::Idle;
+        self.session_settings = None;
         ctx.send_viewport_cmd(egui::ViewportCommand::Title("ShellView".into()));
     }
 
@@ -824,7 +828,19 @@ impl eframe::App for ShellView {
             return;
         };
         let terminal = self.prefs.terminal();
-        let (disconnect, action) = session_ui(ui, session, grab, self.prefs.release_key(), &terminal);
+        let (disconnect, open_settings, action) =
+            session_ui(ui, session, grab, self.prefs.release_key(), &terminal);
+        if open_settings && self.session_settings.is_none() {
+            // The settings take the keyboard the remote screen holds.
+            grab.set_active(false);
+            self.session_settings = Some(SettingsView::new(&self.prefs));
+        }
+        if let Some(settings) = &mut self.session_settings
+            && !settings.show_window(&ctx, &mut self.prefs, self.fonts.as_deref())
+        {
+            self.session_settings = None;
+        }
+        self.save_prefs_if_changed();
         if let Some(terminal::Action::QuickConnect(target)) = action {
             self.status = quick_connect_window(&target).err().map(Status::error);
         }
@@ -857,16 +873,17 @@ fn quick_connect_window(target: &terminal::links::Target) -> Result<(), String> 
     command.spawn().map(drop).map_err(|error| t!("app-new-window-failed", error = error.to_string()))
 }
 
-/// Draws the session; returns whether the user disconnects and what the
-/// terminal asks of the app.
+/// Draws the session; returns whether the user disconnects or opens the
+/// settings, and what the terminal asks of the app.
 fn session_ui(
     ui: &mut egui::Ui,
     session: &mut OpenSession,
     grab: &mut KeyboardGrab,
     release_key: egui::Key,
     terminal: &TerminalSettings,
-) -> (bool, Option<terminal::Action>) {
+) -> (bool, bool, Option<terminal::Action>) {
     let mut disconnect = false;
+    let mut open_settings = false;
     let mut action = None;
     egui::Panel::top("toolbar").show(ui, |ui| {
         ui.horizontal(|ui| {
@@ -890,6 +907,7 @@ fn session_ui(
                 if ui.button(t!("app-disconnect")).clicked() {
                     disconnect = true;
                 }
+                open_settings = ui.button(t!("app-settings")).clicked();
             });
         });
     });
@@ -985,7 +1003,7 @@ fn session_ui(
             ui.centered_and_justified(|ui| ui.weak(t!("app-all-minimized")));
         }
     });
-    (disconnect, action)
+    (disconnect, open_settings, action)
 }
 
 /// Shows one remote monitor or all of them, when the server has several.

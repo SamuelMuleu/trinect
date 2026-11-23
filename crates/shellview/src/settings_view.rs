@@ -59,16 +59,38 @@ impl SettingsView {
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 ui.set_max_width(style::SETTINGS_WIDTH);
-                self.general_ui(ui, prefs);
-                self.appearance_ui(ui, prefs);
-                self.vnc_ui(ui, prefs);
-                thumbnails_ui(ui, prefs);
-                self.ssh_ui(ui, prefs);
-                terminal_ui(ui, prefs, fonts);
-                self.host_keys_ui(ui, prefs);
+                self.sections(ui, prefs, fonts);
             });
         });
         back
+    }
+
+    /// The settings over an open session, in a window of their own; returns
+    /// `false` once the user closes it.
+    pub fn show_window(
+        &mut self,
+        ctx: &egui::Context,
+        prefs: &mut Preferences,
+        fonts: Option<&[MonoFont]>,
+    ) -> bool {
+        let mut open = true;
+        egui::Window::new(t!("settings-title"))
+            .id(egui::Id::unique("session-settings"))
+            .open(&mut open)
+            .default_size([style::SETTINGS_WIDTH, style::SETTINGS_WINDOW_HEIGHT])
+            .vscroll(true)
+            .show(ctx, |ui| self.sections(ui, prefs, fonts));
+        open
+    }
+
+    fn sections(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
+        self.general_ui(ui, prefs);
+        self.appearance_ui(ui, prefs);
+        self.vnc_ui(ui, prefs);
+        thumbnails_ui(ui, prefs);
+        self.ssh_ui(ui, prefs);
+        terminal_ui(ui, prefs, fonts);
+        self.host_keys_ui(ui, prefs);
     }
 
     fn general_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {

@@ -41,6 +41,7 @@ app-new-window-failed = nova janela não aberta: { $error }
 app-grab-full = captura total
 app-grab-none = sem captura de atalhos do sistema
 app-grab-release = { $capture }, { $key } libera o teclado
+app-settings = Configurações
 app-disconnect = Desconectar
 app-all-minimized = Todas as colunas estão minimizadas.
 app-monitor = Monitor { $number } ({ $width }×{ $height })
