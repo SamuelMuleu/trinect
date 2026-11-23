@@ -15,6 +15,7 @@ use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
 use crate::catalog::Connection;
+use crate::i18n::t;
 use crate::prefs::{Preferences, ThumbnailParams, ThumbnailQuality, ThumbnailRate};
 use crate::target::{Secrets, Target};
 
@@ -118,15 +119,13 @@ impl GridView {
         egui::Panel::top("grid-toolbar").show(ui, |ui| {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.button("← Voltar").clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape))
+                if ui.button(t!("grid-back")).clicked()
+                    || ui.input(|input| input.key_pressed(egui::Key::Escape))
                 {
                     action = Some(GridAction::Back);
                 }
-                ui.heading("Grade");
-                ui.weak(match self.tiles.len() {
-                    1 => "1 conexão VNC".to_string(),
-                    count => format!("{count} conexões VNC"),
-                });
+                ui.heading(t!("grid-title"));
+                ui.weak(t!("grid-connection-count", count = self.tiles.len()));
                 ui.separator();
                 egui::ComboBox::from_id_salt("grid-rate")
                     .selected_text(prefs.thumbnail_rate.label())
@@ -136,13 +135,16 @@ impl GridView {
                         }
                     });
                 egui::ComboBox::from_id_salt("grid-quality")
-                    .selected_text(format!("Qualidade {}", prefs.thumbnail_quality.label().to_lowercase()))
+                    .selected_text(t!(
+                        "grid-quality",
+                        quality = prefs.thumbnail_quality.label().to_lowercase()
+                    ))
                     .show_ui(ui, |ui| {
                         for quality in ThumbnailQuality::ALL {
                             ui.selectable_value(&mut prefs.thumbnail_quality, quality, quality.label());
                         }
                     });
-                ui.weak("clique numa miniatura para abrir a sessão");
+                ui.weak(t!("grid-click-hint"));
             });
             ui.add_space(6.0);
         });
@@ -156,7 +158,7 @@ impl GridView {
         egui::CentralPanel::default().show(ui, |ui| {
             if self.tiles.is_empty() {
                 ui.add_space(40.0);
-                ui.vertical_centered(|ui| ui.weak("Nenhuma conexão com VNC na lista atual do catálogo."));
+                ui.vertical_centered(|ui| ui.weak(t!("grid-empty")));
                 return;
             }
             let columns = column_count(ui.available_width(), MIN_TILE_WIDTH, GAP);
@@ -190,7 +192,7 @@ fn tile_ui(ui: &mut egui::Ui, tile: &mut Tile, size: egui::Vec2, params: Thumbna
         }
         match (&state.status, &state.session) {
             (Some(status), _) => Some(status.clone()),
-            (None, None) => Some("Conectando…".to_string()),
+            (None, None) => Some(t!("grid-connecting")),
             (None, Some(_)) => None,
         }
     };
@@ -285,7 +287,7 @@ async fn run_tile(
         Some(config) => {
             let link = Arc::new(Link::new(config.clone(), prompt));
             if let Err(error) = link.connection().await {
-                return set_status(&state, Some(format!("SSH: {error}")));
+                return set_status(&state, Some(t!("grid-ssh-error", error = error.to_string())));
             }
             Some(link)
         }
@@ -303,12 +305,12 @@ async fn run_tile(
                 events_ctx.request_repaint_after(repaint_delay);
                 return;
             }
-            Event::Reconnecting { attempt, .. } => Some(format!("Reconectando, tentativa {attempt}…")),
+            Event::Reconnecting { attempt, .. } => Some(t!("grid-reconnecting", attempt = attempt)),
             Event::Reconnected => None,
-            Event::GaveUp { error, .. } => Some(format!("Sem resposta: {error}")),
+            Event::GaveUp { error, .. } => Some(t!("grid-gave-up", error = error.to_string())),
             Event::Disconnected(error) => Some(match error {
-                Some(error) => format!("Conexão encerrada: {error}"),
-                None => "Conexão encerrada pelo servidor".into(),
+                Some(error) => t!("grid-closed-error", error = error.to_string()),
+                None => t!("grid-closed-by-server"),
             }),
             Event::CursorChanged | Event::Bell | Event::CutText(_) => return,
         };
@@ -327,7 +329,7 @@ async fn run_tile(
         Err(error) => set_status(
             &state,
             Some(match vault_error {
-                Some(vault) => format!("{error} ({vault})"),
+                Some(vault) => t!("grid-error-with-vault", error = error, vault = vault),
                 None => error,
             }),
         ),
@@ -437,5 +439,20 @@ mod tests {
         let wide = fit(egui::vec2(1600.0, 900.0), area);
         assert_eq!(wide.size(), egui::vec2(400.0, 225.0));
         assert_eq!(wide.center(), area.center());
+    }
+
+    #[test]
+    fn connection_count_agrees_with_the_number() {
+        use crate::i18n::{Locale, text_in};
+        let count = |locale, count: usize| {
+            let mut args = fluent_bundle::FluentArgs::new();
+            args.set("count", count);
+            text_in(locale, "grid-connection-count", Some(&args))
+        };
+        assert_eq!(count(Locale::PtBr, 0), "0 conexões VNC");
+        assert_eq!(count(Locale::PtBr, 1), "1 conexão VNC");
+        assert_eq!(count(Locale::PtBr, 3), "3 conexões VNC");
+        assert_eq!(count(Locale::En, 1), "1 VNC connection");
+        assert_eq!(count(Locale::En, 0), "0 VNC connections");
     }
 }
