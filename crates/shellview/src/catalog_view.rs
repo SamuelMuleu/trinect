@@ -18,6 +18,8 @@ pub enum CatalogAction {
     Import,
     Export,
     Settings,
+    /// Thumbnails of the VNC connections listed.
+    Grid,
 }
 
 #[derive(Default)]
@@ -63,6 +65,13 @@ impl CatalogView {
                             action = Some(CatalogAction::Export);
                         }
                     });
+                    if ui
+                        .button("Grade")
+                        .on_hover_text("Miniaturas ao vivo das conexões VNC listadas")
+                        .clicked()
+                    {
+                        action = Some(CatalogAction::Grid);
+                    }
                     if ui.button("Conexão rápida").clicked() {
                         action = Some(CatalogAction::QuickConnect);
                     }

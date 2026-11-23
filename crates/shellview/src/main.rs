@@ -5,6 +5,7 @@ mod connection_form;
 mod fonts;
 mod form;
 mod grab;
+mod grid;
 mod keyboard;
 mod prefs;
 mod settings_view;
@@ -32,6 +33,7 @@ use crate::connection_form::{ConnectionForm, FormResult};
 use crate::fonts::MonoFont;
 use crate::form::ConnectForm;
 use crate::grab::KeyboardGrab;
+use crate::grid::{GridAction, GridView};
 use crate::prefs::Preferences;
 use crate::settings_view::SettingsView;
 use crate::sftp::SftpColumn;
@@ -144,6 +146,7 @@ enum State {
 enum Screen {
     Catalog,
     Settings(SettingsView),
+    Grid(GridView),
 }
 
 /// The line under the catalog: a failure, or the result of an export or
@@ -329,6 +332,7 @@ impl ShellView {
             jpeg_quality: self.prefs.jpeg_quality,
             compress_level: self.prefs.compress_level,
             reconnect: self.prefs.auto_reconnect,
+            update_interval: None,
         };
         let release_key = self.prefs.release_key();
         let prefs = self.prefs.clone();
@@ -418,7 +422,8 @@ impl ShellView {
                 view.status = Some(format!("Conexão perdida ({error}). Reconectando, tentativa {attempt}…"));
             }
             Event::GaveUp { failures, error } => {
-                view.status = Some(format!("O servidor não responde ({error}); {failures} tentativas sem resposta."));
+                view.status =
+                    Some(format!("O servidor não responde ({error}); {failures} tentativas sem resposta."));
                 view.gave_up = true;
             }
             Event::Reconnected => {
@@ -498,6 +503,17 @@ impl ShellView {
             CatalogAction::Import => self.file_dialog = Some(FileDialog::Import(default_export_path())),
             CatalogAction::Export => self.file_dialog = Some(FileDialog::Export(default_export_path())),
             CatalogAction::Settings => self.screen = Screen::Settings(SettingsView::new(&self.prefs)),
+            CatalogAction::Grid => {
+                let connections = self
+                    .catalog
+                    .filtered(&self.catalog_view.folder, &self.catalog_view.query)
+                    .into_iter()
+                    .cloned()
+                    .collect();
+                let prompt = self.host_key_prompt(ctx);
+                let runtime = self.runtime.handle().clone();
+                self.screen = Screen::Grid(GridView::new(ctx, runtime, connections, &self.prefs, prompt));
+            }
         }
     }
 
@@ -707,6 +723,19 @@ impl ShellView {
             }
             self.save_prefs_if_changed();
             return;
+        }
+        if let Screen::Grid(grid) = &mut self.screen {
+            let action = grid.show(ui, &mut self.prefs);
+            self.save_prefs_if_changed();
+            match action {
+                // Leaving the grid drops its sessions.
+                Some(GridAction::Back) => self.screen = Screen::Catalog,
+                Some(GridAction::Open(id)) => {
+                    self.screen = Screen::Catalog;
+                    self.open_connection(&ctx, &id);
+                }
+                None => return,
+            }
         }
         if let Some(status) = self.status.clone() {
             egui::Panel::bottom("status").show(ui, |ui| {
@@ -956,6 +985,8 @@ struct VncOptions {
     jpeg_quality: Option<u8>,
     compress_level: Option<u8>,
     reconnect: bool,
+    /// Shortest time between update requests; `None` for a full session.
+    update_interval: Option<Duration>,
 }
 
 /// Opens the SSH connection when the session has a login, then VNC when it
@@ -1022,6 +1053,7 @@ async fn open_vnc(
         shared: true,
         jpeg_quality: options.jpeg_quality,
         compress_level: options.compress_level,
+        update_interval: options.update_interval,
         tls: TlsConfig { server_name: Some(host.clone()), ca_pem: None },
         ..Config::default()
     };

@@ -7,7 +7,9 @@ use eframe::egui;
 use shellview_ssh::known_hosts;
 
 use crate::fonts::MonoFont;
-use crate::prefs::{FONT_SIZES, Language, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, Theme};
+use crate::prefs::{
+    FONT_SIZES, Language, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, Theme, ThumbnailQuality, ThumbnailRate,
+};
 
 #[derive(Default)]
 pub struct SettingsView {
@@ -49,6 +51,7 @@ impl SettingsView {
                 ui.set_max_width(760.0);
                 self.general_ui(ui, prefs);
                 self.vnc_ui(ui, prefs);
+                thumbnails_ui(ui, prefs);
                 self.ssh_ui(ui, prefs);
                 terminal_ui(ui, prefs, fonts);
                 self.host_keys_ui(ui, prefs);
@@ -231,6 +234,36 @@ fn terminal_ui(ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoF
         ui.end_row();
     });
     ui.weak("Fonte e histórico valem também para os terminais abertos.");
+}
+
+fn thumbnails_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
+    section(ui, "Grade de miniaturas");
+    egui::Grid::new("thumbnails").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+        ui.label("Taxa");
+        egui::ComboBox::from_id_salt("thumbnail-rate").selected_text(prefs.thumbnail_rate.label()).show_ui(
+            ui,
+            |ui| {
+                for rate in ThumbnailRate::ALL {
+                    ui.selectable_value(&mut prefs.thumbnail_rate, rate, rate.label());
+                }
+            },
+        );
+        ui.end_row();
+        ui.label("Qualidade");
+        ui.horizontal(|ui| {
+            for quality in ThumbnailQuality::ALL {
+                ui.radio_value(&mut prefs.thumbnail_quality, quality, quality.label());
+            }
+        });
+        ui.end_row();
+        ui.label("");
+        let params = prefs.thumbnail_quality.params();
+        ui.weak(format!(
+            "JPEG {}, compressão {}, até {} px de largura; também muda na própria grade",
+            params.jpeg_quality, params.compress_level, params.max_width
+        ));
+        ui.end_row();
+    });
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {

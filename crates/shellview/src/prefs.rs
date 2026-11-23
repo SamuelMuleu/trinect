@@ -20,6 +20,8 @@ pub struct Preferences {
     /// Tight and ZRLE compression 0..=9; `None` leaves it to the server.
     pub compress_level: Option<u8>,
     pub auto_reconnect: bool,
+    pub thumbnail_rate: ThumbnailRate,
+    pub thumbnail_quality: ThumbnailQuality,
     /// `None` uses ShellView's own file in the config folder.
     pub known_hosts: Option<PathBuf>,
     /// Where relative key files of the connections are taken from; `None`
@@ -44,6 +46,8 @@ impl Default for Preferences {
             jpeg_quality: None,
             compress_level: None,
             auto_reconnect: true,
+            thumbnail_rate: ThumbnailRate::PerSecond,
+            thumbnail_quality: ThumbnailQuality::Low,
             known_hosts: None,
             ssh_keys_dir: None,
             terminal_font: None,
@@ -97,6 +101,93 @@ impl Theme {
             Theme::Light => egui::ThemePreference::Light,
             Theme::Dark => egui::ThemePreference::Dark,
         }
+    }
+}
+
+/// How often a thumbnail of the grid asks its server for a new picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ThumbnailRate {
+    Every5Seconds,
+    Every2Seconds,
+    PerSecond,
+    TwicePerSecond,
+    FivePerSecond,
+}
+
+impl ThumbnailRate {
+    pub const ALL: [ThumbnailRate; 5] = [
+        ThumbnailRate::Every5Seconds,
+        ThumbnailRate::Every2Seconds,
+        ThumbnailRate::PerSecond,
+        ThumbnailRate::TwicePerSecond,
+        ThumbnailRate::FivePerSecond,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ThumbnailRate::Every5Seconds => "1 quadro a cada 5 s",
+            ThumbnailRate::Every2Seconds => "1 quadro a cada 2 s",
+            ThumbnailRate::PerSecond => "1 quadro/s",
+            ThumbnailRate::TwicePerSecond => "2 quadros/s",
+            ThumbnailRate::FivePerSecond => "5 quadros/s",
+        }
+    }
+
+    pub fn interval(self) -> std::time::Duration {
+        std::time::Duration::from_millis(match self {
+            ThumbnailRate::Every5Seconds => 5000,
+            ThumbnailRate::Every2Seconds => 2000,
+            ThumbnailRate::PerSecond => 1000,
+            ThumbnailRate::TwicePerSecond => 500,
+            ThumbnailRate::FivePerSecond => 200,
+        })
+    }
+}
+
+/// Picture quality of the grid thumbnails: what the server is asked for
+/// and how far this client shrinks the screen before drawing it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThumbnailQuality {
+    Minimal,
+    Low,
+    Medium,
+    High,
+}
+
+/// Server and client settings behind a [`ThumbnailQuality`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThumbnailParams {
+    /// Tight JPEG quality 0..=9.
+    pub jpeg_quality: u8,
+    /// Tight and ZRLE compression 0..=9.
+    pub compress_level: u8,
+    /// Widest thumbnail kept in memory, in pixels.
+    pub max_width: u16,
+}
+
+impl ThumbnailQuality {
+    pub const ALL: [ThumbnailQuality; 4] =
+        [ThumbnailQuality::Minimal, ThumbnailQuality::Low, ThumbnailQuality::Medium, ThumbnailQuality::High];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ThumbnailQuality::Minimal => "Mínima",
+            ThumbnailQuality::Low => "Baixa",
+            ThumbnailQuality::Medium => "Média",
+            ThumbnailQuality::High => "Alta",
+        }
+    }
+
+    pub fn params(self) -> ThumbnailParams {
+        let (jpeg_quality, compress_level, max_width) = match self {
+            ThumbnailQuality::Minimal => (0, 9, 240),
+            ThumbnailQuality::Low => (2, 9, 360),
+            ThumbnailQuality::Medium => (5, 6, 480),
+            ThumbnailQuality::High => (8, 3, 800),
+        };
+        ThumbnailParams { jpeg_quality, compress_level, max_width }
     }
 }
 
@@ -169,6 +260,8 @@ mod tests {
             jpeg_quality: Some(6),
             compress_level: Some(2),
             auto_reconnect: false,
+            thumbnail_rate: ThumbnailRate::Every5Seconds,
+            thumbnail_quality: ThumbnailQuality::High,
             known_hosts: Some("/tmp/kh".into()),
             ssh_keys_dir: None,
             terminal_font: Some("DejaVu Sans Mono".into()),
@@ -187,6 +280,28 @@ mod tests {
         let wild = Preferences { terminal_font_size: 400.0, terminal_scrollback: usize::MAX, ..defaults };
         assert_eq!(wild.terminal().font_size, 32.0);
         assert_eq!(wild.terminal().scrollback, 100_000);
+    }
+
+    #[test]
+    fn thumbnails_default_to_one_frame_per_second_and_strong_jpeg() {
+        let prefs = Preferences::default();
+        assert_eq!(prefs.thumbnail_rate.interval(), std::time::Duration::from_secs(1));
+        let low = prefs.thumbnail_quality.params();
+        assert!(low.jpeg_quality <= 2 && low.compress_level == 9);
+        // Every step of either setting is slower or faster, worse or better,
+        // than the one before it.
+        for pair in ThumbnailRate::ALL.windows(2) {
+            assert!(pair[0].interval() > pair[1].interval());
+        }
+        for pair in ThumbnailQuality::ALL.windows(2) {
+            let (worse, better) = (pair[0].params(), pair[1].params());
+            assert!(worse.jpeg_quality < better.jpeg_quality && worse.max_width < better.max_width);
+            assert!(worse.compress_level >= better.compress_level);
+        }
+        let text = toml::to_string(&prefs).unwrap();
+        assert!(
+            text.contains("thumbnail_rate = \"per-second\"") && text.contains("thumbnail_quality = \"low\"")
+        );
     }
 
     #[test]
