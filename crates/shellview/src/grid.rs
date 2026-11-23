@@ -22,9 +22,9 @@ use crate::target::{Secrets, Target};
 const MIN_TILE_WIDTH: f32 = 260.0;
 const GAP: f32 = 10.0;
 const LABEL_HEIGHT: f32 = 22.0;
-/// Updates of several servers that arrive this close together share one
-/// repaint.
-const REPAINT_BATCH: Duration = Duration::from_millis(100);
+/// Longest an update waits for its repaint. Updates of every server within
+/// one rate interval, up to this, share one repaint.
+const MAX_REPAINT_DELAY: Duration = Duration::from_secs(1);
 
 pub enum GridAction {
     Back,
@@ -123,7 +123,10 @@ impl GridView {
                     action = Some(GridAction::Back);
                 }
                 ui.heading("Grade");
-                ui.weak(format!("{} conexões VNC", self.tiles.len()));
+                ui.weak(match self.tiles.len() {
+                    1 => "1 conexão VNC".to_string(),
+                    count => format!("{count} conexões VNC"),
+                });
                 ui.separator();
                 egui::ComboBox::from_id_salt("grid-rate")
                     .selected_text(prefs.thumbnail_rate.label())
@@ -245,7 +248,8 @@ fn sync_thumbnail(
     drop(fb);
     let image = ColorImage::from_rgba_unmultiplied(size, &rgba);
     match texture {
-        Some(texture) if texture.size() == size => texture.set(image, TextureOptions::LINEAR),
+        // Written over the old pixels, without allocating a new texture.
+        Some(texture) if texture.size() == size => texture.set_partial([0, 0], image, TextureOptions::LINEAR),
         _ => *texture = Some(ctx.load_texture("vnc-thumbnail", image, TextureOptions::LINEAR)),
     }
 }
@@ -287,6 +291,7 @@ async fn run_tile(
         }
         None => None,
     };
+    let repaint_delay = options.update_interval.unwrap_or_default().min(MAX_REPAINT_DELAY);
     let events_state = state.clone();
     let events_ctx = ctx.clone();
     // A weak reference: the session holds this callback, and the tile
@@ -295,7 +300,7 @@ async fn run_tile(
         let Some(state) = events_state.upgrade() else { return };
         let status = match event {
             Event::FramebufferUpdated => {
-                events_ctx.request_repaint_after(REPAINT_BATCH);
+                events_ctx.request_repaint_after(repaint_delay);
                 return;
             }
             Event::Reconnecting { attempt, .. } => Some(format!("Reconectando, tentativa {attempt}…")),
