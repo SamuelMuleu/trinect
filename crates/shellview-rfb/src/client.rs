@@ -77,6 +77,10 @@ pub struct Config {
     pub jpeg_quality: Option<u8>,
     /// Tight and ZRLE compression effort 0..=9; `None` leaves it to the server.
     pub compress_level: Option<u8>,
+    /// Shortest time between two framebuffer update requests; `None` asks
+    /// for the next update as soon as one arrives. Thumbnails use it to
+    /// hold a server to about one frame per interval.
+    pub update_interval: Option<Duration>,
     pub tls: TlsConfig,
 }
 
@@ -614,10 +618,54 @@ async fn run_connection(
     requests_tx.send(setup_messages(config, width, height)).expect("receiver is alive");
 
     let mut decoders = Decoders { zrle: Zrle::new(), tight: Tight::new() };
+    let (updates_tx, updates_rx) = mpsc::unbounded_channel();
+    let next_request = match config.update_interval {
+        Some(_) => NextRequest::Paced(&updates_tx),
+        None => NextRequest::Now(&requests_tx),
+    };
+    let pace = async {
+        match config.update_interval {
+            Some(interval) => pacer(interval, updates_rx, &shared.framebuffer, &requests_tx).await,
+            None => std::future::pending().await,
+        }
+    };
     tokio::select! {
-        result = read_loop(&mut reader, shared, &mut decoders, &requests_tx, received_update, on_event) => result,
+        result = read_loop(&mut reader, shared, &mut decoders, next_request, received_update, on_event) => result,
         result = write_loop(&mut writer, &mut requests_rx, input) => result,
         error = watchdog(started, &last_received, &requests_tx, dead_after) => Err(error),
+        () = pace => Ok(()),
+    }
+}
+
+/// Where the request for the next update goes once one arrives.
+#[derive(Clone, Copy)]
+enum NextRequest<'a> {
+    Now(&'a mpsc::UnboundedSender<Vec<u8>>),
+    /// To the pacer, as whether the screen was resized.
+    Paced(&'a mpsc::UnboundedSender<bool>),
+}
+
+/// Sends at most one update request per `interval`. Updates that arrive
+/// while one is waiting, such as the watchdog's one-pixel probes, join it
+/// instead of starting another, so the probes cannot raise the rate.
+async fn pacer(
+    interval: Duration,
+    mut updates: mpsc::UnboundedReceiver<bool>,
+    framebuffer: &Mutex<Framebuffer>,
+    requests: &mpsc::UnboundedSender<Vec<u8>>,
+) {
+    let mut last_sent = Instant::now();
+    while let Some(mut resized) = updates.recv().await {
+        tokio::time::sleep_until(last_sent + interval).await;
+        while let Ok(more) = updates.try_recv() {
+            resized |= more;
+        }
+        let full = {
+            let fb = lock(framebuffer);
+            Rect { x: 0, y: 0, width: fb.width(), height: fb.height() }
+        };
+        let _ = requests.send(update_request(!resized, full));
+        last_sent = Instant::now();
     }
 }
 
@@ -703,7 +751,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
     reader: &mut R,
     shared: &Shared,
     decoders: &mut Decoders,
-    requests: &mpsc::UnboundedSender<Vec<u8>>,
+    next_request: NextRequest<'_>,
     received_update: &AtomicBool,
     on_event: &(dyn Fn(Event) + Send + Sync),
 ) -> Result<(), Error> {
@@ -716,13 +764,20 @@ async fn read_loop<R: AsyncRead + Unpin>(
                 if outcome.cursor_changed {
                     on_event(Event::CursorChanged);
                 }
-                let (width, height) = {
-                    let fb = shared.framebuffer.lock().expect("framebuffer lock poisoned");
-                    (fb.width(), fb.height())
-                };
-                let full = Rect { x: 0, y: 0, width, height };
-                // After a resize the new area is blank, so ask for all of it.
-                let _ = requests.send(update_request(!outcome.resized, full));
+                match next_request {
+                    NextRequest::Now(requests) => {
+                        let (width, height) = {
+                            let fb = shared.framebuffer.lock().expect("framebuffer lock poisoned");
+                            (fb.width(), fb.height())
+                        };
+                        let full = Rect { x: 0, y: 0, width, height };
+                        // After a resize the new area is blank, so ask for all of it.
+                        let _ = requests.send(update_request(!outcome.resized, full));
+                    }
+                    NextRequest::Paced(updates) => {
+                        let _ = updates.send(outcome.resized);
+                    }
+                }
             }
             1 => {
                 let mut header = [0u8; 5];

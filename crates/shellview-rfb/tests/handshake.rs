@@ -108,3 +108,52 @@ async fn rfb33_server_without_password_configured_needs_none() {
     let result = connect(client_io, Config::default(), |_| {}).await;
     assert!(matches!(result, Err(Error::PasswordRequired)));
 }
+
+/// A server that answers every request at once still gets at most one
+/// request per `update_interval`.
+#[tokio::test]
+async fn update_interval_paces_requests() {
+    let (client_io, mut server) = duplex(1 << 16);
+    let (times_tx, mut times) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        server.write_all(b"RFB 003.008\n").await.unwrap();
+        read_n(&mut server, 12).await;
+        server.write_all(&[1, 1]).await.unwrap();
+        read_n(&mut server, 1).await;
+        server.write_all(&0u32.to_be_bytes()).await.unwrap();
+        read_n(&mut server, 1).await;
+        server_init(&mut server, 2, 2, "pacing").await;
+        let setup = read_n(&mut server, 24).await;
+        read_n(&mut server, usize::from(u16::from_be_bytes([setup[22], setup[23]])) * 4).await;
+        loop {
+            let mut request = [0u8; 10];
+            if server.read_exact(&mut request).await.is_err() {
+                return;
+            }
+            assert_eq!(request[0], 3);
+            // Whole-screen requests only; the watchdog's probes are 1x1.
+            if request[6..] == [0, 2, 0, 2] {
+                let _ = times_tx.send(tokio::time::Instant::now());
+            }
+            // An empty update answers it at once.
+            server.write_all(&[0, 0, 0, 0]).await.unwrap();
+        }
+    });
+
+    let interval = Duration::from_millis(250);
+    let config = Config { update_interval: Some(interval), ..Config::default() };
+    let session = connect(client_io, config, |_| {}).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1150)).await;
+    drop(session);
+
+    let mut stamps = Vec::new();
+    while let Ok(stamp) = times.try_recv() {
+        stamps.push(stamp);
+    }
+    // The first request goes with the setup; four more fit in 1.15 s.
+    assert!((4..=5).contains(&stamps.len()), "{} requests", stamps.len());
+    for pair in stamps[1..].windows(2) {
+        let gap = pair[1] - pair[0];
+        assert!(gap >= interval - Duration::from_millis(5), "gap {gap:?}");
+    }
+}
