@@ -25,6 +25,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use self::log::SessionLog;
 pub use self::view::Action;
 use self::view::TabView;
+use crate::i18n::t;
 use crate::sftp::{RemotePath, shell_quote};
 
 /// What the emulator understands; servers without its terminfo entry fall
@@ -148,7 +149,7 @@ impl Tab {
     }
 
     pub fn title(&self) -> String {
-        lock(&self.shared.title).clone().unwrap_or_else(|| format!("Terminal {}", self.number))
+        lock(&self.shared.title).clone().unwrap_or_else(|| t!("terminal-tab-title", number = self.number))
     }
 
     pub fn status(&self) -> TabStatus {
@@ -176,10 +177,11 @@ impl Tab {
             let _ = self.commands.send(Command::Log(None));
             return Ok(());
         }
-        let dir = log_dir().ok_or("sem pasta de dados para o log")?;
+        let dir = log_dir().ok_or_else(|| t!("terminal-no-log-dir"))?;
         let name = format!("{session_name}-terminal{}", self.number);
-        let log = SessionLog::create(&dir, &name, SystemTime::now())
-            .map_err(|error| format!("log não criado em {}: {error}", dir.display()))?;
+        let log = SessionLog::create(&dir, &name, SystemTime::now()).map_err(|error| {
+            t!("terminal-log-not-created", dir = dir.display().to_string(), error = error.to_string())
+        })?;
         self.log_path = Some(log.path().to_path_buf());
         let _ = self.commands.send(Command::Log(Some(Box::new(log))));
         Ok(())
@@ -219,7 +221,9 @@ async fn run(
     };
     let (mut reader, writer) = match opened {
         Ok(shell) => shell,
-        Err(error) => return set_status(TabStatus::Closed(format!("Terminal não aberto: {error}"))),
+        Err(error) => {
+            return set_status(TabStatus::Closed(t!("terminal-not-opened", error = error.to_string())));
+        }
     };
     set_status(TabStatus::Open);
     let mut processor: Processor = Processor::new();
@@ -237,7 +241,7 @@ async fn run(
                 if let Some(file) = &mut log
                     && let Err(error) = file.write(&bytes)
                 {
-                    log_error = Some(format!("log interrompido: {error}"));
+                    log_error = Some(t!("terminal-log-interrupted", error = error.to_string()));
                     log = None;
                 }
                 ctx.request_repaint();
@@ -271,12 +275,12 @@ async fn run(
         let _ = file.finish();
     }
     let reason = match (ended, reader.exit_status()) {
-        (Some(error), _) => format!("Conexão perdida: {error}"),
-        (None, Some(code)) => format!("Shell encerrado (código {code})"),
-        (None, None) => "Shell encerrado".to_string(),
+        (Some(error), _) => t!("terminal-connection-lost", error = error),
+        (None, Some(code)) => t!("terminal-shell-exited-code", code = code),
+        (None, None) => t!("terminal-shell-exited"),
     };
     let reason = match log_error {
-        Some(error) => format!("{reason}; {error}"),
+        Some(error) => t!("terminal-reason-and-error", reason = reason, error = error),
         None => reason,
     };
     set_status(TabStatus::Closed(reason));
@@ -332,7 +336,7 @@ impl TerminalColumn {
         ui.horizontal(|ui| {
             for (index, tab) in self.tabs.iter().enumerate() {
                 let label = match tab.status() {
-                    TabStatus::Closed(_) => format!("{} (encerrado)", tab.title()),
+                    TabStatus::Closed(_) => t!("terminal-tab-closed", title = tab.title()),
                     _ => tab.title(),
                 };
                 let response = ui.selectable_label(index == self.active, label);
@@ -342,24 +346,28 @@ impl TerminalColumn {
                 if response.middle_clicked() {
                     close = Some(index);
                 }
-                if ui.small_button("×").on_hover_text("Fechar a aba").clicked() {
+                if ui.small_button("×").on_hover_text(t!("terminal-close-tab")).clicked() {
                     close = Some(index);
                 }
             }
-            if ui.small_button("+").on_hover_text("Nova aba na mesma conexão").clicked() {
+            if ui.small_button("+").on_hover_text(t!("terminal-new-tab")).clicked() {
                 new_tab = true;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(tab) = self.tabs.get(self.active) {
                     let mut logging = tab.log_path.is_some();
                     let hover = match &tab.log_path {
-                        Some(path) => format!("Gravando em {}", path.display()),
-                        None => "Gravar a saída desta aba em arquivo de texto".to_string(),
+                        Some(path) => t!("terminal-log-recording", path = path.display().to_string()),
+                        None => t!("terminal-log-hint"),
                     };
-                    if ui.toggle_value(&mut logging, "log").on_hover_text(hover).changed() {
+                    if ui.toggle_value(&mut logging, t!("terminal-log")).on_hover_text(hover).changed() {
                         toggle_log = Some(logging);
                     }
-                    if ui.small_button("buscar").on_hover_text("Ctrl+Shift+F").clicked() {
+                    if ui
+                        .small_button(t!("terminal-search"))
+                        .on_hover_text(t!("terminal-search-shortcut"))
+                        .clicked()
+                    {
                         self.tabs[self.active].view.open_search();
                     }
                 }
@@ -402,7 +410,7 @@ impl TerminalColumn {
         }
         let Some(tab) = self.tabs.get_mut(self.active) else {
             ui.add_space(12.0);
-            ui.weak("Nenhuma aba aberta. Use + para abrir um terminal.");
+            ui.weak(t!("terminal-no-tabs"));
             return None;
         };
         tab.resize(size, pixels);
@@ -417,7 +425,7 @@ impl TerminalColumn {
         if let TabStatus::Opening | TabStatus::Closed(_) = &status {
             let text = match &status {
                 TabStatus::Closed(reason) => reason.clone(),
-                _ => "Abrindo o terminal…".to_string(),
+                _ => t!("terminal-opening"),
             };
             let area = available;
             ui.painter().rect_filled(area, 0.0, egui::Color32::from_black_alpha(140));

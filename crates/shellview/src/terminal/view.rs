@@ -17,6 +17,7 @@ use eframe::egui::{
 use super::links::{self, Target};
 use super::{GridSize, Proxy, Shared, keys, lock, palette};
 use crate::fonts::TERMINAL_FAMILY;
+use crate::i18n::t;
 
 const SEARCH_BAR_HEIGHT: f32 = 30.0;
 /// Visible matches highlighted at most, so a one-letter search on a large
@@ -126,12 +127,9 @@ impl TabView {
         draw(ui, rect, font, &term, focused, &highlights, current.as_ref(), hovered_link.as_ref());
         if let Some((_, target)) = &hovered_link {
             let hint = match target {
-                Target::Url(_) => "Ctrl+clique abre no navegador".to_string(),
+                Target::Url(_) => t!("terminal-link-hint-url"),
                 Target::Host { .. } => {
-                    format!(
-                        "Ctrl+clique oferece conexão rápida a {}",
-                        target.host_label().unwrap_or_default()
-                    )
+                    t!("terminal-link-hint-host", host = target.host_label().unwrap_or_default())
                 }
             };
             response.clone().on_hover_text_at_pointer(hint);
@@ -321,7 +319,7 @@ impl TabView {
             ui.set_height(SEARCH_BAR_HEIGHT);
             let field = ui.add(
                 egui::TextEdit::singleline(&mut search.query)
-                    .hint_text("Buscar no histórico")
+                    .hint_text(t!("terminal-search-hint"))
                     .desired_width(200.0),
             );
             if std::mem::take(&mut search.focus_field) {
@@ -344,17 +342,17 @@ impl TabView {
             if (field.has_focus() || field.lost_focus()) && escape {
                 close = true;
             }
-            if ui.small_button("▲").on_hover_text("Anterior (Enter)").clicked() {
+            if ui.small_button("▲").on_hover_text(t!("terminal-search-previous")).clicked() {
                 step = Some(Direction::Left);
             }
-            if ui.small_button("▼").on_hover_text("Próxima (Shift+Enter)").clicked() {
+            if ui.small_button("▼").on_hover_text(t!("terminal-search-next")).clicked() {
                 step = Some(Direction::Right);
             }
-            if ui.small_button("×").on_hover_text("Fechar a busca (Esc)").clicked() {
+            if ui.small_button("×").on_hover_text(t!("terminal-search-close")).clicked() {
                 close = true;
             }
             if search.missing && !search.query.is_empty() {
-                ui.colored_label(ui.visuals().warn_fg_color, "nada encontrado");
+                ui.colored_label(ui.visuals().warn_fg_color, t!("terminal-search-not-found"));
             }
         });
         if let Some(direction) = step {
@@ -383,11 +381,11 @@ impl TabView {
             .fixed_pos(*pos)
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    if ui.button(format!("Conexão rápida a {label} (nova janela)")).clicked() {
+                    if ui.button(t!("terminal-quick-connect", host = label.as_str())).clicked() {
                         *action = Some(super::Action::QuickConnect(target.clone()));
                         close = true;
                     }
-                    if ui.button("Copiar").clicked() {
+                    if ui.button(t!("terminal-copy")).clicked() {
                         ui.ctx().copy_text(label.clone());
                         close = true;
                     }

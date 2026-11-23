@@ -7,6 +7,8 @@ use std::sync::Arc;
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily};
 use ttf_parser::{Face, name_id};
 
+use crate::i18n::t;
+
 /// The egui family the terminal uses: the chosen font, then egui's own
 /// monospace fonts for the characters it lacks.
 pub const TERMINAL_FAMILY: &str = "terminal";
@@ -98,7 +100,13 @@ pub fn install(ctx: &egui::Context, font: Option<&MonoFont>) -> Result<(), Strin
                 definitions.font_data.insert(USER_FONT.into(), Arc::new(FontData::from_owned(bytes)));
                 family.insert(0, USER_FONT.into());
             }
-            Err(error) => result = Err(format!("fonte {} não lida: {error}", font.path.display())),
+            Err(error) => {
+                result = Err(t!(
+                    "vnc-font-not-read",
+                    path = font.path.display().to_string(),
+                    error = error.to_string()
+                ))
+            }
         }
     }
     definitions.families.insert(FontFamily::Name(TERMINAL_FAMILY.into()), family);

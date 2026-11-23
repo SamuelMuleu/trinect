@@ -8,6 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use alacritty_terminal::vte::{Parser, Perform};
 
+use crate::i18n::t;
+
 pub struct SessionLog {
     path: PathBuf,
     file: BufWriter<File>,
@@ -25,7 +27,7 @@ impl SessionLog {
         let file_stamp: String = stamp.chars().filter(char::is_ascii_digit).collect();
         let path = dir.join(format!("{safe}-{}-{}.log", &file_stamp[..8], &file_stamp[8..]));
         let mut file = BufWriter::new(File::options().create(true).append(true).open(&path)?);
-        writeln!(file, "# ShellView: {name}, início {stamp} UTC")?;
+        writeln!(file, "{}", t!("terminal-log-header", name = name, stamp = stamp))?;
         file.flush()?;
         Ok(Self { path, file, parser: Parser::new(), text: PlainText::default() })
     }

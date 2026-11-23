@@ -7,6 +7,7 @@ use eframe::egui::{
 use shellview_rfb::{Changes, Input, Screen, Session, keysym};
 
 use crate::grab::KeyboardGrab;
+use crate::i18n::t;
 use crate::keyboard::{modifier_changes, shortcut_keysym, special_keysym};
 
 const WHEEL_UP: u8 = 1 << 3;
@@ -145,10 +146,10 @@ impl VncView {
             );
             let button =
                 Rect::from_center_size(area.center() + egui::vec2(0.0, 44.0), egui::vec2(160.0, 32.0));
-            if self.gave_up && ui.put(button, egui::Button::new("Tentar de novo")).clicked() {
+            if self.gave_up && ui.put(button, egui::Button::new(t!("vnc-retry"))).clicked() {
                 session.retry();
                 self.gave_up = false;
-                self.status = Some("Tentando de novo…".into());
+                self.status = Some(t!("vnc-retrying"));
             }
         }
     }
