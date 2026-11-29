@@ -330,6 +330,23 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .wcell .wv .wframe { position: relative; }
 .wcell .wv .wframe > .screen { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .wcell .wv .msg { color: #ddd; font-size: 12px; text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+/* Sessão em outra janela: no app é uma janela do sistema; aqui, uma janela flutuante. */
+.tab .elsewhere { font-size: 10px; color: var(--text-weak); display: inline-flex; align-items: center; gap: 3px; }
+.tab.detached .title { font-style: italic; }
+.fwin { position: fixed; z-index: 40; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--r-l); box-shadow: var(--shadow); overflow: hidden; min-width: 360px; min-height: 240px; }
+.fwin.max { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0; }
+.fwin.front { z-index: 41; }
+.fwin-title { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 4px 0 10px; background: var(--panel); border-bottom: 1px solid var(--border); cursor: move; flex: none; font-size: 12px; white-space: nowrap; }
+.fwin-title b { color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fwin-title .sp { flex: 1; }
+.fwin-body { flex: 1; min-height: 0; display: flex; }
+.fwin-body .fv { flex: 1; min-width: 0; background: #000; display: grid; place-items: center; overflow: hidden; }
+.fwin-body .fv .wframe { position: relative; }
+.fwin-body .fv .wframe > .screen { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.fwin-body .ft { width: 46%; min-width: 220px; display: flex; flex-direction: column; border-left: 1px solid var(--border); }
+.fwin-body .ft:only-child { width: auto; flex: 1; border-left: 0; }
+.fwin-grip { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; border-right: 2px solid var(--border-strong); border-bottom: 2px solid var(--border-strong); border-bottom-right-radius: var(--r-l); }
+.placeholder-win { flex: 1; display: grid; place-items: center; text-align: center; color: var(--text-weak); }
 .tile .veil { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; text-align: center; padding: 12px; }
 
 /* Sessão */
@@ -624,6 +641,7 @@ body.show-new [data-new]::after { content: "novo"; position: absolute; transform
     <button class="btn ghost sm" title="Esc desliga" onclick="document.body.classList.toggle('show-new')">Mostrar o que é novo</button>
   </footer>
 </div>
+<div id="floats"></div>
 <div class="toasts" id="toasts"></div>
 <div id="layer"></div>
 
@@ -680,6 +698,7 @@ const ICONS = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
   square: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+  external: '<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   plug: '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/>',
 };
 const icon = (name, size = '') => `<svg class="i ${size}" viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
@@ -779,6 +798,7 @@ const ui = {
   sessions: [],
   sidebar: true,
   fullscreen: false,        // tela cheia do VNC: esconde tudo menos a imagem
+  floats: [],               // sessões em outra janela: { sid, x, y, w, h, max }
   wall: null,               // { ids, rate, focus, state }: o mural, só existe quando o técnico pede
   editGroup: null,          // { mode: 'new', parent } | { mode: 'rename', path }: edição inline na lateral
   knownHosts: new Set(['192.0.2.31', '192.0.2.141', '198.51.100.20']),
@@ -1097,8 +1117,9 @@ function renderTabs() {
   const home = `<div class="tab ${ui.view === 'catalog' ? 'on' : ''}" onclick="goHome()">${icon('home', 's')}<span class="title">Catálogo</span></div>`;
   const tabs = ui.sessions.map((s, i) => {
     const dot = s.state === 'connecting' || s.lost ? 'warn pulse' : 'ok';
-    return `<div class="tab ${ui.view === 'session' && ui.active === s.id ? 'on' : ''}" data-new onclick="activate(${s.id})" onauxclick="if(event.button===1)closeSession(${s.id})" oncontextmenu="tabMenu(event,${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)}${i < 9 ? ` · Ctrl+${i + 1}` : ''}">
-      <span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span>
+    const away = floatOf(s.id);
+    return `<div class="tab ${ui.view === 'session' && ui.active === s.id ? 'on' : ''} ${away ? 'detached' : ''}" data-new draggable="true" ondragstart="tabDragStart(event,${s.id})" ondragend="tabDragEnd(event,${s.id})" onclick="${away ? `focusFloat(${s.id})` : `activate(${s.id})`}" onauxclick="if(event.button===1)closeSession(${s.id})" oncontextmenu="tabMenu(event,${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)}${i < 9 ? ` · Ctrl+${i + 1}` : ''}">
+      <span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span>${away ? `<span class="elsewhere" data-new title="Esta sessão está em outra janela. Clique para mostrar.">${icon('external', 's')}em outra janela</span>` : ''}
       <button class="close" title="Desconectar" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button></div>`;
   }).join('');
   const wall = ui.wall ? `<div class="tab ${ui.view === 'wall' ? 'on' : ''}" data-new onclick="showWall()" title="Mural: ${ui.wall.ids.length} telas ao vivo, ${ui.wall.ids.length} conexões abertas">${icon('grid', 's')}<span class="title">Mural · ${ui.wall.ids.length}</span>
@@ -1483,6 +1504,77 @@ function fitTiles() {
   });
 }
 
+/* Outra janela: menu da aba ou arrastar a aba para fora da barra. A aba fica com o marcador "em outra janela". */
+function floatOf(sid) { return ui.floats.find(f => f.sid === sid); }
+function dockedSessions() { return ui.sessions.filter(s => !floatOf(s.id)); }
+function tabDragStart(e, sid) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'tab'); }
+function tabDragEnd(e, sid) {
+  const bar = document.getElementById('tabs').getBoundingClientRect();
+  if (e.clientY > bar.bottom + 30 && !floatOf(sid)) detach(sid, e.clientX - 120, e.clientY - 17);
+}
+function detach(sid, x = 320, y = 120) {
+  closeMenu();
+  const z = prefs.uiScale / 100;
+  ui.floats.push({ sid, x: Math.max(0, x / z), y: Math.max(0, y / z), w: 760, h: 460, max: false });
+  if (ui.view === 'session' && ui.active === sid) {
+    const next = dockedSessions()[0];
+    if (next) ui.active = next.id; else { ui.active = null; ui.view = 'catalog'; }
+  }
+  render();
+  focusFloat(sid);
+  toast('Sessão em outra janela. "Voltar para a janela principal" a traz de volta como aba.', 'info');
+}
+function dockFloat(sid) {
+  closeMenu();
+  ui.floats = ui.floats.filter(f => f.sid !== sid);
+  activate(sid);
+}
+function focusFloat(sid) {
+  document.querySelectorAll('.fwin').forEach(el => el.classList.toggle('front', +el.dataset.sid === sid));
+}
+function renderFloats() {
+  document.getElementById('floats').innerHTML = ui.floats.map(f => {
+    const s = ui.sessions.find(x => x.id === f.sid);
+    if (!s) return '';
+    const t = activeTermTab(s), conn = s.conn;
+    const vnc = conn.services.vnc ? `<div class="fv"><div class="wframe">${screenHtml(conn)}</div></div>` : '';
+    const ssh = conn.services.ssh && t ? `<div class="ft"><div class="term" style="font-size:12px">${t.lines.join('\n')}\n${promptOf(conn)}<input spellcheck="false" aria-label="Comando" onkeydown="if(event.key==='Enter'){runIn(ui.sessions.find(x=>x.id===${s.id}),this.value);renderFloats()}"></div></div>` : '';
+    return `<div class="fwin ${f.max ? 'max' : ''}" data-new data-sid="${f.sid}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px" onmousedown="focusFloat(${f.sid})">
+      <div class="fwin-title" onmousedown="floatMove(event,${f.sid})" ondblclick="floatMax(${f.sid})">${icon('external', 's')}<b>${esc(conn.name)}</b><span class="mono weak">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span><span class="weak">· shellview</span><span class="sp"></span>
+        <button class="btn ghost sm" title="Fecha esta janela e traz a sessão de volta como aba" onclick="dockFloat(${f.sid})">${icon('minimize', 's')} Voltar para a janela principal</button>
+        <button class="btn ghost sm icon" title="${f.max ? 'Restaurar' : 'Maximizar'} (duplo clique no título)" onclick="floatMax(${f.sid})">${icon(f.max ? 'minimize' : 'maximize', 's')}</button>
+        <button class="btn ghost sm icon" title="Desconectar e fechar a janela" onclick="closeSession(${f.sid})">${icon('x', 's')}</button></div>
+      <div class="fwin-body">${vnc}${ssh}</div>
+      <div class="weak" style="font-size:11px;padding:4px 10px;border-top:1px solid var(--border);background:var(--panel)">No app, esta janela tem a sessão inteira: colunas, SFTP e as mesmas opções.</div>
+      ${f.max ? '' : `<div class="fwin-grip" title="Redimensionar" onmousedown="floatResize(event,${f.sid})"></div>`}</div>`;
+  }).join('');
+  fitFloats();
+  document.querySelectorAll('.fwin .term').forEach(t => { t.scrollTop = t.scrollHeight; });
+  floatObserver.disconnect();
+  document.querySelectorAll('.fwin .fv').forEach(el => floatObserver.observe(el));
+}
+const floatObserver = new ResizeObserver(() => fitFloats());
+function fitFloats() {
+  document.querySelectorAll('.fwin .fv').forEach(v => {
+    const frame = v.querySelector('.wframe'), k = Math.min(v.clientWidth / 800, v.clientHeight / 600);
+    frame.style.width = 800 * k + 'px'; frame.style.height = 600 * k + 'px';
+    frame.firstElementChild.style.transform = `scale(${k})`;
+  });
+}
+function floatMax(sid) { const f = floatOf(sid); f.max = !f.max; renderFloats(); focusFloat(sid); }
+/* Mover e redimensionar: o mouse vem sem o zoom da interface; a janela é posicionada com zoom. */
+function floatDrag(e, sid, apply) {
+  if (e.target.closest('button')) return;
+  e.preventDefault();
+  const f = floatOf(sid), z = prefs.uiScale / 100, x0 = e.clientX, y0 = e.clientY, start = { ...f };
+  const el = document.querySelector(`.fwin[data-sid="${sid}"]`);
+  const move = ev => { apply(f, start, (ev.clientX - x0) / z, (ev.clientY - y0) / z); Object.assign(el.style, { left: f.x + 'px', top: f.y + 'px', width: f.w + 'px', height: f.h + 'px' }); fitFloats(); };
+  const up = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', up); };
+  addEventListener('mousemove', move); addEventListener('mouseup', up);
+}
+function floatMove(e, sid) { if (!floatOf(sid).max) floatDrag(e, sid, (f, s0, dx, dy) => { f.x = Math.max(0, s0.x + dx); f.y = Math.max(0, s0.y + dy); }); }
+function floatResize(e, sid) { floatDrag(e, sid, (f, s0, dx, dy) => { f.w = Math.max(360, s0.w + dx); f.h = Math.max(240, s0.h + dy); }); }
+
 /* Mural: cada tela é uma conexão VNC só de leitura a poucos quadros por segundo. Fechar o mural desconecta tudo. */
 const WALL_MAX = 9, WALL_RATES = [0.5, 1, 2, 5], FRAME_KB = 25;
 const WALL_DOWN = new Set(['pdv303', 'pdv501']);
@@ -1746,7 +1838,7 @@ function connectingHtml(s) {
     ${steps.map(([, t, sub], i) => `<div class="step ${i < at ? 'done' : i === at ? 'now' : ''}">${i < at ? icon('check', 's') : `<span class="n">${i + 1}</span>`}<div><div class="strong">${esc(t)}</div><div class="weak mono" style="font-size:11px">${esc(sub)}</div></div></div>`).join('')}
     <br><button class="btn" onclick="closeSession(${s.id})">Cancelar</button></div></div>`;
 }
-function activate(id) { closeMenu(); ui.active = id; ui.view = 'session'; render(); }
+function activate(id) { closeMenu(); if (floatOf(id)) return focusFloat(id); ui.active = id; ui.view = 'session'; render(); }
 /* Fechar só pergunta se algo seria interrompido: processo no terminal ou transferência. O aviso traz "Reabrir". */
 function busyProcs(s) { return s.term.tabs.filter(t => t.proc).map(t => `Terminal ${t.n}: ${t.proc}`); }
 function closeSession(id, force = false) {
@@ -1762,11 +1854,12 @@ function closeSession(id, force = false) {
       <div class="df"><button class="btn" autofocus onclick="closeModal()">Continuar conectado</button><button class="btn primary danger-fill" onclick="if(document.getElementById('no-ask').checked)ui.noAsk.add('${esc(s.conn.id)}');closeModal();closeSession(${id},true)">Desconectar</button></div></div>`);
   }
   ui.sessions.splice(i, 1);
+  ui.floats = ui.floats.filter(f => f.sid !== id);
   busy.forEach(j => { j.state = 'fail'; j.err = 'cancelado ao fechar'; });
   if (s.conn.services.vnc && s.state === 'connected' && prefs.snapOnClose) s.conn.snap = NOW;
   if (ui.active === id) {
     if (ui.fullscreen) { ui.fullscreen = false; document.getElementById('app').classList.remove('fs'); }
-    const next = ui.sessions[Math.min(i, ui.sessions.length - 1)];
+    const next = dockedSessions()[Math.min(i, dockedSessions().length - 1)];
     if (next) ui.active = next.id; else { ui.active = null; ui.view = 'catalog'; }
   }
   render();
@@ -1792,6 +1885,7 @@ function tabMenu(e, id) {
   showMenu(e, `<div class="mh">${esc(s.conn.name)}</div>
     <button onclick="reconnectNow(${id})">${icon('refresh', 's')} Reconectar</button>
     <button onclick="activate(startSession(ui.sessions.find(x=>x.id===${id}).conn).id)">${icon('copy', 's')} Duplicar sessão</button>
+    ${floatOf(id) ? `<button data-new onclick="dockFloat(${id})">${icon('minimize', 's')} Voltar para a janela principal</button>` : `<button data-new onclick="detach(${id})">${icon('external', 's')} Abrir em nova janela</button>`}
     ${s.conn.quick ? `<button onclick="saveQuick(${id})">${icon('plus', 's')} Salvar no catálogo…</button>` : ''}
     <hr><button onclick="closeSession(${id})">${icon('x', 's')} Fechar<span class="sp"></span><kbd>Ctrl+W</kbd></button>
     <button ${ui.sessions.length > 1 ? '' : 'disabled'} onclick="closeOthers(${id})">${icon('x', 's')} Fechar as outras</button>`);
@@ -3489,6 +3583,7 @@ function render() {
   if (ui.view === 'session' && current()) renderSession();
   else if (ui.view === 'wall' && ui.wall) renderWall();
   else { ui.view = 'catalog'; renderCatalog(); }
+  renderFloats();
   const n = ui.sessions.length + (ui.wall ? ui.wall.ids.length : 0);
   document.getElementById('sb-hint').textContent = ui.view === 'catalog'
     ? 'Clique seleciona · duplo clique ou Enter abre · F1 atalhos' : 'Ctrl+W fecha a aba · F1 atalhos';
