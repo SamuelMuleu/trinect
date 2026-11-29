@@ -226,8 +226,17 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 
 .rows { display: flex; flex-direction: column; gap: 1px; }
 /* Lista compacta: uma linha por máquina, colunas fixas para selos e hora não andarem. */
-.row, .rows-head { display: grid; grid-template-columns: 22px minmax(140px, 1.4fr) minmax(130px, 1fr) minmax(100px, 1fr) 126px 84px 92px; align-items: center; gap: 10px; padding: 0 8px; }
-.flat .row, .rows-head.flat { grid-template-columns: 22px minmax(140px, 1.4fr) minmax(130px, 1fr) minmax(110px, 1fr) minmax(100px, 1fr) 126px 84px 92px; }
+.row, .rows-head { display: grid; grid-template-columns: 16px 22px minmax(140px, 1.4fr) minmax(130px, 1fr) minmax(100px, 1fr) 126px 84px 92px; align-items: center; gap: 10px; padding: 0 8px; }
+.flat .row, .rows-head.flat { grid-template-columns: 16px 22px minmax(140px, 1.4fr) minmax(130px, 1fr) minmax(110px, 1fr) minmax(100px, 1fr) 126px 84px 92px; }
+.row input.pick, .rows-head input.pick { accent-color: var(--accent); margin: 0; }
+/* Barra de ações em lote: flutua sobre a lista, não empurra nada da barra de cima. */
+.batchbar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-radius: var(--r-l); background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow); white-space: nowrap; }
+.batchbar b { color: var(--text-strong); margin-right: 4px; }
+.terms { display: flex; gap: 4px; margin-left: 8px; flex-wrap: nowrap; overflow: hidden; }
+.term-chip { display: inline-flex; align-items: center; gap: 2px; height: 20px; padding: 0 2px 0 7px; border-radius: 10px; font: 600 11px var(--mono); background: var(--accent-soft); color: var(--text-strong); border: 1px solid var(--accent-line); }
+.term-chip button { width: 16px; height: 16px; border: 0; padding: 0; background: transparent; color: var(--text-weak); display: grid; place-items: center; border-radius: 8px; }
+.term-chip button:hover { color: var(--text-strong); background: var(--hover); }
+.term-chip .k { color: var(--text-weak); font-weight: 400; margin-right: 2px; }
 .row { height: 32px; border-radius: var(--r-m); cursor: default; }
 .row > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .row:hover { background: var(--hover); }
@@ -703,7 +712,8 @@ const ui = {
   home: prefs.home,         // grid | list: como o catálogo aparece; a grade é a tela inicial
   filter: 'all',            // all | fav | recent | caminho do grupo
   query: '',
-  selected: null,
+  selected: null,           // foco da seleção (âncora do Shift+clique)
+  picked: new Set(),        // seleção múltipla do catálogo
   active: null,             // id da sessão aberta em primeiro plano
   sessions: [],
   sidebar: true,
@@ -717,7 +727,7 @@ let nextSession = 1;
 /* Desfazer: guarda grupos e conexões antes de mover, renomear ou excluir. */
 const undoStack = [];
 function remember(label) {
-  const entry = { label, folders: structuredClone(folders), list: [...connections], folderOf: new Map(connections.map(x => [x, x.folder])), filter: ui.filter };
+  const entry = { label, folders: structuredClone(folders), list: [...connections], stateOf: new Map(connections.map(x => [x, { folder: x.folder, tags: [...x.tags], fav: x.fav }])), filter: ui.filter };
   undoStack.push(entry);
   if (undoStack.length > 30) undoStack.shift();
   return entry;
@@ -728,7 +738,7 @@ function undo(entry) {
   if (!u) return toast('Nada para desfazer.', 'info');
   u.toast?.remove();
   folders = u.folders; connections = u.list;
-  u.folderOf.forEach((f, x) => { x.folder = f; });
+  u.stateOf.forEach((st, x) => { Object.assign(x, st, { tags: [...st.tags] }); });
   ui.filter = u.filter;
   render();
   toast(`Desfeito: ${u.label}.`, 'ok');
@@ -740,16 +750,32 @@ const SPECIAL = { all: 'Todas as conexões', fav: 'Favoritas', recent: 'Recentes
 const RECENT_MAX = 8;
 function inFolder(conn, path) { return conn.folder === path || conn.folder.startsWith(path + '/'); }
 function recentConnections() { return connections.filter(x => x.last).sort((a, b) => b.last - a.last).slice(0, RECENT_MAX); }
+/* Termos separados por espaço combinam (E); #tag só olha as tags. */
+function searchTerms() { return ui.query.trim().toLowerCase().split(/\s+/).filter(Boolean); }
+function matchTerm(conn, term) {
+  if (term.startsWith('#')) return term.length === 1 || conn.tags.some(t => t.toLowerCase().startsWith(term.slice(1)));
+  return [conn.name, conn.host, conn.folder, ...conn.tags].some(t => t.toLowerCase().includes(term));
+}
 function visibleConnections() {
-  const q = ui.query.trim().toLowerCase();
+  const terms = searchTerms();
   const base = ui.filter === 'recent' ? recentConnections() : connections;
   return base.filter(conn => {
     if (ui.filter === 'fav' && !conn.fav) return false;
     if (ui.filter === 'none' && conn.folder) return false;
     if (!SPECIAL[ui.filter] && !inFolder(conn, ui.filter)) return false;
-    if (!q) return true;
-    return [conn.name, conn.host, conn.folder, ...conn.tags].some(t => t.toLowerCase().includes(q));
+    return terms.every(t => matchTerm(conn, t));
   });
+}
+function termsHtml() {
+  const terms = searchTerms();
+  return terms.length > 1 || terms[0]?.startsWith('#') ? terms.map((t, i) => `<span class="term-chip" title="${t.startsWith('#') ? 'Só nas tags' : 'Nome, host, grupo ou tag'}">${t.startsWith('#') ? `<span class="k">tag</span>${esc(t.slice(1))}` : esc(t)}<button title="Tirar este termo" onclick="dropTerm(${i})">${icon('x', 's')}</button></span>`).join('') : '';
+}
+function dropTerm(i) {
+  const terms = searchTerms();
+  terms.splice(i, 1);
+  const q = document.getElementById('q');
+  q.value = terms.join(' ');
+  searchInput(q.value);
 }
 function folderColor(path) {
   const own = folders[path];
@@ -902,7 +928,7 @@ function renderCatalog() {
   const view = document.getElementById('view');
   view.innerHTML = `
     <div class="toolbar">
-      <div class="search" style="width:340px">${icon('search')}<input class="field" id="q" placeholder="Buscar por nome, host, grupo ou tag" value="${esc(ui.query)}" spellcheck="false" oninput="searchInput(this.value)" onkeydown="searchKey(event)">
+      <div class="search" style="width:340px">${icon('search')}<input class="field" id="q" placeholder="Buscar: termos se somam, #tag filtra tag" title="Vários termos separados por espaço precisam bater todos. #pdv filtra pela tag pdv." value="${esc(ui.query)}" spellcheck="false" oninput="searchInput(this.value)" onkeydown="searchKey(event)">
         <button class="clear" id="q-clear" data-new title="Limpar a busca (Esc)" ${ui.query ? '' : 'hidden'} onclick="clearSearch();document.getElementById('q').focus()">${icon('x', 's')}</button></div>
       <kbd title="Foco na busca">Ctrl+K</kbd>
       <span class="sp"></span>
@@ -914,7 +940,7 @@ function renderCatalog() {
       <button class="btn icon" title="Arquivo: importar ou exportar o catálogo" onclick="fileMenu(event)">${icon('more')}</button>
     </div>
     <div class="subbar">
-      <div class="crumb">${swatch}${crumb}<span class="weak mono" id="shown"></span></div>
+      <div class="crumb">${swatch}${crumb}<span class="weak mono" id="shown"></span></div><div class="terms" id="terms" data-new></div>
       <span style="flex:1"></span>
       ${viewSwitch()}
     </div>
@@ -937,6 +963,9 @@ function renderCatalogBody() {
   const list = visibleConnections();
   const body = document.getElementById('catalog-body');
   document.getElementById('shown').textContent = `  ${list.length} de ${connections.length}`;
+  document.getElementById('terms').innerHTML = termsHtml();
+  for (const id of ui.picked) if (!list.some(x => x.id === id)) ui.picked.delete(id);
+  renderBatch();
   if (!list.length) {
     body.innerHTML = `<div class="empty"><b>Nada encontrado.</b>Mude a busca ou escolha outro grupo.<br><br><button class="btn" onclick="ui.query='';setFilter('all')">Limpar a busca</button></div>`;
     return;
@@ -949,7 +978,8 @@ function renderCatalogBody() {
     order.forEach(k => { const v = groups.get(k); groups.delete(k); groups.set(k, v); });
   }
   const flat = groups.has(null);
-  const listHead = ui.home === 'list' ? `<div class="rows-head ${flat ? 'flat' : ''}"><span></span><span>Nome</span><span>Host</span>${flat ? '<span>Grupo</span>' : ''}<span>Tags</span><span>Serviços</span><span style="text-align:right">Último acesso</span><span></span></div>` : '';
+  const all = list.length && list.every(x => ui.picked.has(x.id));
+  const listHead = ui.home === 'list' ? `<div class="rows-head ${flat ? 'flat' : ''}"><input type="checkbox" class="pick" data-new title="Selecionar todas as visíveis (Ctrl+A)" ${all ? 'checked' : ''} onclick="this.checked ? pickAll() : setSelected(null)"><span></span><span>Nome</span><span>Host</span>${flat ? '<span>Grupo</span>' : ''}<span>Tags</span><span>Serviços</span><span style="text-align:right">Último acesso</span><span></span></div>` : '';
   body.innerHTML = listHead + [...groups].map(([folder, items]) => {
     const label = folder === '' ? 'Sem grupo' : folder;
     const color = folder ? folderColor(folder) : 'var(--text-weak)';
@@ -1008,7 +1038,104 @@ function searchKey(e) {
 function catalogItems() { return [...document.querySelectorAll('#catalog-body [data-id]')]; }
 function setSelected(id) {
   ui.selected = id;
-  catalogItems().forEach(el => el.classList.toggle('sel', el.dataset.id === id));
+  ui.picked = new Set(id ? [id] : []);
+  paintPicked();
+}
+function paintPicked() {
+  catalogItems().forEach(el => {
+    el.classList.toggle('sel', ui.picked.has(el.dataset.id));
+    const box = el.querySelector('input.pick');
+    if (box) box.checked = ui.picked.has(el.dataset.id);
+  });
+  const head = document.querySelector('.rows-head input.pick');
+  if (head) { const ids = catalogItems().map(el => el.dataset.id); head.checked = ids.length > 0 && ids.every(id => ui.picked.has(id)); }
+  renderBatch();
+}
+/* Clique seleciona uma; Ctrl+clique soma ou tira; Shift+clique pega o intervalo desde a âncora. */
+function pick(e, id) {
+  if (e.ctrlKey || e.metaKey) return togglePick(id);
+  if (e.shiftKey && ui.selected) {
+    const ids = catalogItems().map(el => el.dataset.id), a = ids.indexOf(ui.selected), b = ids.indexOf(id);
+    if (a >= 0 && b >= 0) { ui.picked = new Set(ids.slice(Math.min(a, b), Math.max(a, b) + 1)); return paintPicked(); }
+  }
+  setSelected(id);
+}
+function togglePick(id) {
+  ui.picked.has(id) ? ui.picked.delete(id) : ui.picked.add(id);
+  ui.selected = id;
+  paintPicked();
+}
+function pickAll() { ui.picked = new Set(catalogItems().map(el => el.dataset.id)); paintPicked(); }
+function pickedConns() { return [...ui.picked].map(id => connections.find(x => x.id === id)).filter(Boolean); }
+function renderBatch() {
+  document.getElementById('batchbar')?.remove();
+  const list = pickedConns();
+  if (list.length < 2 || ui.view !== 'catalog') return;
+  const allFav = list.every(x => x.fav);
+  const bar = document.createElement('div');
+  bar.className = 'batchbar'; bar.id = 'batchbar'; bar.dataset.new = '';
+  bar.innerHTML = `<b>${list.length} selecionadas</b>
+    <button class="btn sm primary" onclick="openMany([...ui.picked])">${icon('right', 's')} Abrir</button>
+    ${BATCH_EXTRA.map(f => f(list)).join('')}
+    <button class="btn sm" onclick="batchMoveMenu(event)">${icon('folder', 's')} Mover para grupo</button>
+    <button class="btn sm" onclick="batchTags()">${icon('edit', 's')} Tags…</button>
+    <button class="btn sm" onclick="batchFav(${!allFav})">${icon('star', 's')} ${allFav ? 'Tirar das favoritas' : 'Favoritar'}</button>
+    <button class="btn sm danger" onclick="confirmDeleteMany()">${icon('trash', 's')} Excluir…</button>
+    <button class="btn ghost sm icon" title="Limpar a seleção (Esc)" onclick="setSelected(null)">${icon('x', 's')}</button>`;
+  document.getElementById('view').appendChild(bar);
+}
+/* Outras ações em lote (mural, verificar estado) entram aqui. */
+const BATCH_EXTRA = [];
+function batchMoveMenu(e) {
+  const groups = Object.keys(folders).sort();
+  showMenu(e, `<div class="mh">Mover ${ui.picked.size} para</div>${groups.map(f => `<button onclick="moveMany([...ui.picked],'${esc(f)}')"><span class="dot" style="background:${folderColor(f)}"></span> ${esc(f)}</button>`).join('')}
+    <hr><button onclick="moveMany([...ui.picked],'')"><span class="dot" style="border:1px dashed var(--text-weak)"></span> Sem grupo</button>`);
+}
+function moveMany(ids, folder) {
+  const list = ids.map(id => connections.find(x => x.id === id)).filter(x => x && x.folder !== folder);
+  if (!list.length) return;
+  const entry = remember(`mover ${list.length} conexões`);
+  list.forEach(x => { x.folder = folder; });
+  if (folder) folder.split('/').reduce((acc, part) => { const p = acc ? `${acc}/${part}` : part; folders[p].open = true; return p; }, '');
+  render();
+  toastUndo(`${list.length} ${list.length === 1 ? 'conexão movida' : 'conexões movidas'} para ${folder || 'Sem grupo'}.`, entry);
+}
+function batchFav(on) {
+  const list = pickedConns();
+  const entry = remember(on ? 'favoritar' : 'tirar das favoritas');
+  list.forEach(x => { x.fav = on; });
+  renderNav(); renderCatalogBody();
+  toastUndo(`${list.length} ${on ? 'favoritadas' : 'tiradas das favoritas'}.`, entry);
+}
+function batchTags() {
+  const list = pickedConns(), have = [...new Set(list.flatMap(x => x.tags))].sort();
+  modal(`<form class="dialog" style="width:440px" onsubmit="event.preventDefault();applyBatchTags(this)">
+    <div class="dh">${icon('edit')} Tags de ${list.length} conexões<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db"><div class="form"><label>Acrescentar</label><input class="field" name="add" placeholder="separadas por vírgula" autofocus></div>
+      ${have.length ? `<div><div class="weak" style="font-size:12px;margin-bottom:6px">Tirar de todas</div><div class="pick-list">${have.map((t, i) => `<label class="check"><input type="checkbox" name="rm${i}" value="${esc(t)}"> #${esc(t)}<span class="sp"></span><span class="weak mono">${list.filter(x => x.tags.includes(t)).length} de ${list.length}</span></label>`).join('')}</div></div>` : ''}</div>
+    <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Aplicar</button></div></form>`);
+}
+function applyBatchTags(f) {
+  const add = f.add.value.split(',').map(t => t.trim().replace(/^#/, '')).filter(Boolean);
+  const rm = [...f.querySelectorAll('input[name^="rm"]:checked')].map(x => x.value);
+  if (!add.length && !rm.length) return closeModal();
+  const list = pickedConns(), entry = remember('editar tags');
+  list.forEach(x => { x.tags = [...new Set([...x.tags.filter(t => !rm.includes(t)), ...add])]; });
+  closeModal(); renderCatalogBody();
+  toastUndo(`Tags de ${list.length} conexões atualizadas.`, entry);
+}
+function confirmDeleteMany() {
+  const list = pickedConns();
+  modal(`<div class="dialog" style="width:420px"><div class="dh">${icon('trash')} Excluir ${list.length} conexões</div>
+    <div class="db"><div>Excluir estas conexões? Dá para desfazer logo depois, pelo aviso ou com Ctrl+Z.</div><div class="fp">${list.map(x => esc(x.name)).join('<br>')}</div></div>
+    <div class="df"><button class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" onclick="deleteMany()">Excluir ${list.length}</button></div></div>`);
+}
+function deleteMany() {
+  const list = pickedConns(), entry = remember(`excluir ${list.length} conexões`);
+  connections = connections.filter(x => !list.includes(x));
+  setSelected(null);
+  closeModal(); render();
+  toastUndo(`${list.length} conexões excluídas.`, entry);
 }
 function openSelected() {
   const items = catalogItems();
@@ -1051,8 +1178,9 @@ function svcBadges(conn) {
 function openSessionOf(conn) { return ui.sessions.find(s => s.conn.id === conn.id); }
 function rowHtml(conn, flat) {
   const open = openSessionOf(conn);
-  return `<div class="row ${ui.selected === conn.id ? 'sel' : ''}" data-id="${conn.id}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
-      onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" ${conn.notes ? `title="${esc(conn.notes)}"` : ''}>
+  return `<div class="row ${ui.picked.has(conn.id) ? 'sel' : ''}" data-id="${conn.id}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
+      onclick="pick(event,'${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" ${conn.notes ? `title="${esc(conn.notes)}"` : ''}>
+    <input type="checkbox" class="pick" data-new title="Selecionar (Ctrl+clique na linha também)" ${ui.picked.has(conn.id) ? 'checked' : ''} onclick="event.stopPropagation();togglePick('${conn.id}')">
     <button class="star ${conn.fav ? 'on' : ''}" data-new title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
     <span class="c-name">${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>${conn.notes ? icon('info', 's') : ''}</span>
     <span class="mono c-host">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span>
@@ -1066,7 +1194,8 @@ function rowHtml(conn, flat) {
 /* Arrastar conexões e grupos para um grupo; soltar em "Grupos" tira do grupo. */
 let dragging = null;
 function dragStart(e, kind, id) {
-  dragging = { kind, id };
+  if (kind === 'conn' && ui.picked.has(id) && ui.picked.size > 1) kind = 'conns';
+  dragging = { kind, id, ids: kind === 'conns' ? [...ui.picked] : [id] };
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', id);
   e.currentTarget.classList.add('dragging');
@@ -1077,7 +1206,7 @@ function dragEnd() {
 }
 function canDrop(target) {
   if (!dragging) return false;
-  if (dragging.kind === 'conn') return connections.find(x => x.id === dragging.id).folder !== target;
+  if (dragging.kind !== 'group') return dragging.ids.some(id => connections.find(x => x.id === id)?.folder !== target);
   const path = dragging.id, base = path.split('/').pop(), parent = path.split('/').slice(0, -1).join('/');
   if (target === path || target.startsWith(path + '/') || target === parent) return false;
   return !folders[target ? `${target}/${base}` : base];
@@ -1092,9 +1221,10 @@ function dragLeave(e) { if (!e.currentTarget.contains(e.relatedTarget)) e.curren
 function dropOn(e, target) {
   e.preventDefault();
   if (!canDrop(target)) return dragEnd();
-  const { kind, id } = dragging;
+  const { kind, id, ids } = dragging;
   dragEnd();
-  if (kind === 'conn') moveTo(id, target);
+  if (kind === 'conns') moveMany(ids, target);
+  else if (kind === 'conn') moveTo(id, target);
   else moveGroup(id, target);
 }
 function moveGroup(path, target) {
@@ -1115,7 +1245,6 @@ function renamePath(path, dest) {
   prefs.collapsed = prefs.collapsed.map(rename);
   savePrefs();
 }
-function select(id) { setSelected(id); }
 function toggleFav(id) {
   const conn = connections.find(x => x.id === id);
   conn.fav = !conn.fav;
@@ -1136,8 +1265,8 @@ function tileHtml(conn) {
     thumb = `<div class="no-snap">${icon('monitor', 'l')}<span>Sem imagem ainda</span><small>Fica guardada ao fechar a sessão</small></div>`;
   }
   const snapTag = conn.services.vnc && conn.snap ? `<span class="snap-when" data-new title="Quando esta imagem foi guardada. Não é a tela de agora.">${snapWhen(conn.snap)}</span>` : '';
-  return `<div class="tile ${ui.selected === conn.id ? 'sel' : ''} ${conn.services.vnc ? '' : 'noscreen'}" data-id="${conn.id}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
-      onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" title="${esc(conn.name)} · ${esc(conn.host)} · ${open ? 'sessão aberta' : 'último acesso ' + ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
+  return `<div class="tile ${ui.picked.has(conn.id) ? 'sel' : ''} ${conn.services.vnc ? '' : 'noscreen'}" data-id="${conn.id}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
+      onclick="pick(event,'${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" title="${esc(conn.name)} · ${esc(conn.host)} · ${open ? 'sessão aberta' : 'último acesso ' + ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
     <div class="thumb">${thumb}${snapTag}<button class="btn sm tile-open ${open ? '' : 'primary'}" data-new onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></div>
     <div class="label">
       <button class="star ${conn.fav ? 'on' : ''}" title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
@@ -2234,7 +2363,8 @@ function showMenu(e, html) {
 function closeMenu() { document.getElementById('menu')?.remove(); }
 addEventListener('click', closeMenu);
 function rowMenu(e, id) {
-  ui.selected = id; renderCatalogBody();
+  if (ui.picked.has(id) && ui.picked.size > 1) return batchMoveMenu(e);
+  setSelected(id);
   const conn = connections.find(x => x.id === id);
   const hasSsh = conn.services.ssh || conn.services.sftp;
   const others = Object.keys(folders).filter(f => f !== conn.folder).sort();
@@ -2249,6 +2379,7 @@ function rowMenu(e, id) {
     <button onclick="toggleFav('${id}')">${icon('star', 's')} ${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}</button>
     <hr><div class="mh">Mover para grupo</div>
     ${others.map(f => `<button onclick="moveTo('${id}','${esc(f)}')"><span class="dot" style="background:${folderColor(f)}"></span> ${esc(f)}</button>`).join('')}
+    ${conn.folder ? `<button data-new onclick="moveTo('${id}','')"><span class="dot" style="border:1px dashed var(--text-weak)"></span> Sem grupo</button>` : ''}
     <hr><button class="danger" onclick="confirmDelete('${id}')">${icon('trash', 's')} Excluir…<span class="sp"></span><kbd>Delete</kbd></button>`);
 }
 function folderMenu(e, path) {
@@ -2295,7 +2426,7 @@ function duplicate(id) {
   const src = connections.find(x => x.id === id);
   const copy = { ...src, id: 'd' + Date.now(), name: `${src.name} (cópia)`, fav: false, last: null, snap: null, services: { ...src.services }, tags: [...src.tags] };
   connections.splice(connections.indexOf(src) + 1, 0, copy);
-  ui.selected = copy.id;
+  setSelected(copy.id);
   render();
   openEditor(copy.id, null, 0, true);
 }
@@ -2338,7 +2469,7 @@ function deleteConnection(id) {
   const conn = connections.find(x => x.id === id);
   const entry = remember(`excluir ${conn.name}`);
   connections = connections.filter(x => x !== conn);
-  if (ui.selected === id) ui.selected = null;
+  if (ui.selected === id) setSelected(null);
   closeModal(); render();
   toastUndo(`${conn.name} excluída.`, entry);
 }
@@ -2476,8 +2607,25 @@ function saveEditor(f, id, sessionId) {
     return toast(`${data.name} salva no catálogo${data.folder ? ` em ${data.folder}` : ''}.`, 'ok');
   }
   if (id) Object.assign(connections.find(x => x.id === id), data);
-  else { const conn = { id: 'n' + Date.now(), fav: false, last: null, snap: null, ...data }; connections.push(conn); ui.selected = conn.id; }
+  else {
+    const conn = { id: 'n' + Date.now(), fav: false, last: null, snap: null, ...data };
+    connections.push(conn);
+    return showSaved(conn);
+  }
   closeModal(); render(); toast('Conexão salva.', 'ok');
+}
+
+/* Conexão nova fica selecionada e à vista, mesmo que o filtro ou a busca a escondessem. */
+function showSaved(conn) {
+  closeModal();
+  ui.query = '';
+  if (!visibleConnections().includes(conn)) ui.filter = conn.folder || 'none';
+  if (conn.folder && prefs.collapsed.includes(conn.folder)) prefs.collapsed = prefs.collapsed.filter(x => x !== conn.folder);
+  ui.view = 'catalog'; ui.active = null;
+  render();
+  setSelected(conn.id);
+  document.querySelector(`#catalog-body [data-id="${CSS.escape(conn.id)}"]`)?.scrollIntoView({ block: 'center' });
+  toast(`${conn.name} salva${conn.folder ? ` em ${conn.folder}` : ''}.`, 'ok');
 }
 
 /* Importar do ~/.ssh/config: prévia, uma caixa por entrada, nada de senha. */
@@ -2542,7 +2690,7 @@ function importSsh(f) {
 let settingsPane = 'aparencia';
 const SHORTCUTS = [
   ['Geral', [['Ctrl+K', 'Buscar no catálogo'], ['Ctrl+B', 'Mostrar ou recolher o menu'], ['Ctrl+T ou Ctrl+N', 'Nova conexão'], ['Ctrl+Z', 'Desfazer o último mover ou excluir'], ['F1', 'Esta folha de atalhos'], ['Esc', 'Fechar janela, menu ou busca']]],
-  ['Catálogo', [['Setas', 'Mover a seleção (grade em 2D, lista em 1D)'], ['Enter', 'Abrir a selecionada, ou a primeira da busca'], ['F2', 'Editar a conexão ou renomear o grupo'], ['Delete', 'Excluir a selecionada'], ['Duplo clique', 'Abrir']]],
+  ['Catálogo', [['Setas', 'Mover a seleção (grade em 2D, lista em 1D)'], ['Ctrl+clique', 'Somar ou tirar da seleção'], ['Shift+clique', 'Selecionar o intervalo'], ['Ctrl+A', 'Selecionar todas as visíveis'], ['Enter', 'Abrir a selecionada, ou a primeira da busca'], ['F2', 'Editar a conexão ou renomear o grupo'], ['Delete', 'Excluir a selecionada'], ['Duplo clique', 'Abrir']]],
   ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a aba N'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba'], ['Clique do meio', 'Fechar a aba']]],
   ['Terminal', [['Ctrl+Shift+F', 'Buscar no histórico'], ['Enter / Shift+Enter', 'Próxima e anterior ocorrência'], ['Ctrl+clique num IP', 'Conexão rápida àquele host']]],
   ['Tela VNC', [['Ctrl+Shift+M', 'Maximizar a coluna VNC ou restaurar o layout'], ['F11', 'Tela cheia'], ['F8', 'Liberar o teclado capturado'], ['Esc', 'Sair da tela cheia']]],
@@ -2669,6 +2817,7 @@ addEventListener('keydown', e => {
     if (modalOpen) return closeModal();
     if (ui.fullscreen) { e.preventDefault(); return toggleFull(); }
     if (document.body.classList.contains('show-new')) return document.body.classList.remove('show-new');
+    if (ui.view === 'catalog' && ui.picked.size > 1) return setSelected(ui.selected);
     return;
   }
   if (modalOpen) return;
@@ -2690,6 +2839,7 @@ addEventListener('keydown', e => {
     if (key === 'w') { if (ui.view === 'session' && current()) { e.preventDefault(); closeSession(ui.active); } return; }
     if (/^[1-9]$/.test(k)) { e.preventDefault(); const s = ui.sessions[+k - 1]; if (s) activate(s.id); return; }
     if (key === 'z' && !typing) { e.preventDefault(); return undo(); }
+    if (key === 'a' && !typing && ui.view === 'catalog') { e.preventDefault(); return pickAll(); }
   }
   if (typing || ctrl || e.altKey) return;
   if (ui.view === 'session') {
@@ -2704,6 +2854,7 @@ addEventListener('keydown', e => {
     if (ui.selected) return openEditor(ui.selected);
     if (!SPECIAL[ui.filter]) return startRenameGroup(ui.filter);
   }
+  if (k === 'Delete' && ui.picked.size > 1) { e.preventDefault(); return confirmDeleteMany(); }
   if (k === 'Delete' && ui.selected) { e.preventDefault(); return confirmDelete(ui.selected); }
 });
 
