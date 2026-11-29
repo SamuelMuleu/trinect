@@ -300,6 +300,12 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .chk { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-weak); white-space: nowrap; flex: none; }
 .group-title .check-btn { font-family: var(--font); }
 .group-title .chk-sum { font-weight: 400; font-size: 11px; color: var(--text-weak); }
+.fw-table { display: grid; grid-template-columns: 104px 70px minmax(0, 1fr) 64px 70px 24px; gap: 6px; align-items: center; }
+.fw-table .th { font-size: 11px; color: var(--text-weak); font-weight: 700; }
+.fw-table .field { height: 26px; font-size: 12px; min-width: 0; padding: 0 6px; }
+.port-row { display: grid; grid-template-columns: 14px 30px minmax(0, 1fr) 120px auto; gap: 8px; align-items: center; min-height: 32px; padding: 0 10px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.port-row:last-child { border-bottom: 0; }
+.port-row .badge { white-space: nowrap; }
 .tile .veil { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; text-align: center; padding: 12px; }
 
 /* Sessão */
@@ -650,6 +656,7 @@ const ICONS = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
   square: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+  plug: '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/>',
 };
 const icon = (name, size = '') => `<svg class="i ${size}" viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -686,6 +693,11 @@ Object.assign(connections.find(x => x.id === 'bast117'), { hostname: 'bastiao-lo
 connections.find(x => x.id === 'pdv303').jump = 'bast117';
 connections.find(x => x.id === 'l117srv').jump = 'bast117';
 ['pdv301', 'pdv302', 'pdv303'].forEach(id => Object.assign(connections.find(x => x.id === id), { inherit: true, auth: 'key', keyPath: '~/.ssh/loja117_ed25519' }));
+connections.find(x => x.id === 'pdv301').forwards = [
+  { type: 'L', listen: 15432, host: '127.0.0.1', port: 5432, auto: true, note: 'banco do caixa' },
+  { type: 'R', listen: 8081, host: '127.0.0.1', port: 3000, auto: false, note: '' },
+];
+connections.find(x => x.id === 'l117srv').forwards = [{ type: 'L', listen: 8080, host: '127.0.0.1', port: 80, auto: false, note: 'painel da carga' }];
 connections.find(x => x.id === 'pdv301').notes = 'Balança na ttyS1. Reiniciar o caixa só fora do horário de pico.';
 connections.find(x => x.id === 'fs01').notes = 'Backup diário às 02:00 em /srv/backup.';
 /* Uma verificação antiga, para mostrar como o resultado envelhece. */
@@ -1477,6 +1489,7 @@ function makeSession(conn, state = 'connecting') {
   const home = !conn.user || conn.user === 'root' ? '/root' : `/home/${conn.user}`;
   return { id: nextSession++, conn, state, lost: null, jobs: [], clip: true, viewOnly: false, quality: 'auto',
     min: { sftp: !conn.services.sftp, vnc: !conn.services.vnc, ssh: !conn.services.ssh },
+    ports: (conn.forwards || []).map(f => ({ ...f, state: f.auto ? 'active' : 'stopped', adhoc: false })),
     widths: { sftp: 300, ssh: 440 }, maxCol: null, prevMin: null, scale: 'fit', monitor: 'all', grab: false,
     term: { tabs: [{ n: 1, lines: initialTerm(conn), log: null }], active: 1, next: 2, find: false, findQ: '', findIdx: 0 },
     sftp: { path: home, root: '/', sel: null, hidden: false, follow: false, edit: null, drop: null,
@@ -1573,7 +1586,8 @@ function sessionInfo(e) {
     ${row('Portas', [usesSsh(conn) ? `SSH ${conn.sshPort}` : '', conn.services.vnc ? `VNC ${conn.vncPort}` : ''].filter(Boolean).join(' · '))}
     ${row('Usuário', esc(conn.user))}
     ${row('Autenticação', usesSsh(conn) ? { password: 'senha do cofre', key: `chave ${esc(conn.keyPath)}`, agent: 'ssh-agent' }[conn.auth || 'password'] : '')}
- ${row('Credencial', conn.inherit ? `herdada de ${esc(groupCred(conn.folder)?.path || '')}` : '')}
+ ${row('Encaminhamentos', current().ports.map(fwText).map(esc).join('<br>'))}
+    ${row('Credencial', conn.inherit ? `herdada de ${esc(groupCred(conn.folder)?.path || '')}` : '')}
     ${row('Salto', j ? `<span class="mono">${esc(j.label)}</span> (${esc(j.host)}:${j.port})` : '')}
     ${row('Grupo', esc(conn.folder))}
     ${row('Tags', conn.tags.map(t => '#' + esc(t)).join(' '))}
@@ -1582,6 +1596,50 @@ function sessionInfo(e) {
     </div>${conn.quick ? '' : `<hr><button onclick="openEditor('${conn.id}')">${icon('edit', 's')} Editar a conexão…</button>`}`);
 }
 function current() { return ui.sessions.find(s => s.id === ui.active); }
+/* Encaminhamento de portas: passa pela conexão SSH da sessão (e pelo salto, se houver). */
+function fwText(f) { return f.type === 'L' ? `-L ${f.listen} → ${f.host}:${f.port}` : `-R ${f.listen} → ${f.host}:${f.port}`; }
+function fwTip(f, conn) {
+  return f.type === 'L' ? `Local: a porta ${f.listen} deste computador leva a ${f.host}:${f.port} visto de ${conn.name}.`
+    : `Remoto: a porta ${f.listen} de ${conn.name} leva a ${f.host}:${f.port} visto deste computador.`;
+}
+function portsChip(s) {
+  const n = s.ports.filter(p => p.state === 'active').length;
+  return `<button class="chip" data-new title="Encaminhamentos de porta desta sessão" onclick="portsDialog()">${icon('plug', 's')} Portas${s.ports.length ? ` · ${n} ${n === 1 ? 'ativa' : 'ativas'}` : ''}</button>`;
+}
+function portsDialog() {
+  const s = current(), conn = s.conn, j = jumpTarget(conn);
+  const live = s.state === 'connected' && !s.lost;
+  const st = p => !live ? ['off', 'aguardando a conexão'] : { active: ['ok', 'ativo'], stopped: ['off', 'parado'], error: ['err', p.err || 'erro'] }[p.state];
+  modal(`<div class="dialog" style="width:620px" data-new><div class="dh">${icon('plug')} Portas de ${esc(conn.name)}<button class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db"><div class="weak" style="font-size:12px">Tudo passa cifrado pela conexão SSH com ${esc(conn.host)}${j ? `, que passa pelo salto ${esc(j.label)}` : ''}. Ao desconectar, todos param.</div>
+      ${s.ports.length ? `<div class="res-list">${s.ports.map((p, i) => { const [cls, label] = st(p); return `<div class="port-row" title="${esc(fwTip(p, conn))}"><span class="dot ${cls}"></span><span class="badge ${p.type === 'L' ? 'ssh' : 'vnc'}">-${p.type}</span>
+        <span><span class="mono strong sel-ok">${p.type === 'L' ? `localhost:${p.listen}` : `${esc(conn.hostname)}:${p.listen}`} → ${esc(p.host)}:${p.port}</span>${p.note ? ` <span class="weak">${esc(p.note)}</span>` : ''}${p.adhoc ? ' <span class="weak">· só nesta sessão</span>' : ''}</span>
+        <span class="weak">${label}</span>
+        <span style="display:flex;gap:4px">${live ? (p.state === 'active' ? `<button class="btn sm" onclick="setPort(${i},'stopped')">Parar</button>` : `<button class="btn sm" onclick="setPort(${i},'active')">Iniciar</button>`) : ''}${p.adhoc ? `<button class="btn ghost sm icon" title="Tirar da lista" onclick="current().ports.splice(${i},1);portsDialog();renderSession()">${icon('trash', 's')}</button>` : ''}</span></div>`; }).join('')}</div>`
+        : '<div class="empty" style="padding:20px">Nenhum encaminhamento. Os fixos ficam no cadastro da conexão.</div>'}
+      <form class="fieldset" onsubmit="event.preventDefault();addAdhocPort(this)"><div class="legend">${icon('plus', 's')} Avulso, só nesta sessão</div>
+        <div style="display:flex;gap:6px;align-items:center"><select class="field" name="type" style="width:110px"><option value="L">Local -L</option><option value="R">Remoto -R</option></select>
+          <input class="field mono" name="listen" placeholder="porta" style="width:76px" required><span class="weak">→</span>
+          <input class="field mono" name="host" value="127.0.0.1" style="flex:1;min-width:0" required><span class="weak">:</span><input class="field mono" name="port" placeholder="porta" style="width:76px" required>
+          <button class="btn primary" type="submit" ${live ? '' : 'disabled'}>Iniciar</button></div></form>
+      ${conn.quick ? '' : `<div class="weak" style="font-size:12px;display:flex;align-items:center;gap:6px">Os fixos, que iniciam ao conectar, ficam no cadastro.<button class="btn ghost sm" onclick="openEditor('${esc(conn.id)}')">${icon('edit', 's')} Editar a conexão…</button></div>`}</div></div>`);
+}
+function setPort(i, state) {
+  const s = current(), p = s.ports[i];
+  if (state === 'active' && s.ports.some((x, k) => k !== i && x.state === 'active' && x.type === p.type && x.listen === p.listen)) { p.state = 'error'; p.err = `porta ${p.listen} já em uso`; }
+  else { p.state = state; p.err = ''; }
+  portsDialog(); renderSession();
+}
+function addAdhocPort(f) {
+  const listen = +f.listen.value, port = +f.port.value;
+  if (!(listen > 0 && listen < 65536 && port > 0 && port < 65536)) return toast('Portas vão de 1 a 65535.', 'warn');
+  current().ports.push({ type: f.type.value, listen, host: f.host.value.trim(), port, auto: false, adhoc: true, note: '', state: 'stopped' });
+  const ports = current().ports;
+  setPort(ports.length - 1, 'active');
+  const p = ports.at(-1);
+  toast(p.state === 'active' ? `Encaminhamento ${fwText(p)} ativo.` : `Não iniciou: ${p.err}.`, p.state === 'active' ? 'ok' : 'warn');
+}
+
 /* Opções só desta sessão; as configurações gerais ficam na lateral. */
 function sessionOptions(e) {
   const s = current(), conn = s.conn;
@@ -1594,6 +1652,7 @@ function sessionOptions(e) {
       <button onclick="setScale(current().scale==='fit'?'one':'fit')">${icon('maximize', 's')} ${s.scale === 'fit' ? 'Ver em 1:1' : 'Ajustar à coluna'}</button>
       <button onclick="toggleViewOnly()">${icon(s.viewOnly ? 'eye' : 'eye-off', 's')} ${s.viewOnly ? 'Voltar a controlar' : 'Somente visualização'}</button>
       <button onclick="toggleClip()">${icon(s.clip ? 'clip-off' : 'clipboard', 's')} ${s.clip ? 'Desligar' : 'Ligar'} a área de transferência</button>` : ''}
+    ${usesSsh(conn) ? `<div class="mh">Portas</div><button onclick="portsDialog()">${icon('plug', 's')} Encaminhamentos de porta…<span class="sp"></span><span class="weak mono">${s.ports.filter(p => p.state === 'active').length} ativos</span></button>` : ''}
     <hr><button onclick="sessionInfo(event)">${icon('info', 's')} Informações da conexão</button>
     <hr><button onclick="openSettings()">${icon('settings', 's')} Configurações gerais…</button>`);
 }
@@ -1646,6 +1705,7 @@ function renderSession() {
       ${folderChip}
       ${j ? `<span class="chip" data-new title="SSH, SFTP e o túnel do VNC passam pelo salto ${esc(j.label)} (${esc(j.host)}:${j.port}). Se o salto cair, esta sessão cai junto.">${icon('route', 's')} via ${esc(j.label)}</span>` : ''}
       ${conn.services.vnc ? `<span class="chip" data-new title="${esc(tunnelTip)}">${icon(conn.tunnel ? 'lock' : 'monitor', 's')} ${conn.tunnel ? 'túnel SSH' : 'VNC direto'} · ${conn.vncPort}</span>` : ''}
+      ${usesSsh(conn) ? portsChip(s) : ''}
       <span class="sp"></span>
       <div class="colsw">${colBtn('sftp', 'SFTP', 'folder')}${colBtn('vnc', 'VNC', 'monitor')}${colBtn('ssh', 'SSH', 'terminal')}</div>
       <button class="btn icon" data-new title="Opções desta sessão: layout, VNC, portas e informações" onclick="sessionOptions(event)">${icon('settings', 's')}</button>
@@ -2751,6 +2811,10 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
           <span></span><div class="hint" id="jump-hint"></div>
         </div>
       </fieldset>
+      <fieldset class="fieldset" name="fwBlock" data-new><div class="legend">${icon('plug', 's')} Encaminhamentos <span class="legend-note">· passam pela conexão SSH e pelo salto, se houver</span><span class="legend-off">marque SFTP ou SSH para usar</span></div>
+        <div id="fw-rows"></div>
+        <div style="margin-top:8px"><button type="button" class="btn sm" onclick="editFw.push({ type: 'L', listen: '', host: '127.0.0.1', port: '', auto: true });renderFwRows()">${icon('plus', 's')} Encaminhamento</button></div>
+      </fieldset>
       <fieldset class="fieldset" name="vncBlock"><div class="legend">${icon('monitor', 's')} VNC <span class="legend-off">marque VNC para usar</span></div>
         <div class="form">
           <label>Porta</label><input class="field mono" name="vncPort" style="width:80px" value="${conn.vncPort}">
@@ -2765,13 +2829,31 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
     <div class="df"><button type="button" class="btn" data-new style="margin-right:auto" onclick="testConnection(this.form)">${icon('zap', 's')} Testar conexão</button><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn" type="submit">Salvar</button><button class="btn primary" type="submit" name="go" value="1" data-new>Salvar e conectar</button></div>
   </form>`);
   const f = document.querySelector('#layer form');
+  editFw = (conn.forwards || []).map(x => ({ ...x }));
+  renderFwRows();
   editorSync(f);
   if (isCopy) f.name.select();
 }
+/* Linhas de encaminhamento do editor: -L ouve aqui e leva ao destino visto do servidor; -R o contrário. */
+let editFw = [];
+function renderFwRows() {
+  const el = document.getElementById('fw-rows');
+  el.innerHTML = editFw.length ? `<div class="fw-table"><span class="th">Tipo</span><span class="th" title="-L: porta neste computador. -R: porta no servidor.">Escuta</span><span class="th">Destino</span><span class="th">Porta</span><span class="th">Ao conectar</span><span></span>
+    ${editFw.map((x, i) => `<select class="field" onchange="editFw[${i}].type=this.value"><option value="L" ${x.type === 'L' ? 'selected' : ''}>Local -L</option><option value="R" ${x.type === 'R' ? 'selected' : ''}>Remoto -R</option></select>
+      <input class="field mono" value="${esc(x.listen)}" placeholder="15432" oninput="editFw[${i}].listen=+this.value||''">
+      <input class="field mono" value="${esc(x.host)}" oninput="editFw[${i}].host=this.value.trim()">
+      <input class="field mono" value="${esc(x.port)}" placeholder="5432" oninput="editFw[${i}].port=+this.value||''">
+      <label class="check"><input type="checkbox" ${x.auto ? 'checked' : ''} onchange="editFw[${i}].auto=this.checked"> iniciar</label>
+      <button type="button" class="btn ghost sm icon" title="Tirar" onclick="editFw.splice(${i},1);renderFwRows()">${icon('trash', 's')}</button>`).join('')}</div>
+    <div class="weak" style="margin-top:6px;font-size:11px">Local -L: a porta de escuta fica neste computador e o destino é visto do servidor. Remoto -R: o contrário.</div>`
+    : '<div class="weak" style="font-size:12px">Nenhum. Ex.: Local -L 15432 → 127.0.0.1:5432 para abrir o banco do caixa daqui.</div>';
+}
+
 /* Serviço desmarcado desabilita o bloco dele; o túnel do VNC precisa da conexão SSH. */
 function editorSync(f) {
   const sshOn = f.ssh.checked || f.sftp.checked;
   f.sshBlock.disabled = !sshOn;
+  f.fwBlock.disabled = !sshOn;
   f.vncBlock.disabled = !f.vnc.checked;
   f.tunnel.disabled = !sshOn;
   const tunnelHint = document.getElementById('tunnel-hint');
@@ -2797,7 +2879,9 @@ function saveEditor(f, id, sessionId, go) {
   const jump = f.jump.value === '__other' ? f.jumpOther.value.trim() : f.jump.value;
   if (sshOn && f.jump.value === '__other' && !parseQuick(jump)) return toast('Salto: use usuario@host:porta.', 'warn');
   const inherit = !!groupCred(f.folder.value) && !f.own.checked;
-  const data = { name: f.name.value.trim() || f.host.value.trim(), host: f.host.value.trim(), inherit, folder: f.folder.value, tags: f.tags.value.split(',').map(t => t.trim()).filter(Boolean),
+  const forwards = editFw.filter(x => x.listen && x.port && x.host);
+  if (forwards.length < editFw.length) return toast('Encaminhamento incompleto: preencha escuta, destino e porta, ou tire a linha.', 'warn');
+  const data = { name: f.name.value.trim() || f.host.value.trim(), host: f.host.value.trim(), inherit, forwards, folder: f.folder.value, tags: f.tags.value.split(',').map(t => t.trim()).filter(Boolean),
     notes: f.notes.value.trim(), services, sshPort: +f.sshPort.value, vncPort: +f.vncPort.value, user: f.user.value.trim(),
     auth: f.auth.value, keyPath: f.keyPath.value.trim(), jump: sshOn ? jump : '', tunnel: sshOn && services.vnc && f.tunnel.checked };
   if (sessionId) {
