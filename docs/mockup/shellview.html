@@ -247,6 +247,9 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .tile .label { height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; }
 .tile .label b { color: var(--text-strong); font-weight: 600; }
 .tile .label .mono { margin-left: auto; font-size: 11px; color: var(--text-weak); }
+.tile .snap-age { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 10px; }
+.tile .no-snap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: var(--raised); color: var(--text-weak); font-size: 12px; text-align: center; padding: 12px; }
+.tile .no-snap small { font-size: 11px; }
 .tile .veil { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; text-align: center; padding: 12px; }
 
 /* Sessão */
@@ -516,7 +519,7 @@ let connections = [
 ];
 function c(id, name, host, folder, tags, svc, fav, last) {
   const ssh = svc.includes('s'), vnc = svc.includes('v');
-  return { id, name, host, folder, tags, fav, last, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '',
+  return { id, name, host, folder, tags, fav, last, snap: vnc ? last : null, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '',
     services: { sftp: ssh, vnc, ssh }, vncPort: 5900, sshPort: 22, tunnel: ssh && vnc };
 }
 function screenKind(conn) {
@@ -534,6 +537,7 @@ const ui = {
   selected: null,
   active: null,             // id da sessão aberta em primeiro plano
   sessions: [],
+  gridLive: false,          // a grade mostra a última imagem de cada tela; ao vivo só a pedido
   gridRate: '1', gridQuality: 'baixa',
   sidebar: true,
   theme: 'dark',
@@ -564,6 +568,7 @@ function folderColor(path) {
 function ago(t) {
   if (!t) return 'nunca aberta';
   const m = Math.round((NOW - t) / 60e3);
+  if (m < 1) return 'agora';
   if (m < 60) return `há ${m} min`;
   const h = Math.round(m / 60);
   if (h < 24) return `há ${h} h`;
@@ -731,6 +736,11 @@ function renderGrid() {
       <button class="btn" onclick="ui.view='catalog';render()">← Voltar</button>
       <div class="crumb" style="margin-left:6px">Grade <span class="weak">${list.length} conexões VNC · clique numa miniatura para abrir a sessão</span></div>
       <span class="sp"></span>
+      <div class="seg" data-new title="Última imagem não abre conexão nenhuma; ao vivo conecta em todas as listadas">
+        <button class="${ui.gridLive ? '' : 'on'}" onclick="ui.gridLive=false;renderGrid()">${icon('clock', 's')} Última imagem</button>
+        <button class="${ui.gridLive ? 'on' : ''}" onclick="ui.gridLive=true;renderGrid()">${icon('monitor', 's')} Ao vivo</button>
+      </div>
+      ${ui.gridLive ? `
       <label class="weak" style="font-size:12px">Taxa</label>
       <select class="field" onchange="ui.gridRate=this.value">
         ${[['0.2', '1 quadro a cada 5 s'], ['1', '1 quadro/s'], ['5', '5 quadros/s']].map(([v, l]) => `<option value="${v}" ${ui.gridRate === v ? 'selected' : ''}>${l}</option>`).join('')}
@@ -738,16 +748,28 @@ function renderGrid() {
       <label class="weak" style="font-size:12px">Qualidade</label>
       <select class="field" onchange="ui.gridQuality=this.value">
         ${['mínima', 'baixa', 'média', 'alta'].map(q => `<option ${ui.gridQuality === q ? 'selected' : ''}>${q}</option>`).join('')}
-      </select>
+      </select>` : ''}
     </div>
     <div class="content">${list.length ? `<div class="tiles" id="tiles">${list.map(tileHtml).join('')}</div>` : '<div class="empty"><b>Nenhuma conexão com VNC na lista atual do catálogo.</b></div>'}</div>`;
   fitTiles();
 }
-function tileHtml(conn, i) {
+function tileHtml(conn) {
+  if (!ui.gridLive) return snapshotTileHtml(conn);
   const state = conn.id === 'pdv502' ? '<div class="veil">Reconectando, tentativa 3…</div>' : conn.id === 'q204' ? '<div class="veil">Sem resposta: tempo esgotado ao conectar em 192.0.2.62:5900<br><br><button class="btn sm">Tentar de novo</button></div>' : '';
   return `<div class="tile" onclick="openConnection('${conn.id}')">
     <div class="thumb">${screenHtml(conn)}${state}</div>
     <div class="label"><span class="dot ${state ? (conn.id === 'q204' ? 'err' : 'warn pulse') : 'ok'}"></span><b>${esc(conn.name)}</b><span class="mono">${esc(conn.host)}</span></div>
+  </div>`;
+}
+/* A imagem é a última tela recebida, guardada ao fechar a sessão. */
+function snapshotTileHtml(conn) {
+  const live = openSessionOf(conn);
+  const thumb = conn.snap
+    ? `${screenHtml(conn)}<span class="snap-age">${live ? 'sessão aberta' : ago(conn.snap)}</span>`
+    : `<div class="no-snap">${icon('monitor', 'l')}<span>Sem imagem ainda</span><small>Fica guardada ao fechar a primeira sessão</small></div>`;
+  return `<div class="tile" data-new onclick="openConnection('${conn.id}')">
+    <div class="thumb">${thumb}</div>
+    <div class="label"><span class="dot ${live ? 'ok' : 'off'}"></span><b>${esc(conn.name)}</b><span class="mono">${esc(conn.host)}</span></div>
   </div>`;
 }
 function fitTiles() {
@@ -835,7 +857,8 @@ function activate(id) { ui.active = id; ui.view = 'session'; render(); }
 function closeSession(id) {
   const i = ui.sessions.findIndex(s => s.id === id);
   if (i < 0) return;
-  ui.sessions.splice(i, 1);
+  const [closed] = ui.sessions.splice(i, 1);
+  if (closed.conn.services.vnc && closed.state === 'connected') closed.conn.snap = Date.now();
   if (ui.active === id) {
     const next = ui.sessions[Math.min(i, ui.sessions.length - 1)];
     if (next) ui.active = next.id; else { ui.active = null; ui.view = 'catalog'; }
