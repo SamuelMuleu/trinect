@@ -268,6 +268,14 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11px; background: var(--raised); color: var(--text); border: 1px solid var(--border); white-space: nowrap; }
 .chip.folder { border-color: transparent; }
 .session-head .sp { flex: 1; }
+.session-head .port { color: var(--text); }
+.chip.quick { padding-right: 2px; }
+.chip.quick .btn { height: 18px; padding: 0 7px; font-size: 11px; border-radius: 9px; }
+.info-box { padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; max-width: 340px; }
+.info-row { display: grid; grid-template-columns: 96px 1fr; gap: 8px; }
+.info-row > span:first-child, .info-notes > span { color: var(--text-weak); }
+.info-row > span:last-child { color: var(--text-strong); }
+.info-notes p { margin: 4px 0 0; color: var(--text-strong); white-space: pre-wrap; }
 .colsw { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-m); background: var(--bg); }
 .colsw button { height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-s); background: transparent; display: inline-flex; align-items: center; gap: 5px; font: 600 11px var(--font); color: var(--text-weak); }
 .colsw button.on[data-col="sftp"] { color: var(--svc-sftp); background: color-mix(in srgb, var(--svc-sftp) 14%, transparent); border-color: color-mix(in srgb, var(--svc-sftp) 35%, transparent); }
@@ -807,9 +815,9 @@ function setFilter(f) { ui.filter = f; ui.view = 'catalog'; ui.active = null; re
 /* Abas */
 function renderTabs() {
   const home = `<div class="tab ${ui.view !== 'session' ? 'on' : ''}" onclick="goHome()">${icon('home', 's')}<span class="title">Catálogo</span></div>`;
-  const tabs = ui.sessions.map(s => {
+  const tabs = ui.sessions.map((s, i) => {
     const dot = s.state === 'connecting' || s.lost ? 'warn pulse' : 'ok';
-    return `<div class="tab ${ui.view === 'session' && ui.active === s.id ? 'on' : ''}" data-new onclick="activate(${s.id})" onauxclick="if(event.button===1)closeSession(${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)}">
+    return `<div class="tab ${ui.view === 'session' && ui.active === s.id ? 'on' : ''}" data-new onclick="activate(${s.id})" onauxclick="if(event.button===1)closeSession(${s.id})" oncontextmenu="tabMenu(event,${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)}${i < 9 ? ` · Ctrl+${i + 1}` : ''}">
       <span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span>${ui.broadcast && sshTargets().includes(s) ? `<span class="bc-ico" title="Recebe o que for digitado no terminal">${icon('broadcast', 's')}</span>` : ''}
       <button class="close" title="Desconectar" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button></div>`;
   }).join('');
@@ -1108,16 +1116,70 @@ function connectingHtml(s) {
     <br><button class="btn" onclick="closeSession(${s.id})">Cancelar</button></div></div>`;
 }
 function activate(id) { ui.active = id; ui.view = 'session'; render(); }
-function closeSession(id) {
+/* Fechar não pergunta nada, salvo com transferência em andamento; o aviso traz "Reabrir". */
+function closeSession(id, force = false) {
   const i = ui.sessions.findIndex(s => s.id === id);
   if (i < 0) return;
-  const [closed] = ui.sessions.splice(i, 1);
-  if (closed.conn.services.vnc && closed.state === 'connected') closed.conn.snap = Date.now();
+  const s = ui.sessions[i], busy = runningJobs(s);
+  if (busy.length && !force) {
+    return modal(`<div class="dialog" style="width:420px"><div class="dh">${icon('alert')} Transferência em andamento</div>
+      <div class="db"><div>Fechar ${esc(s.conn.name)} cancela ${busy.length === 1 ? 'a transferência' : `as ${busy.length} transferências`}:</div>
+        <div class="fp">${busy.map(j => esc(j.name)).join('<br>')}</div><div class="weak" style="font-size:12px">Ao reabrir, um download cancelado pode ser retomado de onde parou.</div></div>
+      <div class="df"><button class="btn" autofocus onclick="closeModal()">Continuar aberta</button><button class="btn primary danger-fill" onclick="closeModal();closeSession(${id},true)">Fechar e cancelar</button></div></div>`);
+  }
+  ui.sessions.splice(i, 1);
+  busy.forEach(j => { j.state = 'fail'; j.err = 'cancelado ao fechar'; });
+  if (s.conn.services.vnc && s.state === 'connected' && prefs.snapOnClose) s.conn.snap = Date.now();
   if (ui.active === id) {
+    if (ui.fullscreen) { ui.fullscreen = false; document.getElementById('app').classList.remove('fs'); }
     const next = ui.sessions[Math.min(i, ui.sessions.length - 1)];
     if (next) ui.active = next.id; else { ui.active = null; ui.view = 'catalog'; }
   }
   render();
+  toast(`Sessão com ${s.conn.name} fechada.`, 'info', { label: 'Reabrir', run: () => reopen(s.conn) });
+}
+function reopen(conn) {
+  if (conn.quick || !connections.includes(conn)) return activate(startSession(conn).id);
+  openConnection(conn.id);
+}
+function closeOthers(id) {
+  const kept = [];
+  for (const s of [...ui.sessions]) {
+    if (s.id === id) continue;
+    if (runningJobs(s).length) { kept.push(s.conn.name); continue; }
+    ui.sessions.splice(ui.sessions.indexOf(s), 1);
+    if (s.conn.services.vnc && s.state === 'connected' && prefs.snapOnClose) s.conn.snap = Date.now();
+  }
+  activate(id);
+  if (kept.length) toast(`Ficou aberta por ter transferência em andamento: ${kept.join(', ')}.`, 'warn');
+}
+function tabMenu(e, id) {
+  const s = ui.sessions.find(x => x.id === id);
+  showMenu(e, `<div class="mh">${esc(s.conn.name)}</div>
+    <button onclick="reconnectNow(${id})">${icon('refresh', 's')} Reconectar</button>
+    <button onclick="activate(startSession(ui.sessions.find(x=>x.id===${id}).conn).id)">${icon('copy', 's')} Duplicar sessão</button>
+    ${s.conn.quick ? `<button onclick="saveQuick(${id})">${icon('plus', 's')} Salvar no catálogo…</button>` : ''}
+    <hr><button onclick="closeSession(${id})">${icon('x', 's')} Fechar<span class="sp"></span><kbd>Ctrl+W</kbd></button>
+    <button ${ui.sessions.length > 1 ? '' : 'disabled'} onclick="closeOthers(${id})">${icon('x', 's')} Fechar as outras</button>`);
+}
+function saveQuick(id) {
+  const conn = ui.sessions.find(x => x.id === id).conn;
+  openEditor(null, { name: conn.host, host: conn.host, user: conn.user, sshPort: conn.sshPort, vncPort: conn.vncPort, services: { ...conn.services }, tunnel: false, folder: '' }, id);
+}
+function sessionInfo(e) {
+  const conn = current().conn, j = jumpTarget(conn);
+  const row = (k, v) => v ? `<div class="info-row"><span>${k}</span><span class="sel-ok">${v}</span></div>` : '';
+  showMenu(e, `<div class="info-box">
+    ${row('Host', `<span class="mono">${esc(conn.host)}</span>`)}
+    ${row('Portas', [usesSsh(conn) ? `SSH ${conn.sshPort}` : '', conn.services.vnc ? `VNC ${conn.vncPort}` : ''].filter(Boolean).join(' · '))}
+    ${row('Usuário', esc(conn.user))}
+    ${row('Autenticação', usesSsh(conn) ? { password: 'senha do cofre', key: `chave ${esc(conn.keyPath)}`, agent: 'ssh-agent' }[conn.auth || 'password'] : '')}
+    ${row('Salto', j ? `<span class="mono">${esc(j.label)}</span> (${esc(j.host)}:${j.port})` : '')}
+    ${row('Grupo', esc(conn.folder))}
+    ${row('Tags', conn.tags.map(t => '#' + esc(t)).join(' '))}
+    ${row('Último acesso', ago(conn.last))}
+    <div class="info-notes"><span>Observações</span>${conn.notes ? `<p class="sel-ok">${esc(conn.notes)}</p>` : '<p class="weak">Nenhuma. Edite a conexão para anotar.</p>'}</div>
+    </div>${conn.quick ? '' : `<hr><button onclick="openEditor('${conn.id}')">${icon('edit', 's')} Editar a conexão…</button>`}`);
 }
 function current() { return ui.sessions.find(s => s.id === ui.active); }
 
@@ -1154,18 +1216,25 @@ function renderSession() {
   const s = current();
   const conn = s.conn;
   const view = document.getElementById('view');
-  const via = conn.services.vnc ? (conn.tunnel ? `VNC ${esc(conn.host)}:${conn.vncPort} pelo túnel SSH` : `VNC direto em ${esc(conn.host)}:${conn.vncPort}`) : '';
-  const folderChip = conn.folder ? `<span class="chip folder" style="background:color-mix(in srgb, ${folderColor(conn.folder)} 16%, transparent);color:var(--text-strong)"><span class="dot" style="background:${folderColor(conn.folder)}"></span>${esc(conn.folder)}</span>` : '<span class="chip">conexão rápida, não salva</span>';
+  const j = jumpTarget(conn);
+  const tunnelTip = conn.tunnel
+    ? `A tela VNC (porta ${conn.vncPort} em ${conn.host}) passa cifrada dentro da conexão SSH (porta ${conn.sshPort})${j ? `, que por sua vez passa pelo salto ${j.label}` : ''}. Nenhuma porta VNC fica exposta na rede.`
+    : `VNC direto na porta ${conn.vncPort} de ${conn.host}, sem a cifra do SSH. Use só em rede confiável.`;
+  const folderChip = conn.quick
+    ? `<span class="chip quick" data-new>conexão rápida, não salva<button class="btn sm" onclick="saveQuick(${s.id})">Salvar no catálogo</button></span>`
+    : conn.folder ? `<span class="chip folder" style="background:color-mix(in srgb, ${folderColor(conn.folder)} 16%, transparent);color:var(--text-strong)"><span class="dot" style="background:${folderColor(conn.folder)}"></span>${esc(conn.folder)}</span>` : '<span class="chip">Sem grupo</span>';
   const colBtn = (k, label, ic) => `<button data-col="${k}" class="${s.min[k] ? '' : 'on'}" ${conn.services[k] ? '' : 'disabled title="Serviço não marcado nesta conexão"'} onclick="toggleCol('${k}')">${icon(ic, 's')} ${label}</button>`;
   view.innerHTML = `
     <div class="session-head">
-      <div class="host"><span class="dot ${s.state === 'connected' && !s.lost ? 'ok' : 'warn pulse'}"></span><b>${esc(conn.name)}</b><span class="mono weak">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span></div>
+      <div class="host"><span class="dot ${s.state === 'connected' && !s.lost ? 'ok' : 'warn pulse'}"></span><b>${esc(conn.name)}</b><span class="mono weak">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}<span class="port" data-new title="Porta ${usesSsh(conn) ? 'SSH' : 'VNC'}">:${mainPort(conn)}</span></span></div>
+      <button class="btn ghost sm icon" data-new title="Informações e observações da conexão" onclick="sessionInfo(event)">${icon('info', 's')}</button>
       ${folderChip}
-      ${via ? `<span class="chip" title="${via}">${icon(conn.tunnel ? 'lock' : 'monitor', 's')} ${conn.tunnel ? 'túnel SSH' : 'VNC direto'}</span>` : ''}
+      ${j ? `<span class="chip" data-new title="SSH, SFTP e o túnel do VNC passam pelo salto ${esc(j.label)} (${esc(j.host)}:${j.port}). Se o salto cair, esta sessão cai junto.">${icon('route', 's')} via ${esc(j.label)}</span>` : ''}
+      ${conn.services.vnc ? `<span class="chip" data-new title="${esc(tunnelTip)}">${icon(conn.tunnel ? 'lock' : 'monitor', 's')} ${conn.tunnel ? 'túnel SSH' : 'VNC direto'} · ${conn.vncPort}</span>` : ''}
       <span class="sp"></span>
       <div class="colsw">${colBtn('sftp', 'SFTP', 'folder')}${colBtn('vnc', 'VNC', 'monitor')}${colBtn('ssh', 'SSH', 'terminal')}</div>
       <button class="btn icon" title="Configurações" onclick="openSettings()">${icon('settings', 's')}</button>
-      <button class="btn danger" onclick="closeSession(${s.id})">${icon('power', 's')} Desconectar</button>
+      <button class="btn danger" title="Fecha a aba (Ctrl+W)" onclick="closeSession(${s.id})">${icon('power', 's')} Desconectar</button>
     </div>
     ${s.lost ? `<div class="banner warn" data-new>${icon('alert', 's')}<span style="flex:1" id="lost-${s.id}">${lostText(s)}</span><button class="btn sm" onclick="reconnectNow(${s.id})">${icon('refresh', 's')} Reconectar agora</button></div>` : ''}
     <div class="columns" id="columns"></div>
