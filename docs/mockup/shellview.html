@@ -419,6 +419,26 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .svc-pick input { accent-color: var(--accent); }
 .svc-pick label:has(input:checked) { border-color: var(--accent-line); background: var(--accent-soft); }
 .fieldset { border: 1px solid var(--border); border-radius: var(--r-m); padding: 10px 12px; }
+fieldset.fieldset { margin: 0; min-width: 0; }
+fieldset.fieldset:disabled { opacity: .5; }
+.fieldset .legend-note { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.fieldset .legend-off { display: none; margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--text); }
+fieldset.fieldset:disabled .legend-off { display: inline; }
+[hidden] { display: none !important; }
+.form .inline { display: flex; gap: 6px; }
+textarea.field { height: auto; padding: 6px 10px; resize: vertical; font: inherit; line-height: 1.4; }
+.note-box { font-size: 12px; color: var(--text); background: var(--raised); border: 1px solid var(--border); border-radius: var(--r-m); padding: 8px 10px; }
+.hint.warn-text { color: var(--warn); }
+.via { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px; border-radius: var(--r-s); font-size: 10px; font-weight: 600; color: var(--text); background: var(--raised); border: 1px solid var(--border); white-space: nowrap; flex: none; }
+.via svg { width: 11px; height: 11px; }
+.imp-table { display: grid; grid-template-columns: 20px 1.2fr 1fr .7fr 50px 1.4fr 1.5fr; gap: 6px 10px; align-items: center; font-size: 12px; border: 1px solid var(--border); border-radius: var(--r-m); padding: 8px 10px; }
+.imp-table .th { font-size: 11px; color: var(--text-weak); font-weight: 700; }
+.imp-table input { accent-color: var(--accent); margin: 0; }
+.imp-table .skip { grid-column: 2 / -1; margin-top: -4px; font-size: 11px; color: var(--warn); }
+.connecting .step { display: flex; gap: 10px; align-items: flex-start; text-align: left; margin-top: 10px; opacity: .45; }
+.connecting .step.now, .connecting .step.done { opacity: 1; }
+.connecting .step.done svg { color: var(--ok); margin-top: 2px; }
+.connecting .step .n { width: 16px; height: 16px; flex: none; margin-top: 1px; border-radius: 50%; border: 1px solid var(--border-strong); display: grid; place-items: center; font-size: 10px; }
 .fieldset > .legend { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-weak); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); }
 .check input { accent-color: var(--accent); }
@@ -548,6 +568,8 @@ const ICONS = {
   'clip-off': '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v9M20 20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M3 3l18 18"/>',
   camera: '<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
   minimize: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
+  route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h6a3 3 0 0 0 3-3V8"/><path d="M16 5h-6a3 3 0 0 0-3 3v9"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
 };
 const icon = (name, size = '') => `<svg class="i ${size}" viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
@@ -578,7 +600,13 @@ let connections = [
   c('fs01', 'Servidor de arquivos', '198.51.100.20', 'Servidores', ['linux'], 's', true, NOW - 1 * H),
   c('mon01', 'Monitoramento', '198.51.100.30', 'Servidores', ['linux', 'grafico'], 'sv', false, NOW - 4 * D),
   c('nas01', 'NAS do escritório', '198.51.100.40', '', ['nas'], 's', false, NOW - 6 * D),
+  c('bast117', 'Bastião loja 117', '192.0.2.5', 'Lojas/Loja 117', ['bastiao'], 's', false, NOW - 2 * D),
 ];
+Object.assign(connections.find(x => x.id === 'bast117'), { hostname: 'bastiao-loja117', sshPort: 2222, auth: 'key', keyPath: '~/.ssh/id_ed25519', notes: 'Única porta aberta da loja 117 para fora. Os PDVs só respondem por ele.' });
+connections.find(x => x.id === 'pdv303').jump = 'bast117';
+connections.find(x => x.id === 'l117srv').jump = 'bast117';
+connections.find(x => x.id === 'pdv301').notes = 'Balança na ttyS1. Reiniciar o caixa só fora do horário de pico.';
+connections.find(x => x.id === 'fs01').notes = 'Backup diário às 02:00 em /srv/backup.';
 function c(id, name, host, folder, tags, svc, fav, last) {
   const ssh = svc.includes('s'), vnc = svc.includes('v');
   return { id, name, host, hostname: id, folder, tags, fav, last, snap: vnc ? last : null, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '',
@@ -949,14 +977,14 @@ function tileHtml(conn) {
     thumb = `<div class="no-snap">${icon('monitor', 'l')}<span>Sem imagem ainda</span><small>Fica guardada ao fechar a sessão</small></div>`;
   }
   return `<div class="tile ${ui.selected === conn.id ? 'sel' : ''}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
-      onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')">
+      onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" ${conn.notes ? `title="${esc(conn.notes)}"` : ''}>
     <div class="thumb">${thumb}</div>
     <div class="label">
       <button class="star ${conn.fav ? 'on' : ''}" title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
       ${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>
       <span class="age" title="${conn.services.vnc ? 'Idade da imagem' : 'Último acesso'}">${open ? 'aberta' : ago(conn.services.vnc && conn.snap ? conn.snap : conn.last)}</span>
     </div>
-    <div class="host"><span class="mono">${esc(conn.host)}</span></div>
+    <div class="host"><span class="mono">${esc(conn.host)}</span>${viaBadge(conn)}</div>
   </div>`;
 }
 function fitTiles() {
@@ -1018,15 +1046,29 @@ function quickConnect(text) {
   if (known) return openConnection(known.id);
   const vnc = t.port && t.port >= 5900 && t.port < 6000;
   const conn = { id: 'q' + Date.now(), name: t.host, host: t.host, folder: '', tags: [], fav: false, last: null,
-    user: t.user || 'root', services: { sftp: !vnc, vnc, ssh: !vnc }, vncPort: t.port || 5900, sshPort: vnc ? 22 : (t.port || 22), tunnel: false, quick: true };
-  startSession(conn);
+    user: t.user || 'root', services: { sftp: !vnc, vnc, ssh: !vnc }, vncPort: t.port || 5900, sshPort: vnc ? 22 : (t.port || 22), tunnel: false, quick: true,
+    auth: 'password', keyPath: '', notes: '', jump: '' };
+  activate(startSession(conn).id);
 }
-function openConnection(id) {
+/* only: 'vnc' abre só a tela, 'ssh' só o terminal; as outras colunas ficam minimizadas. */
+function applyOnly(s, only) {
+  if (only === 'vnc') Object.assign(s.min, { sftp: true, ssh: true, vnc: false });
+  if (only === 'ssh') Object.assign(s.min, { sftp: true, vnc: true, ssh: false });
+}
+function openConnection(id, only) {
   const conn = connections.find(x => x.id === id);
+  if (!conn) return;
   const open = openSessionOf(conn);
-  if (open) return activate(open.id);
-  if (conn.services.ssh && !ui.knownHosts.has(conn.host)) return hostKeyPrompt(conn);
-  startSession(conn);
+  if (open) { applyOnly(open, only); return activate(open.id); }
+  openMany([id], only);
+}
+/* Abre uma aba por conexão; chaves de host novas (salto e destino) são perguntadas de uma vez. */
+function openMany(ids, only) {
+  const conns = ids.map(id => connections.find(x => x.id === id)).filter(Boolean);
+  const keys = [...new Map(conns.filter(x => !openSessionOf(x)).flatMap(unknownKeys).map(k => [k.host, k])).values()];
+  if (keys.length) { ui.pendingOpen = { ids, only, keys }; return hostKeyPrompt(keys); }
+  const opened = conns.map(x => openSessionOf(x) || startSession(x, only));
+  if (opened.length) activate(opened[0].id);
 }
 /* Cada sessão tem o próprio terminal, árvore SFTP e fila de transferências. */
 function makeSession(conn, state = 'connecting') {
@@ -1038,12 +1080,32 @@ function makeSession(conn, state = 'connecting') {
     sftp: { path: home, root: '/', sel: null, hidden: false, follow: false, edit: null, drop: null,
       open: new Set(['/', '/home', home, '/var', '/var/log']) } };
 }
-function startSession(conn) {
+/* Com salto, a conexão anda em duas etapas: primeiro o salto, depois o destino. */
+function startSession(conn, only) {
   const s = makeSession(conn);
+  applyOnly(s, only);
+  s.stage = conn.jump ? 'jump' : 'target';
   ui.sessions.push(s);
   conn.last = Date.now();
-  activate(s.id);
-  setTimeout(() => { s.state = 'connected'; if (ui.active === s.id) render(); else renderTabs(); toast(`Conectado a ${conn.name}.`, 'ok'); }, 700);
+  const refresh = () => { if (ui.active === s.id && ui.view === 'session') render(); else renderTabs(); };
+  if (conn.jump) setTimeout(() => { s.stage = 'target'; refresh(); }, 700);
+  setTimeout(() => {
+    if (!ui.sessions.includes(s)) return;
+    s.state = 'connected';
+    refresh();
+    toast(`Conectado a ${conn.name}.`, 'ok');
+  }, conn.jump ? 1400 : 700);
+  return s;
+}
+function mainPort(conn) { return conn.services.ssh || conn.services.sftp ? conn.sshPort : conn.vncPort; }
+function connectingHtml(s) {
+  const conn = s.conn, j = jumpTarget(conn);
+  const steps = j ? [['jump', `Conectando ao salto ${j.label}…`, `${j.host}:${j.port}`], ['target', `Conectando ao destino ${conn.name}…`, `${conn.host}:${mainPort(conn)} pelo salto`]]
+    : [['target', `Conectando a ${conn.name}…`, `${conn.host}:${mainPort(conn)}`]];
+  const at = steps.findIndex(([k]) => k === s.stage);
+  return `<div class="connecting"><div class="box"><div class="spinner"></div>
+    ${steps.map(([, t, sub], i) => `<div class="step ${i < at ? 'done' : i === at ? 'now' : ''}">${i < at ? icon('check', 's') : `<span class="n">${i + 1}</span>`}<div><div class="strong">${esc(t)}</div><div class="weak mono" style="font-size:11px">${esc(sub)}</div></div></div>`).join('')}
+    <br><button class="btn" onclick="closeSession(${s.id})">Cancelar</button></div></div>`;
 }
 function activate(id) { ui.active = id; ui.view = 'session'; render(); }
 function closeSession(id) {
@@ -1107,7 +1169,7 @@ function renderSession() {
     </div>
     ${s.lost ? `<div class="banner warn" data-new>${icon('alert', 's')}<span style="flex:1" id="lost-${s.id}">${lostText(s)}</span><button class="btn sm" onclick="reconnectNow(${s.id})">${icon('refresh', 's')} Reconectar agora</button></div>` : ''}
     <div class="columns" id="columns"></div>
-    ${s.state === 'connecting' ? `<div class="connecting"><div class="box"><div class="spinner"></div><div class="strong" style="font-size:16px">Conectando a ${esc(conn.name)}…</div><div class="weak" style="margin-top:4px">${esc(conn.host)}${via ? ' · ' + via : ''}</div><br><button class="btn" onclick="closeSession(${s.id})">Cancelar</button></div></div>` : ''}`;
+    ${s.state === 'connecting' ? connectingHtml(s) : ''}`;
   renderColumns();
 }
 function renderColumns() {
@@ -1684,15 +1746,20 @@ addEventListener('click', closeMenu);
 function rowMenu(e, id) {
   ui.selected = id; renderCatalogBody();
   const conn = connections.find(x => x.id === id);
+  const hasSsh = conn.services.ssh || conn.services.sftp;
   const others = Object.keys(folders).filter(f => f !== conn.folder).sort();
   showMenu(e, `
-    <button onclick="openConnection('${id}')">${icon('right', 's')} Abrir</button>
-    <button onclick="openEditor('${id}')">${icon('edit', 's')} Editar…</button>
+    <button onclick="openConnection('${id}')">${icon('right', 's')} Abrir<span class="sp"></span><kbd>Enter</kbd></button>
+    ${conn.services.vnc && hasSsh ? `<button data-new onclick="openConnection('${id}','vnc')">${icon('monitor', 's')} Abrir só a tela</button>` : ''}
+    ${conn.services.ssh && (conn.services.vnc || conn.services.sftp) ? `<button data-new onclick="openConnection('${id}','ssh')">${icon('terminal', 's')} Abrir só o terminal</button>` : ''}
+    <button data-new onclick="toast('Copiado: ${esc(conn.host)}','ok')">${icon('copy', 's')} Copiar host</button>
+    <hr>
+    <button onclick="openEditor('${id}')">${icon('edit', 's')} Editar…<span class="sp"></span><kbd>F2</kbd></button>
     <button onclick="duplicate('${id}')">${icon('copy', 's')} Duplicar</button>
     <button onclick="toggleFav('${id}')">${icon('star', 's')} ${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}</button>
     <hr><div class="mh">Mover para grupo</div>
     ${others.map(f => `<button onclick="moveTo('${id}','${esc(f)}')"><span class="dot" style="background:${folderColor(f)}"></span> ${esc(f)}</button>`).join('')}
-    <hr><button class="danger" onclick="confirmDelete('${id}')">${icon('trash', 's')} Excluir…</button>`);
+    <hr><button class="danger" onclick="confirmDelete('${id}')">${icon('trash', 's')} Excluir…<span class="sp"></span><kbd>Delete</kbd></button>`);
 }
 function folderMenu(e, path) {
   const n = connections.filter(x => inFolder(x, path)).length;
@@ -1734,9 +1801,11 @@ function moveTo(id, folder) {
 }
 function duplicate(id) {
   const src = connections.find(x => x.id === id);
-  const copy = { ...src, id: src.id + Date.now(), name: `${src.name} (cópia)`, fav: false, last: null, services: { ...src.services }, tags: [...src.tags] };
+  const copy = { ...src, id: 'd' + Date.now(), name: `${src.name} (cópia)`, fav: false, last: null, snap: null, services: { ...src.services }, tags: [...src.tags] };
   connections.splice(connections.indexOf(src) + 1, 0, copy);
-  ui.selected = copy.id; render();
+  ui.selected = copy.id;
+  render();
+  openEditor(copy.id, null, 0, true);
 }
 function newFolder(parent = '') {
   if (!ui.sidebar) toggleSidebar();
@@ -1766,64 +1835,216 @@ function modal(html) {
 function closeModal() { document.getElementById('layer').innerHTML = ''; }
 function confirmDelete(id) {
   const conn = connections.find(x => x.id === id);
+  if (!conn) return;
   modal(`<div class="dialog" style="width:400px"><div class="dh">${icon('trash')} Excluir conexão</div>
-    <div class="db">Excluir “${esc(conn.name)}”? As senhas dela no cofre do sistema também são apagadas.</div>
-    <div class="df"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" onclick="connections=connections.filter(x=>x.id!=='${id}');closeModal();render()">Excluir</button></div></div>`);
+    <div class="db">Excluir “${esc(conn.name)}”? Dá para desfazer logo depois, pelo aviso ou com Ctrl+Z.</div>
+    <div class="df"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" autofocus onclick="deleteConnection('${id}')">Excluir</button></div></div>`);
 }
-function hostKeyPrompt(conn) {
-  modal(`<div class="dialog" style="width:460px"><div class="dh">${icon('key')} Chave de host desconhecida</div>
+/* As senhas do cofre só saem quando o aviso de desfazer some; aqui não há cofre. */
+function deleteConnection(id) {
+  const conn = connections.find(x => x.id === id);
+  const entry = remember(`excluir ${conn.name}`);
+  connections = connections.filter(x => x !== conn);
+  if (ui.selected === id) ui.selected = null;
+  closeModal(); render();
+  toastUndo(`${conn.name} excluída.`, entry);
+}
+
+/* Salto (jump host): uma conexão do catálogo com SSH ou um usuario@host:porta digitado. */
+function jumpTarget(conn) {
+  if (!conn.jump) return null;
+  const via = connections.find(x => x.id === conn.jump);
+  if (via) return { label: promptHost(via), host: via.host, port: via.sshPort, conn: via };
+  const t = parseQuick(conn.jump);
+  return t ? { label: conn.jump, host: t.host, port: t.port || 22 } : null;
+}
+function viaBadge(conn) {
+  const j = jumpTarget(conn);
+  return j ? `<span class="via" data-new title="Passa pelo salto ${esc(j.label)} (${esc(j.host)}:${j.port})">${icon('route', 's')}via ${esc(j.label)}</span>` : '';
+}
+function usesSsh(conn) { return conn.services.ssh || conn.services.sftp || conn.tunnel; }
+function unknownKeys(conn) {
+  if (!usesSsh(conn)) return [];
+  const list = [], j = jumpTarget(conn);
+  if (j && !ui.knownHosts.has(j.host)) list.push({ role: 'Salto', name: j.label, host: j.host, port: j.port });
+  if (!ui.knownHosts.has(conn.host)) list.push({ role: j ? 'Destino' : '', name: conn.name, host: conn.host, port: conn.sshPort });
+  return list;
+}
+function fingerprint(host) {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let h = 7, out = '';
+  for (let i = 0; i < 43; i++) { h = (h * 31 + host.charCodeAt(i % host.length) + i) % 9973; out += abc[h % 64]; }
+  return 'SHA256:' + out;
+}
+function hostKeyPrompt(keys) {
+  modal(`<div class="dialog" style="width:480px"><div class="dh">${icon('key')} ${keys.length > 1 ? 'Chaves de host desconhecidas' : 'Chave de host desconhecida'}</div>
     <div class="db">
-      <div>Primeira conexão SSH a <b class="mono strong">${esc(conn.host)}:${conn.sshPort}</b>. Chave ssh-ed25519:</div>
-      <div class="fp">SHA256:k3Vq9Xn0b7m2Yc+Jt5hRw1LsPq8eZf4uGd6TaOy2HcE</div>
+      ${keys.map(k => `<div><div>${k.role ? `<b>${k.role}:</b> ` : 'Primeira conexão SSH a '}${esc(k.name)} <b class="mono strong">${esc(k.host)}:${k.port}</b>. Chave ssh-ed25519:</div><div class="fp" style="margin-top:6px">${fingerprint(k.host)}</div></div>`).join('')}
       <div class="weak" style="font-size:12px">Confira a impressão digital com quem administra o host antes de confiar.</div>
     </div>
-    <div class="df"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" onclick="ui.knownHosts.add('${esc(conn.host)}');closeModal();startSession(connections.find(x=>x.id==='${conn.id}'))">Confiar e conectar</button></div></div>`);
+    <div class="df"><button class="btn" onclick="ui.pendingOpen=null;closeModal()">Cancelar</button><button class="btn primary" autofocus onclick="trustAndOpen()">Confiar e conectar</button></div></div>`);
 }
-function openEditor(id) {
-  const conn = id ? connections.find(x => x.id === id) : { name: '', host: '', folder: ui.filter.includes('/') || folders[ui.filter] ? ui.filter : '', tags: [], services: { sftp: true, vnc: true, ssh: true }, sshPort: 22, vncPort: 5900, user: '', tunnel: true };
+function trustAndOpen() {
+  const pending = ui.pendingOpen;
+  ui.pendingOpen = null;
+  closeModal();
+  if (!pending) return;
+  pending.keys.forEach(k => ui.knownHosts.add(k.host));
+  openMany(pending.ids, pending.only);
+}
+
+function openEditor(id, prefill, sessionId = 0, isCopy = false) {
+  const editing = id ? connections.find(x => x.id === id) : null;
+  const conn = editing || { name: '', host: '', folder: SPECIAL[ui.filter] ? '' : ui.filter, tags: [], services: { sftp: true, vnc: true, ssh: true }, sshPort: 22, vncPort: 5900,
+    user: '', tunnel: true, auth: 'password', keyPath: '', notes: '', jump: '', ...prefill };
   const folderOpts = ['', ...Object.keys(folders).sort()].map(f => `<option value="${esc(f)}" ${f === conn.folder ? 'selected' : ''}>${f ? esc(f) : '(sem grupo)'}</option>`).join('');
-  modal(`<form class="dialog" style="width:540px" onsubmit="event.preventDefault();saveEditor(this,'${id || ''}')">
-    <div class="dh">${icon(id ? 'edit' : 'plus')} ${id ? 'Editar conexão' : 'Nova conexão'}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+  const hops = connections.filter(x => x.id !== id && (x.services.ssh || x.services.sftp) && !x.jump);
+  const jumpIsId = hops.some(x => x.id === conn.jump);
+  const jumpOpts = `<option value="">Nenhum</option>${hops.map(x => `<option value="${x.id}" ${conn.jump === x.id ? 'selected' : ''}>${esc(x.name)} (${esc(promptHost(x))})</option>`).join('')}
+    <option value="__other" ${conn.jump && !jumpIsId ? 'selected' : ''}>Outro: usuario@host:porta</option>`;
+  const keep = id ? 'em branco mantém a do cofre' : '';
+  const title = sessionId ? 'Salvar no catálogo' : isCopy ? 'Editar a cópia' : id ? 'Editar conexão' : 'Nova conexão';
+  modal(`<form class="dialog" style="width:560px" onsubmit="event.preventDefault();saveEditor(this,'${id || ''}',${sessionId})" onchange="editorSync(this)">
+    <div class="dh">${icon(id ? 'edit' : 'plus')} ${title}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db">
       <div class="form">
         <label>Nome</label><input class="field" name="name" required placeholder="PDV 301" value="${esc(conn.name)}" autofocus>
         <label>Host</label><input class="field mono" name="host" required placeholder="192.0.2.10 ou pdv301.loja" value="${esc(conn.host)}">
         <label>Grupo</label><select class="field" name="folder">${folderOpts}</select>
         <label>Tags</label><input class="field" name="tags" placeholder="separadas por vírgula" value="${esc(conn.tags.join(', '))}">
+        <label>Observações</label><textarea class="field" name="notes" data-new rows="2" placeholder="Ex.: balança na ttyS1; reiniciar só fora do pico">${esc(conn.notes)}</textarea>
       </div>
       <div><div class="weak" style="font-size:12px;margin-bottom:6px">Serviços</div>
         <div class="svc-pick">
           ${['sftp', 'vnc', 'ssh'].map(k => `<label><input type="checkbox" name="${k}" ${conn.services[k] ? 'checked' : ''}><span class="badge ${k}">${k.toUpperCase()}</span>${{ sftp: 'Arquivos', vnc: 'Tela', ssh: 'Terminal' }[k]}</label>`).join('')}
         </div>
       </div>
-      <div class="fieldset"><div class="legend">${icon('terminal', 's')} SSH <span style="text-transform:none;letter-spacing:0;font-weight:400">· terminal e SFTP usam a mesma conexão</span></div>
+      <fieldset class="fieldset" name="sshBlock"><div class="legend">${icon('terminal', 's')} SSH <span class="legend-note">· terminal e SFTP usam a mesma conexão</span><span class="legend-off">marque SFTP ou SSH para usar</span></div>
         <div class="form">
           <label>Porta</label><input class="field mono" name="sshPort" style="width:80px" value="${conn.sshPort}">
           <label>Usuário</label><input class="field" name="user" value="${esc(conn.user)}">
-          <label>Autenticação</label><div class="seg"><button type="button" class="on">Senha</button><button type="button">Chave</button><button type="button">Agent</button></div>
-          <label>Senha</label><input class="field" type="password" placeholder="${id ? 'em branco mantém a do cofre' : ''}">
+          <label>Autenticação</label><div><input type="hidden" name="auth" value="${conn.auth}"><div class="seg">${[['password', 'Senha'], ['key', 'Chave'], ['agent', 'Agent']].map(([m, l]) => `<button type="button" data-mode="${m}" onclick="this.form.auth.value='${m}';editorSync(this.form)">${l}</button>`).join('')}</div></div>
+          <label data-auth="password">Senha</label><input data-auth="password" class="field" type="password" placeholder="${keep}">
+          <label data-auth="key">Arquivo da chave</label><span data-auth="key" class="inline"><input class="field mono" name="keyPath" style="flex:1" placeholder="~/.ssh/id_ed25519" value="${esc(conn.keyPath)}"><button type="button" class="btn" onclick="toast('No app, abre o seletor de arquivos em ~/.ssh.','info')">Escolher…</button></span>
+          <label data-auth="key">Senha da chave</label><input data-auth="key" class="field" type="password" placeholder="${id ? keep : 'em branco se a chave não tiver senha'}">
+          <span data-auth="agent"></span><div data-auth="agent" class="note-box">Usa as chaves carregadas no ssh-agent do sistema (SSH_AUTH_SOCK). Nenhuma senha ou chave fica guardada no shellview.</div>
+          <label data-new>Via (jump host)</label><select class="field" name="jump" data-new>${jumpOpts}</select>
+          <span class="jump-other"></span><input class="field mono jump-other" name="jumpOther" placeholder="usuario@host:porta" value="${conn.jump && !jumpIsId ? esc(conn.jump) : ''}">
+          <span></span><div class="hint" id="jump-hint"></div>
         </div>
-      </div>
-      <div class="fieldset"><div class="legend">${icon('monitor', 's')} VNC</div>
+      </fieldset>
+      <fieldset class="fieldset" name="vncBlock"><div class="legend">${icon('monitor', 's')} VNC <span class="legend-off">marque VNC para usar</span></div>
         <div class="form">
           <label>Porta</label><input class="field mono" name="vncPort" style="width:80px" value="${conn.vncPort}">
-          <label>Senha</label><input class="field" type="password" placeholder="${id ? 'em branco mantém a do cofre' : ''}">
+          <label>Senha</label><input class="field" type="password" placeholder="${keep}">
           <span></span><label class="check"><input type="checkbox" name="tunnel" ${conn.tunnel ? 'checked' : ''}> Pelo túnel SSH</label>
+          <span></span><div class="hint" id="tunnel-hint"></div>
         </div>
-      </div>
+      </fieldset>
       <div class="weak" style="font-size:11px">${icon('lock', 's')} As senhas ficam no cofre do sistema, nunca no catálogo.</div>
     </div>
     <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>
   </form>`);
+  const f = document.querySelector('#layer form');
+  editorSync(f);
+  if (isCopy) f.name.select();
 }
-function saveEditor(f, id) {
+/* Serviço desmarcado desabilita o bloco dele; o túnel do VNC precisa da conexão SSH. */
+function editorSync(f) {
+  const sshOn = f.ssh.checked || f.sftp.checked;
+  f.sshBlock.disabled = !sshOn;
+  f.vncBlock.disabled = !f.vnc.checked;
+  f.tunnel.disabled = !sshOn;
+  const tunnelHint = document.getElementById('tunnel-hint');
+  tunnelHint.textContent = sshOn ? (f.jump.value ? 'A tela passa cifrada dentro da conexão SSH, pelo salto.' : 'A tela passa cifrada dentro da conexão SSH.') : 'Indisponível: o túnel usa a conexão SSH. Marque SFTP ou SSH.';
+  tunnelHint.classList.toggle('warn-text', !sshOn && f.vnc.checked);
+  f.querySelectorAll('[data-auth]').forEach(el => { el.hidden = el.dataset.auth !== f.auth.value; });
+  f.querySelectorAll('.seg [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === f.auth.value));
+  const other = f.jump.value === '__other';
+  f.querySelectorAll('.jump-other').forEach(el => { el.hidden = !other; });
+  const via = connections.find(x => x.id === f.jump.value);
+  document.getElementById('jump-hint').textContent = via ? `Credencial do salto: a de ${via.name}. SSH, SFTP e o túnel do VNC passam por ele.`
+    : other ? 'A senha do salto é pedida à parte ao conectar e fica no cofre.' : '';
+}
+function saveEditor(f, id, sessionId) {
   const services = { sftp: f.sftp.checked, vnc: f.vnc.checked, ssh: f.ssh.checked };
   if (!services.sftp && !services.vnc && !services.ssh) return toast('Marque ao menos um serviço.', 'warn');
+  const sshOn = services.ssh || services.sftp;
+  const jump = f.jump.value === '__other' ? f.jumpOther.value.trim() : f.jump.value;
+  if (sshOn && f.jump.value === '__other' && !parseQuick(jump)) return toast('Salto: use usuario@host:porta.', 'warn');
   const data = { name: f.name.value.trim(), host: f.host.value.trim(), folder: f.folder.value, tags: f.tags.value.split(',').map(t => t.trim()).filter(Boolean),
-    services, sshPort: +f.sshPort.value, vncPort: +f.vncPort.value, user: f.user.value.trim(), tunnel: f.tunnel.checked };
+    notes: f.notes.value.trim(), services, sshPort: +f.sshPort.value, vncPort: +f.vncPort.value, user: f.user.value.trim(),
+    auth: f.auth.value, keyPath: f.keyPath.value.trim(), jump: sshOn ? jump : '', tunnel: sshOn && services.vnc && f.tunnel.checked };
+  if (sessionId) {
+    const s = ui.sessions.find(x => x.id === sessionId);
+    Object.assign(s.conn, data, { id: 'n' + Date.now(), quick: false, fav: false });
+    connections.push(s.conn);
+    closeModal(); render();
+    return toast(`${data.name} salva no catálogo${data.folder ? ` em ${data.folder}` : ''}.`, 'ok');
+  }
   if (id) Object.assign(connections.find(x => x.id === id), data);
-  else { const conn = { id: 'n' + Date.now(), fav: false, last: null, ...data }; connections.push(conn); ui.selected = conn.id; }
+  else { const conn = { id: 'n' + Date.now(), fav: false, last: null, snap: null, ...data }; connections.push(conn); ui.selected = conn.id; }
   closeModal(); render(); toast('Conexão salva.', 'ok');
+}
+
+/* Importar do ~/.ssh/config: prévia, uma caixa por entrada, nada de senha. */
+const SSH_CONFIG = [
+  { alias: '*', note: 'ServerAliveInterval 30' },
+  { alias: 'bastiao-loja117', hostname: '192.0.2.5', user: 'suporte', port: 2222, identity: '~/.ssh/id_ed25519' },
+  { alias: 'backup-01', hostname: '198.51.100.50', user: 'backup', port: 22, identity: '~/.ssh/backup_ed25519' },
+  { alias: 'gw-escritorio', hostname: '198.51.100.1', user: 'admin', port: 2200 },
+  { alias: 'pdv305', hostname: '192.0.2.35', user: 'pdv', port: 22, jump: 'bastiao-loja117' },
+  { alias: 'relatorios', hostname: '198.51.100.60', user: 'suporte', port: 22, identity: '~/.ssh/id_ed25519', jump: 'admin@198.51.100.1:2200' },
+];
+function sshEntryStatus(e) {
+  if (/[*?]/.test(e.alias)) return 'Curinga: vale para vários hosts, não é uma máquina.';
+  const same = connections.find(x => x.hostname === e.alias || (x.host === e.hostname && x.sshPort === e.port));
+  return same ? `Já está no catálogo como ${same.name}.` : '';
+}
+function openSshImport() {
+  const groups = Object.keys(folders).sort();
+  modal(`<form class="dialog" style="width:820px" onsubmit="event.preventDefault();importSsh(this)" onchange="sshImportCount(this)">
+    <div class="dh">${icon('terminal')} Importar do ~/.ssh/config<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db">
+      <div class="weak" style="font-size:12px">Lido de <span class="mono">~/.ssh/config</span>. As conexões entram com SSH e SFTP marcados; senha nunca vem do arquivo.</div>
+      <div class="imp-table">
+        <span></span><span class="th">Host</span><span class="th">HostName</span><span class="th">User</span><span class="th">Port</span><span class="th">IdentityFile</span><span class="th">ProxyJump</span>
+        ${SSH_CONFIG.map((e, i) => {
+          const why = sshEntryStatus(e);
+          return `<input type="checkbox" name="e${i}" ${why ? 'disabled' : 'checked'} aria-label="Importar ${esc(e.alias)}">
+            <span class="mono strong">${esc(e.alias)}</span><span class="mono">${esc(e.hostname || '')}</span><span class="mono">${esc(e.user || '')}</span><span class="mono">${e.port || ''}</span><span class="mono weak">${esc(e.identity || '')}</span><span class="mono weak">${esc(e.jump || '')}</span>
+            ${why ? `<span></span><span class="skip">${esc(why)}</span>` : ''}`;
+        }).join('')}
+      </div>
+      <div class="form"><label>Grupo de destino</label><input class="field" name="group" list="group-list" value="Importadas do SSH"><datalist id="group-list">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
+    </div>
+    <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit" id="imp-go">Importar</button></div></form>`);
+  sshImportCount(document.querySelector('#layer form'));
+}
+function sshImportCount(f) {
+  const n = SSH_CONFIG.filter((_, i) => f[`e${i}`].checked && !f[`e${i}`].disabled).length;
+  const go = document.getElementById('imp-go');
+  go.textContent = `Importar ${n}`;
+  go.disabled = !n;
+}
+function importSsh(f) {
+  const picked = SSH_CONFIG.filter((_, i) => f[`e${i}`].checked && !f[`e${i}`].disabled);
+  const group = f.group.value.trim().replace(/^\/+|\/+$/g, '');
+  if (!picked.length) return;
+  const entry = remember(`importar ${picked.length} do ~/.ssh/config`);
+  if (group && !folders[group]) folders[group] = { color: 'cyan', open: true };
+  const ids = Object.fromEntries(picked.map(e => [e.alias, 'ssh-' + e.alias]));
+  for (const e of picked) {
+    const known = connections.find(x => x.hostname === e.jump);
+    connections.push({ id: ids[e.alias], name: e.alias, host: e.hostname, hostname: e.alias, folder: group, tags: [], fav: false, last: null, snap: null,
+      user: e.user || '', services: { sftp: true, vnc: false, ssh: true }, vncPort: 5900, sshPort: e.port || 22, tunnel: false,
+      auth: e.identity ? 'key' : 'agent', keyPath: e.identity || '', notes: 'Importada do ~/.ssh/config.', jump: !e.jump ? '' : known ? known.id : ids[e.jump] || e.jump });
+  }
+  closeModal();
+  ui.filter = group || 'none';
+  ui.view = 'catalog'; ui.active = null;
+  render();
+  toastUndo(`${picked.length} ${picked.length === 1 ? 'conexão importada' : 'conexões importadas'} para ${group || 'Sem grupo'}.`, entry);
 }
 let settingsPane = 'aparencia';
 const SHORTCUTS = [
