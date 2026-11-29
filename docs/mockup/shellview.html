@@ -146,7 +146,11 @@ svg.i.l { width: 20px; height: 20px; }
 select.field { padding-right: 4px; }
 .search { position: relative; display: flex; align-items: center; }
 .search svg { position: absolute; left: 9px; color: var(--text-weak); }
-.search .field { padding-left: 30px; width: 100%; }
+.search .field { padding-left: 30px; padding-right: 28px; width: 100%; }
+.search .clear { position: absolute; right: 4px; width: 22px; height: 22px; border: 0; border-radius: var(--r-s); background: transparent; color: var(--text-weak); display: grid; place-items: center; padding: 0; }
+.search .clear svg { position: static; }
+.search .clear:hover { background: var(--hover); color: var(--text-strong); }
+.content:focus { outline: none; }
 kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); border: 1px solid var(--border-strong); color: var(--text-weak); background: var(--surface); }
 .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-m); border: 1px solid var(--border); background: var(--bg); }
 .seg button { height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-s); background: transparent; color: var(--text-weak); display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
@@ -221,30 +225,48 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .group-title .line { flex: 1; height: 1px; background: var(--border); }
 .group-title .weak { font-weight: 400; font-family: var(--mono); font-size: 11px; }
 
-.rows { display: flex; flex-direction: column; gap: 2px; }
-.row { display: grid; grid-template-columns: 22px 4px 1fr auto auto; align-items: center; gap: 10px; height: 52px; padding: 0 10px; border-radius: var(--r-l); cursor: default; user-select: none; }
+.rows { display: flex; flex-direction: column; gap: 1px; }
+/* Lista compacta: uma linha por máquina, colunas fixas para selos e hora não andarem. */
+.row, .rows-head { display: grid; grid-template-columns: 22px minmax(140px, 1.4fr) minmax(130px, 1fr) minmax(100px, 1fr) 126px 84px 92px; align-items: center; gap: 10px; padding: 0 8px; }
+.flat .row, .rows-head.flat { grid-template-columns: 22px minmax(140px, 1.4fr) minmax(130px, 1fr) minmax(110px, 1fr) minmax(100px, 1fr) 126px 84px 92px; }
+.row { height: 32px; border-radius: var(--r-m); cursor: default; }
+.row > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .row:hover { background: var(--hover); }
 .row.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
-.row .lead { width: 4px; height: 26px; border-radius: 2px; }
-.row .title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.row .title b { color: var(--text-strong); font-size: 14px; font-weight: 600; white-space: nowrap; }
-.row .title .mono { font-size: 12px; color: var(--text-weak); }
-.row .meta { display: flex; gap: 10px; font-size: 11px; color: var(--text-weak); margin-top: 3px; }
+.rows-head { height: 26px; font-size: 11px; font-weight: 700; color: var(--text-weak); border-bottom: 1px solid var(--border); position: sticky; top: -12px; background: var(--bg); z-index: 2; margin: -2px 0 4px; }
+.row .c-name { display: flex; align-items: center; gap: 6px; }
+.row .c-name b { color: var(--text-strong); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.row .c-name svg { color: var(--text-weak); }
+.row .c-host { font-size: 12px; color: var(--text-weak); }
+.row .c-group { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.row .c-tags { display: flex; align-items: center; gap: 6px; }
 .row .svcs { display: flex; gap: 4px; }
-.row .when { font-size: 11px; color: var(--text-weak); width: 92px; text-align: right; }
+.row .when { font-size: 11px; color: var(--text-weak); text-align: right; }
+.row .c-act { display: flex; justify-content: flex-end; overflow: visible; }
 .star { width: 22px; height: 22px; border: 0; background: transparent; color: var(--text-weak); display: grid; place-items: center; border-radius: var(--r-s); padding: 0; }
 .star:hover { color: var(--warn); }
 .star.on { color: var(--warn); }
 .star.on svg { fill: currentColor; }
 .row .open-btn { visibility: hidden; }
 .row:hover .open-btn, .row.sel .open-btn { visibility: visible; }
-
+.group-title .chev { display: grid; color: var(--text-weak); margin-right: -4px; }
+.group-title.closed { margin-bottom: 4px; }
 
 .empty { text-align: center; padding: 60px 20px; color: var(--text-weak); }
 .empty b { display: block; color: var(--text-strong); font-size: 15px; margin-bottom: 4px; }
 
 /* Grade de miniaturas */
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; align-items: start; }
+.tiles.s { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+.tiles.l { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.tiles.s .tile .host, .tiles.s .no-snap small, .tiles.s .tile .age { display: none; }
+.tiles.s .tile .label { height: 24px; font-size: 11px; padding: 0 6px; }
+.tile.noscreen .thumb { aspect-ratio: auto; height: 52px; }
+.tiles.s .tile.noscreen .thumb { height: 34px; }
+.tile.noscreen .no-snap { flex-direction: row; gap: 8px; }
+.tile .tile-open { position: absolute; right: 6px; top: 6px; z-index: 2; display: none; }
+.tile:hover .tile-open, .tile.sel .tile-open { display: inline-flex; }
+.tiles.s .tile .tile-open { height: 20px; padding: 0 6px; font-size: 10px; right: 4px; top: 4px; }
 .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-l); overflow: hidden; cursor: pointer; }
 .tile:hover { border-color: var(--accent); }
 .tile .thumb { aspect-ratio: 4 / 3; background: #000; position: relative; overflow: hidden; }
@@ -256,7 +278,9 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .tile .label .star { margin-left: -4px; }
 .tile .label .age { margin-left: auto; padding-left: 6px; font-size: 11px; color: var(--text-weak); white-space: nowrap; flex: none; }
 .tile .host { display: flex; align-items: center; gap: 6px; padding: 0 8px 7px 30px; margin-top: -4px; font-size: 11px; color: var(--text-weak); white-space: nowrap; overflow: hidden; }
-.tile .host .mono { overflow: hidden; text-overflow: ellipsis; }
+.tile .host .mono { flex: none; }
+.tile .host .via, .row .via { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; display: inline-block; line-height: 14px; }
+.tile .host .via svg, .row .via svg { vertical-align: -2px; margin-right: 2px; }
 .tile .no-snap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: var(--raised); color: var(--text-weak); font-size: 12px; text-align: center; padding: 12px; }
 .tile .no-snap small { font-size: 11px; }
 .tile .veil { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; text-align: center; padding: 12px; }
@@ -521,6 +545,7 @@ body.show-new [data-new]::after { content: "novo"; position: absolute; transform
   <footer class="statusbar">
     <span id="sb-left"></span>
     <span class="sp"></span>
+    <span id="sb-hint" data-new></span>
     <button class="btn ghost sm" onclick="document.body.classList.toggle('show-new')">Mostrar o que é novo</button>
   </footer>
 </div>
@@ -810,7 +835,7 @@ function toggleSidebar() {
   document.getElementById('app').classList.toggle('collapsed', !ui.sidebar);
   document.getElementById('sidebar-btn').title = ui.sidebar ? 'Recolher o menu (Ctrl+B)' : 'Expandir o menu (Ctrl+B)';
 }
-function setFilter(f) { ui.filter = f; ui.view = 'catalog'; ui.active = null; render(); }
+function setFilter(f) { ui.filter = f; ui.selected = null; ui.view = 'catalog'; ui.active = null; render(); }
 
 /* Abas */
 function renderTabs() {
@@ -835,7 +860,8 @@ function renderCatalog() {
   const view = document.getElementById('view');
   view.innerHTML = `
     <div class="toolbar">
-      <div class="search" style="width:340px">${icon('search')}<input class="field" id="q" placeholder="Buscar por nome, host, grupo ou tag" value="${esc(ui.query)}" oninput="ui.query=this.value;renderCatalogBody()"></div>
+      <div class="search" style="width:340px">${icon('search')}<input class="field" id="q" placeholder="Buscar por nome, host, grupo ou tag" value="${esc(ui.query)}" spellcheck="false" oninput="searchInput(this.value)" onkeydown="searchKey(event)">
+        <button class="clear" id="q-clear" data-new title="Limpar a busca (Esc)" ${ui.query ? '' : 'hidden'} onclick="clearSearch();document.getElementById('q').focus()">${icon('x', 's')}</button></div>
       <kbd title="Foco na busca">Ctrl+K</kbd>
       <span class="sp"></span>
       <form class="quick" data-new onsubmit="event.preventDefault();quickConnect(this.h.value)">
@@ -848,22 +874,34 @@ function renderCatalog() {
     <div class="subbar">
       <div class="crumb">${swatch}${crumb}<span class="weak mono" id="shown"></span></div>
       <span style="flex:1"></span>
+      ${sizeSwitch()}
       ${viewSwitch()}
     </div>
-    <div class="content" id="catalog-body"></div>`;
+    <div class="content" id="catalog-body" tabindex="-1"></div>`;
   renderCatalogBody();
 }
+/* Trocar Grade/Lista não mexe em nada da barra: o tamanho só some, sem liberar o espaço. */
 function setHome(mode) {
   if (ui.home === mode) return;
   ui.home = mode;
-  const sub = document.querySelector('.subbar');
-  sub.querySelectorAll('.seg button').forEach((b, i) => b.classList.toggle('on', (i === 0) === (mode === 'grid')));
+  document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  document.getElementById('size-seg').style.visibility = mode === 'grid' ? 'visible' : 'hidden';
+  renderCatalogBody();
+}
+function sizeSwitch() {
+  return `<div class="seg" id="size-seg" data-new title="Tamanho das miniaturas" style="visibility:${ui.home === 'grid' ? 'visible' : 'hidden'}">
+    ${[['s', 'P', 'Pequenas'], ['m', 'M', 'Médias'], ['l', 'G', 'Grandes']].map(([k, l, t]) => `<button data-size="${k}" class="${prefs.tileSize === k ? 'on' : ''}" title="Miniaturas ${t.toLowerCase()}" onclick="setTileSize('${k}')">${l}</button>`).join('')}</div>`;
+}
+function setTileSize(size) {
+  prefs.tileSize = size;
+  savePrefs();
+  document.querySelectorAll('#size-seg button').forEach(b => b.classList.toggle('on', b.dataset.size === size));
   renderCatalogBody();
 }
 function viewSwitch() {
-  return `<div class="seg" title="Grade com a última tela de cada conexão, ou lista compacta">
-    <button class="${ui.home === 'grid' ? 'on' : ''}" onclick="setHome('grid')">${icon('grid', 's')} Grade</button>
-    <button class="${ui.home === 'list' ? 'on' : ''}" onclick="setHome('list')">${icon('list', 's')} Lista</button></div>`;
+  return `<div class="seg" id="view-seg" title="Grade com a última tela de cada conexão, ou lista compacta">
+    <button data-mode="grid" class="${ui.home === 'grid' ? 'on' : ''}" onclick="setHome('grid')">${icon('grid', 's')} Grade</button>
+    <button data-mode="list" class="${ui.home === 'list' ? 'on' : ''}" onclick="setHome('list')">${icon('list', 's')} Lista</button></div>`;
 }
 function renderCatalogBody() {
   const list = visibleConnections();
@@ -880,11 +918,17 @@ function renderCatalogBody() {
     const order = [...groups.keys()].sort((a, b) => (a === '') - (b === '') || (a < b ? -1 : 1));
     order.forEach(k => { const v = groups.get(k); groups.delete(k); groups.set(k, v); });
   }
-  body.innerHTML = [...groups].map(([folder, items]) => {
+  const flat = groups.has(null);
+  const listHead = ui.home === 'list' ? `<div class="rows-head ${flat ? 'flat' : ''}"><span></span><span>Nome</span><span>Host</span>${flat ? '<span>Grupo</span>' : ''}<span>Tags</span><span>Serviços</span><span style="text-align:right">Último acesso</span><span></span></div>` : '';
+  body.innerHTML = listHead + [...groups].map(([folder, items]) => {
     const label = folder === '' ? 'Sem grupo' : folder;
-    const color = folder === '' ? 'var(--text-weak)' : folderColor(folder);
-    const head = folder === null ? '' : `<div class="group-title" ondragover="dragOver(event,'${esc(folder)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(folder)}')"><span class="dot" style="background:${color}"></span>${esc(label)}<span class="weak">${items.length}</span><span class="line"></span></div>`;
-    const inner = ui.home === 'grid' ? `<div class="tiles">${items.map(tileHtml).join('')}</div>` : `<div class="rows">${items.map(rowHtml).join('')}</div>`;
+    const color = folder ? folderColor(folder) : 'var(--text-weak)';
+    const closed = folder !== null && prefs.collapsed.includes(folder);
+    const head = folder === null ? '' : `<div class="group-title ${closed ? 'closed' : ''}" data-new title="${closed ? 'Mostrar' : 'Recolher'} a seção" onclick="toggleSection('${esc(folder)}')" ${folder ? `oncontextmenu="folderMenu(event,'${esc(folder)}')"` : ''}
+        ondragover="dragOver(event,'${esc(folder)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(folder)}')">
+      <span class="chev">${icon(closed ? 'right' : 'down', 's')}</span><span class="dot" style="background:${color}"></span>${esc(label)}<span class="weak">${items.length}</span><span class="line"></span></div>`;
+    if (closed) return head;
+    const inner = ui.home === 'grid' ? `<div class="tiles ${prefs.tileSize}">${items.map(tileHtml).join('')}</div>` : `<div class="rows ${flat ? 'flat' : ''}">${items.map(x => rowHtml(x, flat)).join('')}</div>`;
     return head + inner;
   }).join('');
   if (ui.home === 'grid') fitTiles();
@@ -892,24 +936,95 @@ function renderCatalogBody() {
   tilesObserver.observe(body);
 }
 const tilesObserver = new ResizeObserver(() => { if (ui.view === 'catalog' && ui.home === 'grid') fitTiles(); });
+function toggleSection(folder) {
+  prefs.collapsed = prefs.collapsed.includes(folder) ? prefs.collapsed.filter(x => x !== folder) : [...prefs.collapsed, folder];
+  savePrefs();
+  renderCatalogBody();
+}
+
+/* Busca e teclado no catálogo: clique seleciona; duplo clique ou Enter abre. */
+function searchInput(value) {
+  ui.query = value;
+  document.getElementById('q-clear').hidden = !value;
+  renderCatalogBody();
+  const first = catalogItems()[0];
+  setSelected(value && first ? first.dataset.id : visibleConnections().some(x => x.id === ui.selected) ? ui.selected : null);
+}
+function clearSearch() {
+  ui.query = '';
+  const q = document.getElementById('q');
+  if (q) q.value = '';
+  document.getElementById('q-clear').hidden = true;
+  renderCatalogBody();
+}
+function searchKey(e) {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (e.key === 'ArrowDown') { moveSel('ArrowDown'); document.getElementById('catalog-body').focus({ preventScroll: true }); }
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    openSelected();
+  } else if (e.key === 'Escape') {
+    e.preventDefault(); e.stopPropagation();
+    if (ui.query) clearSearch(); else e.target.blur();
+  }
+}
+function catalogItems() { return [...document.querySelectorAll('#catalog-body [data-id]')]; }
+function setSelected(id) {
+  ui.selected = id;
+  catalogItems().forEach(el => el.classList.toggle('sel', el.dataset.id === id));
+}
+function openSelected() {
+  const items = catalogItems();
+  const target = items.find(el => el.dataset.id === ui.selected) || items[0];
+  if (target) openConnection(target.dataset.id);
+}
+/* Lista anda em 1D; na grade, cima e baixo vão para a miniatura mais próxima da linha vizinha. */
+function moveSel(key) {
+  const items = catalogItems();
+  if (!items.length) return;
+  const cur = items.find(el => el.dataset.id === ui.selected);
+  let next;
+  if (!cur) next = items[0];
+  else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    if (ui.home === 'list') return;
+    next = items[items.indexOf(cur) + (key === 'ArrowRight' ? 1 : -1)];
+  } else if (ui.home === 'list') {
+    next = items[items.indexOf(cur) + (key === 'ArrowDown' ? 1 : -1)];
+  } else {
+    const r = cur.getBoundingClientRect(), cx = r.left + r.width / 2;
+    const tops = items.map(el => el.getBoundingClientRect().top).filter(t => key === 'ArrowDown' ? t > r.top + 4 : t < r.top - 4);
+    if (tops.length) {
+      const rowTop = key === 'ArrowDown' ? Math.min(...tops) : Math.max(...tops);
+      const row = items.filter(el => Math.abs(el.getBoundingClientRect().top - rowTop) < 4);
+      next = row.sort((a, b) => Math.abs(a.getBoundingClientRect().left + a.offsetWidth / 2 - cx) - Math.abs(b.getBoundingClientRect().left + b.offsetWidth / 2 - cx))[0];
+    }
+  }
+  if (!next && key === 'ArrowUp') return document.getElementById('q')?.focus();
+  if (!next) return;
+  setSelected(next.dataset.id);
+  next.scrollIntoView({ block: 'nearest' });
+}
+function openShortcuts() {
+  modal(`<div class="dialog" style="width:560px"><div class="dh">${icon('keyboard')} Atalhos de teclado<button class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db">${shortcutTable()}</div></div>`);
+}
 function svcBadges(conn) {
   return ['sftp', 'vnc', 'ssh'].map(s => `<span class="badge ${s} ${conn.services[s] ? '' : 'off'}">${s.toUpperCase()}</span>`).join('');
 }
 function openSessionOf(conn) { return ui.sessions.find(s => s.conn.id === conn.id); }
-function rowHtml(conn) {
+function rowHtml(conn, flat) {
   const open = openSessionOf(conn);
-  return `<div class="row ${ui.selected === conn.id ? 'sel' : ''}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()" onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')">
+  return `<div class="row ${ui.selected === conn.id ? 'sel' : ''}" data-id="${conn.id}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
+      onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" ${conn.notes ? `title="${esc(conn.notes)}"` : ''}>
     <button class="star ${conn.fav ? 'on' : ''}" data-new title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
-    <span class="lead" data-new style="background:${folderColor(conn.folder)}"></span>
-    <div style="min-width:0">
-      <div class="title"><b>${esc(conn.name)}</b><span class="mono">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span>${open ? '<span class="chip" data-new><span class="dot ok"></span>aberta</span>' : ''}</div>
-      <div class="meta">${ui.filter === 'recent' ? `<span>${esc(conn.folder)}</span>` : ''}${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>
-    </div>
-    <div class="svcs">${svcBadges(conn)}</div>
-    <div style="display:flex;align-items:center;gap:8px">
-      <span class="when" data-new>${ago(conn.last)}</span>
-      <button class="btn sm open-btn ${open ? '' : 'primary'}" onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button>
-    </div>
+    <span class="c-name">${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>${conn.notes ? icon('info', 's') : ''}</span>
+    <span class="mono c-host">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span>
+    ${flat ? `<span class="c-group"><span class="dot" style="background:${conn.folder ? folderColor(conn.folder) : 'var(--text-weak)'}"></span>${esc(conn.folder || 'Sem grupo')}</span>` : ''}
+    <span class="c-tags">${viaBadge(conn)}${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span>
+    <span class="svcs">${svcBadges(conn)}</span>
+    <span class="when" data-new>${ago(conn.last)}</span>
+    <span class="c-act"><button class="btn sm open-btn ${open ? '' : 'primary'}" onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></span>
   </div>`;
 }
 /* Arrastar conexões e grupos para um grupo; soltar em "Grupos" tira do grupo. */
@@ -964,7 +1079,7 @@ function renamePath(path, dest) {
   prefs.collapsed = prefs.collapsed.map(rename);
   savePrefs();
 }
-function select(id) { ui.selected = id; renderCatalogBody(); }
+function select(id) { setSelected(id); }
 function toggleFav(id) {
   const conn = connections.find(x => x.id === id);
   conn.fav = !conn.fav;
@@ -978,15 +1093,15 @@ function tileHtml(conn) {
   const open = openSessionOf(conn);
   let thumb;
   if (!conn.services.vnc) {
-    thumb = `<div class="no-snap">${icon('terminal', 'l')}<span>Sem tela</span><small>Conexão só de terminal e arquivos</small></div>`;
+    thumb = `<div class="no-snap">${icon('terminal')}<span>Sem tela</span><small>só terminal e arquivos</small></div>`;
   } else if (conn.snap) {
     thumb = screenHtml(conn);
   } else {
     thumb = `<div class="no-snap">${icon('monitor', 'l')}<span>Sem imagem ainda</span><small>Fica guardada ao fechar a sessão</small></div>`;
   }
-  return `<div class="tile ${ui.selected === conn.id ? 'sel' : ''}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
-      onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" ${conn.notes ? `title="${esc(conn.notes)}"` : ''}>
-    <div class="thumb">${thumb}</div>
+  return `<div class="tile ${ui.selected === conn.id ? 'sel' : ''} ${conn.services.vnc ? '' : 'noscreen'}" data-id="${conn.id}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
+      onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" title="${esc(conn.host)} · ${open ? 'sessão aberta' : ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
+    <div class="thumb">${thumb}<button class="btn sm tile-open ${open ? '' : 'primary'}" data-new onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></div>
     <div class="label">
       <button class="star ${conn.fav ? 'on' : ''}" title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
       ${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>
@@ -1066,6 +1181,7 @@ function applyOnly(s, only) {
 function openConnection(id, only) {
   const conn = connections.find(x => x.id === id);
   if (!conn) return;
+  ui.query = '';
   const open = openSessionOf(conn);
   if (open) { applyOnly(open, only); return activate(open.id); }
   openMany([id], only);
@@ -1836,7 +1952,8 @@ function folderMenu(e, path) {
   const why = [n ? `${n} ${n === 1 ? 'conexão' : 'conexões'}` : '', subs ? `${subs} ${subs === 1 ? 'subgrupo' : 'subgrupos'}` : ''].filter(Boolean).join(' e ');
   showMenu(e, `
     <div class="mh">${esc(path)}</div>
-    <button onclick="newFolder('${esc(path)}')">${icon('plus', 's')} Novo subgrupo</button>
+    <button data-new ${n ? '' : 'disabled'} onclick="openMany(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('layers', 's')} Abrir todas (${n})</button>
+    <hr><button onclick="newFolder('${esc(path)}')">${icon('plus', 's')} Novo subgrupo</button>
     <button onclick="startRenameGroup('${esc(path)}')">${icon('edit', 's')} Renomear<span class="sp"></span><kbd>F2</kbd></button>
     <div class="mh" data-new>Cor</div>
     <div class="swatches">${FOLDER_COLORS.map(cl => `<button class="${folders[path].color === cl ? 'on' : ''}" style="background:var(--c-${cl})" title="${cl}" onclick="folders['${esc(path)}'].color='${cl}';render()"></button>`).join('')}</div>
@@ -1849,7 +1966,7 @@ function fsMenu(e, path, isDir) {
   showMenu(e, `<div class="mh">${esc(name)}</div>
     ${isDir ? `<button onclick="fsSetRoot('${p}')">${icon('folder', 's')} Abrir como raiz</button><button onclick="uploadDialog('${p}')">${icon('upload', 's')} Enviar para esta pasta…</button><button onclick="fsNewFolder('${p}')">${icon('plus', 's')} Nova pasta…</button>`
             : `${isEditable(name) ? `<button onclick="toast('Abrindo ${esc(name)} no editor local. Salvar reenvia ao servidor.','info')">${icon('edit', 's')} Abrir no editor local</button>` : ''}<button onclick="fsDownload('${p}')">${icon('download', 's')} Baixar</button>`}
-    <button onclick="fsRename('${p}')">${icon('edit', 's')} Renomear</button>
+    <button onclick="fsRename('${p}')">${icon('edit', 's')} Renomear<span class="sp"></span><kbd>F2</kbd></button>
     <button onclick="permDialog('${p}')">${icon('key', 's')} Permissões e dono…</button>
     <button onclick="toast('Caminho copiado: ${p}','ok')">${icon('copy', 's')} Copiar caminho</button>
     <hr><button class="danger" onclick="confirmFsDelete('${p}')">${icon('trash', 's')} Excluir…</button>
@@ -2232,21 +2349,49 @@ function toast(text, kind = 'info', action) {
 
 /* Teclado */
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && ui.fullscreen && !document.getElementById('menu')) { e.preventDefault(); return toggleFull(); }
-  if (e.key === 'Escape') { closeModal(); closeMenu(); }
-  if (e.key === 'F11') { e.preventDefault(); toggleFull(); }
-  if (e.key === 'F8') { e.preventDefault(); grab(false); }
-  if (e.ctrlKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); }
-  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'f' && ui.view === 'session') { e.preventDefault(); openFind(); }
-  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (ui.view !== 'catalog') goHome(); document.getElementById('q')?.focus(); }
-  if (e.ctrlKey && e.key === 'Tab' && ui.sessions.length) {
+  const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+  const typing = !!e.target.closest?.('input, textarea, select');
+  const modalOpen = !!document.querySelector('#layer .veil-modal');
+  if (k === 'Escape') {
+    if (document.getElementById('menu')) return closeMenu();
+    if (modalOpen) return closeModal();
+    if (ui.fullscreen) { e.preventDefault(); return toggleFull(); }
+    return;
+  }
+  if (modalOpen) return;
+  if (k === 'F1') { e.preventDefault(); return openShortcuts(); }
+  if (k === 'F11') { e.preventDefault(); return toggleFull(); }
+  if (k === prefs.releaseKey) { e.preventDefault(); return grab(false); }
+  if (ctrl && e.shiftKey && k.toLowerCase() === 'f') { if (ui.view === 'session') { e.preventDefault(); openFind(); } return; }
+  if (ctrl && k === 'Tab' && ui.sessions.length) {
     e.preventDefault();
     const i = ui.sessions.findIndex(s => s.id === ui.active);
-    activate(ui.sessions[(i + 1 + ui.sessions.length) % ui.sessions.length].id);
+    return activate(ui.sessions[(i + 1 + ui.sessions.length) % ui.sessions.length].id);
   }
-  if (ui.view === 'catalog' && document.activeElement?.tagName !== 'INPUT' && ui.selected && e.key === 'Enter') openConnection(ui.selected);
+  if (ctrl && !e.shiftKey && !e.altKey) {
+    const key = k.toLowerCase();
+    if (key === 'b') { e.preventDefault(); return toggleSidebar(); }
+    if (key === 'k') { e.preventDefault(); if (ui.view !== 'catalog') goHome(); return document.getElementById('q')?.focus(); }
+    if (key === 't' || key === 'n') { e.preventDefault(); return openEditor(); }
+    if (key === 'w') { if (ui.view === 'session' && current()) { e.preventDefault(); closeSession(ui.active); } return; }
+    if (/^[1-9]$/.test(k)) { e.preventDefault(); const s = ui.sessions[+k - 1]; if (s) activate(s.id); return; }
+    if (key === 'z' && !typing) { e.preventDefault(); return undo(); }
+  }
+  if (typing || ctrl || e.altKey) return;
+  if (ui.view === 'session') {
+    const s = current();
+    if (k === 'F2' && s?.sftp.sel && !s.min.sftp) { e.preventDefault(); fsRename(s.sftp.sel); }
+    return;
+  }
+  if (k.startsWith('Arrow')) { e.preventDefault(); return moveSel(k); }
+  if (k === 'Enter' && ui.selected) { e.preventDefault(); return openSelected(); }
+  if (k === 'F2') {
+    e.preventDefault();
+    if (ui.selected) return openEditor(ui.selected);
+    if (!SPECIAL[ui.filter]) return startRenameGroup(ui.filter);
+  }
+  if (k === 'Delete' && ui.selected) { e.preventDefault(); return confirmDelete(ui.selected); }
 });
-
 
 /* Progresso: cada sessão anda com a própria fila. */
 setInterval(() => {
@@ -2269,6 +2414,8 @@ function render() {
   if (ui.view === 'session' && current()) renderSession();
   else renderCatalog();
   const n = ui.sessions.length;
+  document.getElementById('sb-hint').textContent = ui.view === 'catalog'
+    ? 'Clique seleciona · duplo clique ou Enter abre · F1 atalhos' : 'Ctrl+W fecha a aba · F1 atalhos';
   document.getElementById('sb-left').textContent = `${connections.length} conexões · ${n ? `${n} ${n === 1 ? 'sessão aberta' : 'sessões abertas'}` : 'nenhuma sessão aberta'}`;
   document.querySelectorAll('[data-icon]').forEach(b => { b.innerHTML = icon(b.dataset.icon) + (b.dataset.label ? `<span class="label">${b.dataset.label}</span>` : ''); });
 }
