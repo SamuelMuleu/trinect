@@ -312,6 +312,24 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .team-head svg { flex: none; }
 .miss-key { color: var(--warn); display: inline-grid; flex: none; }
 .team-src { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-m); font-size: 12px; }
+/* Mural: várias telas ao vivo, só quando o técnico pede. */
+.wall-head { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 44px; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; font-size: 12px; white-space: nowrap; }
+.wall-head b { color: var(--text-strong); font-size: 14px; }
+.wall-head .sp { flex: 1; }
+.wall-grid { flex: 1; min-height: 0; display: grid; gap: 6px; padding: 6px; background: var(--bg); }
+.wall-grid.focus { grid-template-columns: 1fr 220px; grid-auto-rows: 1fr; }
+.wall-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
+.wall-side .wcell { flex: none; height: 170px; }
+.wcell { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: var(--r-m); background: var(--surface); overflow: hidden; }
+.wcell:hover { border-color: var(--accent-line); }
+.wcell .wh { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 8px; font-size: 12px; border-bottom: 1px solid var(--border); flex: none; }
+.wcell .wh b { color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wcell .wh .st { color: var(--text-weak); font-size: 11px; white-space: nowrap; }
+.wcell .wh .sp { flex: 1; }
+.wcell .wv { flex: 1; min-height: 0; background: #000; position: relative; overflow: hidden; display: grid; place-items: center; cursor: zoom-in; }
+.wcell .wv .wframe { position: relative; }
+.wcell .wv .wframe > .screen { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.wcell .wv .msg { color: #ddd; font-size: 12px; text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .tile .veil { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; text-align: center; padding: 12px; }
 
 /* Sessão */
@@ -761,6 +779,7 @@ const ui = {
   sessions: [],
   sidebar: true,
   fullscreen: false,        // tela cheia do VNC: esconde tudo menos a imagem
+  wall: null,               // { ids, rate, focus, state }: o mural, só existe quando o técnico pede
   editGroup: null,          // { mode: 'new', parent } | { mode: 'rename', path }: edição inline na lateral
   knownHosts: new Set(['192.0.2.31', '192.0.2.141', '198.51.100.20']),
   noAsk: new Set(),         // conexões em que "Desconectar" não pergunta mais, até fechar o shellview
@@ -929,7 +948,7 @@ function renderNav() {
     ['recent', 'clock', 'Recentes', recentConnections().length, true],
   ];
   document.getElementById('nav').innerHTML = items.map(([id, ic, label, n, isNew]) =>
-    `<button class="nav-item ${ui.view !== 'session' && ui.filter === id ? 'on' : ''}" ${isNew ? 'data-new' : ''} title="${label}" onclick="setFilter('${id}')">
+    `<button class="nav-item ${ui.view === 'catalog' && ui.filter === id ? 'on' : ''}" ${isNew ? 'data-new' : ''} title="${label}" onclick="setFilter('${id}')">
        ${icon(ic)}<span>${label}</span><span class="count">${n}</span></button>`).join('');
 }
 function renderTree() {
@@ -943,7 +962,7 @@ function renderTree() {
     if (parent && !isOpenChain(parent)) continue;
     const hasChildren = paths.some(p => p.startsWith(path + '/'));
     const n = connections.filter(x => inFolder(x, path)).length;
-    const on = ui.view !== 'session' && ui.filter === path;
+    const on = ui.view === 'catalog' && ui.filter === path;
     const name = parts[parts.length - 1];
     const renaming = ed?.mode === 'rename' && ed.path === path;
     html.push(`<div class="folder-row ${on ? 'on' : ''}" style="padding-left:${(parts.length - 1) * 14}px" draggable="${!renaming}" data-new title="Duplo clique ou F2 renomeia"
@@ -956,7 +975,7 @@ function renderTree() {
   }
   if (ed?.mode === 'new' && !ed.parent) html.push(newRow(0));
   const loose = connections.filter(x => !x.folder).length;
-  if (loose) html.push(`<div class="folder-row none ${ui.view !== 'session' && ui.filter === 'none' ? 'on' : ''}" data-new title="Conexões fora de qualquer grupo"
+  if (loose) html.push(`<div class="folder-row none ${ui.view === 'catalog' && ui.filter === 'none' ? 'on' : ''}" data-new title="Conexões fora de qualquer grupo"
       ondragover="dragOver(event,'')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'')" onclick="setFilter('none')">
     <span class="chev"></span><span class="swatch"></span><span>Sem grupo</span><span class="count">${loose}</span></div>`);
   for (const t of teams) html.push(teamTree(t));
@@ -971,7 +990,7 @@ function teamTree(t) {
       <span class="when" title="Última sincronização">${syncing ? 'sincronizando…' : hm(t.synced)}</span>
       <button class="btn ghost sm icon" title="Sincronizar agora" ${syncing ? 'disabled' : ''} onclick="syncTeam('${t.id}')">${icon('refresh', 's')}</button></div>`
     + groups.map(path => {
-      const n = connections.filter(x => inFolder(x, path)).length, on = ui.view !== 'session' && ui.filter === path;
+      const n = connections.filter(x => inFolder(x, path)).length, on = ui.view === 'catalog' && ui.filter === path;
       return `<div class="folder-row ${on ? 'on' : ''}" style="padding-left:14px" title="${t.mode === 'ro' ? 'Somente leitura: vem do catálogo da equipe' : 'Catálogo da equipe: mudanças vão para todos ao sincronizar'}"
           onclick="setFilter('${esc(path)}')" oncontextmenu="folderMenu(event,'${esc(path)}')">
         <span class="swatch" style="background:${folderColor(path)}"></span><span>${esc(path.split('/').slice(1).join('/'))}</span>${t.mode === 'ro' ? `<span class="weak" style="display:grid">${icon('lock', 's')}</span>` : ''}<span class="count">${n}</span></div>`;
@@ -1075,15 +1094,17 @@ function setFilter(f) { closeMenu(); ui.filter = f; ui.selected = null; ui.view 
 
 /* Abas */
 function renderTabs() {
-  const home = `<div class="tab ${ui.view !== 'session' ? 'on' : ''}" onclick="goHome()">${icon('home', 's')}<span class="title">Catálogo</span></div>`;
+  const home = `<div class="tab ${ui.view === 'catalog' ? 'on' : ''}" onclick="goHome()">${icon('home', 's')}<span class="title">Catálogo</span></div>`;
   const tabs = ui.sessions.map((s, i) => {
     const dot = s.state === 'connecting' || s.lost ? 'warn pulse' : 'ok';
     return `<div class="tab ${ui.view === 'session' && ui.active === s.id ? 'on' : ''}" data-new onclick="activate(${s.id})" onauxclick="if(event.button===1)closeSession(${s.id})" oncontextmenu="tabMenu(event,${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)}${i < 9 ? ` · Ctrl+${i + 1}` : ''}">
       <span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span>
       <button class="close" title="Desconectar" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button></div>`;
   }).join('');
+  const wall = ui.wall ? `<div class="tab ${ui.view === 'wall' ? 'on' : ''}" data-new onclick="showWall()" title="Mural: ${ui.wall.ids.length} telas ao vivo, ${ui.wall.ids.length} conexões abertas">${icon('grid', 's')}<span class="title">Mural · ${ui.wall.ids.length}</span>
+      <button class="close" title="Fechar o mural e desconectar as ${ui.wall.ids.length} telas" onclick="event.stopPropagation();closeWall()">${icon('x', 's')}</button></div>` : '';
   const add = ui.sessions.length ? `<button class="btn ghost sm icon tab-add" title="Nova sessão: volta ao catálogo" onclick="goHome()">${icon('plus', 's')}</button>` : '';
-  document.getElementById('tabs').innerHTML = home + tabs + add;
+  document.getElementById('tabs').innerHTML = home + wall + tabs + add;
 }
 function goHome() { closeMenu(); ui.view = 'catalog'; ui.active = null; render(); }
 
@@ -1260,6 +1281,7 @@ function renderBatch() {
 }
 /* Outras ações em lote (mural, verificar estado) entram aqui. */
 const BATCH_EXTRA = [
+  list => list.some(x => x.services.vnc) ? `<button class="btn sm" title="Acompanhar as telas ao vivo, até ${WALL_MAX}" onclick="askWall([...ui.picked])">${icon('grid', 's')} Abrir no mural</button>` : '',
   list => { const g = list[0].folder; return g && list.every(x => x.folder === g) ? `<button class="btn sm" title="Verifica o grupo ${esc(g)} inteiro" ${ui.checking ? 'disabled' : ''} onclick="checkGroup('${esc(g)}')">${icon('refresh', 's')} Verificar estado</button>` : ''; },
 ];
 function batchMoveMenu(e) {
@@ -1459,6 +1481,115 @@ function fitTiles() {
     const s = t.querySelector('.screen');
     if (s) s.style.transform = `scale(${t.clientWidth / 800})`;
   });
+}
+
+/* Mural: cada tela é uma conexão VNC só de leitura a poucos quadros por segundo. Fechar o mural desconecta tudo. */
+const WALL_MAX = 9, WALL_RATES = [0.5, 1, 2, 5], FRAME_KB = 25;
+const WALL_DOWN = new Set(['pdv303', 'pdv501']);
+function askWall(ids) {
+  closeMenu();
+  const vnc = ids.map(id => connections.find(x => x.id === id)).filter(x => x && x.services.vnc && !ui.wall?.ids.includes(x.id));
+  const room = WALL_MAX - (ui.wall?.ids.length || 0);
+  if (!vnc.length) return toast(ui.wall ? 'Essas telas já estão no mural.' : 'Nenhuma das escolhidas tem tela (VNC).', 'warn');
+  const skipped = ids.length - vnc.length;
+  modal(`<form class="dialog" style="width:500px" data-new onsubmit="event.preventDefault();startWall(this)" onchange="wallCost(this)">
+    <div class="dh">${icon('grid')} ${ui.wall ? 'Adicionar ao mural' : 'Abrir no mural'}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db"><div class="weak" style="font-size:12px">Cada tela marcada abre uma conexão VNC ao vivo, só para olhar. Tudo desconecta ao fechar o mural. ${ui.wall ? `Cabem mais ${room} (limite de ${WALL_MAX}).` : `O mural mostra até ${WALL_MAX} telas.`}</div>
+      <div class="pick-list" style="max-height:240px;overflow-y:auto">${vnc.map((x, i) => `<label class="check"><input type="checkbox" name="w" value="${x.id}" ${i < room ? 'checked' : ''}> <b class="strong">${esc(x.name)}</b><span class="sp"></span><span class="mono weak">${esc(x.host)}</span></label>`).join('')}</div>
+      ${skipped ? `<div class="weak" style="font-size:12px">${skipped} sem tela (só SSH) ou já no mural ficaram de fora.</div>` : ''}
+      ${ui.wall ? '' : `<div class="form"><label>Taxa</label><select class="field" name="rate" style="width:160px">${WALL_RATES.map(r => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${String(r).replace('.', ',')} quadro/s</option>`).join('')}</select></div>`}
+      <div class="note-box" id="wall-cost"></div></div>
+    <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit" id="wall-go">Abrir</button></div></form>`);
+  wallCost(document.querySelector('#layer form'));
+}
+function wallCost(f) {
+  const n = f.querySelectorAll('input[name=w]:checked').length, total = n + (ui.wall?.ids.length || 0);
+  const rate = f.rate ? +f.rate.value : ui.wall.rate;
+  const over = total > WALL_MAX;
+  document.getElementById('wall-cost').innerHTML = over ? `<span style="color:var(--warn)">${total} telas passam do limite de ${WALL_MAX}. Desmarque ${total - WALL_MAX}.</span>`
+    : `${total} ${total === 1 ? 'conexão aberta' : 'conexões abertas'} ao mesmo tempo, ${String(rate).replace('.', ',')} quadro/s cada: cerca de ${Math.round(total * rate * FRAME_KB)} KB/s de rede.`;
+  const go = document.getElementById('wall-go');
+  go.disabled = !n || over;
+  go.textContent = n ? `${ui.wall ? 'Adicionar' : 'Abrir'} ${n} ${n === 1 ? 'tela' : 'telas'}` : 'Abrir';
+}
+function startWall(f) {
+  const ids = [...f.querySelectorAll('input[name=w]:checked')].map(x => x.value);
+  if (!ui.wall) ui.wall = { ids: [], rate: +f.rate.value, focus: null, state: {} };
+  ids.forEach(id => { ui.wall.ids.push(id); wallConnect(id); });
+  closeModal();
+  setSelected(null);
+  showWall();
+}
+function wallConnect(id) {
+  ui.wall.state[id] = 'connecting';
+  setTimeout(() => {
+    if (!ui.wall?.ids.includes(id)) return;
+    ui.wall.state[id] = WALL_DOWN.has(id) ? 'noreply' : 'live';
+    if (ui.view === 'wall') renderWall(); else renderTabs();
+  }, 600 + ui.wall.ids.indexOf(id) * 250);
+}
+function showWall() { closeMenu(); ui.view = 'wall'; ui.active = null; render(); }
+function closeWall() {
+  if (!ui.wall) return;
+  const n = ui.wall.ids.length;
+  ui.wall = null;
+  if (ui.view === 'wall') ui.view = 'catalog';
+  render();
+  toast(`Mural fechado: ${n} ${n === 1 ? 'conexão encerrada' : 'conexões encerradas'}.`, 'info');
+}
+function wallRemove(id) {
+  const w = ui.wall;
+  w.ids = w.ids.filter(x => x !== id);
+  delete w.state[id];
+  if (w.focus === id) w.focus = null;
+  if (!w.ids.length) return closeWall();
+  render();
+}
+function wallCell(id) {
+  const conn = connections.find(x => x.id === id), st = ui.wall.state[id], w = ui.wall;
+  const label = { connecting: ['warn pulse', 'conectando'], live: ['ok', `ao vivo · ${String(w.rate).replace('.', ',')} q/s`], noreply: ['err', 'sem resposta'] }[st];
+  const view = st === 'live' ? `<div class="wframe">${screenHtml(conn)}</div>`
+    : st === 'noreply' ? `<div class="msg">${icon('alert')}<span>Sem resposta de ${esc(conn.host)}:${conn.vncPort}</span><button class="btn sm" onclick="event.stopPropagation();wallConnect('${id}');renderWall()">${icon('refresh', 's')} Tentar de novo</button></div>`
+    : '<div class="msg"><div class="spinner" style="margin:0"></div>conectando…</div>';
+  return `<div class="wcell" data-wall="${id}" title="${esc(conn.name)} · ${esc(conn.host)} · clique duplo abre a sessão completa">
+    <div class="wh"><span class="dot ${label[0]}"></span><b>${esc(conn.name)}</b><span class="st">${label[1]}</span><span class="sp"></span>
+      <button class="btn ghost sm icon" title="${w.focus === id ? 'Voltar ao mural' : 'Ampliar no mural'}" onclick="ui.wall.focus=ui.wall.focus==='${id}'?null:'${id}';renderWall()">${icon(w.focus === id ? 'minimize' : 'maximize', 's')}</button>
+      <button class="btn ghost sm icon" title="Abrir a sessão completa (clique duplo)" onclick="openConnection('${id}')">${icon('right', 's')}</button>
+      <button class="btn ghost sm icon" title="Tirar do mural (desconecta esta tela)" onclick="wallRemove('${id}')">${icon('x', 's')}</button></div>
+    <div class="wv" ondblclick="openConnection('${id}')" onclick="ui.wall.focus=ui.wall.focus==='${id}'?null:'${id}';renderWall()">${view}</div></div>`;
+}
+function renderWall() {
+  const w = ui.wall, n = w.ids.length;
+  const live = w.ids.filter(id => w.state[id] === 'live').length;
+  const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+  const grid = w.focus
+    ? `<div class="wall-grid focus">${wallCell(w.focus)}<div class="wall-side">${w.ids.filter(id => id !== w.focus).map(wallCell).join('')}</div></div>`
+    : `<div class="wall-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${w.ids.map(wallCell).join('')}</div>`;
+  document.getElementById('view').innerHTML = `<div class="wall-head" data-new>${icon('grid', 's')}<b>Mural</b>
+      <span class="chip" title="Cada tela é uma conexão VNC aberta só para olhar">${n} ${n === 1 ? 'conexão aberta' : 'conexões abertas'} · ${live} ao vivo</span>
+      <span class="weak">limite ${WALL_MAX}</span>
+      <label class="weak" style="display:flex;align-items:center;gap:6px">Taxa <select class="field" style="height:26px" onchange="ui.wall.rate=+this.value;renderWall()">${WALL_RATES.map(r => `<option value="${r}" ${r === w.rate ? 'selected' : ''}>${String(r).replace('.', ',')} quadro/s</option>`).join('')}</select></label>
+      <span class="weak" title="Estimativa com JPEG médio de ${FRAME_KB} KB por quadro">≈ ${Math.round(n * w.rate * FRAME_KB)} KB/s</span>
+      <span class="sp"></span>
+      <button class="btn sm" ${n >= WALL_MAX ? 'disabled title="O mural já está no limite"' : ''} onclick="wallAddMenu(event)">${icon('plus', 's')} Tela</button>
+      <button class="btn sm danger" onclick="closeWall()">${icon('power', 's')} Fechar o mural</button></div>${grid}`;
+  fitWall();
+  wallObserver.disconnect();
+  document.querySelectorAll('.wcell .wv').forEach(el => wallObserver.observe(el));
+}
+const wallObserver = new ResizeObserver(() => fitWall());
+function fitWall() {
+  document.querySelectorAll('.wcell .wv').forEach(v => {
+    const frame = v.querySelector('.wframe');
+    if (!frame) return;
+    const k = Math.min(v.clientWidth / 800, v.clientHeight / 600);
+    frame.style.width = 800 * k + 'px'; frame.style.height = 600 * k + 'px';
+    frame.firstElementChild.style.transform = `scale(${k})`;
+  });
+}
+function wallAddMenu(e) {
+  const left = connections.filter(x => x.services.vnc && !ui.wall.ids.includes(x.id));
+  showMenu(e, `<div class="mh">Adicionar ao mural</div>${left.map(x => `<button onclick="askWall(['${x.id}'])">${icon('monitor', 's')} ${esc(x.name)}<span class="sp"></span><span class="weak mono">${esc(x.host)}</span></button>`).join('') || '<div class="hint" style="padding-left:8px">Todas as telas já estão no mural.</div>'}`);
 }
 
 /* Telas remotas simuladas */
@@ -2699,6 +2830,7 @@ function folderMenu(e, path) {
     <div class="mh">${esc(path)}</div>
     <button data-new ${n ? '' : 'disabled'} onclick="openMany(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('layers', 's')} Abrir todas (${n})</button>
     <button data-new ${connections.some(x => x.services.ssh && inFolder(x, path)) ? '' : 'disabled'} onclick="openMulti({ source: '${esc(path)}' })">${icon('many', 's')} Executar em várias…</button>
+    <button data-new ${connections.some(x => x.services.vnc && inFolder(x, path)) ? '' : 'disabled'} onclick="askWall(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('grid', 's')} Abrir mural do grupo</button>
     <button data-new ${directConns(path).length && !ui.checking ? '' : 'disabled'} onclick="checkGroup('${esc(path)}')">${icon('refresh', 's')} Verificar estado do grupo</button>
     ${directConns(path).length ? '' : '<div class="hint">Sem conexões diretas: verifique um subgrupo.</div>'}
     <button data-new onclick="groupCredDialog('${esc(path)}')">${icon('key', 's')} Credenciais padrão do grupo…</button>
@@ -2715,6 +2847,7 @@ function teamFolderMenu(e, path) {
     <button ${n ? '' : 'disabled'} onclick="openMany(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('layers', 's')} Abrir todas (${n})</button>
     <button ${directConns(path).length && !ui.checking ? '' : 'disabled'} onclick="checkGroup('${esc(path)}')">${icon('refresh', 's')} Verificar estado do grupo</button>
     <button ${connections.some(x => x.services.ssh && inFolder(x, path)) ? '' : 'disabled'} onclick="openMulti({ source: '${esc(path)}' })">${icon('many', 's')} Executar em várias…</button>
+    <button ${connections.some(x => x.services.vnc && inFolder(x, path)) ? '' : 'disabled'} onclick="askWall(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('grid', 's')} Abrir mural do grupo</button>
     <hr><button onclick="syncTeam('${t.id}')">${icon('refresh', 's')} Sincronizar ${esc(t.name)} agora</button>
     <div class="hint">${t.mode === 'ro' ? 'Somente leitura. Renomear, mover e excluir ficam com quem cuida do catálogo.' : 'Pode editar: as mudanças vão para a equipe na próxima sincronização.'}</div>`);
 }
@@ -3318,7 +3451,7 @@ addEventListener('keydown', e => {
     if (key === 'z' && !typing) { e.preventDefault(); return undo(); }
     if (key === 'a' && !typing && ui.view === 'catalog') { e.preventDefault(); return pickAll(); }
   }
-  if (typing || ctrl || e.altKey) return;
+  if (typing || ctrl || e.altKey || ui.view === 'wall') return;
   if (ui.view === 'session') {
     const s = current();
     if (k === 'F2' && s?.sftp.sel && !s.min.sftp) { e.preventDefault(); fsRename(s.sftp.sel); }
@@ -3354,11 +3487,12 @@ setInterval(() => {
 function render() {
   renderNav(); renderTree(); renderTabs();
   if (ui.view === 'session' && current()) renderSession();
-  else renderCatalog();
-  const n = ui.sessions.length;
+  else if (ui.view === 'wall' && ui.wall) renderWall();
+  else { ui.view = 'catalog'; renderCatalog(); }
+  const n = ui.sessions.length + (ui.wall ? ui.wall.ids.length : 0);
   document.getElementById('sb-hint').textContent = ui.view === 'catalog'
     ? 'Clique seleciona · duplo clique ou Enter abre · F1 atalhos' : 'Ctrl+W fecha a aba · F1 atalhos';
-  document.getElementById('sb-left').textContent = `${connections.length} conexões · ${n ? `${n} ${n === 1 ? 'sessão aberta' : 'sessões abertas'}` : 'nenhuma sessão aberta'}`;
+  document.getElementById('sb-left').textContent = `${connections.length} conexões · ${ui.sessions.length ? `${ui.sessions.length} ${ui.sessions.length === 1 ? 'sessão aberta' : 'sessões abertas'}` : 'nenhuma sessão aberta'}${ui.wall ? ` · mural com ${ui.wall.ids.length} conexões ao vivo` : ''}`;
   document.querySelectorAll('[data-icon]').forEach(b => { b.innerHTML = icon(b.dataset.icon) + (b.dataset.label ? `<span class="label">${b.dataset.label}</span>` : ''); });
 }
 
