@@ -235,8 +235,15 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .tile:hover { border-color: var(--accent); }
 .tile .thumb { aspect-ratio: 4 / 3; background: #000; position: relative; overflow: hidden; }
 .tile .thumb > .screen { position: absolute; left: 0; top: 0; width: 800px; height: 600px; transform-origin: 0 0; }
-.tile .label { height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; }
+.refresh-slot { display: inline-flex; justify-content: flex-end; min-width: 170px; }
+.tile.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tile.dragging { opacity: .45; }
+.tile .thumb .tile-refresh { position: absolute; top: 6px; right: 6px; visibility: hidden; }
+.tile:hover .tile-refresh { visibility: visible; }
+.tile .snap-age.err { background: var(--danger); }
+.tile .label { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; }
 .tile .label b { color: var(--text-strong); font-weight: 600; }
+.tile .label .star { margin-left: -4px; }
 .tile .label .mono { margin-left: auto; font-size: 11px; color: var(--text-weak); }
 .tile .snap-age { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 10px; }
 .tile .no-snap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: var(--raised); color: var(--text-weak); font-size: 12px; text-align: center; padding: 12px; }
@@ -521,14 +528,14 @@ function screenKind(conn) {
 
 /* Estado da interface */
 const ui = {
-  view: 'catalog',          // catalog | grid | session
+  view: 'catalog',          // catalog | session
+  home: 'grid',             // grid | list: como o catálogo aparece; a grade é a tela inicial
   filter: 'all',            // all | fav | recent | caminho do grupo
   query: '',
   selected: null,
   active: null,             // id da sessão aberta em primeiro plano
   sessions: [],
-  gridLive: false,          // a grade mostra a última imagem de cada tela; ao vivo só a pedido
-  gridRate: '1', gridQuality: 'baixa',
+  refreshing: null,         // { done, total } enquanto as imagens são atualizadas
   sidebar: true,
   theme: 'dark',
   knownHosts: new Set(['192.0.2.31', '192.0.2.141', '198.51.100.20']),
@@ -607,7 +614,7 @@ function isOpenChain(path) {
 }
 function toggleFolder(path) { folders[path].open = !folders[path].open; renderTree(); }
 function toggleSidebar() { ui.sidebar = !ui.sidebar; document.getElementById('app').classList.toggle('collapsed', !ui.sidebar); }
-function setFilter(f) { ui.filter = f; ui.view = ui.view === 'grid' ? 'grid' : 'catalog'; ui.active = null; render(); }
+function setFilter(f) { ui.filter = f; ui.view = 'catalog'; ui.active = null; render(); }
 
 /* Abas */
 function renderTabs() {
@@ -621,7 +628,7 @@ function renderTabs() {
   const add = ui.sessions.length ? `<button class="btn ghost sm icon tab-add" title="Nova sessão: volta ao catálogo" onclick="goHome()">${icon('plus', 's')}</button>` : '';
   document.getElementById('tabs').innerHTML = home + tabs + add;
 }
-function goHome() { ui.view = ui.view === 'grid' ? 'grid' : 'catalog'; ui.active = null; render(); }
+function goHome() { ui.view = 'catalog'; ui.active = null; render(); }
 
 /* Catálogo */
 function renderCatalog() {
@@ -645,15 +652,24 @@ function renderCatalog() {
     <div class="subbar">
       <div class="crumb">${swatch}${crumb}<span class="weak mono" id="shown"></span></div>
       <span style="flex:1"></span>
+      <span class="refresh-slot" style="${ui.home === 'grid' ? '' : 'visibility:hidden'}">${refreshButton()}</span>
       ${viewSwitch()}
     </div>
     <div class="content" id="catalog-body"></div>`;
   renderCatalogBody();
 }
+function setHome(mode) {
+  if (ui.home === mode) return;
+  ui.home = mode;
+  const sub = document.querySelector('.subbar');
+  sub.querySelectorAll('.seg button').forEach((b, i) => b.classList.toggle('on', (i === 0) === (mode === 'grid')));
+  sub.querySelector('.refresh-slot').style.visibility = mode === 'grid' ? '' : 'hidden';
+  renderCatalogBody();
+}
 function viewSwitch() {
-  return `<div class="seg" title="Lista das conexões ou grade com a tela de cada uma">
-    <button class="${ui.view === 'grid' ? '' : 'on'}" onclick="ui.view='catalog';render()">${icon('list', 's')} Lista</button>
-    <button class="${ui.view === 'grid' ? 'on' : ''}" onclick="openGrid()">${icon('grid', 's')} Grade</button></div>`;
+  return `<div class="seg" title="Grade com a última tela de cada conexão, ou lista compacta">
+    <button class="${ui.home === 'grid' ? 'on' : ''}" onclick="setHome('grid')">${icon('grid', 's')} Grade</button>
+    <button class="${ui.home === 'list' ? 'on' : ''}" onclick="setHome('list')">${icon('list', 's')} Lista</button></div>`;
 }
 function renderCatalogBody() {
   const list = visibleConnections();
@@ -668,9 +684,10 @@ function renderCatalogBody() {
   else for (const conn of list) (groups[conn.folder] ||= []).push(conn);
   body.innerHTML = Object.entries(groups).map(([folder, items]) => {
     const head = folder ? `<div class="group-title" ondragover="dragOver(event,'${esc(folder)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(folder)}')"><span class="dot" style="background:${folderColor(folder)}"></span>${esc(folder)}<span class="weak">${items.length}</span><span class="line"></span></div>` : '';
-    const inner = `<div class="rows">${items.map(rowHtml).join('')}</div>`;
+    const inner = ui.home === 'grid' ? `<div class="tiles">${items.map(tileHtml).join('')}</div>` : `<div class="rows">${items.map(rowHtml).join('')}</div>`;
     return head + inner;
   }).join('');
+  if (ui.home === 'grid') fitTiles();
 }
 function svcBadges(conn) {
   return ['sftp', 'vnc', 'ssh'].map(s => `<span class="badge ${s} ${conn.services[s] ? '' : 'off'}">${s.toUpperCase()}</span>`).join('');
@@ -750,51 +767,65 @@ function toggleFav(id) {
   if (ui.view === 'catalog') renderCatalogBody();
 }
 
-/* Grade */
-function openGrid() { ui.view = 'grid'; ui.active = null; render(); }
-function renderGrid() {
-  const list = visibleConnections().filter(x => x.services.vnc);
-  const view = document.getElementById('view');
-  view.innerHTML = `
-    <div class="toolbar">
-      ${viewSwitch()}
-      <div class="crumb" style="margin-left:6px"><span class="weak">${list.length} conexões VNC · clique numa miniatura para abrir a sessão</span></div>
-      <span class="sp"></span>
-      <div class="seg" data-new title="Última imagem não abre conexão nenhuma; ao vivo conecta em todas as listadas">
-        <button class="${ui.gridLive ? '' : 'on'}" onclick="ui.gridLive=false;renderGrid()">${icon('clock', 's')} Última imagem</button>
-        <button class="${ui.gridLive ? 'on' : ''}" onclick="ui.gridLive=true;renderGrid()">${icon('monitor', 's')} Ao vivo</button>
-      </div>
-      ${ui.gridLive ? `
-      <label class="weak" style="font-size:12px">Taxa</label>
-      <select class="field" onchange="ui.gridRate=this.value">
-        ${[['0.2', '1 quadro a cada 5 s'], ['1', '1 quadro/s'], ['5', '5 quadros/s']].map(([v, l]) => `<option value="${v}" ${ui.gridRate === v ? 'selected' : ''}>${l}</option>`).join('')}
-      </select>
-      <label class="weak" style="font-size:12px">Qualidade</label>
-      <select class="field" onchange="ui.gridQuality=this.value">
-        ${['mínima', 'baixa', 'média', 'alta'].map(q => `<option ${ui.gridQuality === q ? 'selected' : ''}>${q}</option>`).join('')}
-      </select>` : ''}
-    </div>
-    <div class="content">${list.length ? `<div class="tiles" id="tiles">${list.map(tileHtml).join('')}</div>` : '<div class="empty"><b>Nenhuma conexão com VNC na lista atual do catálogo.</b></div>'}</div>`;
-  fitTiles();
-}
+/* Grade: a última tela de cada conexão. Nenhuma conexão fica aberta;
+   a imagem é guardada ao fechar a sessão ou quando se pede para atualizar. */
 function tileHtml(conn) {
-  if (!ui.gridLive) return snapshotTileHtml(conn);
-  const state = conn.id === 'pdv502' ? '<div class="veil">Reconectando, tentativa 3…</div>' : conn.id === 'q204' ? '<div class="veil">Sem resposta: tempo esgotado ao conectar em 192.0.2.62:5900<br><br><button class="btn sm">Tentar de novo</button></div>' : '';
-  return `<div class="tile" onclick="openConnection('${conn.id}')">
-    <div class="thumb">${screenHtml(conn)}${state}</div>
-    <div class="label"><span class="dot ${state ? (conn.id === 'q204' ? 'err' : 'warn pulse') : 'ok'}"></span><b>${esc(conn.name)}</b><span class="mono">${esc(conn.host)}</span></div>
+  const open = openSessionOf(conn);
+  let thumb;
+  if (!conn.services.vnc) {
+    thumb = `<div class="no-snap">${icon('terminal', 'l')}<span>Sem tela</span><small>Conexão só de terminal e arquivos</small></div>`;
+  } else if (conn.snap) {
+    const age = conn.refreshing ? 'atualizando…' : conn.failed ? 'sem resposta' : open ? 'sessão aberta' : ago(conn.snap);
+    thumb = `${screenHtml(conn)}<span class="snap-age ${conn.failed ? 'err' : ''}">${age}</span>`;
+  } else {
+    thumb = `<div class="no-snap">${icon('monitor', 'l')}<span>${conn.refreshing ? 'Capturando…' : 'Sem imagem ainda'}</span><small>${conn.failed ? 'Sem resposta na última tentativa' : 'Fica guardada ao fechar a sessão ou ao atualizar'}</small></div>`;
+  }
+  const refresh = conn.services.vnc ? `<button class="btn sm icon tile-refresh" title="Atualizar a imagem: conecta, pega um quadro e desconecta" onclick="event.stopPropagation();refreshImages(['${conn.id}'])">${icon('refresh', 's')}</button>` : '';
+  return `<div class="tile ${ui.selected === conn.id ? 'sel' : ''}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
+      onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')">
+    <div class="thumb">${thumb}${refresh}</div>
+    <div class="label">
+      <button class="star ${conn.fav ? 'on' : ''}" title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
+      ${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b><span class="mono">${esc(conn.host)}</span>
+    </div>
   </div>`;
 }
-/* A imagem é a última tela recebida, guardada ao fechar a sessão. */
-function snapshotTileHtml(conn) {
-  const live = openSessionOf(conn);
-  const thumb = conn.snap
-    ? `${screenHtml(conn)}<span class="snap-age">${live ? 'sessão aberta' : ago(conn.snap)}</span>`
-    : `<div class="no-snap">${icon('monitor', 'l')}<span>Sem imagem ainda</span><small>Fica guardada ao fechar a primeira sessão</small></div>`;
-  return `<div class="tile" data-new onclick="openConnection('${conn.id}')">
-    <div class="thumb">${thumb}</div>
-    <div class="label"><span class="dot ${live ? 'ok' : 'off'}"></span><b>${esc(conn.name)}</b><span class="mono">${esc(conn.host)}</span></div>
-  </div>`;
+function refreshButton() {
+  if (ui.refreshing) return `<span class="weak" style="font-size:12px">Atualizando ${ui.refreshing.done} de ${ui.refreshing.total}…</span>`;
+  return `<button class="btn" title="Conecta em cada tela listada, pega um quadro e desconecta; 3 por vez" onclick="refreshImages()">${icon('refresh', 's')} Atualizar imagens</button>`;
+}
+/* Um quadro por tela, no máximo 3 conexões ao mesmo tempo, sem nova tentativa. */
+function refreshImages(ids) {
+  if (ui.refreshing && !ids) return;
+  const queue = (ids || visibleConnections().filter(x => x.services.vnc && !openSessionOf(x)).map(x => x.id))
+    .map(id => connections.find(x => x.id === id));
+  if (!ids) ui.refreshing = { done: 0, total: queue.length };
+  const next = () => {
+    const conn = queue.shift();
+    if (!conn) return;
+    conn.refreshing = true; conn.failed = false;
+    redrawCatalog();
+    setTimeout(() => {
+      conn.refreshing = false;
+      if (conn.id === 'q204') conn.failed = true; else conn.snap = Date.now();
+      if (!ids) ui.refreshing.done++;
+      if (!ids && ui.refreshing.done === ui.refreshing.total) {
+        const failed = connections.filter(x => x.failed).length;
+        ui.refreshing = null;
+        toast(failed ? `Imagens atualizadas; ${failed} sem resposta.` : 'Imagens atualizadas.', failed ? 'warn' : 'ok');
+      }
+      redrawCatalog();
+      next();
+    }, 500 + Math.random() * 600);
+  };
+  for (let i = 0; i < 3; i++) next();
+  redrawCatalog();
+}
+function redrawCatalog() {
+  if (ui.view !== 'catalog') return;
+  const slot = document.querySelector('.refresh-slot');
+  if (slot) slot.innerHTML = refreshButton();
+  renderCatalogBody();
 }
 function fitTiles() {
   document.querySelectorAll('.tile .thumb').forEach(t => {
@@ -1252,7 +1283,7 @@ function openSettings() {
       <label>Tamanho da interface</label><select class="field" data-new><option>100%</option><option>110%</option><option>125%</option></select></div>
       <div class="weak" style="font-size:12px">Uma cópia de qualquer tema pode ser renomeada e recolorida.</div>`,
     terminal: `<div class="form"><label>Fonte</label><select class="field"><option>JetBrains Mono</option><option>DejaVu Sans Mono</option></select><label>Tamanho</label><input class="field" style="width:80px" value="13"><label>Histórico</label><input class="field" style="width:120px" value="10000 linhas"><label>Pasta de logs</label><input class="field mono" value="~/.local/share/shellview/logs"></div>`,
-    grade: `<div class="form"><label>Taxa</label><select class="field"><option>1 quadro/s</option></select><label>Qualidade</label><select class="field"><option>baixa</option></select><label>Largura mínima</label><input class="field" style="width:80px" value="260"></div>`,
+    grade: `<div class="form"><label>Ao abrir</label><select class="field"><option>Grade</option><option>Lista</option></select><label>Guardar a tela</label><label class="check"><input type="checkbox" checked> Ao fechar cada sessão VNC</label><label>Atualizar</label><input class="field" style="width:80px" value="3 por vez"><label>Largura mínima</label><input class="field" style="width:80px" value="260"></div>`,
     teclado: `<div class="form"><label>Captura</label><select class="field"><option>captura total</option><option>sem captura de atalhos do sistema</option></select><label>Tecla que libera</label><input class="field mono" style="width:80px" value="F8"></div>`,
     conexao: `<div class="form"><label>Tempo de conexão</label><input class="field" style="width:80px" value="10 s"><label>Reconectar</label><label class="check"><input type="checkbox" checked> Tentar de novo ao perder a conexão</label><label>Ao abrir</label><label class="check" data-new><input type="checkbox" checked> Reabrir as abas da última vez</label></div>`,
   }[settingsPane];
@@ -1280,7 +1311,7 @@ function toast(text, kind = 'info') {
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeModal(); closeMenu(); }
   if (e.key === 'F8') { e.preventDefault(); grab(false); }
-  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (ui.view !== 'catalog') { ui.view = 'catalog'; ui.active = null; render(); } document.getElementById('q')?.focus(); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (ui.view !== 'catalog') goHome(); document.getElementById('q')?.focus(); }
   if (e.ctrlKey && e.key === 'Tab' && ui.sessions.length) {
     e.preventDefault();
     const i = ui.sessions.findIndex(s => s.id === ui.active);
@@ -1288,7 +1319,7 @@ addEventListener('keydown', e => {
   }
   if (ui.view === 'catalog' && document.activeElement?.tagName !== 'INPUT' && ui.selected && e.key === 'Enter') openConnection(ui.selected);
 });
-addEventListener('resize', () => { if (ui.view === 'session') fitScreen(); if (ui.view === 'grid') fitTiles(); });
+addEventListener('resize', () => { if (ui.view === 'session') fitScreen(); if (ui.view === 'catalog' && ui.home === 'grid') fitTiles(); });
 
 /* Progresso da transferência em andamento */
 setInterval(() => {
@@ -1303,7 +1334,6 @@ setInterval(() => {
 function render() {
   renderNav(); renderTree(); renderTabs();
   if (ui.view === 'session' && current()) renderSession();
-  else if (ui.view === 'grid') renderGrid();
   else renderCatalog();
   const n = ui.sessions.length;
   document.getElementById('sb-left').textContent = `${connections.length} conexões · ${n ? `${n} ${n === 1 ? 'sessão aberta' : 'sessões abertas'}` : 'nenhuma sessão aberta'}`;
