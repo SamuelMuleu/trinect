@@ -1667,7 +1667,7 @@ function jobAct(id, act) {
 function runningJobs(s) { return s.jobs.filter(j => j.state === 'run'); }
 
 /* Coluna VNC */
-const QUALITY = { auto: ['Qualidade automática', 6], high: ['Qualidade alta', 9], low: ['Qualidade baixa', 3] };
+const QUALITY = { auto: ['Qualidade auto', 6], high: ['Qualidade alta', 9], low: ['Qualidade baixa', 3] };
 function vncCol(s) {
   const monitors = s.conn.id === 'mon01'
     ? `<select class="field" style="height:24px;font-size:11px" onchange="current().monitor=this.value;fitScreen()"><option value="all">Todos os 2 monitores</option><option value="1">Monitor 1 (1600×900)</option><option value="2">Monitor 2 (1600×900)</option></select>` : '';
@@ -1683,7 +1683,7 @@ function vncCol(s) {
       ${monitors}
       <select class="field" data-new style="height:24px;font-size:11px" title="Qualidade da imagem: automática ajusta conforme a rede" onchange="current().quality=this.value;renderColumns()">${Object.entries(QUALITY).map(([k, [l]]) => `<option value="${k}" ${s.quality === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <span class="sp"></span>
-      <button class="btn sm" data-new title="Enviar teclas especiais" onclick="keysMenu(event)">${icon('keyboard', 's')} Teclas ${icon('down', 's')}</button>
+      <button class="btn sm" data-new title="Enviar teclas especiais: Ctrl+Alt+Del, Ctrl+Alt+F1 a F7, Alt+Tab, Super, Print Screen" onclick="keysMenu(event)">${icon('keyboard', 's')} Teclas</button>
       <button class="btn sm icon ${s.viewOnly ? 'on' : ''}" data-new title="${viewTip}" onclick="toggleViewOnly()">${icon(s.viewOnly ? 'eye-off' : 'eye', 's')}</button>
       <button class="btn sm icon ${s.clip ? 'on' : ''}" data-new title="${clipTip}" onclick="toggleClip()">${icon(s.clip ? 'clipboard' : 'clip-off', 's')}</button>
       <button class="btn sm icon" data-new title="Capturar a tela (PNG)" onclick="snapshotVnc()">${icon('camera', 's')}</button>
