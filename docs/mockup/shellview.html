@@ -171,6 +171,9 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .folder-row.on { background: var(--accent-soft); color: var(--text-strong); }
 .folder-row .chev { width: 16px; display: grid; place-items: center; color: var(--text-weak); }
 .folder-row .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.folder-row.dragging, .row.dragging { opacity: .45; }
+.drop-ok { background: var(--accent-soft) !important; box-shadow: inset 0 0 0 1px var(--accent); color: var(--text-strong); }
+.section-title.drop-ok { border-radius: var(--r-m); margin: 0 8px; padding-left: 8px; padding-right: 8px; }
 .folder-row .count { margin-left: auto; font: 11px var(--mono); color: var(--text-weak); }
 .sidebar-foot { border-top: 1px solid var(--border); padding: 8px; display: flex; gap: 6px; }
 .collapsed .brand .name, .collapsed .brand .sub, .collapsed .brand .btn, .collapsed .nav-item span:not(.count), .collapsed .nav-item .count,
@@ -222,18 +225,6 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .row .open-btn { visibility: hidden; }
 .row:hover .open-btn, .row.sel .open-btn { visibility: visible; }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-l); padding: 12px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; }
-.card:hover { border-color: var(--border-strong); }
-.card.sel { border-color: var(--accent); }
-.card .top { display: flex; align-items: flex-start; gap: 8px; }
-.card .top b { display: block; color: var(--text-strong); font-size: 14px; font-weight: 600; }
-.card .top .mono { font-size: 12px; color: var(--text-weak); }
-.card .top .star { margin-left: auto; }
-.card .band { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
-.card .foot { display: flex; align-items: center; gap: 8px; }
-.card .foot .sp { flex: 1; }
-.card .tags { display: flex; gap: 8px; flex-wrap: wrap; min-height: 16px; }
 
 .empty { text-align: center; padding: 60px 20px; color: var(--text-weak); }
 .empty b { display: block; color: var(--text-strong); font-size: 15px; margin-bottom: 4px; }
@@ -422,7 +413,7 @@ body.show-new [data-new]::after { content: "novo"; position: absolute; transform
       <button class="btn ghost sm icon" data-new title="Recolher o menu" onclick="toggleSidebar()" data-icon="sidebar"></button>
     </div>
     <div class="nav" id="nav"></div>
-    <div class="section-title"><span>Grupos</span><button class="btn ghost sm" onclick="newFolder()">+ Grupo</button></div>
+    <div class="section-title" data-new ondragover="dragOver(event,'')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'')" title="Solte aqui para tirar do grupo"><span>Grupos</span><button class="btn ghost sm" onclick="newFolder()">+ Grupo</button></div>
     <div class="tree" id="tree"></div>
     <div class="sidebar-foot">
       <button class="btn ghost" style="flex:1" onclick="openSettings()" data-icon="settings" data-label="Configurações"></button>
@@ -533,7 +524,6 @@ const ui = {
   view: 'catalog',          // catalog | grid | session
   filter: 'all',            // all | fav | recent | caminho do grupo
   query: '',
-  layout: 'list',           // list | cards
   selected: null,
   active: null,             // id da sessão aberta em primeiro plano
   sessions: [],
@@ -586,8 +576,7 @@ function renderNav() {
   ];
   document.getElementById('nav').innerHTML = items.map(([id, ic, label, n, isNew]) =>
     `<button class="nav-item ${ui.view !== 'session' && ui.filter === id ? 'on' : ''}" ${isNew ? 'data-new' : ''} title="${label}" onclick="setFilter('${id}')">
-       ${icon(ic)}<span>${label}</span><span class="count">${n}</span></button>`).join('')
-    + `<button class="nav-item ${ui.view === 'grid' ? 'on' : ''}" title="Grade de miniaturas" onclick="openGrid()">${icon('grid')}<span>Grade</span><span class="count">${connections.filter(x => x.services.vnc).length}</span></button>`;
+       ${icon(ic)}<span>${label}</span><span class="count">${n}</span></button>`).join('');
 }
 function renderTree() {
   const paths = Object.keys(folders).sort();
@@ -599,7 +588,8 @@ function renderTree() {
     const hasChildren = paths.some(p => p.startsWith(path + '/'));
     const n = connections.filter(x => inFolder(x, path)).length;
     const on = ui.view !== 'session' && ui.filter === path;
-    html.push(`<div class="folder-row ${on ? 'on' : ''}" style="padding-left:${(parts.length - 1) * 14}px"
+    html.push(`<div class="folder-row ${on ? 'on' : ''}" style="padding-left:${(parts.length - 1) * 14}px" draggable="true" data-new
+        ondragstart="dragStart(event,'group','${esc(path)}')" ondragend="dragEnd()" ondragover="dragOver(event,'${esc(path)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(path)}')"
         onclick="setFilter('${esc(path)}')" oncontextmenu="folderMenu(event,'${esc(path)}')">
       <span class="chev" onclick="event.stopPropagation();toggleFolder('${esc(path)}')">${hasChildren ? icon(folders[path].open ? 'down' : 'right', 's') : ''}</span>
       <span class="swatch" data-new style="background:${folderColor(path)}"></span>
@@ -617,7 +607,7 @@ function isOpenChain(path) {
 }
 function toggleFolder(path) { folders[path].open = !folders[path].open; renderTree(); }
 function toggleSidebar() { ui.sidebar = !ui.sidebar; document.getElementById('app').classList.toggle('collapsed', !ui.sidebar); }
-function setFilter(f) { ui.filter = f; ui.view = 'catalog'; ui.active = null; render(); }
+function setFilter(f) { ui.filter = f; ui.view = ui.view === 'grid' ? 'grid' : 'catalog'; ui.active = null; render(); }
 
 /* Abas */
 function renderTabs() {
@@ -655,14 +645,15 @@ function renderCatalog() {
     <div class="subbar">
       <div class="crumb">${swatch}${crumb}<span class="weak mono" id="shown"></span></div>
       <span style="flex:1"></span>
-      <div class="seg" data-new>
-        <button class="${ui.layout === 'list' ? 'on' : ''}" onclick="ui.layout='list';renderCatalog()">${icon('list', 's')} Lista</button>
-        <button class="${ui.layout === 'cards' ? 'on' : ''}" onclick="ui.layout='cards';renderCatalog()">${icon('grid', 's')} Cartões</button>
-      </div>
-      <button class="btn" onclick="openGrid()" title="Miniaturas ao vivo das conexões VNC listadas">${icon('monitor', 's')} Grade</button>
+      ${viewSwitch()}
     </div>
     <div class="content" id="catalog-body"></div>`;
   renderCatalogBody();
+}
+function viewSwitch() {
+  return `<div class="seg" title="Lista das conexões ou grade com a tela de cada uma">
+    <button class="${ui.view === 'grid' ? '' : 'on'}" onclick="ui.view='catalog';render()">${icon('list', 's')} Lista</button>
+    <button class="${ui.view === 'grid' ? 'on' : ''}" onclick="openGrid()">${icon('grid', 's')} Grade</button></div>`;
 }
 function renderCatalogBody() {
   const list = visibleConnections();
@@ -676,8 +667,8 @@ function renderCatalogBody() {
   if (ui.filter === 'recent') groups[''] = list;
   else for (const conn of list) (groups[conn.folder] ||= []).push(conn);
   body.innerHTML = Object.entries(groups).map(([folder, items]) => {
-    const head = folder ? `<div class="group-title"><span class="dot" style="background:${folderColor(folder)}"></span>${esc(folder)}<span class="weak">${items.length}</span><span class="line"></span></div>` : '';
-    const inner = ui.layout === 'list' ? `<div class="rows">${items.map(rowHtml).join('')}</div>` : `<div class="cards">${items.map(cardHtml).join('')}</div>`;
+    const head = folder ? `<div class="group-title" ondragover="dragOver(event,'${esc(folder)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(folder)}')"><span class="dot" style="background:${folderColor(folder)}"></span>${esc(folder)}<span class="weak">${items.length}</span><span class="line"></span></div>` : '';
+    const inner = `<div class="rows">${items.map(rowHtml).join('')}</div>`;
     return head + inner;
   }).join('');
 }
@@ -687,7 +678,7 @@ function svcBadges(conn) {
 function openSessionOf(conn) { return ui.sessions.find(s => s.conn.id === conn.id); }
 function rowHtml(conn) {
   const open = openSessionOf(conn);
-  return `<div class="row ${ui.selected === conn.id ? 'sel' : ''}" onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')">
+  return `<div class="row ${ui.selected === conn.id ? 'sel' : ''}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()" onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')">
     <button class="star ${conn.fav ? 'on' : ''}" data-new title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
     <span class="lead" data-new style="background:${folderColor(conn.folder)}"></span>
     <div style="min-width:0">
@@ -701,22 +692,55 @@ function rowHtml(conn) {
     </div>
   </div>`;
 }
-function cardHtml(conn) {
-  const open = openSessionOf(conn);
-  return `<div class="card ${ui.selected === conn.id ? 'sel' : ''}" data-new onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')">
-    <span class="band" style="background:${folderColor(conn.folder)}"></span>
-    <div class="top">
-      <div style="min-width:0"><b>${esc(conn.name)}</b><span class="mono">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span></div>
-      <button class="star ${conn.fav ? 'on' : ''}" title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
-    </div>
-    <div class="tags">${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>
-    <div class="svcs" style="display:flex;gap:4px">${svcBadges(conn)}</div>
-    <div class="foot">
-      <span class="weak" style="font-size:11px">${open ? '<span class="dot ok"></span> sessão aberta' : ago(conn.last)}</span>
-      <span class="sp"></span>
-      <button class="btn sm ${open ? '' : 'primary'}" onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button>
-    </div>
-  </div>`;
+/* Arrastar conexões e grupos para um grupo; soltar em "Grupos" tira do grupo. */
+let dragging = null;
+function dragStart(e, kind, id) {
+  dragging = { kind, id };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', id);
+  e.currentTarget.classList.add('dragging');
+}
+function dragEnd() {
+  dragging = null;
+  document.querySelectorAll('.dragging, .drop-ok').forEach(el => el.classList.remove('dragging', 'drop-ok'));
+}
+function canDrop(target) {
+  if (!dragging) return false;
+  if (dragging.kind === 'conn') return connections.find(x => x.id === dragging.id).folder !== target;
+  const path = dragging.id, base = path.split('/').pop(), parent = path.split('/').slice(0, -1).join('/');
+  if (target === path || target.startsWith(path + '/') || target === parent) return false;
+  return !folders[target ? `${target}/${base}` : base];
+}
+function dragOver(e, target) {
+  if (!canDrop(target)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  e.currentTarget.classList.add('drop-ok');
+}
+function dragLeave(e) { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('drop-ok'); }
+function dropOn(e, target) {
+  e.preventDefault();
+  if (!canDrop(target)) return dragEnd();
+  const { kind, id } = dragging;
+  dragEnd();
+  if (kind === 'conn') {
+    const conn = connections.find(x => x.id === id);
+    conn.folder = target;
+    toast(target ? `${conn.name} movida para ${target}.` : `${conn.name} ficou sem grupo.`, 'ok');
+  } else {
+    moveGroup(id, target);
+  }
+  render();
+}
+function moveGroup(path, target) {
+  const base = path.split('/').pop();
+  const dest = target ? `${target}/${base}` : base;
+  const rename = p => p === path ? dest : p.startsWith(path + '/') ? dest + p.slice(path.length) : p;
+  folders = Object.fromEntries(Object.entries(folders).map(([p, f]) => [rename(p), f]));
+  connections.forEach(conn => { conn.folder = rename(conn.folder); });
+  if (target) folders[target].open = true;
+  if (ui.filter === path || ui.filter.startsWith(path + '/')) ui.filter = rename(ui.filter);
+  toast(target ? `Grupo ${base} movido para ${target}.` : `Grupo ${base} movido para o topo.`, 'ok');
 }
 function select(id) { ui.selected = id; renderCatalogBody(); }
 function toggleFav(id) {
@@ -733,8 +757,8 @@ function renderGrid() {
   const view = document.getElementById('view');
   view.innerHTML = `
     <div class="toolbar">
-      <button class="btn" onclick="ui.view='catalog';render()">← Voltar</button>
-      <div class="crumb" style="margin-left:6px">Grade <span class="weak">${list.length} conexões VNC · clique numa miniatura para abrir a sessão</span></div>
+      ${viewSwitch()}
+      <div class="crumb" style="margin-left:6px"><span class="weak">${list.length} conexões VNC · clique numa miniatura para abrir a sessão</span></div>
       <span class="sp"></span>
       <div class="seg" data-new title="Última imagem não abre conexão nenhuma; ao vivo conecta em todas as listadas">
         <button class="${ui.gridLive ? '' : 'on'}" onclick="ui.gridLive=false;renderGrid()">${icon('clock', 's')} Última imagem</button>
