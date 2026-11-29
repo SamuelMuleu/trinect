@@ -306,6 +306,12 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .port-row { display: grid; grid-template-columns: 14px 30px minmax(0, 1fr) 120px auto; gap: 8px; align-items: center; min-height: 32px; padding: 0 10px; border-bottom: 1px solid var(--border); font-size: 12px; }
 .port-row:last-child { border-bottom: 0; }
 .port-row .badge { white-space: nowrap; }
+.team-head { display: flex; align-items: center; gap: 6px; margin: 12px 0 4px; padding: 0 4px 0 8px; height: 26px; font-size: 11px; font-weight: 700; color: var(--text-weak); }
+.team-head .name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.team-head .when { margin-left: auto; font-weight: 400; font-family: var(--mono); white-space: nowrap; }
+.team-head svg { flex: none; }
+.miss-key { color: var(--warn); display: inline-grid; flex: none; }
+.team-src { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-m); font-size: 12px; }
 .tile .veil { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; text-align: center; padding: 12px; }
 
 /* Sessão */
@@ -702,6 +708,18 @@ connections.find(x => x.id === 'pdv301').notes = 'Balança na ttyS1. Reiniciar o
 connections.find(x => x.id === 'fs01').notes = 'Backup diário às 02:00 em /srv/backup.';
 /* Uma verificação antiga, para mostrar como o resultado envelhece. */
 ['pdv401', 'pdv402'].forEach((id, i) => { connections.find(x => x.id === id).check = { state: i ? 'ssh' : 'up', at: NOW - 25 * 60e3, ports: i ? { 22: true, 5900: false } : { 22: true, 5900: true } }; });
+/* Catálogos da equipe: grupos com prefixo @id ficam numa seção própria da lateral. Senhas nunca vêm junto. */
+const teams = [
+  { id: 'n2', name: 'Suporte N2', kind: 'git', src: 'https://git.example.org/suporte/catalogo-lojas.git', mode: 'ro', synced: NOW - 40 * 60e3 },
+  { id: 'infra', name: 'Infra', kind: 'folder', src: '/mnt/rede/infra/shellview/catalogo.toml', mode: 'rw', synced: NOW - 5 * 60e3 },
+];
+Object.assign(folders, { '@n2/CD Norte': { color: 'rose', open: true }, '@infra/Rede': { color: 'cyan', open: true } });
+connections.push(
+  Object.assign(c('cdwms', 'WMS do CD Norte', '198.51.100.110', '@n2/CD Norte', ['cd', 'linux'], 's', false, NOW - 3 * D), { team: 'n2', vaultOk: false }),
+  Object.assign(c('cdcol', 'Coletor da doca 1', '198.51.100.111', '@n2/CD Norte', ['cd', 'coletor'], 'v', false, null), { team: 'n2', vaultOk: true }),
+  Object.assign(c('gw01', 'Gateway do escritório', '198.51.100.1', '@infra/Rede', ['rede'], 's', false, NOW - 9 * D), { team: 'infra', auth: 'agent', vaultOk: true, user: 'admin' }),
+  Object.assign(c('fw01', 'Firewall', '198.51.100.2', '@infra/Rede', ['rede'], 's', false, null), { team: 'infra', vaultOk: false, user: 'admin' }),
+);
 function c(id, name, host, folder, tags, svc, fav, last) {
   const ssh = svc.includes('s'), vnc = svc.includes('v');
   return { id, name, host, hostname: id, folder, tags, fav, last, snap: vnc ? last : null, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '',
@@ -774,6 +792,13 @@ function toastUndo(text, entry) { entry.toast = toast(text, 'ok', { label: 'Desf
 const SPECIAL = { all: 'Todas as conexões', fav: 'Favoritas', recent: 'Recentes', none: 'Sem grupo' };
 const RECENT_MAX = 8;
 function inFolder(conn, path) { return conn.folder === path || conn.folder.startsWith(path + '/'); }
+function teamOf(pathOrConn) { const p = typeof pathOrConn === 'string' ? pathOrConn : pathOrConn.folder; return p.startsWith('@') ? teams.find(t => t.id === p.slice(1).split('/')[0]) : null; }
+function readOnly(conn) { return teamOf(conn)?.mode === 'ro'; }
+function ownFolders() { return Object.keys(folders).filter(p => !p.startsWith('@')).sort(); }
+/* "@n2/CD Norte" aparece como "Suporte N2 / CD Norte". */
+function folderLabel(path) { const t = teamOf(path); return t ? [t.name, ...path.split('/').slice(1)].join(' / ') : path; }
+function needsSecret(conn) { return conn.team && conn.auth === 'password' && !conn.vaultOk && !conn.sessionSecret; }
+function missKey(conn) { return needsSecret(conn) ? `<span class="miss-key" data-new title="Falta a senha no seu cofre. Senhas da equipe não são compartilhadas: ela é pedida ao conectar.">${icon('key', 's')}</span>` : ''; }
 function recentConnections() { return connections.filter(x => x.last).sort((a, b) => b.last - a.last).slice(0, RECENT_MAX); }
 /* Termos separados por espaço combinam (E); #tag só olha as tags. */
 function searchTerms() { return ui.query.trim().toLowerCase().split(/\s+/).filter(Boolean); }
@@ -908,7 +933,7 @@ function renderNav() {
        ${icon(ic)}<span>${label}</span><span class="count">${n}</span></button>`).join('');
 }
 function renderTree() {
-  const paths = Object.keys(folders).sort();
+  const paths = ownFolders();
   const ed = ui.editGroup;
   const html = [];
   const newRow = depth => `<div class="folder-row" style="padding-left:${depth * 14}px"><span class="chev"></span><span class="swatch" style="background:${ed.parent ? folderColor(ed.parent) : 'var(--c-indigo)'}"></span>${groupInput('')}</div>`;
@@ -934,9 +959,64 @@ function renderTree() {
   if (loose) html.push(`<div class="folder-row none ${ui.view !== 'session' && ui.filter === 'none' ? 'on' : ''}" data-new title="Conexões fora de qualquer grupo"
       ondragover="dragOver(event,'')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'')" onclick="setFilter('none')">
     <span class="chev"></span><span class="swatch"></span><span>Sem grupo</span><span class="count">${loose}</span></div>`);
+  for (const t of teams) html.push(teamTree(t));
   document.getElementById('tree').innerHTML = html.join('');
   const input = document.getElementById('group-edit');
   if (input) { input.focus(); input.select(); }
+}
+function teamTree(t) {
+  const groups = Object.keys(folders).filter(p => p.startsWith(`@${t.id}/`)).sort();
+  const syncing = ui.syncing === t.id;
+  return `<div class="team-head" data-new title="${esc(t.kind === 'git' ? 'Repositório git' : 'Pasta compartilhada')}: ${esc(t.src)}">${icon(t.mode === 'ro' ? 'lock' : 'layers', 's')}<span class="name">Equipe: ${esc(t.name)}</span>
+      <span class="when" title="Última sincronização">${syncing ? 'sincronizando…' : hm(t.synced)}</span>
+      <button class="btn ghost sm icon" title="Sincronizar agora" ${syncing ? 'disabled' : ''} onclick="syncTeam('${t.id}')">${icon('refresh', 's')}</button></div>`
+    + groups.map(path => {
+      const n = connections.filter(x => inFolder(x, path)).length, on = ui.view !== 'session' && ui.filter === path;
+      return `<div class="folder-row ${on ? 'on' : ''}" style="padding-left:14px" title="${t.mode === 'ro' ? 'Somente leitura: vem do catálogo da equipe' : 'Catálogo da equipe: mudanças vão para todos ao sincronizar'}"
+          onclick="setFilter('${esc(path)}')" oncontextmenu="folderMenu(event,'${esc(path)}')">
+        <span class="swatch" style="background:${folderColor(path)}"></span><span>${esc(path.split('/').slice(1).join('/'))}</span>${t.mode === 'ro' ? `<span class="weak" style="display:grid">${icon('lock', 's')}</span>` : ''}<span class="count">${n}</span></div>`;
+    }).join('');
+}
+/* Sincronizar é sempre uma ação do técnico; não há sincronização periódica. */
+function syncTeam(id) {
+  const t = teams.find(x => x.id === id);
+  if (ui.syncing) return;
+  ui.syncing = id;
+  renderTree();
+  setTimeout(() => {
+    ui.syncing = null;
+    t.synced = NOW;
+    const local = connections.find(x => x.team === id && x.localEdit);
+    render();
+    if (document.querySelector('#layer .settings')) openSettings('dados');
+    if (local && t.mode === 'rw') return conflictDialog(local);
+    toast(`${t.name} sincronizado às ${hm(NOW)}: nenhuma mudança.`, 'ok');
+  }, 900);
+}
+function conflictDialog(conn) {
+  const t = teamOf(conn);
+  modal(`<div class="dialog" style="width:480px" data-new><div class="dh">${icon('alert')} Conflito em ${esc(conn.name)}</div>
+    <div class="db"><div>Você mudou esta conexão e alguém da equipe ${esc(t.name)} também, desde a última sincronização.</div>
+      <div class="info-box" style="max-width:none;padding:0"><div class="info-row"><span>Sua versão</span><span class="mono">${esc(conn.user)}@${esc(conn.host)}:${conn.sshPort}</span></div><div class="info-row"><span>Da equipe</span><span class="mono">${esc(conn.user)}@${esc(conn.host)}:2222</span></div></div></div>
+    <div class="df"><button class="btn" style="margin-right:auto" onclick="copyToMine('${conn.id}')">${icon('copy', 's')} Copiar a minha para o meu catálogo</button><button class="btn" onclick="resolveConflict('${conn.id}',false)">Usar a da equipe</button><button class="btn primary" autofocus onclick="resolveConflict('${conn.id}',true)">Manter a minha</button></div></div>`);
+}
+function resolveConflict(id, mine) {
+  const conn = connections.find(x => x.id === id);
+  conn.localEdit = false;
+  if (!mine) conn.sshPort = 2222;
+  closeModal(); render();
+  toast(mine ? 'Sua versão vai para a equipe.' : 'Ficou a versão da equipe.', 'ok');
+}
+/* Cópia para o catálogo pessoal: sai da equipe, pode ser editada; a senha continua no cofre local. */
+function copyToMine(id) {
+  const src = connections.find(x => x.id === id);
+  const copy = { ...structuredClone({ ...src, team: undefined }), id: 'm' + Date.now(), folder: '', team: undefined, localEdit: false, notes: [src.notes, `Copiada do catálogo da equipe ${teamOf(src).name}.`].filter(Boolean).join(' ') };
+  delete copy.team;
+  const entry = remember(`copiar ${src.name}`);
+  connections.push(copy);
+  closeModal();
+  showSaved(copy);
+  entry.toast = toast(`${copy.name} copiada para o seu catálogo, em Sem grupo.`, 'ok', { label: 'Desfazer', run: () => undo(entry) });
 }
 function groupInput(value) {
   return `<input class="field" id="group-edit" value="${esc(value)}" placeholder="Nome do grupo" spellcheck="false" draggable="false"
@@ -1011,7 +1091,7 @@ function goHome() { closeMenu(); ui.view = 'catalog'; ui.active = null; render()
 function renderCatalog() {
   const list = visibleConnections();
   const title = SPECIAL[ui.filter];
-  const crumb = title ? esc(title) : ui.filter.split('/').map(esc).join(` <span class="weak">/</span> `);
+  const crumb = title ? esc(title) : folderLabel(ui.filter).split(' / ').map(esc).join(` <span class="weak">/</span> `) + (teamOf(ui.filter)?.mode === 'ro' ? ` <span class="weak" style="display:inline-grid" title="Somente leitura">${icon('lock', 's')}</span>` : '');
   const swatch = title ? '' : `<span class="dot" style="background:${folderColor(ui.filter)}"></span>`;
   const view = document.getElementById('view');
   view.innerHTML = `
@@ -1062,14 +1142,14 @@ function renderCatalogBody() {
   if (ui.filter === 'recent') groups.set(null, list);
   else {
     for (const conn of list) groups.set(conn.folder, [...(groups.get(conn.folder) || []), conn]);
-    const order = [...groups.keys()].sort((a, b) => (a === '') - (b === '') || (a < b ? -1 : 1));
+    const order = [...groups.keys()].sort((a, b) => (a === '') - (b === '') || a.startsWith('@') - b.startsWith('@') || (a < b ? -1 : 1));
     order.forEach(k => { const v = groups.get(k); groups.delete(k); groups.set(k, v); });
   }
   const flat = groups.has(null);
   const all = list.length && list.every(x => ui.picked.has(x.id));
   const listHead = ui.home === 'list' ? `<div class="rows-head ${flat ? 'flat' : ''}"><input type="checkbox" class="pick" data-new title="Selecionar todas as visíveis (Ctrl+A)" ${all ? 'checked' : ''} onclick="this.checked ? pickAll() : setSelected(null)"><span></span><span>Nome</span><span>Host</span>${flat ? '<span>Grupo</span>' : ''}<span>Tags</span><span>Serviços</span><span style="text-align:right">Último acesso</span><span></span></div>` : '';
   body.innerHTML = listHead + [...groups].map(([folder, items]) => {
-    const label = folder === '' ? 'Sem grupo' : folder;
+    const label = folder === '' ? 'Sem grupo' : folderLabel(folder);
     const color = folder ? folderColor(folder) : 'var(--text-weak)';
     const closed = folder !== null && prefs.collapsed.includes(folder);
     const head = folder === null ? '' : `<div class="group-title ${closed ? 'closed' : ''}" data-new title="${closed ? 'Mostrar' : 'Recolher'} a seção" onclick="toggleSection('${esc(folder)}')" ${folder ? `oncontextmenu="folderMenu(event,'${esc(folder)}')"` : ''}
@@ -1155,6 +1235,12 @@ function togglePick(id) {
 }
 function pickAll() { ui.picked = new Set(catalogItems().map(el => el.dataset.id)); paintPicked(); }
 function pickedConns() { return [...ui.picked].map(id => connections.find(x => x.id === id)).filter(Boolean); }
+/* Mover, tags e excluir em lote pulam as somente leitura e avisam quantas ficaram de fora. */
+function editablePicked(what) {
+  const all = pickedConns(), ok = all.filter(x => !readOnly(x));
+  if (ok.length < all.length) toast(`${all.length - ok.length} da equipe (somente leitura) ficaram de fora de ${what}.`, 'warn');
+  return ok;
+}
 function renderBatch() {
   document.getElementById('batchbar')?.remove();
   const list = pickedConns();
@@ -1177,12 +1263,14 @@ const BATCH_EXTRA = [
   list => { const g = list[0].folder; return g && list.every(x => x.folder === g) ? `<button class="btn sm" title="Verifica o grupo ${esc(g)} inteiro" ${ui.checking ? 'disabled' : ''} onclick="checkGroup('${esc(g)}')">${icon('refresh', 's')} Verificar estado</button>` : ''; },
 ];
 function batchMoveMenu(e) {
-  const groups = Object.keys(folders).sort();
+  const groups = ownFolders();
   showMenu(e, `<div class="mh">Mover ${ui.picked.size} para</div>${groups.map(f => `<button onclick="moveMany([...ui.picked],'${esc(f)}')"><span class="dot" style="background:${folderColor(f)}"></span> ${esc(f)}</button>`).join('')}
     <hr><button onclick="moveMany([...ui.picked],'')"><span class="dot" style="border:1px dashed var(--text-weak)"></span> Sem grupo</button>`);
 }
 function moveMany(ids, folder) {
-  const list = ids.map(id => connections.find(x => x.id === id)).filter(x => x && x.folder !== folder);
+  const ro = ids.map(id => connections.find(x => x.id === id)).filter(x => x && readOnly(x));
+  if (ro.length) toast(`${ro.length} da equipe (somente leitura) ficaram de fora.`, 'warn');
+  const list = ids.map(id => connections.find(x => x.id === id)).filter(x => x && !readOnly(x) && x.folder !== folder);
   if (!list.length) return;
   const entry = remember(`mover ${list.length} conexões`);
   list.forEach(x => { x.folder = folder; });
@@ -1209,19 +1297,20 @@ function applyBatchTags(f) {
   const add = f.add.value.split(',').map(t => t.trim().replace(/^#/, '')).filter(Boolean);
   const rm = [...f.querySelectorAll('input[name^="rm"]:checked')].map(x => x.value);
   if (!add.length && !rm.length) return closeModal();
-  const list = pickedConns(), entry = remember('editar tags');
+  const list = editablePicked('editar tags'), entry = remember('editar tags');
   list.forEach(x => { x.tags = [...new Set([...x.tags.filter(t => !rm.includes(t)), ...add])]; });
   closeModal(); renderCatalogBody();
   toastUndo(`Tags de ${list.length} conexões atualizadas.`, entry);
 }
 function confirmDeleteMany() {
-  const list = pickedConns();
+  const list = editablePicked('excluir');
+  if (!list.length) return;
   modal(`<div class="dialog" style="width:420px"><div class="dh">${icon('trash')} Excluir ${list.length} conexões</div>
     <div class="db"><div>Excluir estas conexões? Dá para desfazer logo depois, pelo aviso ou com Ctrl+Z.</div><div class="fp">${list.map(x => esc(x.name)).join('<br>')}</div></div>
     <div class="df"><button class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" onclick="deleteMany()">Excluir ${list.length}</button></div></div>`);
 }
 function deleteMany() {
-  const list = pickedConns(), entry = remember(`excluir ${list.length} conexões`);
+  const list = pickedConns().filter(x => !readOnly(x)), entry = remember(`excluir ${list.length} conexões`);
   connections = connections.filter(x => !list.includes(x));
   setSelected(null);
   closeModal(); render();
@@ -1268,14 +1357,14 @@ function svcBadges(conn) {
 function openSessionOf(conn) { return ui.sessions.find(s => s.conn.id === conn.id); }
 function rowHtml(conn, flat) {
   const open = openSessionOf(conn);
-  return `<div class="row ${ui.picked.has(conn.id) ? 'sel' : ''}" data-id="${conn.id}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
+  return `<div class="row ${ui.picked.has(conn.id) ? 'sel' : ''}" data-id="${conn.id}" draggable="${!readOnly(conn)}" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
       onclick="pick(event,'${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" ${conn.notes ? `title="${esc(conn.notes)}"` : ''}>
     <input type="checkbox" class="pick" data-new title="Selecionar (Ctrl+clique na linha também)" ${ui.picked.has(conn.id) ? 'checked' : ''} onclick="event.stopPropagation();togglePick('${conn.id}')">
     <button class="star ${conn.fav ? 'on' : ''}" data-new title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
     <span class="c-name">${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>${conn.notes ? icon('info', 's') : ''}${listCheck(conn)}</span>
     <span class="mono c-host">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span>
-    ${flat ? `<span class="c-group"><span class="dot" style="background:${conn.folder ? folderColor(conn.folder) : 'var(--text-weak)'}"></span>${esc(conn.folder || 'Sem grupo')}</span>` : ''}
-    <span class="c-tags">${viaBadge(conn)}${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span>
+    ${flat ? `<span class="c-group"><span class="dot" style="background:${conn.folder ? folderColor(conn.folder) : 'var(--text-weak)'}"></span>${esc(conn.folder ? folderLabel(conn.folder) : 'Sem grupo')}</span>` : ''}
+    <span class="c-tags">${missKey(conn)}${viaBadge(conn)}${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span>
     <span class="svcs">${svcBadges(conn)}</span>
     <span class="when" data-new>${ago(conn.last)}</span>
     <span class="c-act"><button class="btn sm open-btn ${open ? '' : 'primary'}" onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></span>
@@ -1355,14 +1444,14 @@ function tileHtml(conn) {
     thumb = `<div class="no-snap">${icon('monitor', 'l')}<span>Sem imagem ainda</span><small>Fica guardada ao fechar a sessão</small></div>`;
   }
   const snapTag = conn.services.vnc && conn.snap ? `<span class="snap-when" data-new title="Quando esta imagem foi guardada. Não é a tela de agora.">${snapWhen(conn.snap)}</span>` : '';
-  return `<div class="tile ${ui.picked.has(conn.id) ? 'sel' : ''} ${conn.services.vnc ? '' : 'noscreen'}" data-id="${conn.id}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
+  return `<div class="tile ${ui.picked.has(conn.id) ? 'sel' : ''} ${conn.services.vnc ? '' : 'noscreen'}" data-id="${conn.id}" draggable="${!readOnly(conn)}" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
       onclick="pick(event,'${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" title="${esc(conn.name)} · ${esc(conn.host)} · ${open ? 'sessão aberta' : 'último acesso ' + ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
     <div class="thumb">${thumb}${conn.services.vnc ? checkChip(conn) : ''}${snapTag}<button class="btn sm tile-open ${open ? '' : 'primary'}" data-new onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></div>
     <div class="label">
       <button class="star ${conn.fav ? 'on' : ''}" title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
       ${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>
     </div>
-    <div class="host"><span class="mono">${esc(conn.host)}</span>${viaBadge(conn)}<span class="age" title="Último acesso">${open ? 'aberta' : ago(conn.last)}</span></div>
+    <div class="host"><span class="mono">${esc(conn.host)}</span>${missKey(conn)}${viaBadge(conn)}<span class="age" title="Último acesso">${open ? 'aberta' : ago(conn.last)}</span></div>
   </div>`;
 }
 function fitTiles() {
@@ -1479,6 +1568,8 @@ function openConnection(id, only) {
 /* Abre uma aba por conexão; chaves de host novas (salto e destino) são perguntadas de uma vez. */
 function openMany(ids, only) {
   const conns = ids.map(id => connections.find(x => x.id === id)).filter(Boolean);
+  const secret = conns.find(x => !openSessionOf(x) && needsSecret(x));
+  if (secret) return secretPrompt(secret, ids, only);
   const keys = [...new Map(conns.filter(x => !openSessionOf(x)).flatMap(unknownKeys).map(k => [k.host, k])).values()];
   if (keys.length) { ui.pendingOpen = { ids, only, keys }; return hostKeyPrompt(keys); }
   const opened = conns.map(x => openSessionOf(x) || startSession(x, only));
@@ -1696,7 +1787,7 @@ function renderSession() {
     : `VNC direto na porta ${conn.vncPort} de ${conn.host}, sem a cifra do SSH. Use só em rede confiável.`;
   const folderChip = conn.quick
     ? `<span class="chip quick" data-new>conexão rápida, não salva<button class="btn sm" onclick="saveQuick(${s.id})">Salvar no catálogo</button></span>`
-    : conn.folder ? `<span class="chip folder" style="background:color-mix(in srgb, ${folderColor(conn.folder)} 16%, transparent);color:var(--text-strong)"><span class="dot" style="background:${folderColor(conn.folder)}"></span>${esc(conn.folder)}</span>` : '<span class="chip">Sem grupo</span>';
+    : conn.folder ? `<span class="chip folder" style="background:color-mix(in srgb, ${folderColor(conn.folder)} 16%, transparent);color:var(--text-strong)"><span class="dot" style="background:${folderColor(conn.folder)}"></span>${esc(folderLabel(conn.folder))}${readOnly(conn) ? icon('lock', 's') : ''}</span>` : '<span class="chip">Sem grupo</span>';
   const colBtn = (k, label, ic) => `<button data-col="${k}" class="${s.min[k] ? '' : 'on'}" ${conn.services[k] ? '' : 'disabled title="Serviço não marcado nesta conexão"'} onclick="toggleCol('${k}')">${icon(ic, 's')} ${label}</button>`;
   view.innerHTML = `
     <div class="session-head">
@@ -2577,7 +2668,14 @@ function rowMenu(e, id) {
   setSelected(id);
   const conn = connections.find(x => x.id === id);
   const hasSsh = conn.services.ssh || conn.services.sftp;
-  const others = Object.keys(folders).filter(f => f !== conn.folder).sort();
+  const others = ownFolders().filter(f => f !== conn.folder);
+  if (readOnly(conn)) return showMenu(e, `<div class="mh">${icon('lock', 's')} ${esc(teamOf(conn).name)}, somente leitura</div>
+    <button onclick="openConnection('${id}')">${icon('right', 's')} Abrir<span class="sp"></span><kbd>Enter</kbd></button>
+    <button onclick="toast('Copiado: ${esc(conn.host)}','ok')">${icon('copy', 's')} Copiar host</button>
+    <button onclick="openEditor('${id}')">${icon('eye', 's')} Ver os dados…</button>
+    <button onclick="toggleFav('${id}')">${icon('star', 's')} ${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}</button>
+    <hr><button data-new onclick="copyToMine('${id}')">${icon('copy', 's')} Copiar para o meu catálogo</button>
+    <div class="hint">Para mudar, copie para o seu catálogo ou peça a quem cuida do catálogo da equipe.</div>`);
   showMenu(e, `
     <button onclick="openConnection('${id}')">${icon('right', 's')} Abrir<span class="sp"></span><kbd>Enter</kbd></button>
     ${conn.services.vnc && hasSsh ? `<button data-new onclick="openConnection('${id}','vnc')">${icon('monitor', 's')} Abrir só a tela</button>` : ''}
@@ -2593,6 +2691,7 @@ function rowMenu(e, id) {
     <hr><button class="danger" onclick="confirmDelete('${id}')">${icon('trash', 's')} Excluir…<span class="sp"></span><kbd>Delete</kbd></button>`);
 }
 function folderMenu(e, path) {
+  if (teamOf(path)) return teamFolderMenu(e, path);
   const n = connections.filter(x => inFolder(x, path)).length;
   const subs = Object.keys(folders).filter(p => p.startsWith(path + '/')).length;
   const why = [n ? `${n} ${n === 1 ? 'conexão' : 'conexões'}` : '', subs ? `${subs} ${subs === 1 ? 'subgrupo' : 'subgrupos'}` : ''].filter(Boolean).join(' e ');
@@ -2609,6 +2708,15 @@ function folderMenu(e, path) {
     <div class="swatches">${FOLDER_COLORS.map(cl => `<button class="${folders[path].color === cl ? 'on' : ''}" style="background:var(--c-${cl})" title="${cl}" onclick="folders['${esc(path)}'].color='${cl}';render()"></button>`).join('')}</div>
     <hr><button class="danger" ${why ? 'disabled' : `onclick="confirmDeleteGroup('${esc(path)}')"`}>${icon('trash', 's')} Excluir grupo…</button>
     ${why ? `<div class="hint">Esvazie o grupo antes: ele tem ${why}.</div>` : ''}`);
+}
+function teamFolderMenu(e, path) {
+  const t = teamOf(path), n = connections.filter(x => inFolder(x, path)).length;
+  showMenu(e, `<div class="mh">${esc(folderLabel(path))}</div>
+    <button ${n ? '' : 'disabled'} onclick="openMany(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('layers', 's')} Abrir todas (${n})</button>
+    <button ${directConns(path).length && !ui.checking ? '' : 'disabled'} onclick="checkGroup('${esc(path)}')">${icon('refresh', 's')} Verificar estado do grupo</button>
+    <button ${connections.some(x => x.services.ssh && inFolder(x, path)) ? '' : 'disabled'} onclick="openMulti({ source: '${esc(path)}' })">${icon('many', 's')} Executar em várias…</button>
+    <hr><button onclick="syncTeam('${t.id}')">${icon('refresh', 's')} Sincronizar ${esc(t.name)} agora</button>
+    <div class="hint">${t.mode === 'ro' ? 'Somente leitura. Renomear, mover e excluir ficam com quem cuida do catálogo.' : 'Pode editar: as mudanças vão para a equipe na próxima sincronização.'}</div>`);
 }
 function fsMenu(e, path, isDir) {
   const p = esc(path), name = baseOf(path);
@@ -2630,6 +2738,7 @@ function fileMenu(e) {
 }
 function moveTo(id, folder) {
   const conn = connections.find(x => x.id === id);
+  if (readOnly(conn)) return toast('Somente leitura: copie para o seu catálogo para mover.', 'warn');
   const entry = remember(`mover ${conn.name}`);
   conn.folder = folder;
   render();
@@ -2673,6 +2782,7 @@ function closeModal() { document.getElementById('layer').innerHTML = ''; }
 function confirmDelete(id) {
   const conn = connections.find(x => x.id === id);
   if (!conn) return;
+  if (readOnly(conn)) return toast('Somente leitura: esta conexão vem do catálogo da equipe.', 'warn');
   modal(`<div class="dialog" style="width:400px"><div class="dh">${icon('trash')} Excluir conexão</div>
     <div class="db">Excluir “${esc(conn.name)}”? Dá para desfazer logo depois, pelo aviso ou com Ctrl+Z.</div>
     <div class="df"><button class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" onclick="deleteConnection('${id}')">Excluir</button></div></div>`);
@@ -2753,6 +2863,23 @@ function fingerprint(host) {
   for (let i = 0; i < 43; i++) { h = (h * 31 + host.charCodeAt(i % host.length) + i) % 9973; out += abc[h % 64]; }
   return 'SHA256:' + out;
 }
+function secretPrompt(conn, ids, only) {
+  modal(`<form class="dialog" style="width:460px" data-new onsubmit="event.preventDefault();saveSecret(this,'${conn.id}')">
+    <div class="dh">${icon('key')} Senha de ${esc(conn.name)}</div>
+    <div class="db"><div>Esta conexão vem do catálogo da equipe ${esc(teamOf(conn).name)}. Senhas nunca são compartilhadas: cada um guarda a sua no próprio cofre.</div>
+      <div class="form"><label>Usuário</label><span class="mono strong">${esc(conn.user)}@${esc(conn.host)}</span><label>Senha</label><input class="field" type="password" name="pw" required autofocus>
+        <span></span><label class="check"><input type="checkbox" name="keep" checked> Guardar no meu cofre</label></div></div>
+    <div class="df"><button type="button" class="btn" onclick="ui.pendingSecret=null;closeModal()">Cancelar</button><button class="btn primary" type="submit">Conectar</button></div></form>`);
+  ui.pendingSecret = { ids, only };
+}
+function saveSecret(f, id) {
+  const conn = connections.find(x => x.id === id), pending = ui.pendingSecret;
+  if (f.keep.checked) conn.vaultOk = true; else conn.sessionSecret = true; // vale até fechar o shellview
+  ui.pendingSecret = null;
+  closeModal();
+  if (f.keep.checked) toast(`Senha de ${conn.name} guardada no seu cofre.`, 'ok');
+  if (pending) openMany(pending.ids, pending.only);
+}
 function hostKeyPrompt(keys) {
   modal(`<div class="dialog" style="width:480px"><div class="dh">${icon('key')} ${keys.length > 1 ? 'Chaves de host desconhecidas' : 'Chave de host desconhecida'}</div>
     <div class="db">
@@ -2774,16 +2901,20 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
   const editing = id ? connections.find(x => x.id === id) : null;
   const conn = editing || { name: '', host: '', folder: SPECIAL[ui.filter] ? '' : ui.filter, tags: [], services: { sftp: true, vnc: true, ssh: true }, sshPort: 22, vncPort: 5900,
     user: '', tunnel: true, auth: 'password', keyPath: '', notes: '', jump: '', ...prefill };
-  const folderOpts = ['', ...Object.keys(folders).sort()].map(f => `<option value="${esc(f)}" ${f === conn.folder ? 'selected' : ''}>${f ? esc(f) : '(sem grupo)'}</option>`).join('');
+  const folderOpts = ['', ...ownFolders(), ...Object.keys(folders).filter(f => teamOf(f)?.mode === 'rw' || f === conn.folder)].map(f => `<option value="${esc(f)}" ${f === conn.folder ? 'selected' : ''}>${f ? esc(folderLabel(f)) : '(sem grupo)'}</option>`).join('');
   const hops = connections.filter(x => x.id !== id && (x.services.ssh || x.services.sftp) && !x.jump);
   const jumpIsId = hops.some(x => x.id === conn.jump);
   const jumpOpts = `<option value="">Nenhum</option>${hops.map(x => `<option value="${x.id}" ${conn.jump === x.id ? 'selected' : ''}>${esc(x.name)} (${esc(promptHost(x))})</option>`).join('')}
     <option value="__other" ${conn.jump && !jumpIsId ? 'selected' : ''}>Outro: usuario@host:porta</option>`;
   const keep = id ? 'em branco mantém a do cofre' : '';
-  const title = sessionId ? 'Salvar no catálogo' : isCopy ? 'Editar a cópia' : id ? 'Editar conexão' : 'Nova conexão';
+  const ro = editing && readOnly(editing), team = editing && teamOf(editing);
+  const title = ro ? 'Conexão da equipe' : sessionId ? 'Salvar no catálogo' : isCopy ? 'Editar a cópia' : id ? 'Editar conexão' : 'Nova conexão';
   modal(`<form class="dialog" style="width:560px" onsubmit="event.preventDefault();saveEditor(this,'${id || ''}',${sessionId},event.submitter?.name==='go')" onchange="editorSync(this)">
     <div class="dh">${icon(id ? 'edit' : 'plus')} ${title}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db">
+      ${ro ? `<div class="banner warn" data-new style="border:1px solid var(--border);border-radius:var(--r-m)">${icon('lock', 's')}<span style="flex:1">Somente leitura: vem do catálogo da equipe ${esc(team.name)}. Para mudar, copie para o seu catálogo.</span></div>`
+        : team ? `<div class="note-box" data-new>${icon('layers', 's')} Catálogo da equipe ${esc(team.name)}: o que você salvar vai para todos na próxima sincronização. A senha fica só no seu cofre.</div>` : ''}
+      <fieldset class="fieldset" style="border:0;padding:0;display:flex;flex-direction:column;gap:12px" ${ro ? 'disabled' : ''}>
       <div class="form">
         <label>Nome</label><input class="field" name="name" data-new placeholder="Se ficar vazio, usa o host" value="${esc(conn.name)}" autofocus>
         <label>Host</label><input class="field mono" name="host" required placeholder="192.0.2.10 ou pdv301.loja" value="${esc(conn.host)}">
@@ -2824,14 +2955,18 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
         </div>
       </fieldset>
       <div class="weak" style="font-size:11px">${icon('lock', 's')} As senhas ficam no cofre do sistema, nunca no catálogo.</div>
+      </fieldset>
       <div id="test-res" hidden></div>
     </div>
-    <div class="df"><button type="button" class="btn" data-new style="margin-right:auto" onclick="testConnection(this.form)">${icon('zap', 's')} Testar conexão</button><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn" type="submit">Salvar</button><button class="btn primary" type="submit" name="go" value="1" data-new>Salvar e conectar</button></div>
+    <div class="df"><button type="button" class="btn" data-new style="margin-right:auto" onclick="testConnection(this.form)">${icon('zap', 's')} Testar conexão</button>${ro
+      ? `<button type="button" class="btn" onclick="closeModal()">Fechar</button><button type="button" class="btn primary" data-new onclick="copyToMine('${id}')">${icon('copy', 's')} Copiar para o meu catálogo</button>`
+      : `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn" type="submit">Salvar</button><button class="btn primary" type="submit" name="go" value="1" data-new>Salvar e conectar</button>`}</div>
   </form>`);
   const f = document.querySelector('#layer form');
   editFw = (conn.forwards || []).map(x => ({ ...x }));
   renderFwRows();
   editorSync(f);
+  if (ro) f.querySelectorAll('#fw-rows input, #fw-rows select, #fw-rows button, [name=fwBlock] button').forEach(el => { el.disabled = true; });
   if (isCopy) f.name.select();
 }
 /* Linhas de encaminhamento do editor: -L ouve aqui e leva ao destino visto do servidor; -R o contrário. */
@@ -2892,7 +3027,8 @@ function saveEditor(f, id, sessionId, go) {
     return toast(`${data.name} salva no catálogo${data.folder ? ` em ${data.folder}` : ''}.`, 'ok');
   }
   let conn = id && connections.find(x => x.id === id);
-  if (conn) Object.assign(conn, data);
+  if (conn && readOnly(conn)) return toast('Somente leitura: copie para o seu catálogo para mudar.', 'warn');
+  if (conn) Object.assign(conn, data, conn.team ? { localEdit: true } : {});
   else { conn = { id: 'n' + Date.now(), fav: false, last: null, snap: null, ...data }; connections.push(conn); }
   syncInherited();
   if (go) { closeModal(); return openConnection(conn.id); }
@@ -2950,7 +3086,7 @@ function sshEntryStatus(e) {
   return same ? `Já está no catálogo como ${same.name}.` : '';
 }
 function openSshImport() {
-  const groups = Object.keys(folders).sort();
+  const groups = ownFolders();
   modal(`<form class="dialog" style="width:820px" onsubmit="event.preventDefault();importSsh(this)" onchange="sshImportCount(this)">
     <div class="dh">${icon('terminal')} Importar do ~/.ssh/config<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db">
@@ -3030,6 +3166,18 @@ function openSettings(pane) {
     dados: `<div data-new><h4>Catálogo</h4><div class="fp">~/.config/shellview/catalog.toml</div>
         <div class="weak" style="font-size:12px;margin-top:6px">Grupos, conexões, tags, observações e comandos. Senhas ficam no cofre do sistema, nunca neste arquivo.</div>
         <div style="display:flex;gap:6px;margin-top:10px"><button class="btn" onclick="toast('No app, abre a pasta no gerenciador de arquivos.','info')">${icon('folder', 's')} Abrir a pasta</button><button class="btn" onclick="exportCatalog()">${icon('download', 's')} Exportar TOML…</button><button class="btn" onclick="importToml()">${icon('upload', 's')} Importar TOML…</button></div></div>
+      <div data-new><h4>Catálogos da equipe</h4>
+        <div class="weak" style="font-size:12px;margin-bottom:8px">Um arquivo TOML numa pasta compartilhada ou num repositório git. Aparecem na lateral em seção própria. Senhas nunca vão nem vêm: cada um guarda a sua no cofre. Só sincroniza quando você pede.</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${teams.map(t => `<div class="team-src"><div><b class="strong">${esc(t.name)}</b> <span class="weak">· ${t.kind === 'git' ? 'repositório git' : 'pasta compartilhada'} · ${t.mode === 'ro' ? 'somente leitura' : 'pode editar'}</span>
+            <div class="mono weak sel-ok" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.src)}</div>
+            <div class="weak" style="font-size:11px">${ui.syncing === t.id ? 'sincronizando…' : `sincronizado às ${hm(t.synced)}`} · ${connections.filter(x => x.team === t.id).length} conexões${connections.some(x => x.team === t.id && needsSecret(x)) ? ` · <span style="color:var(--warn)">${connections.filter(x => x.team === t.id && needsSecret(x)).length} sem senha no seu cofre</span>` : ''}</div></div>
+          <div style="display:flex;gap:4px"><button class="btn sm" ${ui.syncing ? 'disabled' : ''} onclick="syncTeam('${t.id}')">${icon('refresh', 's')} Sincronizar agora</button><button class="btn ghost sm icon" title="Remover este catálogo (as conexões dele somem daqui; nada muda na origem)" onclick="removeTeam('${t.id}')">${icon('trash', 's')}</button></div></div>`).join('')}</div>
+        <form class="fieldset" style="margin-top:8px" onsubmit="event.preventDefault();addTeam(this)"><div class="legend">${icon('plus', 's')} Adicionar catálogo da equipe</div>
+          <div class="form"><label>Nome</label><input class="field" name="tname" placeholder="Ex.: Suporte N1" required>
+            <label>Fonte</label><select class="field" name="kind" onchange="this.form.src.placeholder=this.value==='git'?'https://git.example.org/equipe/catalogo.git':'/mnt/rede/equipe/catalogo.toml'"><option value="folder">Arquivo TOML numa pasta compartilhada</option><option value="git">Repositório git</option></select>
+            <label>Caminho ou URL</label><input class="field mono" name="src" placeholder="/mnt/rede/equipe/catalogo.toml" required>
+            <label>Permissão</label><select class="field" name="mode"><option value="ro">Somente leitura</option><option value="rw">Pode editar</option></select>
+            <span></span><div><button class="btn primary" type="submit">Adicionar e sincronizar</button></div></div></form></div>
       <div data-new><h4>Importar de outro lugar</h4><button class="btn" onclick="openSshImport()">${icon('terminal', 's')} Importar do ~/.ssh/config…</button>
         <div class="weak" style="font-size:12px;margin-top:6px">Mostra uma prévia antes de importar. Senhas nunca vêm do arquivo.</div></div>`,
   }[settingsPane];
@@ -3067,7 +3215,7 @@ let commands = [
 let nextCommand = 6;
 function commandsFor(conn) { return commands.filter(x => !x.scope || inFolder(conn, x.scope)); }
 function commandsPane() {
-  const scopes = ['', ...Object.keys(folders).sort()];
+  const scopes = ['', ...ownFolders()];
   return `<div class="weak" style="font-size:12px">Aparecem no botão Comandos do terminal. Os de um grupo valem para as conexões dele e dos subgrupos.</div>
     <div class="cmd-table"><span class="th">Nome</span><span class="th">Comando</span><span class="th">Vale para</span><span class="th" data-new title="Pede confirmação mostrando o comando e a máquina antes de rodar">Confirmar</span><span></span>
     ${commands.map(x => `<input class="field" value="${esc(x.name)}" onchange="editCommand(${x.id},'name',this.value)">
@@ -3090,6 +3238,27 @@ function deleteCommand(id) {
   commands = commands.filter(x => x !== gone);
   openSettings('comandos');
   toast(`Comando ${gone.name} excluído.`, 'ok', { label: 'Desfazer', run: () => { commands.push(gone); commands.sort((a, b) => a.id - b.id); if (document.querySelector('.cmd-table')) openSettings('comandos'); } });
+}
+function addTeam(f) {
+  const id = 't' + Date.now();
+  teams.push({ id, name: f.tname.value.trim(), kind: f.kind.value, src: f.src.value.trim(), mode: f.mode.value, synced: NOW });
+  folders[`@${id}/Geral`] = { color: 'violet', open: true };
+  openSettings('dados');
+  syncTeam(id);
+}
+function removeTeam(id) {
+  const t = teams.find(x => x.id === id);
+  modal(`<div class="dialog" style="width:420px"><div class="dh">${icon('trash')} Remover ${esc(t.name)}</div>
+    <div class="db">As ${connections.filter(x => x.team === id).length} conexões deste catálogo somem do shellview. Nada muda na origem; dá para adicionar de novo.</div>
+    <div class="df"><button class="btn" autofocus onclick="openSettings('dados')">Cancelar</button><button class="btn primary danger-fill" onclick="dropTeam('${id}')">Remover</button></div></div>`);
+}
+function dropTeam(id) {
+  teams.splice(teams.findIndex(x => x.id === id), 1);
+  connections = connections.filter(x => x.team !== id);
+  Object.keys(folders).filter(p => p.startsWith(`@${id}/`)).forEach(p => delete folders[p]);
+  if (ui.filter.startsWith(`@${id}/`)) ui.filter = 'all';
+  render();
+  openSettings('dados');
 }
 function exportCatalog() { toast('No app, abre a janela de salvar. Senhas nunca entram no arquivo.', 'info'); }
 function importToml() { toast('No app, abre a janela de escolher arquivo. As conexões entram junto das atuais, sem apagar nenhuma.', 'info'); }
