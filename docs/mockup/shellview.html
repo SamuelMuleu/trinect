@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Mockup visual do ShellView. Referência de interface para a implementação em
+  Mockup visual do shellview. Referência de interface para a implementação em
   egui: tudo aqui é simulado e os dados são fictícios (faixas 192.0.2.0/24 e
   198.51.100.0/24 de documentação).
 
@@ -18,7 +18,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShellView — mockup</title>
+<title>shellview — mockup</title>
 <style>
 :root, [data-theme="dark"] {
   --bg: #0f1115;
@@ -413,7 +413,7 @@ body.show-new [data-new]::after { content: "novo"; position: absolute; transform
     <div class="brand">
       <div class="logo"><svg class="i" viewBox="0 0 24 24"><polyline points="5 16 10 11 5 6"/><path d="M12 18h7"/></svg></div>
       <div>
-        <div class="name">ShellView</div>
+        <div class="name">shellview</div>
         <div class="sub">VNC · SSH · SFTP</div>
       </div>
       <button class="btn ghost sm icon" data-new title="Recolher o menu" onclick="toggleSidebar()" data-icon="sidebar"></button>
@@ -1200,7 +1200,7 @@ function openSettings() {
   const themes = [['dark', 'Escuro', '#14171d', '#0f1115', '#6d7cff'], ['light', 'Claro', '#eceef2', '#f5f6f8', '#4f5bd5'], ['nord', 'Nord', '#2a2f3a', '#2e3440', '#88c0d0'], ['system', 'Sistema', '#14171d', '#f5f6f8', '#6d7cff']];
   const body = {
     aparencia: `<div><h4>Tema do app</h4><div class="themes">${themes.map(([id, label, a, b, acc]) => `<button class="theme-opt ${ui.theme === id ? 'on' : ''}" onclick="setTheme('${id}')"><div class="pv"><i style="background:${a}"></i><i style="background:${b};border-top:6px solid ${acc}"></i></div>${label}</button>`).join('')}</div></div>
-      <div class="form"><label>Tema do terminal</label><select class="field"><option>ShellView escuro</option><option>ShellView claro</option><option>Solarized Dark</option><option>Gruvbox Dark</option></select>
+      <div class="form"><label>Tema do terminal</label><select class="field"><option>shellview escuro</option><option>shellview claro</option><option>Solarized Dark</option><option>Gruvbox Dark</option></select>
       <label>Idioma</label><select class="field"><option>Português (Brasil)</option><option>English</option></select>
       <label>Tamanho da interface</label><select class="field" data-new><option>100%</option><option>110%</option><option>125%</option></select></div>
       <div class="weak" style="font-size:12px">Uma cópia de qualquer tema pode ser renomeada e recolorida.</div>`,
