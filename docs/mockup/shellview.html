@@ -936,7 +936,8 @@ function checkGroup(path) {
 function checkSummary(path) {
   const by = {};
   directConns(path).filter(x => x.check).forEach(x => { by[x.check.state] = (by[x.check.state] || 0) + 1; });
-  return Object.entries(by).map(([k, n]) => `${n} ${CHECK_STATE[k][1]}`).join(', ');
+  const word = { up: ['ligado', 'ligados'], ssh: ['só com SSH', 'só com SSH'], down: ['fora do ar', 'fora do ar'] };
+  return Object.entries(by).map(([k, n]) => `${n} ${word[k][n === 1 ? 0 : 1]}`).join(', ');
 }
 function groupCheckHtml(folder) {
   if (ui.checking?.path === folder) return `<span class="chk-sum"><span class="dot warn pulse"></span> verificando ${ui.checking.done} de ${ui.checking.total} (até ${CHECK_MAX} por vez)…</span>`;
