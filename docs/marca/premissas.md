@@ -22,6 +22,8 @@ Prancha: `docs/ux/capturas/marca-direcoes.png`.
 | B. Brutalista de terminal | laranja `#d9480f`, alto contraste | raio 0, versal em mono | s angular com cursor em bloco | o laranja (matiz 38) fica a 11 graus do vermelho de erro e a 42 do âmbar de atenção |
 | C. Geométrica | índigo `#6457d6`, monocromática | pílula | prompt com anel | repete a cor do serviço VNC e do grupo índigo do mockup; raio de pílula custa altura em tela densa |
 
+Escolha do dono em 29/11/2026: direção A, com o símbolo de três barras.
+
 Recomendação: A. O acento fica a 47 graus do verde de "ligado" e a 48 do azul dos vizinhos de categoria (RealVNC, TeamViewer, Remmina); o raio e o movimento já são os que o `egui` desenha sem adaptação.
 
 ## Rodada 3: símbolo
