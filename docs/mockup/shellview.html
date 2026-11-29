@@ -101,7 +101,10 @@ html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg); color: var(--text); font: 13px/1.4 var(--font);
   overflow: hidden; min-width: 1100px;
+  user-select: none; -webkit-user-select: none;
 }
+/* Só o que o técnico copia é selecionável: hosts, caminhos, terminal e campos. */
+.mono, .term, input, textarea, .fp, .sel-ok { user-select: text; -webkit-user-select: text; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 .mono { font-family: var(--mono); }
@@ -176,9 +179,13 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .section-title.drop-ok { border-radius: var(--r-m); margin: 0 8px; padding-left: 8px; padding-right: 8px; }
 .folder-row .count { margin-left: auto; font: 11px var(--mono); color: var(--text-weak); }
 .sidebar-foot { border-top: 1px solid var(--border); padding: 8px; display: flex; gap: 6px; }
-.collapsed .brand .name, .collapsed .brand .sub, .collapsed .brand .btn, .collapsed .nav-item span:not(.count), .collapsed .nav-item .count,
+.collapsed .brand { justify-content: center; padding: 0; }
+.collapsed .brand .logo, .collapsed .brand .brand-text, .collapsed .nav-item span:not(.count), .collapsed .nav-item .count,
 .collapsed .section-title, .collapsed .tree, .collapsed .sidebar-foot .label { display: none; }
 .collapsed .nav-item { justify-content: center; padding: 0; }
+.collapsed .brand .btn { margin: 0; }
+.folder-row input.field, .fnode input.field { height: 22px; flex: 1; min-width: 0; padding: 0 6px; font-size: 12px; }
+.folder-row.none .swatch { background: transparent; border: 1px dashed var(--text-weak); }
 .collapsed .sidebar-foot { flex-direction: column; }
 
 /* Abas de sessão */
@@ -237,11 +244,12 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .tile .thumb > .screen { position: absolute; left: 0; top: 0; width: 800px; height: 600px; transform-origin: 0 0; }
 .tile.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .tile.dragging { opacity: .45; }
-.tile .label { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; }
-.tile .label b { color: var(--text-strong); font-weight: 600; }
+.tile .label { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 12px; }
+.tile .label b { color: var(--text-strong); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tile .label .star { margin-left: -4px; }
-.tile .label .mono { margin-left: auto; font-size: 11px; color: var(--text-weak); }
-.tile .snap-age { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 10px; }
+.tile .label .age { margin-left: auto; padding-left: 6px; font-size: 11px; color: var(--text-weak); white-space: nowrap; flex: none; }
+.tile .host { display: flex; align-items: center; gap: 6px; padding: 0 8px 7px 30px; margin-top: -4px; font-size: 11px; color: var(--text-weak); white-space: nowrap; overflow: hidden; }
+.tile .host .mono { overflow: hidden; text-overflow: ellipsis; }
 .tile .no-snap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: var(--raised); color: var(--text-weak); font-size: 12px; text-align: center; padding: 12px; }
 .tile .no-snap small { font-size: 11px; }
 .tile .veil { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; text-align: center; padding: 12px; }
@@ -388,12 +396,18 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; background: transparent; border-radius: var(--r-s); text-align: left; font-size: 12px; color: var(--text); }
 .menu button:hover { background: var(--hover); color: var(--text-strong); }
 .menu button.danger { color: var(--danger); }
+.menu button .sp { flex: 1; }
+.btn.danger-fill { background: var(--danger); border-color: var(--danger); color: var(--accent-text); }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .menu .mh { padding: 6px 8px 4px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-weak); font-weight: 700; }
 .menu .swatches { padding: 2px 8px 6px; }
 .toasts { position: fixed; right: 16px; bottom: 38px; display: flex; flex-direction: column; gap: 8px; z-index: 70; }
 .toast { display: flex; align-items: center; gap: 8px; min-width: 260px; max-width: 380px; padding: 9px 12px; border-radius: var(--r-m); background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-size: 12px; color: var(--text-strong); }
 .toast .bar-l { width: 3px; align-self: stretch; border-radius: 2px; }
+.toast .act { margin-left: auto; color: var(--accent); }
+.menu button:disabled { opacity: .45; cursor: default; }
+.menu button:disabled:hover { background: transparent; color: var(--text); }
+.menu .hint { padding: 0 8px 6px 32px; font-size: 11px; color: var(--text-weak); max-width: 260px; }
 .connecting { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 5; }
 .connecting .box { text-align: center; }
 .spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: spin .8s linear infinite; margin: 0 auto 12px; }
@@ -409,11 +423,11 @@ body.show-new [data-new]::after { content: "novo"; position: absolute; transform
   <aside class="sidebar">
     <div class="brand">
       <div class="logo"><svg class="i" viewBox="0 0 24 24"><polyline points="5 16 10 11 5 6"/><path d="M12 18h7"/></svg></div>
-      <div>
+      <div class="brand-text">
         <div class="name">shellview</div>
         <div class="sub">VNC · SSH · SFTP</div>
       </div>
-      <button class="btn ghost sm icon" data-new title="Recolher o menu" onclick="toggleSidebar()" data-icon="sidebar"></button>
+      <button class="btn ghost sm icon" data-new id="sidebar-btn" title="Recolher o menu (Ctrl+B)" onclick="toggleSidebar()" data-icon="sidebar"></button>
     </div>
     <div class="nav" id="nav"></div>
     <div class="section-title" data-new ondragover="dragOver(event,'')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'')" title="Solte aqui para tirar do grupo"><span>Grupos</span><button class="btn ghost sm" onclick="newFolder()">+ Grupo</button></div>
@@ -510,6 +524,7 @@ let connections = [
   c('q204', 'Consulta de preço 204', '192.0.2.62', 'Quiosques', ['quiosque'], 'v', false, null),
   c('fs01', 'Servidor de arquivos', '198.51.100.20', 'Servidores', ['linux'], 's', true, NOW - 1 * H),
   c('mon01', 'Monitoramento', '198.51.100.30', 'Servidores', ['linux', 'grafico'], 'sv', false, NOW - 4 * D),
+  c('nas01', 'NAS do escritório', '198.51.100.40', '', ['nas'], 's', false, NOW - 6 * D),
 ];
 function c(id, name, host, folder, tags, svc, fav, last) {
   const ssh = svc.includes('s'), vnc = svc.includes('v');
@@ -522,34 +537,68 @@ function screenKind(conn) {
   return 'desk';
 }
 
+/* Preferências: no app ficam em ~/.config/shellview/settings.toml. */
+const PREFS_KEY = 'shellview-mockup-prefs';
+const prefs = Object.assign({ theme: 'dark', termTheme: 'follow', uiScale: 100, lang: 'pt-BR', home: 'grid', tileSize: 'm', collapsed: [] }, loadPrefs());
+function loadPrefs() {
+  try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; }
+  catch { return {}; } // página sem armazenamento: valem os padrões
+}
+function savePrefs() {
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); }
+  catch { toast('Não deu para guardar as preferências neste navegador.', 'warn'); }
+}
+
 /* Estado da interface */
 const ui = {
   view: 'catalog',          // catalog | session
-  home: 'grid',             // grid | list: como o catálogo aparece; a grade é a tela inicial
+  home: prefs.home,         // grid | list: como o catálogo aparece; a grade é a tela inicial
   filter: 'all',            // all | fav | recent | caminho do grupo
   query: '',
   selected: null,
   active: null,             // id da sessão aberta em primeiro plano
   sessions: [],
   sidebar: true,
-  theme: 'dark',
+  editGroup: null,          // { mode: 'new', parent } | { mode: 'rename', path }: edição inline na lateral
   knownHosts: new Set(['192.0.2.31', '192.0.2.141', '198.51.100.20']),
 };
 let nextSession = 1;
 
+/* Desfazer: guarda grupos e conexões antes de mover, renomear ou excluir. */
+const undoStack = [];
+function remember(label) {
+  const entry = { label, folders: structuredClone(folders), list: [...connections], folderOf: new Map(connections.map(x => [x, x.folder])), filter: ui.filter };
+  undoStack.push(entry);
+  if (undoStack.length > 30) undoStack.shift();
+  return entry;
+}
+function undo(entry) {
+  if (entry && undoStack.at(-1) !== entry) return toast('Desfaça antes as mudanças mais novas (Ctrl+Z).', 'warn');
+  const u = undoStack.pop();
+  if (!u) return toast('Nada para desfazer.', 'info');
+  folders = u.folders; connections = u.list;
+  u.folderOf.forEach((f, x) => { x.folder = f; });
+  ui.filter = u.filter;
+  render();
+  toast(`Desfeito: ${u.label}.`, 'ok');
+}
+function toastUndo(text, entry) { toast(text, 'ok', { label: 'Desfazer', run: () => undo(entry) }); }
+
 /* Filtros do catálogo */
+const SPECIAL = { all: 'Todas as conexões', fav: 'Favoritas', recent: 'Recentes', none: 'Sem grupo' };
+const RECENT_MAX = 8;
 function inFolder(conn, path) { return conn.folder === path || conn.folder.startsWith(path + '/'); }
+function recentConnections() { return connections.filter(x => x.last).sort((a, b) => b.last - a.last).slice(0, RECENT_MAX); }
 function visibleConnections() {
   const q = ui.query.trim().toLowerCase();
-  let list = connections.filter(conn => {
+  const base = ui.filter === 'recent' ? recentConnections() : connections;
+  return base.filter(conn => {
     if (ui.filter === 'fav' && !conn.fav) return false;
-    if (ui.filter === 'recent' && !conn.last) return false;
-    if (!['all', 'fav', 'recent'].includes(ui.filter) && !inFolder(conn, ui.filter)) return false;
+    if (ui.filter === 'none' && conn.folder) return false;
+    if (!SPECIAL[ui.filter] && !inFolder(conn, ui.filter)) return false;
     if (!q) return true;
     return [conn.name, conn.host, conn.folder, ...conn.tags].some(t => t.toLowerCase().includes(q));
   });
-  if (ui.filter === 'recent') list = list.sort((a, b) => b.last - a.last).slice(0, 8);
-  return list;
 }
 function folderColor(path) {
   const own = folders[path];
@@ -574,7 +623,7 @@ function renderNav() {
   const items = [
     ['all', 'layers', 'Todas as conexões', connections.length, false],
     ['fav', 'star', 'Favoritas', count(x => x.fav), true],
-    ['recent', 'clock', 'Recentes', count(x => x.last), true],
+    ['recent', 'clock', 'Recentes', recentConnections().length, true],
   ];
   document.getElementById('nav').innerHTML = items.map(([id, ic, label, n, isNew]) =>
     `<button class="nav-item ${ui.view !== 'session' && ui.filter === id ? 'on' : ''}" ${isNew ? 'data-new' : ''} title="${label}" onclick="setFilter('${id}')">
@@ -582,7 +631,9 @@ function renderNav() {
 }
 function renderTree() {
   const paths = Object.keys(folders).sort();
+  const ed = ui.editGroup;
   const html = [];
+  const newRow = depth => `<div class="folder-row" style="padding-left:${depth * 14}px"><span class="chev"></span><span class="swatch" style="background:${ed.parent ? folderColor(ed.parent) : 'var(--c-indigo)'}"></span>${groupInput('')}</div>`;
   for (const path of paths) {
     const parts = path.split('/');
     const parent = parts.slice(0, -1).join('/');
@@ -590,14 +641,63 @@ function renderTree() {
     const hasChildren = paths.some(p => p.startsWith(path + '/'));
     const n = connections.filter(x => inFolder(x, path)).length;
     const on = ui.view !== 'session' && ui.filter === path;
-    html.push(`<div class="folder-row ${on ? 'on' : ''}" style="padding-left:${(parts.length - 1) * 14}px" draggable="true" data-new
+    const name = parts[parts.length - 1];
+    const renaming = ed?.mode === 'rename' && ed.path === path;
+    html.push(`<div class="folder-row ${on ? 'on' : ''}" style="padding-left:${(parts.length - 1) * 14}px" draggable="${!renaming}" data-new title="Duplo clique ou F2 renomeia"
         ondragstart="dragStart(event,'group','${esc(path)}')" ondragend="dragEnd()" ondragover="dragOver(event,'${esc(path)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(path)}')"
-        onclick="setFilter('${esc(path)}')" oncontextmenu="folderMenu(event,'${esc(path)}')">
+        onclick="setFilter('${esc(path)}')" ondblclick="startRenameGroup('${esc(path)}')" oncontextmenu="folderMenu(event,'${esc(path)}')">
       <span class="chev" onclick="event.stopPropagation();toggleFolder('${esc(path)}')">${hasChildren ? icon(folders[path].open ? 'down' : 'right', 's') : ''}</span>
       <span class="swatch" data-new style="background:${folderColor(path)}"></span>
-      <span>${esc(parts[parts.length - 1])}</span><span class="count">${n}</span></div>`);
+      ${renaming ? groupInput(name) : `<span>${esc(name)}</span><span class="count">${n}</span>`}</div>`);
+    if (ed?.mode === 'new' && ed.parent === path) html.push(newRow(parts.length));
   }
+  if (ed?.mode === 'new' && !ed.parent) html.push(newRow(0));
+  const loose = connections.filter(x => !x.folder).length;
+  if (loose) html.push(`<div class="folder-row none ${ui.view !== 'session' && ui.filter === 'none' ? 'on' : ''}" data-new title="Conexões fora de qualquer grupo"
+      ondragover="dragOver(event,'')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'')" onclick="setFilter('none')">
+    <span class="chev"></span><span class="swatch"></span><span>Sem grupo</span><span class="count">${loose}</span></div>`);
   document.getElementById('tree').innerHTML = html.join('');
+  const input = document.getElementById('group-edit');
+  if (input) { input.focus(); input.select(); }
+}
+function groupInput(value) {
+  return `<input class="field" id="group-edit" value="${esc(value)}" placeholder="Nome do grupo" spellcheck="false" draggable="false"
+    onclick="event.stopPropagation()" ondblclick="event.stopPropagation()" onkeydown="groupEditKey(event)" onblur="commitGroupEdit(this.value, true)">`;
+}
+function groupEditKey(e) {
+  e.stopPropagation();
+  if (e.key === 'Enter') { e.preventDefault(); commitGroupEdit(e.target.value, false); }
+  if (e.key === 'Escape') { e.preventDefault(); ui.editGroup = null; renderTree(); }
+}
+/* Enter e perder o foco confirmam; nome inválido ao perder o foco cancela. */
+function commitGroupEdit(value, fromBlur) {
+  const ed = ui.editGroup;
+  if (!ed) return;
+  const name = value.trim();
+  const parent = ed.mode === 'new' ? ed.parent : ed.path.split('/').slice(0, -1).join('/');
+  const dest = parent ? `${parent}/${name}` : name;
+  const cancel = () => { ui.editGroup = null; renderTree(); };
+  if (!name || (ed.mode === 'rename' && dest === ed.path)) return cancel();
+  const problem = name.includes('/') ? 'O nome do grupo não pode ter /.' : folders[dest] ? `Já existe o grupo ${dest}.` : '';
+  if (problem) { toast(problem, 'warn'); return fromBlur ? cancel() : undefined; }
+  ui.editGroup = null;
+  if (ed.mode === 'new') {
+    const entry = remember(`criar o grupo ${name}`);
+    folders[dest] = { color: parent ? folders[parent].color : 'indigo', open: true };
+    render();
+    toastUndo(`Grupo ${name} criado.`, entry);
+  } else {
+    const entry = remember(`renomear o grupo para ${name}`);
+    renamePath(ed.path, dest);
+    render();
+    toastUndo(`Grupo renomeado para ${name}.`, entry);
+  }
+}
+function startRenameGroup(path) {
+  if (!ui.sidebar) toggleSidebar();
+  path.split('/').slice(0, -1).reduce((acc, part) => { const p = acc ? `${acc}/${part}` : part; folders[p].open = true; return p; }, '');
+  ui.editGroup = { mode: 'rename', path };
+  renderTree();
 }
 function isOpenChain(path) {
   const parts = path.split('/');
@@ -608,7 +708,11 @@ function isOpenChain(path) {
   return true;
 }
 function toggleFolder(path) { folders[path].open = !folders[path].open; renderTree(); }
-function toggleSidebar() { ui.sidebar = !ui.sidebar; document.getElementById('app').classList.toggle('collapsed', !ui.sidebar); }
+function toggleSidebar() {
+  ui.sidebar = !ui.sidebar;
+  document.getElementById('app').classList.toggle('collapsed', !ui.sidebar);
+  document.getElementById('sidebar-btn').title = ui.sidebar ? 'Recolher o menu (Ctrl+B)' : 'Expandir o menu (Ctrl+B)';
+}
 function setFilter(f) { ui.filter = f; ui.view = 'catalog'; ui.active = null; render(); }
 
 /* Abas */
@@ -628,7 +732,7 @@ function goHome() { ui.view = 'catalog'; ui.active = null; render(); }
 /* Catálogo */
 function renderCatalog() {
   const list = visibleConnections();
-  const title = { all: 'Todas as conexões', fav: 'Favoritas', recent: 'Recentes' }[ui.filter];
+  const title = SPECIAL[ui.filter];
   const crumb = title ? esc(title) : ui.filter.split('/').map(esc).join(` <span class="weak">/</span> `);
   const swatch = title ? '' : `<span class="dot" style="background:${folderColor(ui.filter)}"></span>`;
   const view = document.getElementById('view');
@@ -672,11 +776,17 @@ function renderCatalogBody() {
     body.innerHTML = `<div class="empty"><b>Nada encontrado.</b>Mude a busca ou escolha outro grupo.<br><br><button class="btn" onclick="ui.query='';setFilter('all')">Limpar a busca</button></div>`;
     return;
   }
-  const groups = {};
-  if (ui.filter === 'recent') groups[''] = list;
-  else for (const conn of list) (groups[conn.folder] ||= []).push(conn);
-  body.innerHTML = Object.entries(groups).map(([folder, items]) => {
-    const head = folder ? `<div class="group-title" ondragover="dragOver(event,'${esc(folder)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(folder)}')"><span class="dot" style="background:${folderColor(folder)}"></span>${esc(folder)}<span class="weak">${items.length}</span><span class="line"></span></div>` : '';
+  const groups = new Map();
+  if (ui.filter === 'recent') groups.set(null, list);
+  else {
+    for (const conn of list) groups.set(conn.folder, [...(groups.get(conn.folder) || []), conn]);
+    const order = [...groups.keys()].sort((a, b) => (a === '') - (b === '') || (a < b ? -1 : 1));
+    order.forEach(k => { const v = groups.get(k); groups.delete(k); groups.set(k, v); });
+  }
+  body.innerHTML = [...groups].map(([folder, items]) => {
+    const label = folder === '' ? 'Sem grupo' : folder;
+    const color = folder === '' ? 'var(--text-weak)' : folderColor(folder);
+    const head = folder === null ? '' : `<div class="group-title" ondragover="dragOver(event,'${esc(folder)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(folder)}')"><span class="dot" style="background:${color}"></span>${esc(label)}<span class="weak">${items.length}</span><span class="line"></span></div>`;
     const inner = ui.home === 'grid' ? `<div class="tiles">${items.map(tileHtml).join('')}</div>` : `<div class="rows">${items.map(rowHtml).join('')}</div>`;
     return head + inner;
   }).join('');
@@ -733,24 +843,25 @@ function dropOn(e, target) {
   if (!canDrop(target)) return dragEnd();
   const { kind, id } = dragging;
   dragEnd();
-  if (kind === 'conn') {
-    const conn = connections.find(x => x.id === id);
-    conn.folder = target;
-    toast(target ? `${conn.name} movida para ${target}.` : `${conn.name} ficou sem grupo.`, 'ok');
-  } else {
-    moveGroup(id, target);
-  }
-  render();
+  if (kind === 'conn') moveTo(id, target);
+  else moveGroup(id, target);
 }
 function moveGroup(path, target) {
   const base = path.split('/').pop();
-  const dest = target ? `${target}/${base}` : base;
+  const entry = remember(`mover o grupo ${base}`);
+  renamePath(path, target ? `${target}/${base}` : base);
+  if (target) folders[target].open = true;
+  render();
+  toastUndo(target ? `Grupo ${base} movido para ${target}.` : `Grupo ${base} movido para o topo.`, entry);
+}
+/* Renomear ou mover um grupo leva junto subgrupos, conexões e o que aponta para ele. */
+function renamePath(path, dest) {
   const rename = p => p === path ? dest : p.startsWith(path + '/') ? dest + p.slice(path.length) : p;
   folders = Object.fromEntries(Object.entries(folders).map(([p, f]) => [rename(p), f]));
   connections.forEach(conn => { conn.folder = rename(conn.folder); });
-  if (target) folders[target].open = true;
   if (ui.filter === path || ui.filter.startsWith(path + '/')) ui.filter = rename(ui.filter);
-  toast(target ? `Grupo ${base} movido para ${target}.` : `Grupo ${base} movido para o topo.`, 'ok');
+  prefs.collapsed = prefs.collapsed.map(rename);
+  savePrefs();
 }
 function select(id) { ui.selected = id; renderCatalogBody(); }
 function toggleFav(id) {
@@ -768,7 +879,7 @@ function tileHtml(conn) {
   if (!conn.services.vnc) {
     thumb = `<div class="no-snap">${icon('terminal', 'l')}<span>Sem tela</span><small>Conexão só de terminal e arquivos</small></div>`;
   } else if (conn.snap) {
-    thumb = `${screenHtml(conn)}<span class="snap-age">${open ? 'sessão aberta' : ago(conn.snap)}</span>`;
+    thumb = screenHtml(conn);
   } else {
     thumb = `<div class="no-snap">${icon('monitor', 'l')}<span>Sem imagem ainda</span><small>Fica guardada ao fechar a sessão</small></div>`;
   }
@@ -777,8 +888,10 @@ function tileHtml(conn) {
     <div class="thumb">${thumb}</div>
     <div class="label">
       <button class="star ${conn.fav ? 'on' : ''}" title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
-      ${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b><span class="mono">${esc(conn.host)}</span>
+      ${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>
+      <span class="age" title="${conn.services.vnc ? 'Idade da imagem' : 'Último acesso'}">${open ? 'aberta' : ago(conn.services.vnc && conn.snap ? conn.snap : conn.last)}</span>
     </div>
+    <div class="host"><span class="mono">${esc(conn.host)}</span></div>
   </div>`;
 }
 function fitTiles() {
@@ -1123,12 +1236,16 @@ function rowMenu(e, id) {
 }
 function folderMenu(e, path) {
   const n = connections.filter(x => inFolder(x, path)).length;
+  const subs = Object.keys(folders).filter(p => p.startsWith(path + '/')).length;
+  const why = [n ? `${n} ${n === 1 ? 'conexão' : 'conexões'}` : '', subs ? `${subs} ${subs === 1 ? 'subgrupo' : 'subgrupos'}` : ''].filter(Boolean).join(' e ');
   showMenu(e, `
     <div class="mh">${esc(path)}</div>
     <button onclick="newFolder('${esc(path)}')">${icon('plus', 's')} Novo subgrupo</button>
+    <button onclick="startRenameGroup('${esc(path)}')">${icon('edit', 's')} Renomear<span class="sp"></span><kbd>F2</kbd></button>
     <div class="mh" data-new>Cor</div>
     <div class="swatches">${FOLDER_COLORS.map(cl => `<button class="${folders[path].color === cl ? 'on' : ''}" style="background:var(--c-${cl})" title="${cl}" onclick="folders['${esc(path)}'].color='${cl}';render()"></button>`).join('')}</div>
-    <hr><button class="danger" ${n ? 'disabled title="Mova ou exclua as conexões do grupo antes" style="opacity:.4"' : ''}>${icon('trash', 's')} Excluir grupo</button>`);
+    <hr><button class="danger" ${why ? 'disabled' : `onclick="confirmDeleteGroup('${esc(path)}')"`}>${icon('trash', 's')} Excluir grupo…</button>
+    ${why ? `<div class="hint">Esvazie o grupo antes: ele tem ${why}.</div>` : ''}`);
 }
 function fsMenu(e, path, isDir) {
   showMenu(e, `
@@ -1143,20 +1260,37 @@ function fileMenu(e) {
   showMenu(e, `<button onclick="toast('Escolha o arquivo TOML para importar.','info')">${icon('upload', 's')} Importar catálogo…</button>
     <button onclick="toast('Catálogo exportado. Senhas nunca entram nele.','ok')">${icon('download', 's')} Exportar catálogo…</button>`);
 }
-function moveTo(id, folder) { connections.find(x => x.id === id).folder = folder; render(); toast(`Movida para ${folder}.`, 'ok'); }
+function moveTo(id, folder) {
+  const conn = connections.find(x => x.id === id);
+  const entry = remember(`mover ${conn.name}`);
+  conn.folder = folder;
+  render();
+  toastUndo(folder ? `${conn.name} movida para ${folder}.` : `${conn.name} ficou sem grupo.`, entry);
+}
 function duplicate(id) {
   const src = connections.find(x => x.id === id);
   const copy = { ...src, id: src.id + Date.now(), name: `${src.name} (cópia)`, fav: false, last: null, services: { ...src.services }, tags: [...src.tags] };
   connections.splice(connections.indexOf(src) + 1, 0, copy);
   ui.selected = copy.id; render();
 }
-function newFolder(parent) {
-  const name = prompt(parent ? `Novo grupo em ${parent}` : 'Novo grupo');
-  if (!name) return;
-  const path = parent ? `${parent}/${name}` : name;
-  folders[path] = { color: parent ? folders[parent].color : 'indigo', open: true };
+function newFolder(parent = '') {
+  if (!ui.sidebar) toggleSidebar();
   if (parent) folders[parent].open = true;
-  render();
+  ui.editGroup = { mode: 'new', parent };
+  renderTree();
+}
+function confirmDeleteGroup(path) {
+  const name = path.split('/').pop();
+  modal(`<div class="dialog" style="width:400px"><div class="dh">${icon('trash')} Excluir grupo</div>
+    <div class="db">Excluir o grupo “${esc(name)}”? Ele está vazio.</div>
+    <div class="df"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" autofocus onclick="deleteGroup('${esc(path)}')">Excluir</button></div></div>`);
+}
+function deleteGroup(path) {
+  const entry = remember(`excluir o grupo ${path.split('/').pop()}`);
+  delete folders[path];
+  if (ui.filter === path) ui.filter = 'all';
+  closeModal(); render();
+  toastUndo(`Grupo ${path.split('/').pop()} excluído.`, entry);
 }
 
 /* Janelas */
@@ -1169,7 +1303,7 @@ function confirmDelete(id) {
   const conn = connections.find(x => x.id === id);
   modal(`<div class="dialog" style="width:400px"><div class="dh">${icon('trash')} Excluir conexão</div>
     <div class="db">Excluir “${esc(conn.name)}”? As senhas dela no cofre do sistema também são apagadas.</div>
-    <div class="df"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" style="background:var(--danger);border-color:var(--danger)" onclick="connections=connections.filter(x=>x.id!=='${id}');closeModal();render()">Excluir</button></div></div>`);
+    <div class="df"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" onclick="connections=connections.filter(x=>x.id!=='${id}');closeModal();render()">Excluir</button></div></div>`);
 }
 function hostKeyPrompt(conn) {
   modal(`<div class="dialog" style="width:460px"><div class="dh">${icon('key')} Chave de host desconhecida</div>
@@ -1252,19 +1386,27 @@ function setTheme(t) {
 }
 
 /* Avisos */
-function toast(text, kind = 'info') {
+function toast(text, kind = 'info', action) {
   const color = { ok: 'var(--ok)', warn: 'var(--warn)', err: 'var(--danger)', info: 'var(--accent)' }[kind];
   const t = document.createElement('div');
   t.className = 'toast';
   t.innerHTML = `<span class="bar-l" style="background:${color}"></span><span>${esc(text)}</span>`;
+  if (action) {
+    const b = document.createElement('button');
+    b.className = 'btn ghost sm act';
+    b.textContent = action.label;
+    b.onclick = () => { t.remove(); action.run(); };
+    t.appendChild(b);
+  }
   document.getElementById('toasts').appendChild(t);
-  setTimeout(() => t.remove(), 3200);
+  setTimeout(() => t.remove(), action ? 7000 : 3200);
 }
 
 /* Teclado */
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeModal(); closeMenu(); }
   if (e.key === 'F8') { e.preventDefault(); grab(false); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); }
   if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (ui.view !== 'catalog') goHome(); document.getElementById('q')?.focus(); }
   if (e.ctrlKey && e.key === 'Tab' && ui.sessions.length) {
     e.preventDefault();
