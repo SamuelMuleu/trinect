@@ -319,7 +319,12 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .col-head { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
 .col-head .t { font: 700 11px var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--text-weak); display: flex; align-items: center; gap: 6px; }
 .col-head .sp { flex: 1; }
-.col-tools { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); flex: none; flex-wrap: wrap; }
+.col-tools { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); flex: none; }
+/* Barras das colunas nunca quebram nem cortam: o que não cabe vai para o menu "…". */
+.col-head, .col-tools { flex-wrap: nowrap; overflow: hidden; }
+.col-head > *, .col-tools > * { flex: none; }
+.col-head > .sp, .col-tools > .sp { flex: 1 1 0; min-width: 0; }
+.col-head { cursor: default; }
 .col-tools .sp { flex: 1; }
 
 /* SFTP */
@@ -1265,7 +1270,7 @@ function makeSession(conn, state = 'connecting') {
   const home = !conn.user || conn.user === 'root' ? '/root' : `/home/${conn.user}`;
   return { id: nextSession++, conn, state, lost: null, jobs: [], clip: true, viewOnly: false, quality: 'auto',
     min: { sftp: !conn.services.sftp, vnc: !conn.services.vnc, ssh: !conn.services.ssh },
-    widths: { sftp: 300, ssh: 440 }, scale: 'fit', monitor: 'all', grab: false,
+    widths: { sftp: 300, ssh: 440 }, maxCol: null, prevMin: null, scale: 'fit', monitor: 'all', grab: false,
     term: { tabs: [{ n: 1, lines: initialTerm(conn), log: null }], active: 1, next: 2, find: false, findQ: '', findIdx: 0 },
     sftp: { path: home, root: '/', sel: null, hidden: false, follow: false, edit: null, drop: null,
       open: new Set(['/', '/home', home, '/var', '/var/log']) } };
@@ -1273,6 +1278,8 @@ function makeSession(conn, state = 'connecting') {
 /* Com salto, a conexão anda em duas etapas: primeiro o salto, depois o destino. */
 function startSession(conn, only) {
   const s = makeSession(conn);
+  const saved = layouts[conn.id];
+  if (saved && !only) Object.assign(s, { min: { ...saved.min }, widths: { ...saved.widths }, maxCol: saved.maxCol, prevMin: saved.prevMin && { ...saved.prevMin } });
   applyOnly(s, only);
   s.stage = conn.jump ? 'jump' : 'target';
   ui.sessions.push(s);
@@ -1372,6 +1379,9 @@ function sessionOptions(e) {
   const s = current(), conn = s.conn;
   const colItem = (k, label) => conn.services[k] ? `<button onclick="toggleCol('${k}')">${icon(s.min[k] ? 'square' : 'check', 's')} Coluna ${label}</button>` : '';
   showMenu(e, `<div class="mh">Layout</div>${colItem('sftp', 'SFTP')}${colItem('vnc', 'VNC')}${colItem('ssh', 'SSH')}
+    ${conn.services.vnc ? `<button onclick="toggleMax('vnc')">${icon(s.maxCol === 'vnc' ? 'minimize' : 'maximize', 's')} ${s.maxCol === 'vnc' ? 'Restaurar o layout anterior' : 'Maximizar a tela VNC'}<span class="sp"></span><kbd>Ctrl+Shift+M</kbd></button>` : ''}
+    <button ${layouts[conn.id] ? '' : 'disabled'} onclick="resetLayout()">${icon('refresh', 's')} Voltar ao layout padrão</button>
+    <div class="hint" style="padding-left:8px">Larguras e colunas minimizadas ficam lembradas para ${esc(conn.name)}.</div>
     ${conn.services.vnc ? `<div class="mh">VNC</div>
       <button onclick="setScale(current().scale==='fit'?'one':'fit')">${icon('maximize', 's')} ${s.scale === 'fit' ? 'Ver em 1:1' : 'Ajustar à coluna'}</button>
       <button onclick="toggleViewOnly()">${icon(s.viewOnly ? 'eye' : 'eye-off', 's')} ${s.viewOnly ? 'Voltar a controlar' : 'Somente visualização'}</button>
@@ -1457,11 +1467,68 @@ function renderColumns() {
   const term = document.querySelector('.term');
   if (term) term.scrollTop = term.scrollHeight;
   applyFind();
+  fitBars(cols);
+  columnsObserver.disconnect();
+  columnsObserver.observe(cols);
 }
-function toggleCol(k) { const s = current(); s.min[k] = !s.min[k]; renderSession(); }
+const columnsObserver = new ResizeObserver(() => { const cols = document.getElementById('columns'); if (cols) fitBars(cols); });
+function toggleCol(k) { const s = current(); s.min[k] = !s.min[k]; s.maxCol = null; saveLayout(s); renderSession(); }
 function colHead(title, ic, k, extra = '') {
-  return `<div class="col-head"><span class="t">${icon(ic, 's')}${title}</span><span class="sp"></span>${extra}<button class="btn ghost sm icon" title="Minimizar a coluna" onclick="toggleCol('${k}')">${icon('minus', 's')}</button></div>`;
+  const s = current(), on = s.maxCol === k;
+  const maxTip = on ? 'Restaurar o layout anterior (duplo clique no cabeçalho)' : `Maximizar esta coluna (duplo clique no cabeçalho${k === 'vnc' ? ', Ctrl+Shift+M' : ''})`;
+  return `<div class="col-head" data-bar ondblclick="if(!event.target.closest('button,select,input'))toggleMax('${k}')"><span class="t">${icon(ic, 's')}${title}</span><span class="sp"></span>${extra}
+    ${OV_BTN}<button class="btn ghost sm icon ${on ? 'on' : ''}" data-new title="${maxTip}" onclick="toggleMax('${k}')">${icon(on ? 'minimize' : 'maximize', 's')}</button><button class="btn ghost sm icon" title="Minimizar a coluna" onclick="toggleCol('${k}')">${icon('minus', 's')}</button></div>`;
 }
+/* Maximizar minimiza as outras colunas; restaurar volta exatamente ao que havia antes. */
+function toggleMax(k) {
+  const s = current();
+  if (!s || !s.conn.services[k]) return;
+  if (s.maxCol === k) { s.min = { ...s.prevMin }; s.maxCol = null; }
+  else {
+    if (!s.maxCol) s.prevMin = { ...s.min };
+    s.min = { sftp: k !== 'sftp', vnc: k !== 'vnc', ssh: k !== 'ssh' };
+    s.maxCol = k;
+  }
+  saveLayout(s);
+  renderSession();
+}
+/* Layout lembrado por conexão: colunas minimizadas e larguras. No app vai para o estado da sessão. */
+const layouts = {};
+function saveLayout(s) { layouts[s.conn.id] = { min: { ...s.min }, widths: { ...s.widths }, maxCol: s.maxCol, prevMin: s.prevMin && { ...s.prevMin } }; }
+function resetLayout() {
+  const s = current();
+  delete layouts[s.conn.id];
+  Object.assign(s, { min: { sftp: !s.conn.services.sftp, vnc: !s.conn.services.vnc, ssh: !s.conn.services.ssh }, widths: { sftp: 300, ssh: 440 }, maxCol: null });
+  renderSession();
+  toast('Layout padrão restaurado para esta conexão.', 'ok');
+}
+
+/* Transbordo: esconde os itens de maior data-ov primeiro e mostra o botão "…". */
+const OV_BTN = `<button class="btn ghost sm icon ov-btn" hidden title="Mais ações" onclick="ovMenu(event,this)">${icon('more', 's')}</button>`;
+function fitBars(root = document) { root.querySelectorAll('[data-bar]').forEach(fitBar); }
+function fitBar(bar) {
+  const items = [...bar.querySelectorAll(':scope > [data-ov]')].sort((a, b) => b.dataset.ov - a.dataset.ov);
+  const btn = bar.querySelector(':scope > .ov-btn');
+  if (!btn) return;
+  items.forEach(el => { el.hidden = false; });
+  btn.hidden = true;
+  if (bar.scrollWidth <= bar.clientWidth) return;
+  btn.hidden = false;
+  for (const el of items) { if (bar.scrollWidth <= bar.clientWidth) break; el.hidden = true; }
+}
+let ovItems = [];
+function ovMenu(e, btn) {
+  ovItems = [...btn.parentElement.querySelectorAll(':scope > [data-ov][hidden]')];
+  const html = ovItems.map((el, i) => {
+    const label = el.dataset.ovLabel || el.title.split(/[.:(]/)[0] || el.textContent.trim();
+    if (el.tagName === 'SELECT') return `<div class="mh">${esc(label)}</div>${[...el.options].map(o => `<button onclick="ovSelect(${i},'${esc(o.value)}')">${icon(o.selected ? 'check' : 'square', 's')} ${esc(o.text)}</button>`).join('')}`;
+    if (el.classList.contains('seg')) return `<div class="mh">${esc(label)}</div>${[...el.querySelectorAll('button')].map((b, j) => `<button onclick="ovItems[${i}].querySelectorAll('button')[${j}].click()">${icon(b.classList.contains('on') ? 'check' : 'square', 's')} ${esc(b.textContent.trim())}</button>`).join('')}`;
+    if (el.tagName !== 'BUTTON') return `<div class="hint" style="padding-left:8px">${esc(el.textContent.trim())}</div>`;
+    return `<button ${el.disabled ? 'disabled' : ''} onclick="ovItems[${i}].click()">${el.querySelector('svg')?.outerHTML || ''} ${esc(label)}</button>`;
+  }).join('');
+  showMenu(e, html);
+}
+function ovSelect(i, value) { const el = ovItems[i]; el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); }
 
 /* Coluna SFTP */
 const FS = {
@@ -1503,14 +1570,15 @@ function sftpCol(s, visible) {
   const grow = visible.length === 1 || (s.min.vnc && s.min.ssh);
   return `<div class="col ${grow ? 'grow' : 'side'}" style="${grow ? '' : `width:${s.widths.sftp}px`}">
     ${colHead('SFTP', 'folder', 'sftp')}
-    <div class="col-tools">
+    <div class="col-tools" data-bar>
       <button class="btn sm icon" title="Pasta acima" onclick="fsUp()">${icon('up', 's')}</button>
       <button class="btn sm icon" title="Atualizar" onclick="renderFtree();toast('Lista atualizada.','ok')">${icon('refresh', 's')}</button>
-      <button class="btn sm" title="Criar pasta em ${esc(s.sftp.path)}" onclick="fsNewFolder(current().sftp.path)">+ pasta</button>
-      <button class="btn sm" title="Enviar arquivos do computador para ${esc(s.sftp.path)}" onclick="uploadDialog(current().sftp.path)">${icon('upload', 's')} enviar</button>
+      <button class="btn sm" data-ov="2" data-ov-label="Nova pasta" title="Criar pasta em ${esc(s.sftp.path)}" onclick="fsNewFolder(current().sftp.path)">+ pasta</button>
+      <button class="btn sm" data-ov="1" data-ov-label="Enviar arquivos…" title="Enviar arquivos do computador para ${esc(s.sftp.path)}" onclick="uploadDialog(current().sftp.path)">${icon('upload', 's')} enviar</button>
       <span class="sp"></span>
-      <button class="btn sm icon ${s.sftp.hidden ? 'on' : ''}" title="Mostrar arquivos ocultos" onclick="current().sftp.hidden=!current().sftp.hidden;renderColumns()">${icon('eye', 's')}</button>
-      <button class="btn sm icon ${s.sftp.follow ? 'on' : ''}" title="Seguir a pasta do terminal (OSC 7)" onclick="current().sftp.follow=!current().sftp.follow;renderColumns()">${icon('link', 's')}</button>
+      <button class="btn sm icon ${s.sftp.hidden ? 'on' : ''}" data-ov="3" data-ov-label="${s.sftp.hidden ? 'Esconder' : 'Mostrar'} arquivos ocultos" title="Mostrar arquivos ocultos" onclick="current().sftp.hidden=!current().sftp.hidden;renderColumns()">${icon('eye', 's')}</button>
+      <button class="btn sm icon ${s.sftp.follow ? 'on' : ''}" data-ov="4" data-ov-label="Seguir a pasta do terminal" title="Seguir a pasta do terminal (OSC 7)" onclick="current().sftp.follow=!current().sftp.follow;renderColumns()">${icon('link', 's')}</button>
+      ${OV_BTN}
     </div>
     <div class="path"><input class="field" value="${esc(s.sftp.path)}" spellcheck="false" title="Digite um caminho e tecle Enter" onkeydown="if(event.key==='Enter')fsGo(this.value)"></div>
     ${s.sftp.root !== '/' ? `<div class="root-bar" data-new>${icon('folder', 's')}<span>Raiz: <span class="mono">${esc(s.sftp.root)}</span></span><span class="sp"></span><button class="btn ghost sm" onclick="fsSetRoot('/')">voltar a /</button></div>` : ''}
@@ -1751,24 +1819,25 @@ function runningJobs(s) { return s.jobs.filter(j => j.state === 'run'); }
 const QUALITY = { auto: ['Qualidade auto', 6], high: ['Qualidade alta', 9], low: ['Qualidade baixa', 3] };
 function vncCol(s) {
   const monitors = s.conn.id === 'mon01'
-    ? `<select class="field" style="height:24px;font-size:11px" onchange="current().monitor=this.value;fitScreen()"><option value="all">Todos os 2 monitores</option><option value="1">Monitor 1 (1600×900)</option><option value="2">Monitor 2 (1600×900)</option></select>` : '';
-  const enc = `<span class="weak mono" style="font-size:11px" data-new title="Resolução, codificação e qualidade JPEG da imagem recebida">800×600 · Tight · JPEG ${QUALITY[s.quality][1]}</span>`;
+    ? `<select class="field" data-ov="5" data-ov-label="Monitor" style="height:24px;font-size:11px" onchange="current().monitor=this.value;fitScreen()"><option value="all">Todos os 2 monitores</option><option value="1">Monitor 1 (1600×900)</option><option value="2">Monitor 2 (1600×900)</option></select>` : '';
+  const enc = `<span class="weak mono" data-ov="9" style="font-size:11px" data-new title="Resolução, codificação e qualidade JPEG da imagem recebida">800×600 · Tight · JPEG ${QUALITY[s.quality][1]}</span>`;
   const clipTip = s.clip
     ? 'Área de transferência sincronizada: ligada. O que você copia aqui chega ao servidor e vice-versa. Clique para desligar.'
     : 'Área de transferência: desligada. Nada é trocado com o servidor. Clique para ligar.';
   const viewTip = s.viewOnly ? 'Somente visualização: ligada. Mouse e teclado não chegam ao servidor. Clique para controlar.' : 'Somente visualização: desligada. Clique para só olhar, sem mexer.';
   return `<div class="col grow vnc-col">
     ${colHead('VNC', 'monitor', 'vnc', enc)}
-    <div class="col-tools">
-      <div class="seg"><button class="${s.scale === 'fit' ? 'on' : ''}" onclick="setScale('fit')">Ajustar</button><button class="${s.scale === 'one' ? 'on' : ''}" onclick="setScale('one')">1:1</button></div>
+    <div class="col-tools" data-bar>
+      <div class="seg" data-ov="1" data-ov-label="Escala"><button class="${s.scale === 'fit' ? 'on' : ''}" onclick="setScale('fit')">Ajustar</button><button class="${s.scale === 'one' ? 'on' : ''}" onclick="setScale('one')">1:1</button></div>
       ${monitors}
-      <select class="field" data-new style="height:24px;font-size:11px" title="Qualidade da imagem: automática ajusta conforme a rede" onchange="current().quality=this.value;renderColumns()">${Object.entries(QUALITY).map(([k, [l]]) => `<option value="${k}" ${s.quality === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="field" data-new data-ov="4" data-ov-label="Qualidade" style="height:24px;font-size:11px" title="Qualidade da imagem: automática ajusta conforme a rede" onchange="current().quality=this.value;renderColumns()">${Object.entries(QUALITY).map(([k, [l]]) => `<option value="${k}" ${s.quality === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <span class="sp"></span>
-      <button class="btn sm" data-new title="Enviar teclas especiais: Ctrl+Alt+Del, Ctrl+Alt+F1 a F7, Alt+Tab, Super, Print Screen" onclick="keysMenu(event)">${icon('keyboard', 's')} Teclas</button>
-      <button class="btn sm icon ${s.viewOnly ? 'on' : ''}" data-new title="${viewTip}" onclick="toggleViewOnly()">${icon(s.viewOnly ? 'eye-off' : 'eye', 's')}</button>
-      <button class="btn sm icon ${s.clip ? 'on' : ''}" data-new title="${clipTip}" onclick="toggleClip()">${icon(s.clip ? 'clipboard' : 'clip-off', 's')}</button>
-      <button class="btn sm icon" data-new title="Capturar a tela (PNG)" onclick="snapshotVnc()">${icon('camera', 's')}</button>
-      <button class="btn sm icon" title="Tela cheia (F11)" data-new onclick="toggleFull()">${icon('maximize', 's')}</button>
+      <button class="btn sm" data-new data-ov="3" data-ov-label="Teclas especiais…" title="Enviar teclas especiais: Ctrl+Alt+Del, Ctrl+Alt+F1 a F7, Alt+Tab, Super, Print Screen" onclick="keysMenu(event)">${icon('keyboard', 's')} Teclas</button>
+      <button class="btn sm icon ${s.viewOnly ? 'on' : ''}" data-new data-ov="6" data-ov-label="${s.viewOnly ? 'Voltar a controlar' : 'Somente visualização'}" title="${viewTip}" onclick="toggleViewOnly()">${icon(s.viewOnly ? 'eye-off' : 'eye', 's')}</button>
+      <button class="btn sm icon ${s.clip ? 'on' : ''}" data-new data-ov="7" data-ov-label="${s.clip ? 'Desligar' : 'Ligar'} a área de transferência" title="${clipTip}" onclick="toggleClip()">${icon(s.clip ? 'clipboard' : 'clip-off', 's')}</button>
+      <button class="btn sm icon" data-new data-ov="8" data-ov-label="Capturar a tela (PNG)" title="Capturar a tela (PNG)" onclick="snapshotVnc()">${icon('camera', 's')}</button>
+      <button class="btn sm icon" data-ov="2" data-ov-label="Tela cheia (F11)" title="Tela cheia (F11)" data-new onclick="toggleFull()">${icon('maximize', 's')}</button>
+      ${OV_BTN}
     </div>
     <div class="viewport ${s.scale === 'one' ? 'one' : ''} ${s.grab ? 'grab' : ''}" id="viewport" onclick="grab(true)">
       <div class="frame" id="frame">${screenHtml(s.conn)}</div>
@@ -1892,12 +1961,12 @@ function sshCol(s, visible) {
   const isGrow = !s.conn.services.vnc || s.min.vnc;
   const t = activeTermTab(s);
   const logBtn = t?.log
-    ? `<button class="btn ghost sm rec" data-new title="Gravando em ${esc(t.log)}. Clique para parar." onclick="toggleLog()"><span class="dot err pulse"></span>gravando</button>`
-    : `<button class="btn ghost sm" title="Gravar a saída desta aba em arquivo de texto" ${t ? '' : 'disabled'} onclick="toggleLog()">${icon('log', 's')} log</button>`;
-  const extra = `<button class="btn ghost sm" data-new title="Comandos salvos" onclick="commandsMenu(event)">${icon('command', 's')} Comandos</button>
-    <button class="btn ghost sm" data-new title="Executar um comando em várias máquinas, com revisão antes de enviar" onclick="openMulti({ source: 'sessions', ids: [current().conn.id] })">${icon('many', 's')} Executar em várias…</button>
+    ? `<button class="btn ghost sm rec" data-new data-ov="2" data-ov-label="Parar a gravação do log" title="Gravando em ${esc(t.log)}. Clique para parar." onclick="toggleLog()"><span class="dot err pulse"></span>gravando</button>`
+    : `<button class="btn ghost sm" data-ov="2" data-ov-label="Gravar log" title="Gravar a saída desta aba em arquivo de texto" ${t ? '' : 'disabled'} onclick="toggleLog()">${icon('log', 's')} log</button>`;
+  const extra = `<button class="btn ghost sm" data-new data-ov="3" data-ov-label="Comandos salvos…" title="Comandos salvos" onclick="commandsMenu(event)">${icon('command', 's')} Comandos</button>
+    <button class="btn ghost sm" data-new data-ov="4" data-ov-label="Executar em várias…" title="Executar um comando em várias máquinas, com revisão antes de enviar" onclick="openMulti({ source: 'sessions', ids: [current().conn.id] })">${icon('many', 's')} Executar em várias…</button>
     ${logBtn}
-    <button class="btn ghost sm icon ${s.term.find ? 'on' : ''}" title="Buscar no histórico (Ctrl+Shift+F)" onclick="openFind()">${icon('search', 's')}</button>`;
+    <button class="btn ghost sm icon ${s.term.find ? 'on' : ''}" data-ov="1" data-ov-label="Buscar no histórico" title="Buscar no histórico (Ctrl+Shift+F)" onclick="openFind()">${icon('search', 's')}</button>`;
   return `<div class="col ${isGrow ? 'grow' : 'side'}" style="${isGrow ? '' : `width:${s.widths.ssh}px`}">
     ${colHead('SSH', 'terminal', 'ssh', extra)}
     <div class="ttabs">
@@ -2143,8 +2212,9 @@ function drag(e, k) {
     const col = k === 'sftp' ? sp.previousElementSibling : sp.nextElementSibling;
     col.style.width = s.widths[k] + 'px';
     fitScreen();
+    fitBars(document.getElementById('columns'));
   };
-  const up = () => { sp.classList.remove('drag'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); };
+  const up = () => { sp.classList.remove('drag'); saveLayout(s); removeEventListener('mousemove', move); removeEventListener('mouseup', up); };
   addEventListener('mousemove', move); addEventListener('mouseup', up);
   e.preventDefault();
 }
@@ -2475,7 +2545,7 @@ const SHORTCUTS = [
   ['Catálogo', [['Setas', 'Mover a seleção (grade em 2D, lista em 1D)'], ['Enter', 'Abrir a selecionada, ou a primeira da busca'], ['F2', 'Editar a conexão ou renomear o grupo'], ['Delete', 'Excluir a selecionada'], ['Duplo clique', 'Abrir']]],
   ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a aba N'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba'], ['Clique do meio', 'Fechar a aba']]],
   ['Terminal', [['Ctrl+Shift+F', 'Buscar no histórico'], ['Enter / Shift+Enter', 'Próxima e anterior ocorrência'], ['Ctrl+clique num IP', 'Conexão rápida àquele host']]],
-  ['Tela VNC', [['F11', 'Tela cheia'], ['F8', 'Liberar o teclado capturado'], ['Esc', 'Sair da tela cheia']]],
+  ['Tela VNC', [['Ctrl+Shift+M', 'Maximizar a coluna VNC ou restaurar o layout'], ['F11', 'Tela cheia'], ['F8', 'Liberar o teclado capturado'], ['Esc', 'Sair da tela cheia']]],
 ];
 function shortcutTable() {
   return SHORTCUTS.map(([group, rows]) => `<div><h4>${group}</h4><div class="keys-table">${rows.map(([k, what]) => `<span>${k.split(' ou ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</span><span>${esc(what)}</span>`).join('')}</div></div>`).join('')
@@ -2605,6 +2675,7 @@ addEventListener('keydown', e => {
   if (k === 'F1') { e.preventDefault(); return openShortcuts(); }
   if (k === 'F11') { e.preventDefault(); return toggleFull(); }
   if (k === prefs.releaseKey) { e.preventDefault(); return grab(false); }
+  if (ctrl && e.shiftKey && k.toLowerCase() === 'm') { if (ui.view === 'session') { e.preventDefault(); toggleMax('vnc'); } return; }
   if (ctrl && e.shiftKey && k.toLowerCase() === 'f') { if (ui.view === 'session') { e.preventDefault(); openFind(); } return; }
   if (ctrl && k === 'Tab' && ui.sessions.length) {
     e.preventDefault();
