@@ -207,7 +207,6 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .tab .close { width: 18px; height: 18px; border: 0; background: transparent; border-radius: var(--r-s); display: grid; place-items: center; color: var(--text-weak); }
 .tab .close:hover { background: var(--hover); color: var(--text-strong); }
 .tab-add { align-self: center; margin-left: 4px; }
-.tab .bc-ico { color: var(--warn); display: grid; }
 
 /* Catálogo */
 .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
@@ -427,10 +426,32 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .findbar .find-count { font-size: 11px; min-width: 56px; text-align: right; }
 .term mark.hit { background: color-mix(in srgb, var(--term-yellow) 40%, transparent); color: inherit; border-radius: 2px; }
 .term mark.hit.cur { background: var(--term-yellow); color: var(--term-bg); }
-.bcast { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; color: var(--text-strong); background: color-mix(in srgb, var(--warn) 22%, var(--bg)); border-top: 2px solid var(--warn); border-bottom: 2px solid var(--warn); flex: none; }
-.bcast svg { color: var(--warn); }
-.bcast span { flex: 1; }
-.term.bcasting { box-shadow: inset 0 0 0 2px var(--warn); }
+.term .running { color: var(--text-weak); }
+/* Executar em várias: janela em passos, nada sai antes da revisão. */
+.steps { display: flex; gap: 4px; font-size: 12px; }
+.steps > span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: var(--r-s); color: var(--text-weak); }
+.steps > span.on { background: var(--accent-soft); color: var(--text-strong); font-weight: 600; }
+.steps > span.done { color: var(--text); }
+.steps .n { width: 16px; height: 16px; border-radius: 50%; border: 1px solid currentColor; display: grid; place-items: center; font-size: 10px; }
+.steps .n svg { width: 10px; height: 10px; }
+.pick-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.target-list { border: 1px solid var(--border); border-radius: var(--r-m); max-height: 250px; overflow-y: auto; }
+.target-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 90px; gap: 8px; align-items: center; height: 30px; padding: 0 10px; font-size: 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.target-row:last-child { border-bottom: 0; }
+.target-row:hover { background: var(--hover); }
+.target-row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.target-row input { accent-color: var(--accent); margin: 0; }
+.code { font: 12px var(--mono); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-s); padding: 0 4px; color: var(--text-strong); white-space: pre-wrap; word-break: break-all; }
+.danger-box { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: var(--r-m); border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent); background: color-mix(in srgb, var(--danger) 12%, var(--bg)); font-size: 12px; color: var(--text-strong); }
+.danger-box svg { color: var(--danger); flex: none; margin-top: 1px; }
+textarea.field.danger { border-color: var(--danger); }
+.res-list { border: 1px solid var(--border); border-radius: var(--r-m); max-height: 300px; overflow-y: auto; }
+.res-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 110px 56px 24px; gap: 8px; align-items: center; min-height: 30px; padding: 0 10px; font-size: 12px; border-bottom: 1px solid var(--border); }
+.res-row:last-child { border-bottom: 0; }
+.res-out { grid-column: 2 / -1; margin: 0 0 8px; padding: 6px 8px; border-radius: var(--r-s); background: var(--term-bg); color: var(--term-fg); font: 11px/1.4 var(--mono); white-space: pre-wrap; max-height: 120px; overflow-y: auto; }
+.menu .cmd-line { display: block; font: 11px var(--mono); color: var(--text-weak); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+.menu button.two { height: auto; padding: 4px 8px; align-items: flex-start; }
+.menu button.two > span { min-width: 0; }
 .btn.rec { color: var(--danger); }
 .ttab .dot { width: 6px; height: 6px; }
 
@@ -486,7 +507,7 @@ textarea.field { height: auto; padding: 6px 10px; resize: vertical; font: inheri
 .swatches { display: flex; gap: 6px; }
 .keys-table { display: grid; grid-template-columns: 170px 1fr; gap: 6px 12px; font-size: 12px; align-items: center; }
 .keys-table kbd { font-size: 11px; }
-.cmd-table { display: grid; grid-template-columns: 1fr 1.3fr 150px 24px; gap: 6px; align-items: center; }
+.cmd-table { display: grid; grid-template-columns: 1fr 1.3fr 140px 74px 24px; gap: 6px; align-items: center; }
 .cmd-table .th { font-size: 11px; color: var(--text-weak); font-weight: 700; }
 .cmd-table .field { height: 26px; font-size: 12px; min-width: 0; }
 .swatches button { width: 20px; height: 20px; border-radius: 5px; border: 2px solid transparent; padding: 0; }
@@ -596,7 +617,7 @@ const ICONS = {
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   command: '<path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/>',
-  broadcast: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
+  many: '<rect x="2" y="4" width="13" height="10" rx="2"/><path d="M9 18h11a2 2 0 0 0 2-2V8"/><path d="m5 8 2 2-2 2"/>',
   'eye-off': '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   'clip-off': '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v9M20 20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M3 3l18 18"/>',
   camera: '<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
@@ -682,9 +703,9 @@ const ui = {
   sessions: [],
   sidebar: true,
   fullscreen: false,        // tela cheia do VNC: esconde tudo menos a imagem
-  broadcast: false,         // enviar o que for digitado a todas as sessões SSH abertas
   editGroup: null,          // { mode: 'new', parent } | { mode: 'rename', path }: edição inline na lateral
   knownHosts: new Set(['192.0.2.31', '192.0.2.141', '198.51.100.20']),
+  noAsk: new Set(),         // conexões em que "Desconectar" não pergunta mais, até fechar o shellview
 };
 let nextSession = 1;
 
@@ -859,7 +880,7 @@ function renderTabs() {
   const tabs = ui.sessions.map((s, i) => {
     const dot = s.state === 'connecting' || s.lost ? 'warn pulse' : 'ok';
     return `<div class="tab ${ui.view === 'session' && ui.active === s.id ? 'on' : ''}" data-new onclick="activate(${s.id})" onauxclick="if(event.button===1)closeSession(${s.id})" oncontextmenu="tabMenu(event,${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)}${i < 9 ? ` · Ctrl+${i + 1}` : ''}">
-      <span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span>${ui.broadcast && sshTargets().includes(s) ? `<span class="bc-ico" title="Recebe o que for digitado no terminal">${icon('broadcast', 's')}</span>` : ''}
+      <span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span>
       <button class="close" title="Desconectar" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button></div>`;
   }).join('');
   const add = ui.sessions.length ? `<button class="btn ghost sm icon tab-add" title="Nova sessão: volta ao catálogo" onclick="goHome()">${icon('plus', 's')}</button>` : '';
@@ -1181,6 +1202,41 @@ function quickConnect(text) {
   const conn = { id: 'q' + Date.now(), name: t.host, host: t.host, folder: '', tags: [], fav: false, last: null,
     user: t.user || 'root', services: { sftp: !vnc, vnc, ssh: !vnc }, vncPort: t.port || 5900, sshPort: vnc ? 22 : (t.port || 22), tunnel: false, quick: true,
     auth: 'password', keyPath: '', notes: '', jump: '' };
+  quickPrompt(conn);
+}
+/* Host fora do catálogo: chave de host (se for SSH e desconhecida) e credencial antes de entrar. */
+function quickPrompt(conn) {
+  ui.pendingQuick = conn;
+  const ssh = usesSsh(conn), keyNew = ssh && !ui.knownHosts.has(conn.host);
+  modal(`<form class="dialog" style="width:480px" data-new onsubmit="event.preventDefault();quickGo(this)">
+    <div class="dh">${icon('zap')} Conexão rápida a ${esc(conn.host)}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db">
+      ${keyNew ? `<div><div>Primeira conexão SSH a <b class="mono strong">${esc(conn.host)}:${conn.sshPort}</b>. Chave ssh-ed25519:</div><div class="fp" style="margin-top:6px">${fingerprint(conn.host)}</div>
+        <div class="weak" style="font-size:12px;margin-top:6px">Confira a impressão digital com quem administra o host antes de confiar.</div></div>` : ''}
+      <div class="form">
+        ${ssh ? `<label>Usuário</label><input class="field" name="user" value="${esc(conn.user)}" required>
+        <label>Autenticação</label><div><input type="hidden" name="auth" value="password"><div class="seg">${[['password', 'Senha'], ['key', 'Chave'], ['agent', 'Agent']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${m === 'password' ? 'on' : ''}" onclick="quickAuth(this.form,'${m}')">${l}</button>`).join('')}</div></div>
+        <label data-auth="password">Senha</label><input data-auth="password" class="field" name="pw" type="password" autofocus>
+        <label data-auth="key" hidden>Arquivo da chave</label><input data-auth="key" hidden class="field mono" name="keyPath" placeholder="~/.ssh/id_ed25519">
+        <span data-auth="agent" hidden></span><div data-auth="agent" hidden class="note-box">Usa as chaves do ssh-agent do sistema.</div>`
+        : `<label>Senha VNC</label><input class="field" name="pw" type="password" autofocus>`}
+      </div>
+      <div class="weak" style="font-size:11px">${icon('lock', 's')} Nada daqui é salvo. Para guardar, use "Salvar no catálogo" depois de entrar.</div>
+    </div>
+    <div class="df"><button type="button" class="btn" onclick="ui.pendingQuick=null;closeModal()">Cancelar</button><button class="btn primary" type="submit">${keyNew ? 'Confiar e conectar' : 'Conectar'}</button></div></form>`);
+}
+function quickAuth(f, mode) {
+  f.auth.value = mode;
+  f.querySelectorAll('[data-auth]').forEach(el => { el.hidden = el.dataset.auth !== mode; });
+  f.querySelectorAll('.seg [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+}
+function quickGo(f) {
+  const conn = ui.pendingQuick;
+  if (!conn) return closeModal();
+  if (f.user) Object.assign(conn, { user: f.user.value.trim(), auth: f.auth.value, keyPath: f.keyPath.value.trim() });
+  if (usesSsh(conn)) ui.knownHosts.add(conn.host);
+  ui.pendingQuick = null;
+  closeModal();
   activate(startSession(conn).id);
 }
 /* only: 'vnc' abre só a tela, 'ssh' só o terminal; as outras colunas ficam minimizadas. */
@@ -1242,16 +1298,19 @@ function connectingHtml(s) {
     <br><button class="btn" onclick="closeSession(${s.id})">Cancelar</button></div></div>`;
 }
 function activate(id) { closeMenu(); ui.active = id; ui.view = 'session'; render(); }
-/* Fechar não pergunta nada, salvo com transferência em andamento; o aviso traz "Reabrir". */
+/* Fechar só pergunta se algo seria interrompido: processo no terminal ou transferência. O aviso traz "Reabrir". */
+function busyProcs(s) { return s.term.tabs.filter(t => t.proc).map(t => `Terminal ${t.n}: ${t.proc}`); }
 function closeSession(id, force = false) {
   const i = ui.sessions.findIndex(s => s.id === id);
   if (i < 0) return;
-  const s = ui.sessions[i], busy = runningJobs(s);
-  if (busy.length && !force) {
-    return modal(`<div class="dialog" style="width:420px"><div class="dh">${icon('alert')} Transferência em andamento</div>
-      <div class="db"><div>Fechar ${esc(s.conn.name)} cancela ${busy.length === 1 ? 'a transferência' : `as ${busy.length} transferências`}:</div>
-        <div class="fp">${busy.map(j => esc(j.name)).join('<br>')}</div><div class="weak" style="font-size:12px">Ao reabrir, um download cancelado pode ser retomado de onde parou.</div></div>
-      <div class="df"><button class="btn" autofocus onclick="closeModal()">Continuar aberta</button><button class="btn primary danger-fill" onclick="closeModal();closeSession(${id},true)">Fechar e cancelar</button></div></div>`);
+  const s = ui.sessions[i], busy = runningJobs(s), procs = busyProcs(s);
+  if ((busy.length || procs.length) && !force && !ui.noAsk.has(s.conn.id)) {
+    return modal(`<div class="dialog" style="width:440px"><div class="dh">${icon('alert')} Desconectar ${esc(s.conn.name)}?</div>
+      <div class="db"><div>Desconectar interrompe:</div>
+        <div class="fp">${[...procs.map(esc), ...busy.map(j => `${j.dir === 'up' ? 'envio' : 'download'} de ${esc(j.name)}`)].join('<br>')}</div>
+        ${busy.length ? '<div class="weak" style="font-size:12px">Ao reabrir, um download cancelado pode ser retomado de onde parou.</div>' : ''}
+        <label class="check"><input type="checkbox" id="no-ask"> Não perguntar de novo para esta sessão</label></div>
+      <div class="df"><button class="btn" autofocus onclick="closeModal()">Continuar conectado</button><button class="btn primary danger-fill" onclick="if(document.getElementById('no-ask').checked)ui.noAsk.add('${esc(s.conn.id)}');closeModal();closeSession(${id},true)">Desconectar</button></div></div>`);
   }
   ui.sessions.splice(i, 1);
   busy.forEach(j => { j.state = 'fail'; j.err = 'cancelado ao fechar'; });
@@ -1272,12 +1331,12 @@ function closeOthers(id) {
   const kept = [];
   for (const s of [...ui.sessions]) {
     if (s.id === id) continue;
-    if (runningJobs(s).length) { kept.push(s.conn.name); continue; }
+    if ((runningJobs(s).length || busyProcs(s).length) && !ui.noAsk.has(s.conn.id)) { kept.push(s.conn.name); continue; }
     ui.sessions.splice(ui.sessions.indexOf(s), 1);
     if (s.conn.services.vnc && s.state === 'connected' && prefs.snapOnClose) s.conn.snap = NOW;
   }
   activate(id);
-  if (kept.length) toast(`Ficou aberta por ter transferência em andamento: ${kept.join(', ')}.`, 'warn');
+  if (kept.length) toast(`Ficou aberta por ter processo ou transferência em andamento: ${kept.join(', ')}.`, 'warn');
 }
 function tabMenu(e, id) {
   const s = ui.sessions.find(x => x.id === id);
@@ -1818,32 +1877,29 @@ function runIn(s, cmd) {
   if (!t) return;
   if (c === 'clear') { t.lines = []; return; }
   t.lines.push(promptOf(s.conn) + esc(cmd));
+  if (LONG_RUNNING.test(c)) { t.proc = c; return; }
   if (c) t.lines.push(linkIps(OUTPUTS[c]?.(s) ?? `(saída de ${esc(c)} no servidor)`));
 }
-/* Sessões que recebem o que for digitado quando "enviar a todas" está ligado. */
-function sshTargets() { return ui.sessions.filter(x => x.conn.services.ssh && x.state === 'connected' && !x.lost && x.term.tabs.length); }
+/* Comandos que seguem rodando até Ctrl+C: contam como processo ativo ao desconectar. */
+const LONG_RUNNING = /^(tail -f|journalctl -f|top|htop|watch|ping)\b/;
+/* O terminal só escreve na própria sessão; várias máquinas passam por "Executar em várias". */
 function runCommand(cmd) {
-  const targets = ui.broadcast ? sshTargets() : [current()];
-  targets.forEach(x => runIn(x, cmd));
+  runIn(current(), cmd);
   renderColumns();
   document.querySelector('.term input')?.focus();
-  if (ui.broadcast) toast(`Enviado a ${targets.length} ${targets.length === 1 ? 'sessão' : 'sessões'}.`, 'info');
 }
 function sshCol(s, visible) {
   const isGrow = !s.conn.services.vnc || s.min.vnc;
   const t = activeTermTab(s);
-  const n = sshTargets().length;
   const logBtn = t?.log
     ? `<button class="btn ghost sm rec" data-new title="Gravando em ${esc(t.log)}. Clique para parar." onclick="toggleLog()"><span class="dot err pulse"></span>gravando</button>`
     : `<button class="btn ghost sm" title="Gravar a saída desta aba em arquivo de texto" ${t ? '' : 'disabled'} onclick="toggleLog()">${icon('log', 's')} log</button>`;
   const extra = `<button class="btn ghost sm" data-new title="Comandos salvos" onclick="commandsMenu(event)">${icon('command', 's')} Comandos</button>
-    <button class="btn ghost sm ${ui.broadcast ? 'on' : ''}" data-new title="Enviar o que for digitado a todas as sessões SSH abertas (${n})" onclick="toggleBroadcast()">${icon('broadcast', 's')} todas (${n})</button>
+    <button class="btn ghost sm" data-new title="Executar um comando em várias máquinas, com revisão antes de enviar" onclick="openMulti({ source: 'sessions', ids: [current().conn.id] })">${icon('many', 's')} Executar em várias…</button>
     ${logBtn}
     <button class="btn ghost sm icon ${s.term.find ? 'on' : ''}" title="Buscar no histórico (Ctrl+Shift+F)" onclick="openFind()">${icon('search', 's')}</button>`;
-  const names = sshTargets().map(x => x.conn.name).join(', ');
   return `<div class="col ${isGrow ? 'grow' : 'side'}" style="${isGrow ? '' : `width:${s.widths.ssh}px`}">
     ${colHead('SSH', 'terminal', 'ssh', extra)}
-    ${ui.broadcast ? `<div class="bcast" data-new>${icon('broadcast', 's')}<span><b>Enviando a ${n} ${n === 1 ? 'sessão' : 'sessões'}:</b> ${esc(names)}. O que você digitar vai para todas.</span><button class="btn sm" onclick="toggleBroadcast()">Desligar</button></div>` : ''}
     <div class="ttabs">
       ${s.term.tabs.map(x => `<div class="ttab ${x.n === s.term.active ? 'on' : ''}" onclick="current().term.active=${x.n};renderColumns()">${x.log ? '<span class="dot err" title="Gravando log"></span>' : ''}Terminal ${x.n}<button class="close" title="Fechar a aba" onclick="event.stopPropagation();closeTerm(${x.n})">${icon('x', 's')}</button></div>`).join('')}
       <button class="btn ghost sm icon" title="Nova aba na mesma conexão" onclick="newTerm()">${icon('plus', 's')}</button>
@@ -1852,14 +1908,16 @@ function sshCol(s, visible) {
       <span class="weak mono find-count" id="find-count"></span>
       <button class="btn sm icon" title="Anterior (Shift+Enter)" onclick="findStep(-1)">${icon('up', 's')}</button><button class="btn sm icon" title="Próxima (Enter)" onclick="findStep(1)">${icon('down', 's')}</button>
       <button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeFind()">${icon('x', 's')}</button></div>` : ''}
-    ${t ? `<div class="term ${ui.broadcast ? 'bcasting' : ''}" onclick="termClick(event)">${t.lines.join('\n')}\n${promptOf(s.conn)}<input spellcheck="false" autocomplete="off" aria-label="Comando" onkeydown="termKey(event)"></div>`
+    ${t ? `<div class="term" onclick="termClick(event)">${t.lines.join('\n')}\n${t.proc ? `<span class="running">rodando: ${esc(t.proc)} · Ctrl+C para parar</span><input spellcheck="false" autocomplete="off" aria-label="Entrada do processo" onkeydown="termKey(event)">` : `${promptOf(s.conn)}<input spellcheck="false" autocomplete="off" aria-label="Comando" onkeydown="termKey(event)">`}</div>`
         : '<div class="empty" style="flex:1">Nenhuma aba aberta. Use + para abrir um terminal.</div>'}
   </div>`;
 }
 function newTerm() { const s = current(); const n = s.term.next++; s.term.tabs.push({ n, lines: [], log: null }); s.term.active = n; renderColumns(); }
 function closeTerm(n) { const s = current(); s.term.tabs = s.term.tabs.filter(x => x.n !== n); s.term.active = s.term.tabs[0]?.n; renderColumns(); }
 function termKey(e) {
-  if (e.key !== 'Enter') return;
+  const t = activeTermTab(current());
+  if (e.key === 'c' && e.ctrlKey && t.proc) { e.preventDefault(); t.lines.push('^C'); t.proc = null; return renderColumns(); }
+  if (e.key !== 'Enter' || t.proc) return;
   runCommand(e.target.value);
 }
 function termClick(e) {
@@ -1885,18 +1943,150 @@ function toggleLog() {
   }
   renderColumns();
 }
-function toggleBroadcast() {
-  ui.broadcast = !ui.broadcast;
-  renderTabs(); renderColumns();
-  document.querySelector('.term input')?.focus();
-}
 function commandsMenu(e) {
   const conn = current().conn;
   const list = commandsFor(conn);
   const scopes = [...new Set(list.map(x => x.scope))];
-  showMenu(e, `${scopes.map(sc => `<div class="mh">${sc ? esc(sc) : 'Todas as conexões'}</div>${list.filter(x => x.scope === sc).map(x => `<button title="${esc(x.cmd)}" onclick="runCommand(commands.find(c=>c.id===${x.id}).cmd)">${icon('terminal', 's')} ${esc(x.name)}</button>`).join('')}`).join('')}
+  showMenu(e, `${scopes.map(sc => `<div class="mh">${sc ? esc(sc) : 'Todas as conexões'}</div>${list.filter(x => x.scope === sc).map(x => `<button class="two" title="${esc(x.cmd)}" onclick="runSaved(${x.id})">${icon(needsConfirm(x) ? 'alert' : 'terminal', 's')}<span>${esc(x.name)}<span class="cmd-line">${esc(x.cmd)}</span></span></button>`).join('')}`).join('')}
     ${list.length ? '' : '<div class="hint" style="padding-left:8px">Nenhum comando para esta conexão.</div>'}
     <hr><button onclick="openSettings('comandos')">${icon('edit', 's')} Editar comandos…</button>`);
+}
+/* Perigoso por natureza (lista fixa) ou porque o técnico marcou "pedir confirmação". */
+const DANGER = /(^|[\s;&|(])(sudo|rm|reboot|shutdown|halt|poweroff|mkfs(\.\w+)?|dd)(?=\s|$)|systemctl\s+(restart|stop|reboot|poweroff)\b/g;
+function dangerWords(cmd) { return [...new Set([...String(cmd).matchAll(DANGER)].map(m => (m[2] || m[0]).trim()))]; }
+function needsConfirm(x) { return x.confirm || dangerWords(x.cmd).length > 0; }
+function runSaved(id) {
+  const x = commands.find(c => c.id === id), s = current();
+  if (!needsConfirm(x)) return runCommand(x.cmd);
+  const words = dangerWords(x.cmd);
+  modal(`<div class="dialog" style="width:460px"><div class="dh">${icon('alert')} Confirmar o comando</div>
+    <div class="db"><div>Executar <b>${esc(x.name)}</b> em <b>${esc(s.conn.name)}</b> <span class="mono weak">${esc(s.conn.user || 'root')}@${esc(s.conn.host)}</span>?</div>
+      <div class="fp">${esc(x.cmd)}</div>
+      ${words.length ? `<div class="danger-box">${icon('alert', 's')}<span>Contém ${words.map(w => `<span class="code">${esc(w)}</span>`).join(', ')}: pode parar o serviço, apagar dados ou reiniciar a máquina.</span></div>` : '<div class="weak" style="font-size:12px">Este comando está marcado para pedir confirmação.</div>'}</div>
+    <div class="df"><button class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" onclick="closeModal();runCommand(commands.find(c=>c.id===${id}).cmd)">Executar em ${esc(s.conn.name)}</button></div></div>`);
+}
+
+/* Executar em várias: 1 destinos, 2 comando, 3 revisão, 4 resultado. Nada é enviado antes do passo 3. */
+let multi = null;
+const MULTI_STEPS = ['Destinos', 'Comando', 'Revisão', 'Resultado'];
+function sshConns(ids) { return ids.map(id => connections.find(x => x.id === id) || ui.sessions.find(s => s.conn.id === id)?.conn).filter(x => x && x.services.ssh); }
+function multiSource(src) {
+  if (src === 'sessions') return [...new Set(ui.sessions.filter(s => s.conn.services.ssh).map(s => s.conn.id))];
+  return connections.filter(x => x.services.ssh && inFolder(x, src)).map(x => x.id);
+}
+function openMulti({ source = 'sessions', ids } = {}) {
+  closeMenu();
+  multi = { step: 1, source, picked: new Set(ids || multiSource(source)), cmd: '', mode: 'serial', stopOnFail: true, typed: '', results: [] };
+  renderMulti();
+}
+function renderMulti() {
+  const m = multi;
+  const stepper = `<div class="steps">${MULTI_STEPS.map((l, i) => `<span class="${i + 1 === m.step ? 'on' : i + 1 < m.step ? 'done' : ''}"><span class="n">${i + 1 < m.step ? icon('check', 's') : i + 1}</span>${l}</span>`).join('')}</div>`;
+  const body = [multiStep1, multiStep2, multiStep3, multiStep4][m.step - 1]();
+  const back = m.step > 1 && m.step < 4 ? `<button type="button" class="btn" onclick="multi.step--;renderMulti()">Voltar</button>` : '';
+  const n = m.picked.size, danger = dangerWords(m.cmd).length > 0;
+  const next = m.step === 1 ? `<button class="btn primary" ${n ? '' : 'disabled'} onclick="multi.step=2;renderMulti()">Próximo: comando</button>`
+    : m.step === 2 ? `<button class="btn primary" id="multi-next" ${m.cmd.trim() ? '' : 'disabled'} onclick="multi.step=3;renderMulti()">Próximo: revisar</button>`
+    : m.step === 3 ? `<button class="btn primary ${danger ? 'danger-fill' : ''}" id="multi-go" ${danger && m.typed !== String(n) ? 'disabled' : ''} onclick="runMulti()">Executar em ${n} ${n === 1 ? 'máquina' : 'máquinas'}</button>`
+    : `<button class="btn" onclick="multi.step=2;multi.results=[];renderMulti()">Outro comando</button><button class="btn primary" onclick="closeModal()">Fechar</button>`;
+  modal(`<div class="dialog" style="width:680px" data-new><div class="dh">${icon('many')} Executar em várias máquinas<button class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db">${stepper}${body}</div>
+    <div class="df">${m.step === 4 ? '' : `<button type="button" class="btn" onclick="closeModal()" style="margin-right:auto">Cancelar</button>`}${back}${next}</div></div>`);
+  if (m.step === 2) { const t = document.getElementById('multi-cmd'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+  if (m.step === 3) document.getElementById('multi-typed')?.focus();
+}
+function multiStep1() {
+  const m = multi, ids = multiSource(m.source), rows = sshConns(ids);
+  const groups = Object.keys(folders).sort().filter(g => connections.some(x => x.services.ssh && inFolder(x, g)));
+  const extra = [...m.picked].filter(id => !ids.includes(id));
+  return `<div class="pick-head"><label class="weak" style="font-size:12px">Escolher em</label>
+      <select class="field" style="height:26px" onchange="multi.source=this.value;renderMulti()"><option value="sessions" ${m.source === 'sessions' ? 'selected' : ''}>Sessões abertas</option>${groups.map(g => `<option value="${esc(g)}" ${m.source === g ? 'selected' : ''}>Grupo ${esc(g)}</option>`).join('')}</select>
+      <span style="flex:1"></span>
+      <button class="btn sm" onclick="multiSource(multi.source).forEach(id=>multi.picked.add(id));renderMulti()">${m.source === 'sessions' ? 'Todas as abertas' : 'Todas do grupo'}</button>
+      <button class="btn sm" onclick="multi.picked.clear();renderMulti()">Nenhuma</button></div>
+    ${rows.length ? `<div class="target-list">${rows.map(x => `<label class="target-row"><input type="checkbox" ${m.picked.has(x.id) ? 'checked' : ''} onchange="multi.picked[this.checked?'add':'delete']('${x.id}');renderMulti()">
+      <b class="strong">${esc(x.name)}</b><span class="mono weak">${esc(x.host)}</span><span class="mono">${esc(x.user || 'root')}</span></label>`).join('')}</div>`
+      : '<div class="empty" style="padding:24px">Nenhuma conexão com SSH aqui.</div>'}
+    <div class="weak" style="font-size:12px">${m.picked.size} ${m.picked.size === 1 ? 'máquina marcada' : 'máquinas marcadas'}${extra.length ? `, ${extra.length} de fora desta lista` : ''}. Só conexões com SSH aparecem.</div>`;
+}
+function multiStep2() {
+  const m = multi, list = commands.filter(x => sshConns([...m.picked]).every(c => !x.scope || inFolder(c, x.scope)));
+  return `<div class="weak" style="font-size:12px">O comando roda num canal à parte em cada máquina; não mexe no terminal de nenhuma sessão aberta.</div>
+    <textarea class="field mono ${dangerWords(m.cmd).length ? 'danger' : ''}" id="multi-cmd" rows="4" spellcheck="false" placeholder="Ex.: df -h /" oninput="multiCmd(this.value)">${esc(m.cmd)}</textarea>
+    <div id="multi-danger">${multiDanger()}</div>
+    ${list.length ? `<div><div class="weak" style="font-size:12px;margin-bottom:6px">Comandos salvos</div><div style="display:flex;gap:6px;flex-wrap:wrap">${list.map(x => `<button class="btn sm" title="${esc(x.cmd)}" onclick="multi.cmd=commands.find(c=>c.id===${x.id}).cmd;renderMulti()">${needsConfirm(x) ? icon('alert', 's') : ''}${esc(x.name)}</button>`).join('')}</div></div>` : ''}`;
+}
+function multiDanger(review) {
+  const w = dangerWords(multi.cmd);
+  return w.length ? `<div class="danger-box">${icon('alert', 's')}<span>Comando perigoso: contém ${w.map(x => `<span class="code">${esc(x)}</span>`).join(', ')}. ${review ? 'Pode parar serviços, apagar dados ou reiniciar as máquinas.' : 'Na revisão, você vai digitar o número de máquinas para confirmar.'}</span></div>` : '';
+}
+function multiCmd(v) {
+  multi.cmd = v;
+  document.getElementById('multi-cmd').classList.toggle('danger', dangerWords(v).length > 0);
+  document.getElementById('multi-danger').innerHTML = multiDanger();
+  document.getElementById('multi-next').disabled = !v.trim();
+}
+function multiUsers(conns) {
+  const by = {};
+  conns.forEach(c => { const u = c.user || 'root'; by[u] = (by[u] || 0) + 1; });
+  const keys = Object.keys(by);
+  return keys.length === 1 ? `<span class="code">${esc(keys[0])}</span>` : keys.map(u => `<span class="code">${esc(u)}</span> (${by[u]})`).join(', ');
+}
+function multiStep3() {
+  const m = multi, conns = sshConns([...m.picked]), n = conns.length, danger = dangerWords(m.cmd).length > 0;
+  return `<div style="font-size:13px;line-height:1.7">Vai executar <span class="code">${esc(m.cmd.trim())}</span> como ${multiUsers(conns)} em <b class="strong">${n} ${n === 1 ? 'máquina' : 'máquinas'}</b>: ${conns.map(c => esc(c.name)).join(', ')}.</div>
+    <div class="form"><label>Ordem</label><div><div class="seg"><button type="button" class="${m.mode === 'serial' ? 'on' : ''}" onclick="multi.mode='serial';renderMulti()">Em série</button><button type="button" class="${m.mode === 'parallel' ? 'on' : ''}" onclick="multi.mode='parallel';renderMulti()">Em paralelo</button></div></div>
+      <span></span><label class="check"><input type="checkbox" ${m.stopOnFail ? 'checked' : ''} ${m.mode === 'parallel' ? 'disabled' : ''} onchange="multi.stopOnFail=this.checked"> Parar na primeira falha</label>
+      <span></span><div class="hint">${m.mode === 'serial' ? 'Uma máquina por vez, na ordem da lista.' : 'Todas ao mesmo tempo; uma falha não interrompe as outras.'}</div></div>
+    ${danger ? `${multiDanger(true)}<div class="form"><label>Confirmar</label><input class="field mono" id="multi-typed" style="width:120px" placeholder="Digite ${n}" value="${esc(m.typed)}" oninput="multi.typed=this.value.trim();document.getElementById('multi-go').disabled=multi.typed!=='${n}'"><span></span><div class="hint">Digite ${n}, o número de máquinas, para liberar o botão.</div></div>` : ''}`;
+}
+/* Simulado: máquinas sem SSH no ar respondem com falha de conexão. */
+const MULTI_DOWN = new Set(['pdv501', 'pdv303']);
+function runMulti() {
+  const m = multi, conns = sshConns([...m.picked]);
+  m.step = 4;
+  m.results = conns.map(c => ({ id: c.id, state: 'wait', code: null, ms: 0, out: '', open: false }));
+  renderMulti();
+  runMultiBatch(m.results);
+}
+function runMultiBatch(items) {
+  const m = multi, one = r => new Promise(done => {
+    r.state = 'run'; renderMultiResults();
+    const c = connections.find(x => x.id === r.id) || sshConns([r.id])[0], ms = 500 + [...c.host].reduce((h, ch) => h * 7 + ch.charCodeAt(0), 0) % 900;
+    setTimeout(() => {
+      const down = MULTI_DOWN.has(r.id), fake = { conn: c };
+      Object.assign(r, down ? { state: 'fail', code: 255, out: `ssh: connect to host ${c.host} port ${c.sshPort}: Connection timed out` }
+        : { state: 'ok', code: 0, out: (OUTPUTS[m.cmd.trim()]?.(fake) ?? `(saída de ${m.cmd.trim()} em ${c.name})`).replace(/<[^>]+>/g, '') }, { ms });
+      renderMultiResults(); done(r);
+    }, ms);
+  });
+  if (m.mode === 'parallel') return Promise.all(items.map(one)).then(renderMultiResults);
+  return items.reduce((p, r) => p.then(stop => {
+    if (stop) { r.state = 'skip'; return true; }
+    return one(r).then(x => m.stopOnFail && x.state === 'fail');
+  }), Promise.resolve(false)).then(renderMultiResults);
+}
+function multiStep4() {
+  return `<div style="font-size:12px"><span class="code">${esc(multi.cmd.trim())}</span> · ${multi.mode === 'serial' ? 'em série' : 'em paralelo'}</div><div id="multi-res">${multiResultsHtml()}</div>`;
+}
+function multiResultsHtml() {
+  const rs = multi.results, by = k => rs.filter(r => r.state === k).length;
+  const ico = { wait: '<span class="dot off"></span>', run: '<span class="dot warn pulse"></span>', ok: `<span style="color:var(--ok);display:grid">${icon('check', 's')}</span>`, fail: `<span style="color:var(--danger);display:grid">${icon('x', 's')}</span>`, skip: '<span class="dot off"></span>' };
+  const label = r => ({ wait: 'na fila', run: 'em andamento', ok: 'saída 0', fail: `falhou, saída ${r.code}`, skip: 'não executado' }[r.state]);
+  const busy = by('wait') + by('run');
+  return `<div class="res-list">${rs.map((r, i) => { const c = connections.find(x => x.id === r.id) || sshConns([r.id])[0]; return `<div class="res-row">${ico[r.state]}<span><b class="strong">${esc(c.name)}</b> <span class="mono weak">${esc(c.host)}</span></span><span class="${r.state === 'fail' ? '' : 'weak'}" style="${r.state === 'fail' ? 'color:var(--danger)' : ''}">${label(r)}</span><span class="mono weak">${r.ms ? (r.ms / 1000).toFixed(1).replace('.', ',') + ' s' : ''}</span>
+      ${r.out ? `<button class="btn ghost sm icon" title="${r.open ? 'Esconder' : 'Ver'} a saída" onclick="multi.results[${i}].open=!multi.results[${i}].open;renderMultiResults()">${icon(r.open ? 'down' : 'right', 's')}</button>` : '<span></span>'}
+      ${r.open ? `<pre class="res-out sel-ok">${esc(r.out)}</pre>` : ''}</div>`; }).join('')}</div>
+    <div style="display:flex;align-items:center;gap:6px;margin-top:10px"><span class="weak" style="font-size:12px;flex:1">${busy ? `Executando: ${by('ok') + by('fail')} de ${rs.length} prontas.` : `${by('ok')} ok, ${by('fail')} com falha${by('skip') ? `, ${by('skip')} não executadas` : ''}.`}</span>
+      <button class="btn sm" ${!busy && (by('fail') || by('skip')) ? '' : 'disabled'} onclick="retryMulti()">${icon('refresh', 's')} Repetir nas que falharam</button>
+      <button class="btn sm" ${busy ? 'disabled' : ''} onclick="toast('Relatório copiado: uma linha por máquina com saída e tempo.','ok')">${icon('copy', 's')} Copiar relatório</button></div>`;
+}
+function renderMultiResults() { const el = document.getElementById('multi-res'); if (el && multi) el.innerHTML = multiResultsHtml(); }
+function retryMulti() {
+  const again = multi.results.filter(r => r.state === 'fail' || r.state === 'skip');
+  again.forEach(r => { MULTI_DOWN.delete(r.id); Object.assign(r, { state: 'wait', code: null, out: '', ms: 0, open: false }); });
+  renderMultiResults();
+  runMultiBatch(again);
 }
 /* Busca no histórico: marca as ocorrências na aba ativa e anda com Enter e Shift+Enter. */
 function openFind() {
@@ -1998,6 +2188,7 @@ function folderMenu(e, path) {
   showMenu(e, `
     <div class="mh">${esc(path)}</div>
     <button data-new ${n ? '' : 'disabled'} onclick="openMany(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('layers', 's')} Abrir todas (${n})</button>
+    <button data-new ${connections.some(x => x.services.ssh && inFolder(x, path)) ? '' : 'disabled'} onclick="openMulti({ source: '${esc(path)}' })">${icon('many', 's')} Executar em várias…</button>
     <hr><button onclick="newFolder('${esc(path)}')">${icon('plus', 's')} Novo subgrupo</button>
     <button onclick="startRenameGroup('${esc(path)}')">${icon('edit', 's')} Renomear<span class="sp"></span><kbd>F2</kbd></button>
     <div class="mh" data-new>Cor</div>
@@ -2048,7 +2239,7 @@ function confirmDeleteGroup(path) {
   const name = path.split('/').pop();
   modal(`<div class="dialog" style="width:400px"><div class="dh">${icon('trash')} Excluir grupo</div>
     <div class="db">Excluir o grupo “${esc(name)}”? Ele está vazio.</div>
-    <div class="df"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" autofocus onclick="deleteGroup('${esc(path)}')">Excluir</button></div></div>`);
+    <div class="df"><button class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" onclick="deleteGroup('${esc(path)}')">Excluir</button></div></div>`);
 }
 function deleteGroup(path) {
   const entry = remember(`excluir o grupo ${path.split('/').pop()}`);
@@ -2060,6 +2251,7 @@ function deleteGroup(path) {
 
 /* Janelas */
 function modal(html) {
+  closeMenu();
   document.getElementById('layer').innerHTML = `<div class="veil-modal" onmousedown="if(event.target===this)closeModal()">${html}</div>`;
   document.querySelector('#layer [autofocus]')?.focus();
 }
@@ -2069,7 +2261,7 @@ function confirmDelete(id) {
   if (!conn) return;
   modal(`<div class="dialog" style="width:400px"><div class="dh">${icon('trash')} Excluir conexão</div>
     <div class="db">Excluir “${esc(conn.name)}”? Dá para desfazer logo depois, pelo aviso ou com Ctrl+Z.</div>
-    <div class="df"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" autofocus onclick="deleteConnection('${id}')">Excluir</button></div></div>`);
+    <div class="df"><button class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn primary danger-fill" onclick="deleteConnection('${id}')">Excluir</button></div></div>`);
 }
 /* As senhas do cofre só saem quando o aviso de desfazer some; aqui não há cofre. */
 function deleteConnection(id) {
@@ -2342,7 +2534,7 @@ function applyPrefs() {
 let commands = [
   { id: 1, name: 'Espaço em disco', cmd: 'df -h', scope: '' },
   { id: 2, name: 'Memória', cmd: 'free -m', scope: '' },
-  { id: 3, name: 'Reiniciar o serviço do caixa', cmd: 'sudo systemctl restart caixa', scope: 'Lojas' },
+  { id: 3, name: 'Reiniciar o serviço do caixa', cmd: 'sudo systemctl restart caixa', scope: 'Lojas', confirm: true },
   { id: 4, name: 'Últimas linhas do log do caixa', cmd: 'tail -n 50 /var/log/caixa/app.log', scope: 'Lojas' },
   { id: 5, name: 'Status do nginx', cmd: 'systemctl status nginx', scope: 'Servidores' },
 ];
@@ -2351,14 +2543,16 @@ function commandsFor(conn) { return commands.filter(x => !x.scope || inFolder(co
 function commandsPane() {
   const scopes = ['', ...Object.keys(folders).sort()];
   return `<div class="weak" style="font-size:12px">Aparecem no botão Comandos do terminal. Os de um grupo valem para as conexões dele e dos subgrupos.</div>
-    <div class="cmd-table"><span class="th">Nome</span><span class="th">Comando</span><span class="th">Vale para</span><span></span>
+    <div class="cmd-table"><span class="th">Nome</span><span class="th">Comando</span><span class="th">Vale para</span><span class="th" data-new title="Pede confirmação mostrando o comando e a máquina antes de rodar">Confirmar</span><span></span>
     ${commands.map(x => `<input class="field" value="${esc(x.name)}" onchange="editCommand(${x.id},'name',this.value)">
       <input class="field mono" value="${esc(x.cmd)}" spellcheck="false" onchange="editCommand(${x.id},'cmd',this.value)">
       <select class="field" onchange="editCommand(${x.id},'scope',this.value)">${scopes.map(f => `<option value="${esc(f)}" ${f === x.scope ? 'selected' : ''}>${f ? esc(f) : 'Todas as conexões'}</option>`).join('')}</select>
+      <label class="check" title="${dangerWords(x.cmd).length ? 'Sempre pede: o comando tem ' + esc(dangerWords(x.cmd).join(', ')) : 'Pedir confirmação antes de rodar'}"><input type="checkbox" ${needsConfirm(x) ? 'checked' : ''} ${dangerWords(x.cmd).length ? 'disabled' : ''} onchange="editCommand(${x.id},'confirm',this.checked)"> pedir</label>
       <button class="btn ghost sm icon" title="Excluir o comando" onclick="deleteCommand(${x.id})">${icon('trash', 's')}</button>`).join('')}</div>
+    <div class="weak" style="font-size:12px">Comandos com sudo, rm, reboot, shutdown, mkfs, dd ou systemctl restart sempre pedem confirmação.</div>
     <div><button class="btn" onclick="addCommand()">${icon('plus', 's')} Comando</button></div>`;
 }
-function editCommand(id, key, value) { commands.find(x => x.id === id)[key] = value; }
+function editCommand(id, key, value) { commands.find(x => x.id === id)[key] = value; if (key === 'cmd') openSettings('comandos'); }
 function addCommand() {
   commands.push({ id: nextCommand++, name: 'Novo comando', cmd: '', scope: '' });
   openSettings('comandos');
@@ -2473,7 +2667,11 @@ applyPrefs();
 /* Começa com duas sessões abertas para mostrar as abas. */
 for (const id of ['pdv301', 'fs01']) {
   const s = makeSession(connections.find(x => x.id === id), 'connected');
-  if (id === 'pdv301') s.jobs = sampleJobs();
+  if (id === 'pdv301') {
+    s.jobs = sampleJobs();
+    s.term.tabs.push({ n: 2, lines: [`${promptOf(s.conn)}tail -f /var/log/caixa/app.log`, '2026-11-29 08:14:05 INFO  balança reconectada'], log: null, proc: 'tail -f /var/log/caixa/app.log' });
+    s.term.next = 3;
+  }
   if (id === 'fs01') s.lost = { attempt: 2, wait: 5, reason: 'conexão recusada' };
   ui.sessions.push(s);
 }
