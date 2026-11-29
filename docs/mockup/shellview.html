@@ -291,6 +291,15 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .tile .host .via svg, .row .via svg { vertical-align: -2px; margin-right: 2px; }
 .tile .no-snap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: var(--raised); color: var(--text-weak); font-size: 12px; text-align: center; padding: 12px; }
 .tile .no-snap small { font-size: 11px; }
+/* Estado verificado: só existe depois de "Verificar estado do grupo"; envelhece após 10 min. */
+.state-chip { position: absolute; left: 6px; top: 6px; z-index: 1; display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 7px; border-radius: 9px; background: rgba(0,0,0,.7); color: #fff; font-size: 10px; white-space: nowrap; }
+.no-snap .state-chip { position: static; background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.state-chip.stale { color: #b8b8b8; }
+.state-chip.stale .dot { opacity: .45; }
+.chk.stale, .chk-sum.stale { opacity: .55; }
+.chk { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-weak); white-space: nowrap; flex: none; }
+.group-title .check-btn { font-family: var(--font); }
+.group-title .chk-sum { font-weight: 400; font-size: 11px; color: var(--text-weak); }
 .tile .veil { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; text-align: center; padding: 12px; }
 
 /* Sessão */
@@ -679,6 +688,8 @@ connections.find(x => x.id === 'l117srv').jump = 'bast117';
 ['pdv301', 'pdv302', 'pdv303'].forEach(id => Object.assign(connections.find(x => x.id === id), { inherit: true, auth: 'key', keyPath: '~/.ssh/loja117_ed25519' }));
 connections.find(x => x.id === 'pdv301').notes = 'Balança na ttyS1. Reiniciar o caixa só fora do horário de pico.';
 connections.find(x => x.id === 'fs01').notes = 'Backup diário às 02:00 em /srv/backup.';
+/* Uma verificação antiga, para mostrar como o resultado envelhece. */
+['pdv401', 'pdv402'].forEach((id, i) => { connections.find(x => x.id === id).check = { state: i ? 'ssh' : 'up', at: NOW - 25 * 60e3, ports: i ? { 22: true, 5900: false } : { 22: true, 5900: true } }; });
 function c(id, name, host, folder, tags, svc, fav, last) {
   const ssh = svc.includes('s'), vnc = svc.includes('v');
   return { id, name, host, hostname: id, folder, tags, fav, last, snap: vnc ? last : null, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '',
@@ -794,6 +805,69 @@ function ago(t) {
   if (h < 24) return `há ${h} h`;
   const d = Math.round(h / 24);
   return d === 1 ? 'ontem' : `há ${d} dias`;
+}
+
+/* Verificar estado: só por pedido, um grupo por vez, até 3 conexões ao mesmo tempo. Nunca periódico. */
+const CHECK_MAX = 3, CHECK_STALE = 10;
+const CHECK_STATE = { up: ['ok', 'ligado'], ssh: ['warn', 'só SSH responde'], down: ['err', 'fora do ar'] };
+const CHECK_SIM = { pdv303: 'down', pdv501: 'down', pdv402: 'ssh', q204: 'down' };
+function directConns(path) { return connections.filter(x => x.folder === path); }
+function checkPorts(conn) { return [usesSsh(conn) ? conn.sshPort : null, conn.services.vnc && !conn.tunnel ? conn.vncPort : null].filter(Boolean); }
+function hm(t) { return new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+function checkLabel(conn) {
+  const c = conn.check;
+  if (!c) return null;
+  const mins = Math.round((NOW - c.at) / 60e3), stale = mins >= CHECK_STALE;
+  const [cls, text] = CHECK_STATE[c.state];
+  const ports = Object.entries(c.ports).map(([p, ok]) => `porta ${p}: ${ok ? 'responde' : 'sem resposta'}`).join(', ');
+  return { cls, text, stale, when: stale ? `há ${mins} min` : `às ${hm(c.at)}`, tip: `${text}; ${ports}; verificado às ${hm(c.at)}${stale ? ` (há ${mins} min, pode ter mudado)` : ''}` };
+}
+function checkChip(conn) {
+  const l = checkLabel(conn);
+  return l ? `<span class="state-chip ${l.stale ? 'stale' : ''}" data-new title="${esc(l.tip)}"><span class="dot ${l.cls}"></span>${l.text} · ${l.when}</span>` : '';
+}
+function listCheck(conn) {
+  const l = checkLabel(conn);
+  return l ? `<span class="chk ${l.stale ? 'stale' : ''}" data-new title="${esc(l.tip)}"><span class="dot ${l.cls}"></span>${l.text} ${l.when}</span>` : '';
+}
+function checkGroup(path) {
+  closeMenu();
+  if (ui.checking) return toast(`Espere terminar a verificação de ${ui.checking.path}.`, 'warn');
+  const list = directConns(path);
+  if (!list.length) return toast('Este grupo não tem conexões diretas; verifique um subgrupo.', 'warn');
+  const queue = [...list];
+  ui.checking = { path, total: list.length, done: 0, running: 0 };
+  const next = () => {
+    if (!ui.checking) return;
+    while (ui.checking.running < CHECK_MAX && queue.length) {
+      const conn = queue.shift();
+      ui.checking.running++;
+      const ms = 500 + [...conn.host].reduce((h, ch) => h * 5 + ch.charCodeAt(0), 0) % 700;
+      setTimeout(() => {
+        const state = CHECK_SIM[conn.id] || 'up';
+        const ports = Object.fromEntries(checkPorts(conn).map(p => [p, state === 'up' || (state === 'ssh' && p === conn.sshPort)]));
+        conn.check = { state, at: NOW, ports };
+        ui.checking.running--; ui.checking.done++;
+        if (ui.checking.done === ui.checking.total) { const sum = checkSummary(path); ui.checking = null; toast(`${path}: ${sum}.`, 'ok'); }
+        if (ui.view === 'catalog') renderCatalogBody();
+        next();
+      }, ms);
+    }
+  };
+  next();
+  if (ui.view === 'catalog') renderCatalogBody();
+}
+function checkSummary(path) {
+  const by = {};
+  directConns(path).filter(x => x.check).forEach(x => { by[x.check.state] = (by[x.check.state] || 0) + 1; });
+  return Object.entries(by).map(([k, n]) => `${n} ${CHECK_STATE[k][1]}`).join(', ');
+}
+function groupCheckHtml(folder) {
+  if (ui.checking?.path === folder) return `<span class="chk-sum"><span class="dot warn pulse"></span> verificando ${ui.checking.done} de ${ui.checking.total} (até ${CHECK_MAX} por vez)…</span>`;
+  const list = directConns(folder).filter(x => x.check);
+  const last = list.length ? Math.max(...list.map(x => x.check.at)) : 0;
+  const sum = list.length ? `<span class="chk-sum ${NOW - last >= CHECK_STALE * 60e3 ? 'stale' : ''}" title="Resultado da última verificação; não se atualiza sozinho">${checkSummary(folder)} · ${NOW - last >= CHECK_STALE * 60e3 ? `há ${Math.round((NOW - last) / 60e3)} min` : `verificado às ${hm(last)}`}</span>` : '';
+  return `${sum}<button class="btn ghost sm check-btn" data-new title="Testa as portas dos serviços (22, 5900) de cada conexão deste grupo, até ${CHECK_MAX} por vez. Só roda quando você pede." onclick="event.stopPropagation();checkGroup('${esc(folder)}')" ${ui.checking ? 'disabled' : ''}>${icon('refresh', 's')} Verificar estado</button>`;
 }
 
 /* Data da imagem guardada: dia e hora, para não confundir com o último acesso. */
@@ -988,7 +1062,7 @@ function renderCatalogBody() {
     const closed = folder !== null && prefs.collapsed.includes(folder);
     const head = folder === null ? '' : `<div class="group-title ${closed ? 'closed' : ''}" data-new title="${closed ? 'Mostrar' : 'Recolher'} a seção" onclick="toggleSection('${esc(folder)}')" ${folder ? `oncontextmenu="folderMenu(event,'${esc(folder)}')"` : ''}
         ondragover="dragOver(event,'${esc(folder)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(folder)}')">
-      <span class="chev">${icon(closed ? 'right' : 'down', 's')}</span><span class="dot" style="background:${color}"></span>${esc(label)}<span class="weak">${items.length}</span><span class="line"></span></div>`;
+      <span class="chev">${icon(closed ? 'right' : 'down', 's')}</span><span class="dot" style="background:${color}"></span>${esc(label)}<span class="weak">${items.length}</span><span class="line"></span>${folder ? groupCheckHtml(folder) : ''}</div>`;
     if (closed) return head;
     const inner = ui.home === 'grid' ? `<div class="tiles">${items.map(tileHtml).join('')}</div>` : `<div class="rows ${flat ? 'flat' : ''}">${items.map(x => rowHtml(x, flat)).join('')}</div>`;
     return head + inner;
@@ -1087,7 +1161,9 @@ function renderBatch() {
   document.getElementById('view').appendChild(bar);
 }
 /* Outras ações em lote (mural, verificar estado) entram aqui. */
-const BATCH_EXTRA = [];
+const BATCH_EXTRA = [
+  list => { const g = list[0].folder; return g && list.every(x => x.folder === g) ? `<button class="btn sm" title="Verifica o grupo ${esc(g)} inteiro" ${ui.checking ? 'disabled' : ''} onclick="checkGroup('${esc(g)}')">${icon('refresh', 's')} Verificar estado</button>` : ''; },
+];
 function batchMoveMenu(e) {
   const groups = Object.keys(folders).sort();
   showMenu(e, `<div class="mh">Mover ${ui.picked.size} para</div>${groups.map(f => `<button onclick="moveMany([...ui.picked],'${esc(f)}')"><span class="dot" style="background:${folderColor(f)}"></span> ${esc(f)}</button>`).join('')}
@@ -1184,7 +1260,7 @@ function rowHtml(conn, flat) {
       onclick="pick(event,'${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" ${conn.notes ? `title="${esc(conn.notes)}"` : ''}>
     <input type="checkbox" class="pick" data-new title="Selecionar (Ctrl+clique na linha também)" ${ui.picked.has(conn.id) ? 'checked' : ''} onclick="event.stopPropagation();togglePick('${conn.id}')">
     <button class="star ${conn.fav ? 'on' : ''}" data-new title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
-    <span class="c-name">${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>${conn.notes ? icon('info', 's') : ''}</span>
+    <span class="c-name">${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>${conn.notes ? icon('info', 's') : ''}${listCheck(conn)}</span>
     <span class="mono c-host">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span>
     ${flat ? `<span class="c-group"><span class="dot" style="background:${conn.folder ? folderColor(conn.folder) : 'var(--text-weak)'}"></span>${esc(conn.folder || 'Sem grupo')}</span>` : ''}
     <span class="c-tags">${viaBadge(conn)}${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span>
@@ -1260,7 +1336,7 @@ function tileHtml(conn) {
   const open = openSessionOf(conn);
   let thumb;
   if (!conn.services.vnc) {
-    thumb = `<div class="no-snap">${icon('terminal')}<span>Sem tela</span><small>só terminal e arquivos</small></div>`;
+    thumb = `<div class="no-snap">${icon('terminal')}<span>Sem tela</span>${checkChip(conn) || '<small>só terminal e arquivos</small>'}</div>`;
   } else if (conn.snap) {
     thumb = screenHtml(conn);
   } else {
@@ -1269,7 +1345,7 @@ function tileHtml(conn) {
   const snapTag = conn.services.vnc && conn.snap ? `<span class="snap-when" data-new title="Quando esta imagem foi guardada. Não é a tela de agora.">${snapWhen(conn.snap)}</span>` : '';
   return `<div class="tile ${ui.picked.has(conn.id) ? 'sel' : ''} ${conn.services.vnc ? '' : 'noscreen'}" data-id="${conn.id}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
       onclick="pick(event,'${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" title="${esc(conn.name)} · ${esc(conn.host)} · ${open ? 'sessão aberta' : 'último acesso ' + ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
-    <div class="thumb">${thumb}${snapTag}<button class="btn sm tile-open ${open ? '' : 'primary'}" data-new onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></div>
+    <div class="thumb">${thumb}${conn.services.vnc ? checkChip(conn) : ''}${snapTag}<button class="btn sm tile-open ${open ? '' : 'primary'}" data-new onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></div>
     <div class="label">
       <button class="star ${conn.fav ? 'on' : ''}" title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
       ${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>
@@ -2464,6 +2540,8 @@ function folderMenu(e, path) {
     <div class="mh">${esc(path)}</div>
     <button data-new ${n ? '' : 'disabled'} onclick="openMany(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('layers', 's')} Abrir todas (${n})</button>
     <button data-new ${connections.some(x => x.services.ssh && inFolder(x, path)) ? '' : 'disabled'} onclick="openMulti({ source: '${esc(path)}' })">${icon('many', 's')} Executar em várias…</button>
+    <button data-new ${directConns(path).length && !ui.checking ? '' : 'disabled'} onclick="checkGroup('${esc(path)}')">${icon('refresh', 's')} Verificar estado do grupo</button>
+    ${directConns(path).length ? '' : '<div class="hint">Sem conexões diretas: verifique um subgrupo.</div>'}
     <button data-new onclick="groupCredDialog('${esc(path)}')">${icon('key', 's')} Credenciais padrão do grupo…</button>
     <hr><button onclick="newFolder('${esc(path)}')">${icon('plus', 's')} Novo subgrupo</button>
     <button onclick="startRenameGroup('${esc(path)}')">${icon('edit', 's')} Renomear<span class="sp"></span><kbd>F2</kbd></button>
