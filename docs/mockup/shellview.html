@@ -692,7 +692,7 @@ function rowHtml(conn) {
     <span class="lead" data-new style="background:${folderColor(conn.folder)}"></span>
     <div style="min-width:0">
       <div class="title"><b>${esc(conn.name)}</b><span class="mono">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span>${open ? '<span class="chip" data-new><span class="dot ok"></span>aberta</span>' : ''}</div>
-      <div class="meta">${ui.filter === conn.folder ? '' : `<span>${esc(conn.folder)}</span>`}${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>
+      <div class="meta">${ui.filter === 'recent' ? `<span>${esc(conn.folder)}</span>` : ''}${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>
     </div>
     <div class="svcs">${svcBadges(conn)}</div>
     <div style="display:flex;align-items:center;gap:8px">
