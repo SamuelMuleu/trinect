@@ -314,6 +314,19 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .job.done .bar > i { background: var(--ok); }
 .job.fail .bar > i { background: var(--danger); }
 
+.root-bar { display: flex; align-items: center; gap: 6px; margin: 6px 8px 0; padding: 2px 4px 2px 8px; border-radius: var(--r-m); background: var(--accent-soft); font-size: 11px; color: var(--text-strong); flex: none; }
+.root-bar .sp { flex: 1; }
+.ftree { position: relative; }
+.fnode.drop-ok { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.drop-hint { display: none; position: sticky; bottom: 0; margin: 6px 8px 0; padding: 5px 8px; border-radius: var(--r-m); background: var(--accent); color: var(--accent-text); font-size: 11px; font-weight: 600; }
+.drop-hint.show { display: block; }
+.job .l1 .mono-name, .fnode .mono-name { overflow: hidden; text-overflow: ellipsis; }
+.perm-grid { display: grid; grid-template-columns: 70px repeat(3, 1fr); gap: 6px 10px; align-items: center; justify-items: center; font-size: 12px; }
+.perm-grid .th { color: var(--text-weak); font-size: 11px; font-weight: 700; }
+.perm-grid .rh { justify-self: start; }
+.pick-list { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: var(--r-m); padding: 8px 10px; }
+.pick-list .sp { flex: 1; }
+
 /* VNC */
 .viewport { flex: 1; min-height: 0; background: #000; position: relative; overflow: hidden; display: grid; place-items: center; }
 .viewport.one { place-items: start; overflow: auto; }
@@ -1141,32 +1154,61 @@ const FS = {
   '/root': [],
 };
 const SIZES = { 'app.log': '2,4 MB', 'app.log.1': '10 MB', 'tef.log': '640 KB', 'backup_2026-11-28.tar.gz': '1,2 GB', 'syslog': '18 MB', 'auth.log': '96 KB', 'Xorg.0.log': '41 KB', 'fiscal.log': '3,1 MB' };
-let jobs = [
-  { dir: 'down', name: 'backup_2026-11-28.tar.gz', total: 1229, done: 512, from: 340, state: 'run' },
-  { dir: 'up', name: 'perifericos.ini', total: 0.004, done: 0.004, state: 'done' },
-  { dir: 'down', name: 'tef.log', total: 0.64, done: 0.2, state: 'fail', err: 'conexão perdida' },
-];
+const PERMS = {};
+let nextJob = 1;
+function sampleJobs() {
+  return [
+    { id: nextJob++, dir: 'down', name: 'backup_2026-11-28.tar.gz', dest: '~/Downloads', total: 1229, done: 512, from: 340, state: 'run' },
+    { id: nextJob++, dir: 'up', name: 'perifericos.ini', dest: '/home/pdv/caixa', total: 0.004, done: 0.004, state: 'done' },
+    { id: nextJob++, dir: 'down', name: 'tef.log', dest: '~/Downloads', total: 0.64, done: 0.2, state: 'fail', err: 'conexão perdida' },
+  ];
+}
+const parentOf = path => path.split('/').slice(0, -1).join('/') || '/';
+const baseOf = path => path.split('/').pop();
+function sizeMB(name) {
+  const m = (SIZES[name] || '1 KB').match(/([\d,]+) (KB|MB|GB)/);
+  return parseFloat(m[1].replace(',', '.')) * { KB: 0.001, MB: 1, GB: 1024 }[m[2]];
+}
+/* Compactado ou grande demais não abre no editor local: só Baixar. */
+function isEditable(name) { return !/\.(gz|tgz|zip|xz|bz2|7z|tar|pfx)$/i.test(name) && sizeMB(name) <= 20; }
 function sftpCol(s, visible) {
   const grow = visible.length === 1 || (s.min.vnc && s.min.ssh);
-  const tree = renderFsNode(s, '/', 0);
   return `<div class="col ${grow ? 'grow' : 'side'}" style="${grow ? '' : `width:${s.widths.sftp}px`}">
     ${colHead('SFTP', 'folder', 'sftp')}
     <div class="col-tools">
-      <button class="btn sm icon" title="Pasta acima">${icon('up', 's')}</button>
-      <button class="btn sm icon" title="Atualizar" onclick="toast('Lista atualizada.','ok')">${icon('refresh', 's')}</button>
-      <button class="btn sm" title="Criar pasta">+ pasta</button>
-      <button class="btn sm" title="Enviar arquivo ou pasta do computador">${icon('upload', 's')} enviar</button>
+      <button class="btn sm icon" title="Pasta acima" onclick="fsUp()">${icon('up', 's')}</button>
+      <button class="btn sm icon" title="Atualizar" onclick="renderFtree();toast('Lista atualizada.','ok')">${icon('refresh', 's')}</button>
+      <button class="btn sm" title="Criar pasta em ${esc(s.sftp.path)}" onclick="fsNewFolder(current().sftp.path)">+ pasta</button>
+      <button class="btn sm" title="Enviar arquivos do computador para ${esc(s.sftp.path)}" onclick="uploadDialog(current().sftp.path)">${icon('upload', 's')} enviar</button>
       <span class="sp"></span>
       <button class="btn sm icon ${s.sftp.hidden ? 'on' : ''}" title="Mostrar arquivos ocultos" onclick="current().sftp.hidden=!current().sftp.hidden;renderColumns()">${icon('eye', 's')}</button>
       <button class="btn sm icon ${s.sftp.follow ? 'on' : ''}" title="Seguir a pasta do terminal (OSC 7)" onclick="current().sftp.follow=!current().sftp.follow;renderColumns()">${icon('link', 's')}</button>
     </div>
-    <div class="path"><input class="field" value="${esc(s.sftp.path)}" spellcheck="false"></div>
-    <div class="ftree">${tree}</div>
+    <div class="path"><input class="field" value="${esc(s.sftp.path)}" spellcheck="false" title="Digite um caminho e tecle Enter" onkeydown="if(event.key==='Enter')fsGo(this.value)"></div>
+    ${s.sftp.root !== '/' ? `<div class="root-bar" data-new>${icon('folder', 's')}<span>Raiz: <span class="mono">${esc(s.sftp.root)}</span></span><span class="sp"></span><button class="btn ghost sm" onclick="fsSetRoot('/')">voltar a /</button></div>` : ''}
+    <div class="ftree" id="ftree" ondragover="fsDragOver(event)" ondragleave="fsDragLeave(event)" ondrop="fsDrop(event)">${ftreeHtml(s)}</div>
     <div class="transfers">
-      <div class="col-head" style="height:30px"><span class="t">${icon('download', 's')}Transferências</span><span class="sp"></span><button class="btn ghost sm" onclick="jobs=jobs.filter(j=>j.state!=='done');renderColumns()">limpar</button></div>
-      <div class="list">${jobs.length ? jobs.map(jobHtml).join('') : '<div class="weak" style="font-size:11px;padding:6px 0">Arraste arquivos do computador para a árvore, ou use Baixar no menu de um item.</div>'}</div>
+      <div class="col-head" style="height:30px"><span class="t">${icon('download', 's')}Transferências</span><span class="sp"></span><button class="btn ghost sm" onclick="current().jobs=current().jobs.filter(j=>j.state!=='done');renderJobs()">limpar</button></div>
+      <div class="list" id="jobs">${jobsHtml(s)}</div>
     </div>
   </div>`;
+}
+function ftreeHtml(s) {
+  const top = s.sftp.edit?.mode === 'new' && s.sftp.edit.dir === s.sftp.root ? fsEditRow(0) : '';
+  return top + renderFsNode(s, s.sftp.root, 0) + `<div class="drop-hint" id="drop-hint"></div>`;
+}
+function renderFtree() {
+  const s = current(), el = document.getElementById('ftree');
+  if (!s || !el) return;
+  el.innerHTML = ftreeHtml(s);
+  const input = el.querySelector('input');
+  if (input) { input.focus(); input.select(); }
+}
+function fsEditRow(depth, value = '') {
+  return `<div class="fnode dir" style="padding-left:${8 + depth * 14}px"><span class="chev"></span><span class="ico">${icon('folder', 's')}</span>${fsInput(value)}</div>`;
+}
+function fsInput(value) {
+  return `<input class="field" value="${esc(value)}" spellcheck="false" onclick="event.stopPropagation()" onkeydown="fsEditKey(event)" onblur="fsCommit(this.value, true)">`;
 }
 function renderFsNode(s, path, depth) {
   const entries = (FS[path] || []).filter(n => s.sftp.hidden || !n.startsWith('.'));
@@ -1175,11 +1217,15 @@ function renderFsNode(s, path, depth) {
     const clean = name.replace(/\/$/, '');
     const full = (path === '/' ? '' : path) + '/' + clean;
     const open = isDir && s.sftp.open.has(full);
-    const row = `<div class="fnode ${isDir ? 'dir' : ''} ${s.sftp.sel === full ? 'sel' : ''}" style="padding-left:${8 + depth * 14}px"
-        onclick="fsClick('${esc(full)}',${isDir})" ondblclick="${isDir ? '' : `toast('Abrindo ${esc(clean)} no editor local. Salvar reenvia ao servidor.','info')`}" oncontextmenu="fsMenu(event,'${esc(full)}',${isDir})">
+    const renaming = s.sftp.edit?.mode === 'rename' && s.sftp.edit.path === full;
+    const dbl = isDir ? '' : isEditable(clean) ? `toast('Abrindo ${esc(clean)} no editor local. Salvar reenvia ao servidor.','info')` : `fsDownload('${esc(full)}')`;
+    const row = `<div class="fnode ${isDir ? 'dir' : ''} ${s.sftp.sel === full ? 'sel' : ''}" style="padding-left:${8 + depth * 14}px" data-path="${esc(full)}" data-dir="${isDir}"
+        title="${isDir || isEditable(clean) ? '' : 'Compactado ou grande: duplo clique baixa'}"
+        onclick="fsClick('${esc(full)}',${isDir})" ondblclick="${dbl}" oncontextmenu="fsMenu(event,'${esc(full)}',${isDir})">
       <span class="chev">${isDir ? icon(open ? 'down' : 'right', 's') : ''}</span><span class="ico">${icon(isDir ? 'folder' : 'file', 's')}</span>
-      <span>${esc(clean)}</span><span class="sz">${isDir ? '' : SIZES[clean] || '1 KB'}</span></div>`;
-    return row + (open ? renderFsNode(s, full, depth + 1) : '');
+      ${renaming ? fsInput(clean) : `<span class="mono-name">${esc(clean)}</span><span class="sz">${isDir ? '' : SIZES[clean] || '1 KB'}</span>`}</div>`;
+    const adding = s.sftp.edit?.mode === 'new' && s.sftp.edit.dir === full ? fsEditRow(depth + 1) : '';
+    return row + (open ? adding + renderFsNode(s, full, depth + 1) : '');
   }).join('');
 }
 function fsClick(path, isDir) {
@@ -1188,14 +1234,190 @@ function fsClick(path, isDir) {
   if (isDir) { s.sftp.open.has(path) ? s.sftp.open.delete(path) : s.sftp.open.add(path); s.sftp.path = path; }
   renderColumns();
 }
+function fsUp() {
+  const s = current();
+  if (s.sftp.root !== '/' && s.sftp.path === s.sftp.root) return fsSetRoot(parentOf(s.sftp.root));
+  s.sftp.path = parentOf(s.sftp.path);
+  renderColumns();
+}
+function fsGo(path) {
+  const s = current(), clean = path.replace(/\/+$/, '') || '/';
+  if (!FS[clean]) return toast(`Pasta não encontrada: ${clean}`, 'warn');
+  if (!clean.startsWith(s.sftp.root)) s.sftp.root = '/';
+  let p = '';
+  for (const part of clean.split('/').filter(Boolean)) { p += '/' + part; s.sftp.open.add(p); }
+  s.sftp.path = clean; s.sftp.sel = clean;
+  renderColumns();
+}
+function fsSetRoot(path) { const s = current(); s.sftp.root = path; s.sftp.path = path; s.sftp.open.add(path); renderColumns(); }
+
+/* Nova pasta e renomear acontecem na própria árvore. */
+function fsNewFolder(dir) { const s = current(); s.sftp.open.add(dir); s.sftp.edit = { mode: 'new', dir }; renderFtree(); }
+function fsRename(path) { current().sftp.edit = { mode: 'rename', path }; renderFtree(); }
+function fsEditKey(e) {
+  e.stopPropagation();
+  if (e.key === 'Enter') { e.preventDefault(); fsCommit(e.target.value, false); }
+  if (e.key === 'Escape') { e.preventDefault(); current().sftp.edit = null; renderFtree(); }
+}
+function fsCommit(value, fromBlur) {
+  const s = current(), ed = s?.sftp.edit;
+  if (!ed) return;
+  const name = value.trim();
+  const dir = ed.mode === 'new' ? ed.dir : parentOf(ed.path);
+  const cancel = () => { s.sftp.edit = null; renderFtree(); };
+  if (!name || (ed.mode === 'rename' && name === baseOf(ed.path))) return cancel();
+  const taken = (FS[dir] || []).some(n => n.replace(/\/$/, '') === name);
+  const problem = name.includes('/') ? 'O nome não pode ter /.' : taken ? `Já existe ${name} em ${dir}.` : '';
+  if (problem) { toast(problem, 'warn'); return fromBlur ? cancel() : undefined; }
+  s.sftp.edit = null;
+  const full = (dir === '/' ? '' : dir) + '/' + name;
+  if (ed.mode === 'new') {
+    FS[dir].push(name + '/'); FS[full] = [];
+    s.sftp.sel = full;
+    toast(`Pasta ${full} criada.`, 'ok');
+  } else {
+    const old = ed.path, isDir = !!FS[old];
+    FS[dir] = FS[dir].map(n => n.replace(/\/$/, '') === baseOf(old) ? name + (isDir ? '/' : '') : n);
+    if (SIZES[baseOf(old)]) SIZES[name] = SIZES[baseOf(old)];
+    for (const k of Object.keys(FS)) if (k === old || k.startsWith(old + '/')) { FS[full + k.slice(old.length)] = FS[k]; delete FS[k]; }
+    if (s.sftp.open.delete(old)) s.sftp.open.add(full);
+    s.sftp.sel = full;
+    toast(`Renomeado para ${name}.`, 'ok');
+  }
+  renderFtree();
+}
+function confirmFsDelete(path) {
+  const isDir = !!FS[path];
+  const inside = isDir ? Object.keys(FS).filter(k => k.startsWith(path + '/')).length + FS[path].length : 0;
+  modal(`<div class="dialog" style="width:420px"><div class="dh">${icon('trash')} Excluir do servidor</div>
+    <div class="db"><div>Excluir <b class="mono strong">${esc(path)}</b>${isDir && inside ? ` e tudo o que está dentro (${inside} ${inside === 1 ? 'item' : 'itens'})` : ''}?</div>
+      <div class="weak" style="font-size:12px">O servidor não tem lixeira: não dá para desfazer.</div></div>
+    <div class="df"><button class="btn" onclick="closeModal()" autofocus>Cancelar</button><button class="btn primary danger-fill" onclick="fsDelete('${esc(path)}')">Excluir</button></div></div>`);
+}
+function fsDelete(path) {
+  const s = current(), dir = parentOf(path);
+  FS[dir] = FS[dir].filter(n => n.replace(/\/$/, '') !== baseOf(path));
+  for (const k of Object.keys(FS)) if (k === path || k.startsWith(path + '/')) delete FS[k];
+  if (s.sftp.sel === path) s.sftp.sel = null;
+  if (s.sftp.path.startsWith(path)) s.sftp.path = dir;
+  closeModal(); renderColumns();
+  toast(`${baseOf(path)} excluído do servidor.`, 'ok');
+}
+function permDialog(path) {
+  const s = current(), isDir = !!FS[path];
+  const p = PERMS[path] || { mode: isDir ? 0o755 : 0o644, owner: s.conn.user || 'root', uid: s.conn.user === 'root' || !s.conn.user ? 0 : 1000 };
+  const who = [['Dono', 6], ['Grupo', 3], ['Outros', 0]], what = [['Ler', 4], ['Gravar', 2], ['Executar', 1]];
+  modal(`<form class="dialog" style="width:440px" onsubmit="event.preventDefault();savePerms(this,'${esc(path)}')">
+    <div class="dh">${icon('key')} Permissões e dono<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db">
+      <div class="fp">${esc(path)}</div>
+      <div class="perm-grid" oninput="permFromBits(this.closest('form'))"><span></span>${what.map(([l]) => `<span class="th">${l}</span>`).join('')}
+        ${who.map(([l, sh]) => `<span class="th rh">${l}</span>${what.map(([, b]) => `<label class="check"><input type="checkbox" data-bit="${b << sh}" aria-label="${l}: ${b === 4 ? 'ler' : b === 2 ? 'gravar' : 'executar'}" ${p.mode & (b << sh) ? 'checked' : ''}></label>`).join('')}`).join('')}</div>
+      <div class="form">
+        <label>Octal</label><span style="display:flex;gap:8px;align-items:center"><input class="field mono" name="octal" style="width:70px" maxlength="3" value="${p.mode.toString(8)}" oninput="permFromOctal(this.form)"><span class="mono weak" id="perm-sym">${symbolic(p.mode, isDir)}</span></span>
+        <label>Dono</label><span style="display:flex;gap:6px"><input class="field" name="owner" style="flex:1" value="${esc(p.owner)}"><input class="field mono" name="uid" style="width:70px" title="uid" value="${p.uid}"></span>
+        <label>Grupo</label><span style="display:flex;gap:6px"><input class="field" name="group" style="flex:1" value="${esc(p.group || p.owner)}"><input class="field mono" name="gid" style="width:70px" title="gid" value="${p.gid ?? p.uid}"></span>
+        ${isDir ? '<span></span><label class="check"><input type="checkbox" name="recursive"> Aplicar às subpastas e arquivos</label>' : ''}
+      </div>
+    </div>
+    <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Aplicar</button></div></form>`);
+}
+function symbolic(mode, isDir) { return (isDir ? 'd' : '-') + [6, 3, 0].map(sh => ['r', 'w', 'x'].map((c, i) => mode & ((4 >> i) << sh) ? c : '-').join('')).join(''); }
+function permFromBits(f) {
+  const mode = [...f.querySelectorAll('[data-bit]')].reduce((m, el) => el.checked ? m | +el.dataset.bit : m, 0);
+  f.octal.value = mode.toString(8).padStart(3, '0');
+  document.getElementById('perm-sym').textContent = symbolic(mode, !!f.recursive);
+}
+function permFromOctal(f) {
+  if (!/^[0-7]{3}$/.test(f.octal.value)) return;
+  const mode = parseInt(f.octal.value, 8);
+  f.querySelectorAll('[data-bit]').forEach(el => { el.checked = !!(mode & +el.dataset.bit); });
+  document.getElementById('perm-sym').textContent = symbolic(mode, !!f.recursive);
+}
+function savePerms(f, path) {
+  if (!/^[0-7]{3}$/.test(f.octal.value)) return toast('Octal precisa de 3 dígitos de 0 a 7, como 644.', 'warn');
+  PERMS[path] = { mode: parseInt(f.octal.value, 8), owner: f.owner.value.trim(), uid: +f.uid.value, group: f.group.value.trim(), gid: +f.gid.value };
+  closeModal();
+  toast(`chmod ${f.octal.value} e chown ${f.owner.value.trim()}:${f.group.value.trim()} aplicados${f.recursive?.checked ? ' em tudo dentro' : ''}.`, 'ok');
+}
+
+/* Envio: no app abre o seletor de arquivos do sistema; aqui, uma amostra de ~/Downloads. */
+const LOCAL_FILES = [['caixa.ini', 0.002], ['atualizacao-caixa-4.2.1.tar.gz', 86], ['coleta.sh', 0.003], ['certificado-nfce.pfx', 0.006]];
+function uploadDialog(dir) {
+  modal(`<form class="dialog" style="width:460px" onsubmit="event.preventDefault();uploadPicked(this,'${esc(dir)}')">
+    <div class="dh">${icon('upload')} Enviar para ${esc(dir)}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db"><div class="weak" style="font-size:12px">No app esta janela é o seletor de arquivos do sistema. Também dá para arrastar arquivos do computador para a árvore.</div>
+      <div class="mono weak" style="font-size:11px">~/Downloads</div>
+      <div class="pick-list">${LOCAL_FILES.map(([n, mb], i) => `<label class="check"><input type="checkbox" name="f${i}" ${i === 0 ? 'checked' : ''}> ${icon('file', 's')} <span class="mono">${esc(n)}</span><span class="sp"></span><span class="weak mono">${mb >= 1 ? mb + ' MB' : Math.round(mb * 1000) + ' KB'}</span></label>`).join('')}</div></div>
+    <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit" autofocus>Enviar</button></div></form>`);
+}
+function uploadPicked(f, dir) {
+  const picked = LOCAL_FILES.filter((_, i) => f[`f${i}`].checked);
+  if (!picked.length) return toast('Marque ao menos um arquivo.', 'warn');
+  closeModal();
+  queueUploads(picked.map(([name, mb]) => ({ name, mb })), dir);
+}
+function queueUploads(files, dir) {
+  const s = current();
+  files.forEach(({ name, mb }) => s.jobs.unshift({ id: nextJob++, dir: 'up', name, dest: dir, total: Math.max(mb, 0.001), done: 0, state: 'run' }));
+  renderJobs();
+  toast(`${files.length} ${files.length === 1 ? 'arquivo' : 'arquivos'} na fila para ${dir}.`, 'info');
+}
+function fsDownload(path) {
+  const s = current();
+  s.jobs.unshift({ id: nextJob++, dir: 'down', name: baseOf(path), dest: '~/Downloads', total: sizeMB(baseOf(path)), done: 0, state: 'run' });
+  renderJobs();
+  toast(`Baixando ${baseOf(path)} para ~/Downloads.`, 'info');
+}
+/* Arrastar do computador: a pasta sob o cursor recebe; num arquivo, a pasta dele. */
+function fsDropDir(e) {
+  const node = e.target.closest?.('.fnode[data-path]');
+  if (!node) return current().sftp.path;
+  return node.dataset.dir === 'true' ? node.dataset.path : parentOf(node.dataset.path);
+}
+function fsDragOver(e) {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  const dir = fsDropDir(e);
+  document.querySelectorAll('#ftree .drop-ok').forEach(el => el.classList.remove('drop-ok'));
+  document.querySelector(`#ftree .fnode[data-path="${CSS.escape(dir)}"]`)?.classList.add('drop-ok');
+  const hint = document.getElementById('drop-hint');
+  hint.textContent = `Soltar para enviar a ${dir}`;
+  hint.classList.add('show');
+}
+function clearFsDrop() {
+  document.querySelectorAll('#ftree .drop-ok').forEach(el => el.classList.remove('drop-ok'));
+  document.getElementById('drop-hint')?.classList.remove('show');
+}
+function fsDragLeave(e) { if (!e.currentTarget.contains(e.relatedTarget)) clearFsDrop(); }
+function fsDrop(e) {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();
+  const dir = fsDropDir(e);
+  clearFsDrop();
+  queueUploads([...e.dataTransfer.files].map(f => ({ name: f.name, mb: f.size / 1e6 })), dir);
+}
+function jobsHtml(s) {
+  return s.jobs.length ? s.jobs.map(jobHtml).join('') : '<div class="weak" style="font-size:11px;padding:6px 0">Arraste arquivos do computador para a árvore, ou use Baixar no menu de um item.</div>';
+}
+function renderJobs() { const el = document.getElementById('jobs'); const s = current(); if (el && s) el.innerHTML = jobsHtml(s); }
 function jobHtml(j) {
   const pct = Math.min(100, Math.round(j.done / j.total * 100));
-  const mb = v => v >= 1 ? `${v.toFixed(0)} MB` : `${Math.round(v * 1000)} KB`;
-  const l2 = j.state === 'done' ? `concluído, ${mb(j.total)}` : j.state === 'fail' ? `falhou: ${j.err}` : `${mb(j.done)} de ${mb(j.total)}${j.from ? `, retomado de ${mb(j.from)}` : ''}`;
-  const act = j.state === 'run' ? '<button class="btn ghost sm">cancelar</button>' : j.state === 'fail' ? '<button class="btn ghost sm">repetir</button>' : '';
-  return `<div class="job ${j.state}"><div class="l1">${icon(j.dir === 'down' ? 'download' : 'upload', 's')}<span>${esc(j.name)}</span><span class="sp"></span>${act}</div>
-    <div class="bar"><i style="width:${pct}%"></i></div><div class="l2">${l2}</div></div>`;
+  const mb = v => v >= 1 ? `${v.toFixed(0)} MB` : `${Math.max(1, Math.round(v * 1000))} KB`;
+  const where = j.dir === 'up' ? `para ${j.dest}` : `em ${j.dest}`;
+  const l2 = j.state === 'done' ? `concluído, ${mb(j.total)} ${where}` : j.state === 'fail' ? `falhou: ${j.err}` : `${mb(j.done)} de ${mb(j.total)}${j.from ? `, retomado de ${mb(j.from)}` : ''} ${where}`;
+  const act = j.state === 'run' ? `<button class="btn ghost sm" onclick="jobAct(${j.id},'cancel')">cancelar</button>` : j.state === 'fail' ? `<button class="btn ghost sm" onclick="jobAct(${j.id},'retry')">repetir</button>` : '';
+  return `<div class="job ${j.state}"><div class="l1">${icon(j.dir === 'down' ? 'download' : 'upload', 's')}<span class="mono-name">${esc(j.name)}</span><span class="sp"></span>${act}</div>
+    <div class="bar"><i style="width:${pct}%"></i></div><div class="l2">${esc(l2)}</div></div>`;
 }
+function jobAct(id, act) {
+  const j = current().jobs.find(x => x.id === id);
+  if (act === 'cancel') { j.state = 'fail'; j.err = 'cancelado'; }
+  else { j.state = 'run'; j.from = j.done; }
+  renderJobs();
+}
+function runningJobs(s) { return s.jobs.filter(j => j.state === 'run'); }
 
 /* Coluna VNC */
 const QUALITY = { auto: ['Qualidade automática', 6], high: ['Qualidade alta', 9], low: ['Qualidade baixa', 3] };
@@ -1486,13 +1708,16 @@ function folderMenu(e, path) {
     ${why ? `<div class="hint">Esvazie o grupo antes: ele tem ${why}.</div>` : ''}`);
 }
 function fsMenu(e, path, isDir) {
-  showMenu(e, `
-    ${isDir ? `<button>${icon('folder', 's')} Abrir como raiz</button><button>${icon('upload', 's')} Enviar para esta pasta…</button><button>${icon('plus', 's')} Nova pasta…</button>`
-            : `<button>${icon('edit', 's')} Abrir no editor local</button><button onclick="toast('Baixando para ~/Downloads.','info')">${icon('download', 's')} Baixar</button>`}
-    <button>${icon('edit', 's')} Renomear…</button>
-    <button>${icon('key', 's')} Permissões e dono…</button>
-    <button onclick="toast('Caminho copiado: ${esc(path)}','ok')">${icon('copy', 's')} Copiar caminho</button>
-    <hr><button class="danger">${icon('trash', 's')} Excluir…</button>`);
+  const p = esc(path), name = baseOf(path);
+  current().sftp.sel = path;
+  showMenu(e, `<div class="mh">${esc(name)}</div>
+    ${isDir ? `<button onclick="fsSetRoot('${p}')">${icon('folder', 's')} Abrir como raiz</button><button onclick="uploadDialog('${p}')">${icon('upload', 's')} Enviar para esta pasta…</button><button onclick="fsNewFolder('${p}')">${icon('plus', 's')} Nova pasta…</button>`
+            : `${isEditable(name) ? `<button onclick="toast('Abrindo ${esc(name)} no editor local. Salvar reenvia ao servidor.','info')">${icon('edit', 's')} Abrir no editor local</button>` : ''}<button onclick="fsDownload('${p}')">${icon('download', 's')} Baixar</button>`}
+    <button onclick="fsRename('${p}')">${icon('edit', 's')} Renomear</button>
+    <button onclick="permDialog('${p}')">${icon('key', 's')} Permissões e dono…</button>
+    <button onclick="toast('Caminho copiado: ${p}','ok')">${icon('copy', 's')} Copiar caminho</button>
+    <hr><button class="danger" onclick="confirmFsDelete('${p}')">${icon('trash', 's')} Excluir…</button>
+    ${!isDir && !isEditable(name) ? '<div class="hint" style="padding-left:8px">Compactado ou grande: baixe para abrir.</div>' : ''}`);
 }
 function fileMenu(e) {
   showMenu(e, `<button onclick="importToml()">${icon('upload', 's')} Importar catálogo TOML…</button>
@@ -1733,14 +1958,20 @@ addEventListener('keydown', e => {
 });
 
 
-/* Progresso da transferência em andamento */
+/* Progresso: cada sessão anda com a própria fila. */
 setInterval(() => {
-  const j = jobs.find(x => x.state === 'run');
-  if (!j) return;
-  j.done = Math.min(j.total, j.done + 9);
-  if (j.done >= j.total) j.state = 'done';
-  const list = document.querySelector('.transfers .list');
-  if (list) list.innerHTML = jobs.map(jobHtml).join('');
+  for (const s of ui.sessions) {
+    for (const j of runningJobs(s)) {
+      j.done = Math.min(j.total, j.done + Math.max(9, j.total / 4));
+      if (j.done < j.total) continue;
+      j.state = 'done';
+      if (j.dir === 'up' && FS[j.dest] && !FS[j.dest].includes(j.name)) {
+        FS[j.dest].push(j.name);
+        if (s === current() && !s.sftp.edit) renderFtree();
+      }
+    }
+  }
+  if (ui.view === 'session') renderJobs();
 }, 1000);
 
 function render() {
@@ -1756,6 +1987,7 @@ applyPrefs();
 /* Começa com duas sessões abertas para mostrar as abas. */
 for (const id of ['pdv301', 'fs01']) {
   const s = makeSession(connections.find(x => x.id === id), 'connected');
+  if (id === 'pdv301') s.jobs = sampleJobs();
   if (id === 'fs01') s.lost = { attempt: 2, wait: 5, reason: 'conexão recusada' };
   ui.sessions.push(s);
 }
