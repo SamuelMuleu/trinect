@@ -1922,9 +1922,10 @@ function showMenu(e, html) {
   const m = document.createElement('div');
   m.className = 'menu'; m.id = 'menu'; m.innerHTML = html;
   document.body.appendChild(m);
-  const r = m.getBoundingClientRect();
-  m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + 'px';
-  m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + 'px';
+  /* Coordenadas do mouse vêm sem o zoom da interface; o menu é posicionado já com zoom. */
+  const r = m.getBoundingClientRect(), z = prefs.uiScale / 100;
+  m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) / z + 'px';
+  m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) / z + 'px';
 }
 function closeMenu() { document.getElementById('menu')?.remove(); }
 addEventListener('click', closeMenu);
