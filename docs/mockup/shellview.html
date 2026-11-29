@@ -86,7 +86,7 @@
   --term-bg: #242933;
   --term-fg: #d8dee9;
 }
-/* Cores de pasta e de serviço: fixas, iguais em todos os temas (style.rs). */
+/* Cores de grupo e de serviço: fixas, iguais em todos os temas (style.rs). */
 :root {
   --c-indigo: #6d7cff; --c-cyan: #22b8cf; --c-emerald: #3ecf8e;
   --c-amber: #f0b54a; --c-rose: #f2637a; --c-violet: #a78bfa;
@@ -419,7 +419,7 @@ body.show-new [data-new]::after { content: "novo"; position: absolute; transform
       <button class="btn ghost sm icon" data-new title="Recolher o menu" onclick="toggleSidebar()" data-icon="sidebar"></button>
     </div>
     <div class="nav" id="nav"></div>
-    <div class="section-title"><span>Pastas</span><button class="btn ghost sm" onclick="newFolder()">+ Pasta</button></div>
+    <div class="section-title"><span>Grupos</span><button class="btn ghost sm" onclick="newFolder()">+ Grupo</button></div>
     <div class="tree" id="tree"></div>
     <div class="sidebar-foot">
       <button class="btn ghost" style="flex:1" onclick="openSettings()" data-icon="settings" data-label="Configurações"></button>
@@ -528,7 +528,7 @@ function screenKind(conn) {
 /* Estado da interface */
 const ui = {
   view: 'catalog',          // catalog | grid | session
-  filter: 'all',            // all | fav | recent | caminho da pasta
+  filter: 'all',            // all | fav | recent | caminho do grupo
   query: '',
   layout: 'list',           // list | cards
   selected: null,
@@ -637,7 +637,7 @@ function renderCatalog() {
   const view = document.getElementById('view');
   view.innerHTML = `
     <div class="toolbar">
-      <div class="search" style="width:340px">${icon('search')}<input class="field" id="q" placeholder="Buscar por nome, host, pasta ou tag" value="${esc(ui.query)}" oninput="ui.query=this.value;renderCatalogBody()"></div>
+      <div class="search" style="width:340px">${icon('search')}<input class="field" id="q" placeholder="Buscar por nome, host, grupo ou tag" value="${esc(ui.query)}" oninput="ui.query=this.value;renderCatalogBody()"></div>
       <kbd title="Foco na busca">Ctrl+K</kbd>
       <span class="sp"></span>
       <form class="quick" data-new onsubmit="event.preventDefault();quickConnect(this.h.value)">
@@ -664,7 +664,7 @@ function renderCatalogBody() {
   const body = document.getElementById('catalog-body');
   document.getElementById('shown').textContent = `  ${list.length} de ${connections.length}`;
   if (!list.length) {
-    body.innerHTML = `<div class="empty"><b>Nada encontrado.</b>Mude a busca ou escolha outra pasta.<br><br><button class="btn" onclick="ui.query='';setFilter('all')">Limpar a busca</button></div>`;
+    body.innerHTML = `<div class="empty"><b>Nada encontrado.</b>Mude a busca ou escolha outro grupo.<br><br><button class="btn" onclick="ui.query='';setFilter('all')">Limpar a busca</button></div>`;
     return;
   }
   const groups = {};
@@ -1085,7 +1085,7 @@ function rowMenu(e, id) {
     <button onclick="openEditor('${id}')">${icon('edit', 's')} Editar…</button>
     <button onclick="duplicate('${id}')">${icon('copy', 's')} Duplicar</button>
     <button onclick="toggleFav('${id}')">${icon('star', 's')} ${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}</button>
-    <hr><div class="mh">Mover para pasta</div>
+    <hr><div class="mh">Mover para grupo</div>
     ${others.map(f => `<button onclick="moveTo('${id}','${esc(f)}')"><span class="dot" style="background:${folderColor(f)}"></span> ${esc(f)}</button>`).join('')}
     <hr><button class="danger" onclick="confirmDelete('${id}')">${icon('trash', 's')} Excluir…</button>`);
 }
@@ -1093,10 +1093,10 @@ function folderMenu(e, path) {
   const n = connections.filter(x => inFolder(x, path)).length;
   showMenu(e, `
     <div class="mh">${esc(path)}</div>
-    <button onclick="newFolder('${esc(path)}')">${icon('plus', 's')} Nova subpasta</button>
+    <button onclick="newFolder('${esc(path)}')">${icon('plus', 's')} Novo subgrupo</button>
     <div class="mh" data-new>Cor</div>
     <div class="swatches">${FOLDER_COLORS.map(cl => `<button class="${folders[path].color === cl ? 'on' : ''}" style="background:var(--c-${cl})" title="${cl}" onclick="folders['${esc(path)}'].color='${cl}';render()"></button>`).join('')}</div>
-    <hr><button class="danger" ${n ? 'disabled title="Mova ou exclua as conexões da pasta antes" style="opacity:.4"' : ''}>${icon('trash', 's')} Excluir pasta</button>`);
+    <hr><button class="danger" ${n ? 'disabled title="Mova ou exclua as conexões do grupo antes" style="opacity:.4"' : ''}>${icon('trash', 's')} Excluir grupo</button>`);
 }
 function fsMenu(e, path, isDir) {
   showMenu(e, `
@@ -1119,7 +1119,7 @@ function duplicate(id) {
   ui.selected = copy.id; render();
 }
 function newFolder(parent) {
-  const name = prompt(parent ? `Nova pasta em ${parent}` : 'Nova pasta');
+  const name = prompt(parent ? `Novo grupo em ${parent}` : 'Novo grupo');
   if (!name) return;
   const path = parent ? `${parent}/${name}` : name;
   folders[path] = { color: parent ? folders[parent].color : 'indigo', open: true };
@@ -1150,14 +1150,14 @@ function hostKeyPrompt(conn) {
 }
 function openEditor(id) {
   const conn = id ? connections.find(x => x.id === id) : { name: '', host: '', folder: ui.filter.includes('/') || folders[ui.filter] ? ui.filter : '', tags: [], services: { sftp: true, vnc: true, ssh: true }, sshPort: 22, vncPort: 5900, user: '', tunnel: true };
-  const folderOpts = ['', ...Object.keys(folders).sort()].map(f => `<option value="${esc(f)}" ${f === conn.folder ? 'selected' : ''}>${f ? esc(f) : '(raiz)'}</option>`).join('');
+  const folderOpts = ['', ...Object.keys(folders).sort()].map(f => `<option value="${esc(f)}" ${f === conn.folder ? 'selected' : ''}>${f ? esc(f) : '(sem grupo)'}</option>`).join('');
   modal(`<form class="dialog" style="width:540px" onsubmit="event.preventDefault();saveEditor(this,'${id || ''}')">
     <div class="dh">${icon(id ? 'edit' : 'plus')} ${id ? 'Editar conexão' : 'Nova conexão'}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db">
       <div class="form">
         <label>Nome</label><input class="field" name="name" required placeholder="PDV 301" value="${esc(conn.name)}" autofocus>
         <label>Host</label><input class="field mono" name="host" required placeholder="192.0.2.10 ou pdv301.loja" value="${esc(conn.host)}">
-        <label>Pasta</label><select class="field" name="folder">${folderOpts}</select>
+        <label>Grupo</label><select class="field" name="folder">${folderOpts}</select>
         <label>Tags</label><input class="field" name="tags" placeholder="separadas por vírgula" value="${esc(conn.tags.join(', '))}">
       </div>
       <div><div class="weak" style="font-size:12px;margin-bottom:6px">Serviços</div>
