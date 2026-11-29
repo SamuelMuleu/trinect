@@ -500,7 +500,8 @@ textarea.field { height: auto; padding: 6px 10px; resize: vertical; font: inheri
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .menu .mh { padding: 6px 8px 4px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-weak); font-weight: 700; }
 .menu .swatches { padding: 2px 8px 6px; }
-.toasts { position: fixed; right: 16px; bottom: 38px; display: flex; flex-direction: column; gap: 8px; z-index: 70; }
+/* Avisos no canto inferior esquerdo, sobre a lateral: longe do terminal e da tela remota. */
+.toasts { position: fixed; left: 12px; bottom: 34px; display: flex; flex-direction: column; gap: 8px; z-index: 70; }
 .toast { display: flex; align-items: center; gap: 8px; min-width: 260px; max-width: 380px; padding: 9px 12px; border-radius: var(--r-m); background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-size: 12px; color: var(--text-strong); }
 .toast .bar-l { width: 3px; align-self: stretch; border-radius: 2px; }
 .toast .act { margin-left: auto; color: var(--accent); }
@@ -545,7 +546,7 @@ body.show-new [data-new]::after { content: "novo"; position: absolute; transform
     <span id="sb-left"></span>
     <span class="sp"></span>
     <span id="sb-hint" data-new></span>
-    <button class="btn ghost sm" onclick="document.body.classList.toggle('show-new')">Mostrar o que é novo</button>
+    <button class="btn ghost sm" title="Esc desliga" onclick="document.body.classList.toggle('show-new')">Mostrar o que é novo</button>
   </footer>
 </div>
 <div class="toasts" id="toasts"></div>
@@ -603,6 +604,7 @@ const ICONS = {
   route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h6a3 3 0 0 0 3-3V8"/><path d="M16 5h-6a3 3 0 0 0-3 3v9"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
+  square: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
 };
 const icon = (name, size = '') => `<svg class="i ${size}" viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -698,13 +700,14 @@ function undo(entry) {
   if (entry && undoStack.at(-1) !== entry) return toast('Desfaça antes as mudanças mais novas (Ctrl+Z).', 'warn');
   const u = undoStack.pop();
   if (!u) return toast('Nada para desfazer.', 'info');
+  u.toast?.remove();
   folders = u.folders; connections = u.list;
   u.folderOf.forEach((f, x) => { x.folder = f; });
   ui.filter = u.filter;
   render();
   toast(`Desfeito: ${u.label}.`, 'ok');
 }
-function toastUndo(text, entry) { toast(text, 'ok', { label: 'Desfazer', run: () => undo(entry) }); }
+function toastUndo(text, entry) { entry.toast = toast(text, 'ok', { label: 'Desfazer', run: () => undo(entry) }); }
 
 /* Filtros do catálogo */
 const SPECIAL = { all: 'Todas as conexões', fav: 'Favoritas', recent: 'Recentes', none: 'Sem grupo' };
@@ -848,7 +851,7 @@ function toggleSidebar() {
   document.getElementById('app').classList.toggle('collapsed', !ui.sidebar);
   document.getElementById('sidebar-btn').title = ui.sidebar ? 'Recolher o menu (Ctrl+B)' : 'Expandir o menu (Ctrl+B)';
 }
-function setFilter(f) { ui.filter = f; ui.selected = null; ui.view = 'catalog'; ui.active = null; render(); }
+function setFilter(f) { closeMenu(); ui.filter = f; ui.selected = null; ui.view = 'catalog'; ui.active = null; render(); }
 
 /* Abas */
 function renderTabs() {
@@ -862,7 +865,7 @@ function renderTabs() {
   const add = ui.sessions.length ? `<button class="btn ghost sm icon tab-add" title="Nova sessão: volta ao catálogo" onclick="goHome()">${icon('plus', 's')}</button>` : '';
   document.getElementById('tabs').innerHTML = home + tabs + add;
 }
-function goHome() { ui.view = 'catalog'; ui.active = null; render(); }
+function goHome() { closeMenu(); ui.view = 'catalog'; ui.active = null; render(); }
 
 /* Catálogo */
 function renderCatalog() {
@@ -1238,7 +1241,7 @@ function connectingHtml(s) {
     ${steps.map(([, t, sub], i) => `<div class="step ${i < at ? 'done' : i === at ? 'now' : ''}">${i < at ? icon('check', 's') : `<span class="n">${i + 1}</span>`}<div><div class="strong">${esc(t)}</div><div class="weak mono" style="font-size:11px">${esc(sub)}</div></div></div>`).join('')}
     <br><button class="btn" onclick="closeSession(${s.id})">Cancelar</button></div></div>`;
 }
-function activate(id) { ui.active = id; ui.view = 'session'; render(); }
+function activate(id) { closeMenu(); ui.active = id; ui.view = 'session'; render(); }
 /* Fechar não pergunta nada, salvo com transferência em andamento; o aviso traz "Reabrir". */
 function closeSession(id, force = false) {
   const i = ui.sessions.findIndex(s => s.id === id);
@@ -1305,6 +1308,18 @@ function sessionInfo(e) {
     </div>${conn.quick ? '' : `<hr><button onclick="openEditor('${conn.id}')">${icon('edit', 's')} Editar a conexão…</button>`}`);
 }
 function current() { return ui.sessions.find(s => s.id === ui.active); }
+/* Opções só desta sessão; as configurações gerais ficam na lateral. */
+function sessionOptions(e) {
+  const s = current(), conn = s.conn;
+  const colItem = (k, label) => conn.services[k] ? `<button onclick="toggleCol('${k}')">${icon(s.min[k] ? 'square' : 'check', 's')} Coluna ${label}</button>` : '';
+  showMenu(e, `<div class="mh">Layout</div>${colItem('sftp', 'SFTP')}${colItem('vnc', 'VNC')}${colItem('ssh', 'SSH')}
+    ${conn.services.vnc ? `<div class="mh">VNC</div>
+      <button onclick="setScale(current().scale==='fit'?'one':'fit')">${icon('maximize', 's')} ${s.scale === 'fit' ? 'Ver em 1:1' : 'Ajustar à coluna'}</button>
+      <button onclick="toggleViewOnly()">${icon(s.viewOnly ? 'eye' : 'eye-off', 's')} ${s.viewOnly ? 'Voltar a controlar' : 'Somente visualização'}</button>
+      <button onclick="toggleClip()">${icon(s.clip ? 'clip-off' : 'clipboard', 's')} ${s.clip ? 'Desligar' : 'Ligar'} a área de transferência</button>` : ''}
+    <hr><button onclick="sessionInfo(event)">${icon('info', 's')} Informações da conexão</button>
+    <hr><button onclick="openSettings()">${icon('settings', 's')} Configurações gerais…</button>`);
+}
 
 /* Queda de conexão: tenta de novo a cada 5 s, até 5 vezes, e mantém o histórico do terminal. */
 const RETRY_MAX = 5;
@@ -1356,7 +1371,7 @@ function renderSession() {
       ${conn.services.vnc ? `<span class="chip" data-new title="${esc(tunnelTip)}">${icon(conn.tunnel ? 'lock' : 'monitor', 's')} ${conn.tunnel ? 'túnel SSH' : 'VNC direto'} · ${conn.vncPort}</span>` : ''}
       <span class="sp"></span>
       <div class="colsw">${colBtn('sftp', 'SFTP', 'folder')}${colBtn('vnc', 'VNC', 'monitor')}${colBtn('ssh', 'SSH', 'terminal')}</div>
-      <button class="btn icon" title="Configurações" onclick="openSettings()">${icon('settings', 's')}</button>
+      <button class="btn icon" data-new title="Opções desta sessão: layout, VNC, portas e informações" onclick="sessionOptions(event)">${icon('settings', 's')}</button>
       <button class="btn danger" title="Fecha a aba (Ctrl+W)" onclick="closeSession(${s.id})">${icon('power', 's')} Desconectar</button>
     </div>
     ${s.lost ? `<div class="banner warn" data-new>${icon('alert', 's')}<span style="flex:1" id="lost-${s.id}">${lostText(s)}</span><button class="btn sm" onclick="reconnectNow(${s.id})">${icon('refresh', 's')} Reconectar agora</button></div>` : ''}
@@ -1753,18 +1768,40 @@ function promptHost(conn) { return conn.hostname || conn.host; }
 function promptOf(conn) { return `<span class="p">${esc(conn.user || 'root')}@${esc(promptHost(conn))}</span>:<span class="d">~</span>$ `; }
 /* Recebe texto já escapado; transforma IPv4 em link de Ctrl+clique. */
 function linkIps(html) { return html.replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, a => `<span class="lnk" title="Ctrl+clique: conexão rápida a ${a}">${a}</span>`); }
+/* O histórico inicial combina com a máquina: caixa mostra o log do caixa, servidor o dele. */
 function initialTerm(conn) {
   const p = promptOf(conn);
-  return [
-    linkIps(`Last login: Sun Nov 29 08:12:03 2026 from 192.0.2.50`),
+  const head = [linkIps(`Last login: Sun Nov 29 08:12:03 2026 from 192.0.2.50`)];
+  if (conn.quick) return head;
+  if (conn.tags.includes('pdv')) return [...head,
     `${p}uptime`,
     ` 08:14:22 up 3 days,  2:41,  1 user,  load average: 0.12, 0.09, 0.05`,
     `${p}tail -n 4 /var/log/caixa/app.log`,
     `2026-11-29 08:13:58 INFO  venda 48213 finalizada`,
     `2026-11-29 08:14:01 <span class="w">WARN</span>  balança sem resposta em /dev/ttyS1`,
     `2026-11-29 08:14:05 INFO  balança reconectada`,
-    `2026-11-29 08:14:09 <span class="e">ERROR</span> servidor ${linkIps('192.0.2.10')} recusou a carga, tentando de novo`,
-  ];
+    `2026-11-29 08:14:09 <span class="e">ERROR</span> servidor ${linkIps('192.0.2.10')} recusou a carga, tentando de novo`];
+  if (conn.tags.includes('bastiao')) return [...head,
+    `${p}who`,
+    `suporte  pts/0        2026-11-29 08:12 (${linkIps('192.0.2.50')})`,
+    `${p}ss -tn state established | wc -l`, `3`];
+  if (conn.tags.includes('servidor')) return [...head,
+    `${p}systemctl is-active carga-pdv`, `<span class="p">active</span>`,
+    `${p}tail -n 2 /var/log/carga-pdv.log`,
+    `2026-11-29 08:14:09 <span class="w">WARN</span>  carga do PDV 301 recusada: arquivo em uso`,
+    `2026-11-29 08:14:40 INFO  carga do PDV 301 aceita na segunda tentativa`];
+  if (conn.tags.includes('nas')) return [...head,
+    `${p}df -h /volume1`, `Filesystem  Size  Used Avail Use% Mounted on`, `/dev/md2    7,3T  4,9T  2,4T  68% /volume1`];
+  if (conn.id === 'fs01') return [...head,
+    `${p}ls -lh /srv/backup | tail -n 3`,
+    `-rw-r----- 1 backup backup 38G nov 27 02:41 backup-2026-11-27.tar.zst`,
+    `-rw-r----- 1 backup backup 38G nov 28 02:39 backup-2026-11-28.tar.zst`,
+    `-rw-r----- 1 backup backup 39G nov 29 02:44 backup-2026-11-29.tar.zst`,
+    `${p}df -h /srv`, `Filesystem  Size  Used Avail Use% Mounted on`, `/dev/sdb1   1,8T  1,1T  640G  64% /srv`];
+  return [...head,
+    `${p}uptime`, ` 08:14:22 up 12 days,  4:02,  2 users,  load average: 0.41, 0.38, 0.30`,
+    `${p}systemctl status nginx | head -n 3`,
+    `● nginx.service - A high performance web server`, `   Active: <span class="p">active (running)</span> since sáb 2026-11-28`];
 }
 const OUTPUTS = {
   'df -h': () => 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        58G   21G   35G  38% /',
@@ -2350,9 +2387,13 @@ function toast(text, kind = 'info', action) {
     b.onclick = () => { t.remove(); action.run(); };
     t.appendChild(b);
   }
-  document.getElementById('toasts').appendChild(t);
+  const box = document.getElementById('toasts');
+  box.appendChild(t);
+  while (box.children.length > TOAST_MAX) box.firstElementChild.remove();
   setTimeout(() => t.remove(), action ? 7000 : 3200);
+  return t;
 }
+const TOAST_MAX = 2;
 
 /* Teclado */
 addEventListener('keydown', e => {
@@ -2363,6 +2404,7 @@ addEventListener('keydown', e => {
     if (document.getElementById('menu')) return closeMenu();
     if (modalOpen) return closeModal();
     if (ui.fullscreen) { e.preventDefault(); return toggleFull(); }
+    if (document.body.classList.contains('show-new')) return document.body.classList.remove('show-new');
     return;
   }
   if (modalOpen) return;
