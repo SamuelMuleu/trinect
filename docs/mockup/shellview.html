@@ -323,6 +323,18 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .grabhint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: rgba(0,0,0,.75); color: #fff; padding: 4px 10px; border-radius: 12px; font-size: 11px; display: flex; gap: 6px; align-items: center; pointer-events: none; }
 .grabhint kbd { color: #ddd; background: #222; border-color: #555; }
 
+/* Tela cheia do VNC: só a imagem; a barra aparece ao encostar o mouse no topo. */
+.app.fs { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.app.fs .sidebar, .app.fs .statusbar, .app.fs .tabs, .app.fs .session-head, .app.fs .banner, .app.fs .columns > :not(.vnc-col),
+.app.fs .vnc-col > .col-head, .app.fs .vnc-col > .col-tools { display: none; }
+.fs-zone { position: absolute; left: 0; right: 0; top: 0; height: 6px; z-index: 6; display: flex; justify-content: center; }
+.fs-zone:hover { height: auto; }
+.fsbar { display: none; align-items: center; gap: 8px; padding: 6px 10px; background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); border-top: 0; border-radius: 0 0 var(--r-m) var(--r-m); box-shadow: var(--shadow); font-size: 12px; }
+.fsbar b { color: var(--text-strong); }
+.fs-zone:hover .fsbar { display: flex; }
+.keygrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 0 4px; }
+.keygrid button { justify-content: center; padding: 0; font-family: var(--mono); }
+
 /* Telas remotas simuladas (o que o servidor VNC mostraria) */
 .screen { width: 800px; height: 600px; font-family: Arial, Helvetica, sans-serif; overflow: hidden; }
 .pos { background: #e9edf2; color: #1d2630; display: grid; grid-template-rows: 54px 1fr 92px; }
@@ -519,6 +531,10 @@ const ICONS = {
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   command: '<path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/>',
   broadcast: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
+  'eye-off': '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  'clip-off': '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v9M20 20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M3 3l18 18"/>',
+  camera: '<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
+  minimize: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
   move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
 };
 const icon = (name, size = '') => `<svg class="i ${size}" viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
@@ -589,6 +605,7 @@ const ui = {
   active: null,             // id da sessão aberta em primeiro plano
   sessions: [],
   sidebar: true,
+  fullscreen: false,        // tela cheia do VNC: esconde tudo menos a imagem
   broadcast: false,         // enviar o que for digitado a todas as sessões SSH abertas
   editGroup: null,          // { mode: 'new', parent } | { mode: 'rename', path }: edição inline na lateral
   knownHosts: new Set(['192.0.2.31', '192.0.2.141', '198.51.100.20']),
@@ -822,7 +839,10 @@ function renderCatalogBody() {
     return head + inner;
   }).join('');
   if (ui.home === 'grid') fitTiles();
+  tilesObserver.disconnect();
+  tilesObserver.observe(body);
 }
+const tilesObserver = new ResizeObserver(() => { if (ui.view === 'catalog' && ui.home === 'grid') fitTiles(); });
 function svcBadges(conn) {
   return ['sftp', 'vnc', 'ssh'].map(s => `<span class="badge ${s} ${conn.services[s] ? '' : 'off'}">${s.toUpperCase()}</span>`).join('');
 }
@@ -1090,7 +1110,9 @@ function renderColumns() {
   if (s.conn.services.ssh) parts.push(s.min.ssh ? minStrip('ssh', 'SSH') : sshCol(s, visible));
   if (!visible.length) parts.push(`<div class="col grow"><div class="empty"><b>Todas as colunas estão minimizadas.</b>Clique numa faixa para mostrar a coluna.</div></div>`);
   cols.innerHTML = parts.join('');
-  if (!s.min.vnc && s.conn.services.vnc) fitScreen();
+  viewportObserver.disconnect();
+  const vp = document.getElementById('viewport');
+  if (vp) viewportObserver.observe(vp);
   const term = document.querySelector('.term');
   if (term) term.scrollTop = term.scrollHeight;
   applyFind();
@@ -1176,37 +1198,79 @@ function jobHtml(j) {
 }
 
 /* Coluna VNC */
+const QUALITY = { auto: ['Qualidade automática', 6], high: ['Qualidade alta', 9], low: ['Qualidade baixa', 3] };
 function vncCol(s) {
   const monitors = s.conn.id === 'mon01'
     ? `<select class="field" style="height:24px;font-size:11px" onchange="current().monitor=this.value;fitScreen()"><option value="all">Todos os 2 monitores</option><option value="1">Monitor 1 (1600×900)</option><option value="2">Monitor 2 (1600×900)</option></select>` : '';
-  return `<div class="col grow">
-    ${colHead('VNC', 'monitor', 'vnc', `<span class="weak mono" style="font-size:11px">800×600 · Tight</span>`)}
+  const enc = `<span class="weak mono" style="font-size:11px" data-new title="Resolução, codificação e qualidade JPEG da imagem recebida">800×600 · Tight · JPEG ${QUALITY[s.quality][1]}</span>`;
+  const clipTip = s.clip
+    ? 'Área de transferência sincronizada: ligada. O que você copia aqui chega ao servidor e vice-versa. Clique para desligar.'
+    : 'Área de transferência: desligada. Nada é trocado com o servidor. Clique para ligar.';
+  const viewTip = s.viewOnly ? 'Somente visualização: ligada. Mouse e teclado não chegam ao servidor. Clique para controlar.' : 'Somente visualização: desligada. Clique para só olhar, sem mexer.';
+  return `<div class="col grow vnc-col">
+    ${colHead('VNC', 'monitor', 'vnc', enc)}
     <div class="col-tools">
       <div class="seg"><button class="${s.scale === 'fit' ? 'on' : ''}" onclick="setScale('fit')">Ajustar</button><button class="${s.scale === 'one' ? 'on' : ''}" onclick="setScale('one')">1:1</button></div>
       ${monitors}
+      <select class="field" data-new style="height:24px;font-size:11px" title="Qualidade da imagem: automática ajusta conforme a rede" onchange="current().quality=this.value;renderColumns()">${Object.entries(QUALITY).map(([k, [l]]) => `<option value="${k}" ${s.quality === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <span class="sp"></span>
-      <button class="btn sm" title="Enviar Ctrl+Alt+Del" onclick="toast('Ctrl+Alt+Del enviado.','info')">${icon('keyboard', 's')} Ctrl+Alt+Del</button>
-      <button class="btn sm icon" title="Área de transferência sincronizada" onclick="toast('Área de transferência enviada ao servidor.','ok')">${icon('clipboard', 's')}</button>
-      <button class="btn sm icon" title="Tela cheia" data-new onclick="fullVnc()">${icon('maximize', 's')}</button>
+      <button class="btn sm" data-new title="Enviar teclas especiais" onclick="keysMenu(event)">${icon('keyboard', 's')} Teclas ${icon('down', 's')}</button>
+      <button class="btn sm icon ${s.viewOnly ? 'on' : ''}" data-new title="${viewTip}" onclick="toggleViewOnly()">${icon(s.viewOnly ? 'eye-off' : 'eye', 's')}</button>
+      <button class="btn sm icon ${s.clip ? 'on' : ''}" data-new title="${clipTip}" onclick="toggleClip()">${icon(s.clip ? 'clipboard' : 'clip-off', 's')}</button>
+      <button class="btn sm icon" data-new title="Capturar a tela (PNG)" onclick="snapshotVnc()">${icon('camera', 's')}</button>
+      <button class="btn sm icon" title="Tela cheia (F11)" data-new onclick="toggleFull()">${icon('maximize', 's')}</button>
     </div>
     <div class="viewport ${s.scale === 'one' ? 'one' : ''} ${s.grab ? 'grab' : ''}" id="viewport" onclick="grab(true)">
       <div class="frame" id="frame">${screenHtml(s.conn)}</div>
-      ${s.grab ? '<div class="grabhint">captura total · <kbd>F8</kbd> libera o teclado</div>' : ''}
+      ${s.grab ? `<div class="grabhint">captura total · <kbd>${esc(prefs.releaseKey)}</kbd> libera o teclado</div>` : ''}
+      ${s.viewOnly ? `<div class="grabhint">${icon('eye-off', 's')} somente visualização</div>` : ''}
+      ${ui.fullscreen ? `<div class="fs-zone" onclick="event.stopPropagation()"><div class="fsbar"><b>${esc(s.conn.name)}</b><span class="weak mono">${esc(s.conn.host)}</span>
+        <button class="btn sm" onclick="keysMenu(event)">${icon('keyboard', 's')} Teclas</button>
+        <button class="btn sm icon ${s.viewOnly ? 'on' : ''}" title="${viewTip}" onclick="toggleViewOnly()">${icon(s.viewOnly ? 'eye-off' : 'eye', 's')}</button>
+        <button class="btn sm" onclick="toggleFull()">${icon('minimize', 's')} Sair da tela cheia <kbd>F11</kbd></button></div></div>` : ''}
     </div>
   </div>`;
 }
 function setScale(v) { current().scale = v; renderColumns(); }
 function fitScreen() {
   const s = current(), vp = document.getElementById('viewport'), frame = document.getElementById('frame');
-  if (!vp || !frame) return;
+  if (!s || !vp || !frame) return;
   const scr = frame.querySelector('.screen');
   let k = 1;
   if (s.scale === 'fit') k = Math.min((vp.clientWidth - 16) / 800, (vp.clientHeight - 16) / 600);
   frame.style.width = 800 * k + 'px'; frame.style.height = 600 * k + 'px';
   scr.style.transform = `scale(${k})`;
 }
-function grab(on) { const s = current(); if (!s || s.grab === on) return; s.grab = on; renderColumns(); }
-function fullVnc() { const s = current(); s.min = { sftp: true, vnc: false, ssh: true }; renderSession(); toast('Só a coluna VNC visível. As outras ficam minimizadas.', 'info'); }
+/* Ajustar recalcula sempre que a área muda: lateral, divisórias, janela ou tela cheia. */
+const viewportObserver = new ResizeObserver(() => fitScreen());
+function grab(on) { const s = current(); if (!s || s.grab === on || (on && s.viewOnly)) return; s.grab = on; renderColumns(); }
+function toggleViewOnly() { const s = current(); s.viewOnly = !s.viewOnly; s.grab = false; renderColumns(); }
+function toggleClip() {
+  const s = current();
+  s.clip = !s.clip;
+  renderColumns();
+  toast(s.clip ? 'Área de transferência sincronizada.' : 'Área de transferência desligada para esta sessão.', 'info');
+}
+function snapshotVnc() {
+  const path = `~/Imagens/shellview/${current().conn.name} 2026-11-29 08-14-22.png`;
+  toast(`Captura salva em ${path}`, 'ok', { label: 'Copiar caminho', run: () => toast('Caminho copiado.', 'ok') });
+}
+function keysMenu(e) {
+  const send = k => `<button onclick="toast('Enviado: ${k}.','info')">${k}</button>`;
+  showMenu(e, `<div class="mh">Enviar ao servidor</div>${send('Ctrl+Alt+Del')}
+    <div class="keygrid">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button title="Ctrl+Alt+F${n}" onclick="toast('Enviado: Ctrl+Alt+F${n}.','info')">F${n}</button>`).join('')}</div>
+    <div class="hint" style="padding-left:8px">Ctrl+Alt+F1 a F7: trocar de console</div>
+    ${send('Alt+Tab')}${send('Super')}${send('Print Screen')}`);
+}
+function toggleFull() {
+  const s = current();
+  if (!ui.fullscreen && (!s || !s.conn.services.vnc)) return;
+  ui.fullscreen = !ui.fullscreen;
+  if (ui.fullscreen) { s.min.vnc = false; s.grab = false; }
+  document.getElementById('app').classList.toggle('fs', ui.fullscreen);
+  renderSession();
+  if (ui.fullscreen) toast('Tela cheia. Encoste o mouse no topo para ver a barra; F11 ou Esc saem.', 'info');
+}
 
 /* Coluna SSH */
 function promptHost(conn) { return conn.hostname || conn.host; }
@@ -1653,7 +1717,9 @@ function toast(text, kind = 'info', action) {
 
 /* Teclado */
 addEventListener('keydown', e => {
+  if (e.key === 'Escape' && ui.fullscreen && !document.getElementById('menu')) { e.preventDefault(); return toggleFull(); }
   if (e.key === 'Escape') { closeModal(); closeMenu(); }
+  if (e.key === 'F11') { e.preventDefault(); toggleFull(); }
   if (e.key === 'F8') { e.preventDefault(); grab(false); }
   if (e.ctrlKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'f' && ui.view === 'session') { e.preventDefault(); openFind(); }
@@ -1665,7 +1731,7 @@ addEventListener('keydown', e => {
   }
   if (ui.view === 'catalog' && document.activeElement?.tagName !== 'INPUT' && ui.selected && e.key === 'Enter') openConnection(ui.selected);
 });
-addEventListener('resize', () => { if (ui.view === 'session') fitScreen(); if (ui.view === 'catalog' && ui.home === 'grid') fitTiles(); });
+
 
 /* Progresso da transferência em andamento */
 setInterval(() => {
