@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<!--
+  Mockup visual do ShellView. Referência de interface para a implementação em
+  egui: tudo aqui é simulado e os dados são fictícios (faixas 192.0.2.0/24 e
+  198.51.100.0/24 de documentação).
+
+  Regras para o mockup continuar implementável em egui:
+  - cores só pelos tokens de :root e dos temas; cada token vira um campo de
+    AppTheme ou uma constante de style.rs;
+  - sem blur, sem gradiente, sem animação além de progresso e indicador de
+    status;
+  - medidas em px equivalem a pontos do egui.
+
+  Elementos com data-new são propostas que o app ainda não tem; o botão
+  "Mostrar o que é novo" no rodapé os contorna.
+-->
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShellView — mockup</title>
+<style>
+:root, [data-theme="dark"] {
+  --bg: #0f1115;
+  --panel: #14171d;
+  --surface: #1a1e26;
+  --raised: #222733;
+  --hover: #262c39;
+  --border: #2a303c;
+  --border-strong: #3a4252;
+  --text: #c9ced8;
+  --text-strong: #f1f3f7;
+  --text-weak: #808a9b;
+  --accent: #6d7cff;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(109, 124, 255, .16);
+  --accent-line: rgba(109, 124, 255, .45);
+  --ok: #3ecf8e;
+  --warn: #f0b54a;
+  --danger: #f2637a;
+  --shadow: 0 12px 32px rgba(0, 0, 0, .45);
+  --term-bg: #0b0d11;
+  --term-fg: #c9d1d9;
+}
+[data-theme="light"] {
+  --bg: #f5f6f8;
+  --panel: #eceef2;
+  --surface: #ffffff;
+  --raised: #f1f3f6;
+  --hover: #e6e9ef;
+  --border: #dadee6;
+  --border-strong: #c3c9d4;
+  --text: #39404c;
+  --text-strong: #12161c;
+  --text-weak: #6b7482;
+  --accent: #4f5bd5;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(79, 91, 213, .12);
+  --accent-line: rgba(79, 91, 213, .45);
+  --ok: #1f9d68;
+  --warn: #b7791f;
+  --danger: #d23a55;
+  --shadow: 0 12px 32px rgba(20, 30, 50, .18);
+  --term-bg: #fbfbfc;
+  --term-fg: #2b313b;
+}
+[data-theme="nord"] {
+  --bg: #2e3440;
+  --panel: #2a2f3a;
+  --surface: #3b4252;
+  --raised: #434c5e;
+  --hover: #4c566a;
+  --border: #434c5e;
+  --border-strong: #4c566a;
+  --text: #d8dee9;
+  --text-strong: #eceff4;
+  --text-weak: #9aa4b8;
+  --accent: #88c0d0;
+  --accent-text: #2e3440;
+  --accent-soft: rgba(136, 192, 208, .16);
+  --accent-line: rgba(136, 192, 208, .5);
+  --ok: #a3be8c;
+  --warn: #ebcb8b;
+  --danger: #bf616a;
+  --shadow: 0 12px 32px rgba(0, 0, 0, .35);
+  --term-bg: #242933;
+  --term-fg: #d8dee9;
+}
+/* Cores de pasta e de serviço: fixas, iguais em todos os temas (style.rs). */
+:root {
+  --c-indigo: #6d7cff; --c-cyan: #22b8cf; --c-emerald: #3ecf8e;
+  --c-amber: #f0b54a; --c-rose: #f2637a; --c-violet: #a78bfa;
+  --svc-sftp: var(--c-cyan); --svc-vnc: var(--c-indigo); --svc-ssh: var(--c-emerald);
+  --r-s: 4px; --r-m: 6px; --r-l: 8px;
+  --font: "Inter", "Segoe UI", system-ui, -apple-system, Ubuntu, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--text); font: 13px/1.4 var(--font);
+  overflow: hidden; min-width: 1100px;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.mono { font-family: var(--mono); }
+.weak { color: var(--text-weak); }
+.strong { color: var(--text-strong); }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.s { width: 14px; height: 14px; }
+svg.i.l { width: 20px; height: 20px; }
+
+/* Estrutura */
+.app { display: grid; grid-template-columns: 248px 1fr; grid-template-rows: 1fr 26px; height: 100vh; }
+.app.collapsed { grid-template-columns: 56px 1fr; }
+.sidebar { grid-row: 1; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.main { grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.statusbar { grid-column: 1 / -1; background: var(--panel); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 16px; padding: 0 12px; font-size: 11px; color: var(--text-weak); }
+.statusbar .sp { flex: 1; }
+
+/* Botões e campos */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--r-m); border: 1px solid var(--border); background: var(--raised); color: var(--text-strong); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--text); }
+.btn.ghost:hover { background: var(--hover); color: var(--text-strong); }
+.btn.danger { color: var(--danger); }
+.btn.sm { height: 24px; padding: 0 7px; font-size: 11px; }
+.btn.icon { width: 30px; padding: 0; justify-content: center; }
+.btn.sm.icon { width: 24px; }
+.btn.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text-strong); }
+.field { height: 30px; border-radius: var(--r-m); border: 1px solid var(--border); background: var(--bg); padding: 0 10px; outline: none; color: var(--text-strong); }
+.field:focus { border-color: var(--accent); }
+.field::placeholder { color: var(--text-weak); }
+select.field { padding-right: 4px; }
+.search { position: relative; display: flex; align-items: center; }
+.search svg { position: absolute; left: 9px; color: var(--text-weak); }
+.search .field { padding-left: 30px; width: 100%; }
+kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); border: 1px solid var(--border-strong); color: var(--text-weak); background: var(--surface); }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-m); border: 1px solid var(--border); background: var(--bg); }
+.seg button { height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-s); background: transparent; color: var(--text-weak); display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
+.seg button.on { background: var(--accent-soft); color: var(--text-strong); }
+
+/* Etiquetas */
+.badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--r-s); font: 600 10px/1 var(--mono); letter-spacing: .03em; border: 1px solid currentColor; }
+.badge.sftp { color: var(--svc-sftp); } .badge.vnc { color: var(--svc-vnc); } .badge.ssh { color: var(--svc-ssh); }
+.badge.off { color: var(--text-weak); opacity: .45; }
+.tag { color: var(--accent); font-size: 11px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.off { background: var(--text-weak); } .dot.err { background: var(--danger); }
+.dot.pulse { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+
+/* Sidebar */
+.brand { height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+.logo { width: 28px; height: 28px; border-radius: var(--r-m); background: var(--accent); color: var(--accent-text); display: grid; place-items: center; flex: none; }
+.brand .name { font-weight: 700; color: var(--text-strong); font-size: 14px; }
+.brand .sub { font: 10px var(--mono); color: var(--text-weak); }
+.brand .btn { margin-left: auto; }
+.nav { padding: 8px; display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid var(--border); }
+.nav-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--r-m); border: 0; background: transparent; color: var(--text); width: 100%; text-align: left; }
+.nav-item:hover { background: var(--hover); color: var(--text-strong); }
+.nav-item.on { background: var(--accent-soft); color: var(--text-strong); box-shadow: inset 3px 0 0 var(--accent); }
+.nav-item .count { margin-left: auto; font: 11px var(--mono); color: var(--text-weak); }
+.section-title { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 6px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-weak); }
+.tree { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
+.folder-row { display: flex; align-items: center; gap: 6px; height: 28px; padding-right: 8px; border-radius: var(--r-m); cursor: pointer; color: var(--text); user-select: none; }
+.folder-row:hover { background: var(--hover); color: var(--text-strong); }
+.folder-row.on { background: var(--accent-soft); color: var(--text-strong); }
+.folder-row .chev { width: 16px; display: grid; place-items: center; color: var(--text-weak); }
+.folder-row .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.folder-row .count { margin-left: auto; font: 11px var(--mono); color: var(--text-weak); }
+.sidebar-foot { border-top: 1px solid var(--border); padding: 8px; display: flex; gap: 6px; }
+.collapsed .brand .name, .collapsed .brand .sub, .collapsed .brand .btn, .collapsed .nav-item span:not(.count), .collapsed .nav-item .count,
+.collapsed .section-title, .collapsed .tree, .collapsed .sidebar-foot .label { display: none; }
+.collapsed .nav-item { justify-content: center; padding: 0; }
+.collapsed .sidebar-foot { flex-direction: column; }
+
+/* Abas de sessão */
+.tabs { height: 38px; display: flex; align-items: flex-end; gap: 2px; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; }
+.tab { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border: 1px solid transparent; border-bottom: 0; border-radius: var(--r-m) var(--r-m) 0 0; color: var(--text-weak); cursor: pointer; white-space: nowrap; max-width: 220px; }
+.tab:hover { color: var(--text-strong); background: var(--hover); }
+.tab.on { background: var(--bg); border-color: var(--border); color: var(--text-strong); margin-bottom: -1px; height: 33px; }
+.tab .title { overflow: hidden; text-overflow: ellipsis; }
+.tab .close { width: 18px; height: 18px; border: 0; background: transparent; border-radius: var(--r-s); display: grid; place-items: center; color: var(--text-weak); }
+.tab .close:hover { background: var(--hover); color: var(--text-strong); }
+.tab-add { align-self: center; margin-left: 4px; }
+
+/* Catálogo */
+.toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
+.toolbar .sp { flex: 1; }
+.quick { display: flex; align-items: center; gap: 4px; padding: 2px 2px 2px 8px; border-radius: var(--r-m); border: 1px solid var(--border); background: var(--bg); }
+.quick:focus-within { border-color: var(--accent); }
+.quick input { border: 0; background: transparent; outline: none; width: 210px; height: 26px; font-family: var(--mono); font-size: 12px; color: var(--text-strong); }
+.quick svg { color: var(--accent); }
+.subbar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex: none; }
+.crumb { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text-strong); font-size: 14px; }
+.crumb .weak { font-weight: 400; font-size: 12px; }
+.content { flex: 1; overflow-y: auto; padding: 12px 16px 24px; min-height: 0; }
+.group-title { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 12px; font-weight: 700; color: var(--text-strong); cursor: pointer; user-select: none; }
+.group-title:first-child { margin-top: 2px; }
+.group-title .line { flex: 1; height: 1px; background: var(--border); }
+.group-title .weak { font-weight: 400; font-family: var(--mono); font-size: 11px; }
+
+.rows { display: flex; flex-direction: column; gap: 2px; }
+.row { display: grid; grid-template-columns: 22px 4px 1fr auto auto; align-items: center; gap: 10px; height: 52px; padding: 0 10px; border-radius: var(--r-l); cursor: default; user-select: none; }
+.row:hover { background: var(--hover); }
+.row.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.row .lead { width: 4px; height: 26px; border-radius: 2px; }
+.row .title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.row .title b { color: var(--text-strong); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.row .title .mono { font-size: 12px; color: var(--text-weak); }
+.row .meta { display: flex; gap: 10px; font-size: 11px; color: var(--text-weak); margin-top: 3px; }
+.row .svcs { display: flex; gap: 4px; }
+.row .when { font-size: 11px; color: var(--text-weak); width: 92px; text-align: right; }
+.star { width: 22px; height: 22px; border: 0; background: transparent; color: var(--text-weak); display: grid; place-items: center; border-radius: var(--r-s); padding: 0; }
+.star:hover { color: var(--warn); }
+.star.on { color: var(--warn); }
+.star.on svg { fill: currentColor; }
+.row .open-btn { visibility: hidden; }
+.row:hover .open-btn, .row.sel .open-btn { visibility: visible; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-l); padding: 12px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; }
+.card:hover { border-color: var(--border-strong); }
+.card.sel { border-color: var(--accent); }
+.card .top { display: flex; align-items: flex-start; gap: 8px; }
+.card .top b { display: block; color: var(--text-strong); font-size: 14px; font-weight: 600; }
+.card .top .mono { font-size: 12px; color: var(--text-weak); }
+.card .top .star { margin-left: auto; }
+.card .band { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+.card .foot { display: flex; align-items: center; gap: 8px; }
+.card .foot .sp { flex: 1; }
+.card .tags { display: flex; gap: 8px; flex-wrap: wrap; min-height: 16px; }
+
+.empty { text-align: center; padding: 60px 20px; color: var(--text-weak); }
+.empty b { display: block; color: var(--text-strong); font-size: 15px; margin-bottom: 4px; }
+
+/* Grade de miniaturas */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-l); overflow: hidden; cursor: pointer; }
+.tile:hover { border-color: var(--accent); }
+.tile .thumb { aspect-ratio: 4 / 3; background: #000; position: relative; overflow: hidden; }
+.tile .thumb > .screen { position: absolute; left: 0; top: 0; width: 800px; height: 600px; transform-origin: 0 0; }
+.tile .label { height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; }
+.tile .label b { color: var(--text-strong); font-weight: 600; }
+.tile .label .mono { margin-left: auto; font-size: 11px; color: var(--text-weak); }
+.tile .veil { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; text-align: center; padding: 12px; }
+
+/* Sessão */
+.session-head { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 44px; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
+.session-head .host { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.session-head .host b { color: var(--text-strong); font-size: 14px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11px; background: var(--raised); color: var(--text); border: 1px solid var(--border); white-space: nowrap; }
+.chip.folder { border-color: transparent; }
+.session-head .sp { flex: 1; }
+.colsw { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-m); background: var(--bg); }
+.colsw button { height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-s); background: transparent; display: inline-flex; align-items: center; gap: 5px; font: 600 11px var(--font); color: var(--text-weak); }
+.colsw button.on[data-col="sftp"] { color: var(--svc-sftp); background: color-mix(in srgb, var(--svc-sftp) 14%, transparent); border-color: color-mix(in srgb, var(--svc-sftp) 35%, transparent); }
+.colsw button.on[data-col="vnc"] { color: var(--svc-vnc); background: color-mix(in srgb, var(--svc-vnc) 14%, transparent); border-color: color-mix(in srgb, var(--svc-vnc) 35%, transparent); }
+.colsw button.on[data-col="ssh"] { color: var(--svc-ssh); background: color-mix(in srgb, var(--svc-ssh) 14%, transparent); border-color: color-mix(in srgb, var(--svc-ssh) 35%, transparent); }
+.colsw button:disabled { opacity: .35; cursor: default; }
+.banner { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 12px; border-bottom: 1px solid var(--border); flex: none; }
+.banner.warn { background: color-mix(in srgb, var(--warn) 14%, var(--bg)); color: var(--text-strong); }
+.banner.warn svg { color: var(--warn); }
+.columns { flex: 1; display: flex; min-height: 0; }
+.col { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+.col.side { flex: none; }
+.col.grow { flex: 1; }
+.col.min { flex: none; width: 34px; background: var(--panel); align-items: center; padding-top: 6px; cursor: pointer; border-right: 1px solid var(--border); border-left: 1px solid var(--border); }
+.col.min:hover { background: var(--hover); }
+.col.min .vtitle { writing-mode: vertical-rl; transform: rotate(180deg); margin-top: 8px; font: 700 11px var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--text-weak); }
+.splitter { width: 5px; flex: none; cursor: col-resize; background: var(--border); background-clip: content-box; padding: 0 2px; }
+.splitter:hover, .splitter.drag { background: var(--accent); background-clip: content-box; padding: 0 1px; }
+.col-head { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
+.col-head .t { font: 700 11px var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--text-weak); display: flex; align-items: center; gap: 6px; }
+.col-head .sp { flex: 1; }
+.col-tools { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); flex: none; flex-wrap: wrap; }
+.col-tools .sp { flex: 1; }
+
+/* SFTP */
+.path { display: flex; gap: 4px; padding: 6px 8px 0; flex: none; }
+.path .field { flex: 1; height: 26px; font: 12px var(--mono); }
+.ftree { flex: 1; overflow: auto; padding: 4px 0; font-size: 12px; min-height: 0; }
+.fnode { display: flex; align-items: center; gap: 6px; height: 22px; padding-right: 8px; cursor: default; white-space: nowrap; user-select: none; }
+.fnode:hover { background: var(--hover); }
+.fnode.sel { background: var(--accent-soft); }
+.fnode .chev { width: 14px; display: grid; place-items: center; color: var(--text-weak); flex: none; }
+.fnode .ico { color: var(--text-weak); }
+.fnode.dir .ico { color: var(--svc-sftp); }
+.fnode .sz { margin-left: auto; font: 11px var(--mono); color: var(--text-weak); padding-left: 12px; }
+.transfers { flex: none; height: 190px; border-top: 1px solid var(--border); display: flex; flex-direction: column; background: var(--panel); }
+.transfers .list { flex: 1; overflow-y: auto; padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.job { font-size: 11px; }
+.job .l1 { display: flex; align-items: center; gap: 6px; color: var(--text-strong); }
+.job .l1 .sp { flex: 1; }
+.job .l2 { color: var(--text-weak); font-family: var(--mono); margin-top: 2px; }
+.bar { height: 4px; border-radius: 2px; background: var(--raised); margin-top: 4px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--svc-sftp); border-radius: 2px; transition: width .3s; }
+.job.done .bar > i { background: var(--ok); }
+.job.fail .bar > i { background: var(--danger); }
+
+/* VNC */
+.viewport { flex: 1; min-height: 0; background: #000; position: relative; overflow: hidden; display: grid; place-items: center; }
+.viewport.one { place-items: start; overflow: auto; }
+.viewport .frame { position: relative; box-shadow: 0 0 0 1px rgba(255,255,255,.06); }
+.viewport .frame > .screen { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.viewport.grab .frame { box-shadow: 0 0 0 2px var(--accent); }
+.grabhint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: rgba(0,0,0,.75); color: #fff; padding: 4px 10px; border-radius: 12px; font-size: 11px; display: flex; gap: 6px; align-items: center; pointer-events: none; }
+.grabhint kbd { color: #ddd; background: #222; border-color: #555; }
+
+/* Telas remotas simuladas (o que o servidor VNC mostraria) */
+.screen { width: 800px; height: 600px; font-family: Arial, Helvetica, sans-serif; overflow: hidden; }
+.pos { background: #e9edf2; color: #1d2630; display: grid; grid-template-rows: 54px 1fr 92px; }
+.pos .ph { background: #1f4e79; color: #fff; display: flex; align-items: center; padding: 0 18px; gap: 18px; font-size: 18px; }
+.pos .ph b { font-size: 22px; }
+.pos .ph .sp { flex: 1; }
+.pos .body { display: grid; grid-template-columns: 1fr 260px; gap: 12px; padding: 12px; }
+.pos table { width: 100%; border-collapse: collapse; background: #fff; font-size: 15px; }
+.pos td, .pos th { padding: 7px 10px; border-bottom: 1px solid #dde3ea; text-align: left; }
+.pos th { background: #f3f6f9; font-size: 13px; color: #55606c; }
+.pos td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.pos .side { display: flex; flex-direction: column; gap: 10px; }
+.pos .box { background: #fff; border: 1px solid #d3dae2; padding: 12px; }
+.pos .box small { color: #55606c; display: block; font-size: 13px; }
+.pos .box big { font-size: 30px; font-weight: 700; }
+.pos .pf { background: #163a5c; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; }
+.pos .pf big { font-size: 40px; font-weight: 700; }
+.pos .keys { display: flex; gap: 8px; }
+.pos .keys span { background: #2b6aa6; padding: 8px 12px; font-size: 14px; }
+.kiosk { background: #0d6e4f; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; }
+.kiosk .big { font-size: 46px; font-weight: 700; }
+.kiosk .scan { width: 360px; height: 140px; border: 4px dashed rgba(255,255,255,.6); display: grid; place-items: center; font-size: 22px; }
+.desk { background: #2c3e50; position: relative; }
+.desk .win { position: absolute; background: #ecf0f1; color: #222; border: 1px solid #111; box-shadow: 0 6px 18px rgba(0,0,0,.4); font-size: 13px; }
+.desk .win .wt { background: #34495e; color: #fff; padding: 5px 10px; font-size: 12px; }
+.desk .win pre { margin: 0; padding: 8px 10px; font: 12px/1.45 monospace; background: #111; color: #9fe39f; height: calc(100% - 26px); }
+.desk .panel { position: absolute; left: 0; right: 0; bottom: 0; height: 32px; background: #1b2631; color: #ddd; display: flex; align-items: center; padding: 0 12px; gap: 12px; font-size: 13px; }
+
+/* Terminal */
+.ttabs { display: flex; align-items: center; gap: 2px; padding: 4px 6px 0; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
+.ttab { height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; font-size: 12px; border-radius: var(--r-s) var(--r-s) 0 0; color: var(--text-weak); cursor: pointer; border: 1px solid transparent; border-bottom: 0; }
+.ttab.on { background: var(--term-bg); color: var(--text-strong); border-color: var(--border); margin-bottom: -1px; height: 27px; }
+.ttab .close { width: 16px; height: 16px; border: 0; background: transparent; display: grid; place-items: center; color: var(--text-weak); border-radius: 3px; }
+.ttab .close:hover { background: var(--hover); }
+.term { flex: 1; min-height: 0; overflow-y: auto; background: var(--term-bg); color: var(--term-fg); font: 12.5px/1.45 var(--mono); padding: 8px 10px; white-space: pre-wrap; word-break: break-all; cursor: text; }
+.term .p { color: var(--svc-ssh); }
+.term .d { color: var(--c-indigo); }
+.term .w { color: var(--warn); }
+.term .e { color: var(--danger); }
+.term .lnk { text-decoration: underline; text-decoration-style: dotted; color: var(--c-cyan); cursor: pointer; }
+.term input { background: transparent; border: 0; outline: none; color: var(--term-fg); font: inherit; width: 60%; padding: 0; caret-color: var(--term-fg); }
+.findbar { display: flex; gap: 4px; align-items: center; padding: 4px 6px; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
+.findbar .field { height: 24px; flex: 1; font-size: 12px; }
+
+/* Janelas, menus e avisos */
+.veil-modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 50; }
+.dialog { width: 480px; max-height: 88vh; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-l); box-shadow: var(--shadow); }
+.dialog.wide { width: 760px; height: 560px; }
+.dialog .dh { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); font-weight: 700; color: var(--text-strong); font-size: 15px; }
+.dialog .dh .btn { margin-left: auto; }
+.dialog .db { padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.form { display: grid; grid-template-columns: 110px 1fr; gap: 8px 10px; align-items: center; }
+.form label { color: var(--text-weak); font-size: 12px; }
+.form .hint { grid-column: 2; font-size: 11px; color: var(--text-weak); margin-top: -4px; }
+.svc-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.svc-pick label { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-m); cursor: pointer; color: var(--text-strong); font-weight: 600; font-size: 12px; }
+.svc-pick input { accent-color: var(--accent); }
+.svc-pick label:has(input:checked) { border-color: var(--accent-line); background: var(--accent-soft); }
+.fieldset { border: 1px solid var(--border); border-radius: var(--r-m); padding: 10px 12px; }
+.fieldset > .legend { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-weak); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); }
+.check input { accent-color: var(--accent); }
+.fp { font: 12px var(--mono); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-m); padding: 8px 10px; color: var(--text-strong); word-break: break-all; }
+.settings { display: grid; grid-template-columns: 170px 1fr; flex: 1; min-height: 0; }
+.settings nav { border-right: 1px solid var(--border); padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.settings .pane { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.settings h4 { margin: 0 0 8px; font-size: 12px; color: var(--text-strong); }
+.themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.theme-opt { border: 1px solid var(--border); border-radius: var(--r-m); padding: 6px; cursor: pointer; background: transparent; text-align: left; font-size: 12px; color: var(--text-strong); }
+.theme-opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.theme-opt .pv { height: 54px; border-radius: var(--r-s); margin-bottom: 6px; display: grid; grid-template-columns: 30% 1fr; overflow: hidden; border: 1px solid rgba(128,128,128,.25); }
+.theme-opt .pv i { display: block; }
+.swatches { display: flex; gap: 6px; }
+.swatches button { width: 20px; height: 20px; border-radius: 5px; border: 2px solid transparent; padding: 0; }
+.swatches button.on { border-color: var(--text-strong); }
+.menu { position: fixed; z-index: 60; min-width: 200px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-m); box-shadow: var(--shadow); padding: 4px; }
+.menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; background: transparent; border-radius: var(--r-s); text-align: left; font-size: 12px; color: var(--text); }
+.menu button:hover { background: var(--hover); color: var(--text-strong); }
+.menu button.danger { color: var(--danger); }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.menu .mh { padding: 6px 8px 4px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-weak); font-weight: 700; }
+.menu .swatches { padding: 2px 8px 6px; }
+.toasts { position: fixed; right: 16px; bottom: 38px; display: flex; flex-direction: column; gap: 8px; z-index: 70; }
+.toast { display: flex; align-items: center; gap: 8px; min-width: 260px; max-width: 380px; padding: 9px 12px; border-radius: var(--r-m); background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-size: 12px; color: var(--text-strong); }
+.toast .bar-l { width: 3px; align-self: stretch; border-radius: 2px; }
+.connecting { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 5; }
+.connecting .box { text-align: center; }
+.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: spin .8s linear infinite; margin: 0 auto 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.tip { position: fixed; z-index: 80; background: var(--text-strong); color: var(--bg); font-size: 11px; padding: 4px 8px; border-radius: var(--r-s); pointer-events: none; }
+
+body.show-new [data-new] { outline: 2px dashed var(--warn); outline-offset: 1px; }
+body.show-new [data-new]::after { content: "novo"; position: absolute; transform: translate(-6px, -12px); font: 700 9px var(--font); background: var(--warn); color: #000; padding: 1px 4px; border-radius: 3px; pointer-events: none; z-index: 9; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo"><svg class="i" viewBox="0 0 24 24"><polyline points="5 16 10 11 5 6"/><path d="M12 18h7"/></svg></div>
+      <div>
+        <div class="name">ShellView</div>
+        <div class="sub">VNC · SSH · SFTP</div>
+      </div>
+      <button class="btn ghost sm icon" data-new title="Recolher o menu" onclick="toggleSidebar()" data-icon="sidebar"></button>
+    </div>
+    <div class="nav" id="nav"></div>
+    <div class="section-title"><span>Pastas</span><button class="btn ghost sm" onclick="newFolder()">+ Pasta</button></div>
+    <div class="tree" id="tree"></div>
+    <div class="sidebar-foot">
+      <button class="btn ghost" style="flex:1" onclick="openSettings()" data-icon="settings" data-label="Configurações"></button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="tabs" id="tabs"></div>
+    <div id="view" style="flex:1;display:flex;flex-direction:column;min-height:0;position:relative"></div>
+  </div>
+
+  <footer class="statusbar">
+    <span id="sb-left"></span>
+    <span class="sp"></span>
+    <span>Catálogo salvo em ~/.config/shellview/catalog.toml</span>
+    <button class="btn ghost sm" onclick="document.body.classList.toggle('show-new')">Mostrar o que é novo</button>
+  </footer>
+</div>
+<div class="toasts" id="toasts"></div>
+<div id="layer"></div>
+
+<script>
+'use strict';
+
+/* Ícones no traço do Lucide, desenhados à mão para não depender de CDN. */
+const ICONS = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  star: '<polygon points="12 3 14.8 8.8 21 9.6 16.5 14 17.6 20.2 12 17.2 6.4 20.2 7.5 14 3 9.6 9.2 8.8"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  zap: '<polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  terminal: '<polyline points="4 17 10 11 4 5"/><path d="M12 19h8"/>',
+  settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  upload: '<path d="M12 15V3M7 8l5-5 5 5M5 21h14"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2M17 6l3 3"/>',
+  log: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  home: '<path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  sidebar: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
+};
+const icon = (name, size = '') => `<svg class="i ${size}" viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* Dados fictícios */
+const FOLDER_COLORS = ['indigo', 'cyan', 'emerald', 'amber', 'rose', 'violet'];
+let folders = {
+  'Lojas': { color: 'indigo', open: true },
+  'Lojas/Loja 117': { color: 'indigo', open: true },
+  'Lojas/Loja 204': { color: 'cyan', open: true },
+  'Lojas/Loja 216': { color: 'amber', open: false },
+  'Quiosques': { color: 'emerald', open: true },
+  'Servidores': { color: 'violet', open: true },
+};
+const H = 3600e3, D = 24 * H, NOW = Date.now();
+let connections = [
+  c('pdv301', 'PDV 301', '192.0.2.31', 'Lojas/Loja 117', ['pdv', 'self'], 'sv', true, NOW - 0.3 * H),
+  c('pdv302', 'PDV 302', '192.0.2.32', 'Lojas/Loja 117', ['pdv'], 'sv', false, NOW - 26 * H),
+  c('pdv303', 'PDV 303', '192.0.2.33', 'Lojas/Loja 117', ['pdv'], 'sv', false, null),
+  c('l117srv', 'Servidor da loja 117', '192.0.2.10', 'Lojas/Loja 117', ['servidor'], 's', false, NOW - 3 * D),
+  c('pdv401', 'PDV 401', '192.0.2.141', 'Lojas/Loja 204', ['pdv'], 'sv', true, NOW - 2 * H),
+  c('pdv402', 'PDV 402', '192.0.2.142', 'Lojas/Loja 204', ['pdv', 'self'], 'sv', false, NOW - 5 * D),
+  c('pdv501', 'PDV 501', '192.0.2.201', 'Lojas/Loja 216', ['pdv'], 'sv', false, null),
+  c('pdv502', 'PDV 502', '192.0.2.202', 'Lojas/Loja 216', ['pdv'], 'sv', false, NOW - 12 * D),
+  c('q117', 'Consulta de preço 117', '192.0.2.61', 'Quiosques', ['quiosque'], 'v', false, NOW - 8 * D),
+  c('q204', 'Consulta de preço 204', '192.0.2.62', 'Quiosques', ['quiosque'], 'v', false, null),
+  c('fs01', 'Servidor de arquivos', '198.51.100.20', 'Servidores', ['linux'], 's', true, NOW - 1 * H),
+  c('mon01', 'Monitoramento', '198.51.100.30', 'Servidores', ['linux', 'grafico'], 'sv', false, NOW - 4 * D),
+];
+function c(id, name, host, folder, tags, svc, fav, last) {
+  const ssh = svc.includes('s'), vnc = svc.includes('v');
+  return { id, name, host, folder, tags, fav, last, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '',
+    services: { sftp: ssh, vnc, ssh }, vncPort: 5900, sshPort: 22, tunnel: ssh && vnc };
+}
+function screenKind(conn) {
+  if (conn.tags.includes('quiosque')) return 'kiosk';
+  if (conn.tags.includes('pdv')) return 'pos';
+  return 'desk';
+}
+
+/* Estado da interface */
+const ui = {
+  view: 'catalog',          // catalog | grid | session
+  filter: 'all',            // all | fav | recent | caminho da pasta
+  query: '',
+  layout: 'list',           // list | cards
+  selected: null,
+  active: null,             // id da sessão aberta em primeiro plano
+  sessions: [],
+  gridRate: '1', gridQuality: 'baixa',
+  sidebar: true,
+  theme: 'dark',
+  knownHosts: new Set(['192.0.2.31', '192.0.2.141', '198.51.100.20']),
+};
+let nextSession = 1;
+
+/* Filtros do catálogo */
+function inFolder(conn, path) { return conn.folder === path || conn.folder.startsWith(path + '/'); }
+function visibleConnections() {
+  const q = ui.query.trim().toLowerCase();
+  let list = connections.filter(conn => {
+    if (ui.filter === 'fav' && !conn.fav) return false;
+    if (ui.filter === 'recent' && !conn.last) return false;
+    if (!['all', 'fav', 'recent'].includes(ui.filter) && !inFolder(conn, ui.filter)) return false;
+    if (!q) return true;
+    return [conn.name, conn.host, conn.folder, ...conn.tags].some(t => t.toLowerCase().includes(q));
+  });
+  if (ui.filter === 'recent') list = list.sort((a, b) => b.last - a.last).slice(0, 8);
+  return list;
+}
+function folderColor(path) {
+  const own = folders[path];
+  if (own) return `var(--c-${own.color})`;
+  const parent = path.split('/').slice(0, -1).join('/');
+  return parent ? folderColor(parent) : 'var(--text-weak)';
+}
+function ago(t) {
+  if (!t) return 'nunca aberta';
+  const m = Math.round((NOW - t) / 60e3);
+  if (m < 60) return `há ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `há ${h} h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'ontem' : `há ${d} dias`;
+}
+
+/* Sidebar */
+function renderNav() {
+  const count = f => connections.filter(f).length;
+  const items = [
+    ['all', 'layers', 'Todas as conexões', connections.length, false],
+    ['fav', 'star', 'Favoritas', count(x => x.fav), true],
+    ['recent', 'clock', 'Recentes', count(x => x.last), true],
+  ];
+  document.getElementById('nav').innerHTML = items.map(([id, ic, label, n, isNew]) =>
+    `<button class="nav-item ${ui.view !== 'session' && ui.filter === id ? 'on' : ''}" ${isNew ? 'data-new' : ''} title="${label}" onclick="setFilter('${id}')">
+       ${icon(ic)}<span>${label}</span><span class="count">${n}</span></button>`).join('')
+    + `<button class="nav-item ${ui.view === 'grid' ? 'on' : ''}" title="Grade de miniaturas" onclick="openGrid()">${icon('grid')}<span>Grade</span><span class="count">${connections.filter(x => x.services.vnc).length}</span></button>`;
+}
+function renderTree() {
+  const paths = Object.keys(folders).sort();
+  const html = [];
+  for (const path of paths) {
+    const parts = path.split('/');
+    const parent = parts.slice(0, -1).join('/');
+    if (parent && !isOpenChain(parent)) continue;
+    const hasChildren = paths.some(p => p.startsWith(path + '/'));
+    const n = connections.filter(x => inFolder(x, path)).length;
+    const on = ui.view !== 'session' && ui.filter === path;
+    html.push(`<div class="folder-row ${on ? 'on' : ''}" style="padding-left:${(parts.length - 1) * 14}px"
+        onclick="setFilter('${esc(path)}')" oncontextmenu="folderMenu(event,'${esc(path)}')">
+      <span class="chev" onclick="event.stopPropagation();toggleFolder('${esc(path)}')">${hasChildren ? icon(folders[path].open ? 'down' : 'right', 's') : ''}</span>
+      <span class="swatch" data-new style="background:${folderColor(path)}"></span>
+      <span>${esc(parts[parts.length - 1])}</span><span class="count">${n}</span></div>`);
+  }
+  document.getElementById('tree').innerHTML = html.join('');
+}
+function isOpenChain(path) {
+  const parts = path.split('/');
+  for (let i = 1; i <= parts.length; i++) {
+    const p = parts.slice(0, i).join('/');
+    if (folders[p] && !folders[p].open) return false;
+  }
+  return true;
+}
+function toggleFolder(path) { folders[path].open = !folders[path].open; renderTree(); }
+function toggleSidebar() { ui.sidebar = !ui.sidebar; document.getElementById('app').classList.toggle('collapsed', !ui.sidebar); }
+function setFilter(f) { ui.filter = f; ui.view = 'catalog'; ui.active = null; render(); }
+
+/* Abas */
+function renderTabs() {
+  const home = `<div class="tab ${ui.view !== 'session' ? 'on' : ''}" onclick="goHome()">${icon('home', 's')}<span class="title">Catálogo</span></div>`;
+  const tabs = ui.sessions.map(s => {
+    const dot = s.state === 'connecting' ? 'warn pulse' : s.state === 'reconnecting' ? 'warn pulse' : 'ok';
+    return `<div class="tab ${ui.view === 'session' && ui.active === s.id ? 'on' : ''}" data-new onclick="activate(${s.id})" onauxclick="if(event.button===1)closeSession(${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)}">
+      <span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span>
+      <button class="close" title="Desconectar" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button></div>`;
+  }).join('');
+  const add = ui.sessions.length ? `<button class="btn ghost sm icon tab-add" title="Nova sessão: volta ao catálogo" onclick="goHome()">${icon('plus', 's')}</button>` : '';
+  document.getElementById('tabs').innerHTML = home + tabs + add;
+}
+function goHome() { ui.view = ui.view === 'grid' ? 'grid' : 'catalog'; ui.active = null; render(); }
+
+/* Catálogo */
+function renderCatalog() {
+  const list = visibleConnections();
+  const title = { all: 'Todas as conexões', fav: 'Favoritas', recent: 'Recentes' }[ui.filter];
+  const crumb = title ? esc(title) : ui.filter.split('/').map(esc).join(` <span class="weak">/</span> `);
+  const swatch = title ? '' : `<span class="dot" style="background:${folderColor(ui.filter)}"></span>`;
+  const view = document.getElementById('view');
+  view.innerHTML = `
+    <div class="toolbar">
+      <div class="search" style="width:340px">${icon('search')}<input class="field" id="q" placeholder="Buscar por nome, host, pasta ou tag" value="${esc(ui.query)}" oninput="ui.query=this.value;renderCatalogBody()"></div>
+      <kbd title="Foco na busca">Ctrl+K</kbd>
+      <span class="sp"></span>
+      <form class="quick" data-new onsubmit="event.preventDefault();quickConnect(this.h.value)">
+        ${icon('zap', 's')}<input name="h" placeholder="usuario@host ou host:porta" title="Conexão rápida: nada do que for digitado aqui é salvo">
+        <button class="btn primary sm" type="submit">Conectar</button>
+      </form>
+      <button class="btn primary" onclick="openEditor()">${icon('plus', 's')} Nova conexão</button>
+      <button class="btn icon" title="Arquivo: importar ou exportar o catálogo" onclick="fileMenu(event)">${icon('more')}</button>
+    </div>
+    <div class="subbar">
+      <div class="crumb">${swatch}${crumb}<span class="weak mono" id="shown"></span></div>
+      <span style="flex:1"></span>
+      <div class="seg" data-new>
+        <button class="${ui.layout === 'list' ? 'on' : ''}" onclick="ui.layout='list';renderCatalog()">${icon('list', 's')} Lista</button>
+        <button class="${ui.layout === 'cards' ? 'on' : ''}" onclick="ui.layout='cards';renderCatalog()">${icon('grid', 's')} Cartões</button>
+      </div>
+      <button class="btn" onclick="openGrid()" title="Miniaturas ao vivo das conexões VNC listadas">${icon('monitor', 's')} Grade</button>
+    </div>
+    <div class="content" id="catalog-body"></div>`;
+  renderCatalogBody();
+}
+function renderCatalogBody() {
+  const list = visibleConnections();
+  const body = document.getElementById('catalog-body');
+  document.getElementById('shown').textContent = `  ${list.length} de ${connections.length}`;
+  if (!list.length) {
+    body.innerHTML = `<div class="empty"><b>Nada encontrado.</b>Mude a busca ou escolha outra pasta.<br><br><button class="btn" onclick="ui.query='';setFilter('all')">Limpar a busca</button></div>`;
+    return;
+  }
+  const groups = {};
+  if (ui.filter === 'recent') groups[''] = list;
+  else for (const conn of list) (groups[conn.folder] ||= []).push(conn);
+  body.innerHTML = Object.entries(groups).map(([folder, items]) => {
+    const head = folder ? `<div class="group-title"><span class="dot" style="background:${folderColor(folder)}"></span>${esc(folder)}<span class="weak">${items.length}</span><span class="line"></span></div>` : '';
+    const inner = ui.layout === 'list' ? `<div class="rows">${items.map(rowHtml).join('')}</div>` : `<div class="cards">${items.map(cardHtml).join('')}</div>`;
+    return head + inner;
+  }).join('');
+}
+function svcBadges(conn) {
+  return ['sftp', 'vnc', 'ssh'].map(s => `<span class="badge ${s} ${conn.services[s] ? '' : 'off'}">${s.toUpperCase()}</span>`).join('');
+}
+function openSessionOf(conn) { return ui.sessions.find(s => s.conn.id === conn.id); }
+function rowHtml(conn) {
+  const open = openSessionOf(conn);
+  return `<div class="row ${ui.selected === conn.id ? 'sel' : ''}" onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')">
+    <button class="star ${conn.fav ? 'on' : ''}" data-new title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
+    <span class="lead" data-new style="background:${folderColor(conn.folder)}"></span>
+    <div style="min-width:0">
+      <div class="title"><b>${esc(conn.name)}</b><span class="mono">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span>${open ? '<span class="chip" data-new><span class="dot ok"></span>aberta</span>' : ''}</div>
+      <div class="meta">${ui.filter === conn.folder ? '' : `<span>${esc(conn.folder)}</span>`}${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>
+    </div>
+    <div class="svcs">${svcBadges(conn)}</div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="when" data-new>${ago(conn.last)}</span>
+      <button class="btn sm open-btn ${open ? '' : 'primary'}" onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button>
+    </div>
+  </div>`;
+}
+function cardHtml(conn) {
+  const open = openSessionOf(conn);
+  return `<div class="card ${ui.selected === conn.id ? 'sel' : ''}" data-new onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')">
+    <span class="band" style="background:${folderColor(conn.folder)}"></span>
+    <div class="top">
+      <div style="min-width:0"><b>${esc(conn.name)}</b><span class="mono">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span></div>
+      <button class="star ${conn.fav ? 'on' : ''}" title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
+    </div>
+    <div class="tags">${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>
+    <div class="svcs" style="display:flex;gap:4px">${svcBadges(conn)}</div>
+    <div class="foot">
+      <span class="weak" style="font-size:11px">${open ? '<span class="dot ok"></span> sessão aberta' : ago(conn.last)}</span>
+      <span class="sp"></span>
+      <button class="btn sm ${open ? '' : 'primary'}" onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button>
+    </div>
+  </div>`;
+}
+function select(id) { ui.selected = id; renderCatalogBody(); }
+function toggleFav(id) {
+  const conn = connections.find(x => x.id === id);
+  conn.fav = !conn.fav;
+  renderNav();
+  if (ui.view === 'catalog') renderCatalogBody();
+}
+
+/* Grade */
+function openGrid() { ui.view = 'grid'; ui.active = null; render(); }
+function renderGrid() {
+  const list = visibleConnections().filter(x => x.services.vnc);
+  const view = document.getElementById('view');
+  view.innerHTML = `
+    <div class="toolbar">
+      <button class="btn" onclick="ui.view='catalog';render()">← Voltar</button>
+      <div class="crumb" style="margin-left:6px">Grade <span class="weak">${list.length} conexões VNC · clique numa miniatura para abrir a sessão</span></div>
+      <span class="sp"></span>
+      <label class="weak" style="font-size:12px">Taxa</label>
+      <select class="field" onchange="ui.gridRate=this.value">
+        ${[['0.2', '1 quadro a cada 5 s'], ['1', '1 quadro/s'], ['5', '5 quadros/s']].map(([v, l]) => `<option value="${v}" ${ui.gridRate === v ? 'selected' : ''}>${l}</option>`).join('')}
+      </select>
+      <label class="weak" style="font-size:12px">Qualidade</label>
+      <select class="field" onchange="ui.gridQuality=this.value">
+        ${['mínima', 'baixa', 'média', 'alta'].map(q => `<option ${ui.gridQuality === q ? 'selected' : ''}>${q}</option>`).join('')}
+      </select>
+    </div>
+    <div class="content">${list.length ? `<div class="tiles" id="tiles">${list.map(tileHtml).join('')}</div>` : '<div class="empty"><b>Nenhuma conexão com VNC na lista atual do catálogo.</b></div>'}</div>`;
+  fitTiles();
+}
+function tileHtml(conn, i) {
+  const state = conn.id === 'pdv502' ? '<div class="veil">Reconectando, tentativa 3…</div>' : conn.id === 'q204' ? '<div class="veil">Sem resposta: tempo esgotado ao conectar em 192.0.2.62:5900<br><br><button class="btn sm">Tentar de novo</button></div>' : '';
+  return `<div class="tile" onclick="openConnection('${conn.id}')">
+    <div class="thumb">${screenHtml(conn)}${state}</div>
+    <div class="label"><span class="dot ${state ? (conn.id === 'q204' ? 'err' : 'warn pulse') : 'ok'}"></span><b>${esc(conn.name)}</b><span class="mono">${esc(conn.host)}</span></div>
+  </div>`;
+}
+function fitTiles() {
+  document.querySelectorAll('.tile .thumb').forEach(t => {
+    const s = t.querySelector('.screen');
+    if (s) s.style.transform = `scale(${t.clientWidth / 800})`;
+  });
+}
+
+/* Telas remotas simuladas */
+function screenHtml(conn) {
+  const kind = screenKind(conn);
+  if (kind === 'kiosk') return `<div class="screen kiosk"><div class="big">Consulte o preço</div><div class="scan">Passe o código de barras</div><div style="font-size:18px;opacity:.8">${esc(conn.name)}</div></div>`;
+  if (kind === 'desk') return `<div class="screen desk">
+      <div class="win" style="left:40px;top:40px;width:470px;height:300px"><div class="wt">suporte@${esc(conn.id)}: ~</div><pre>$ systemctl status nginx
+● nginx.service - A high performance web server
+   Active: active (running) since sáb 2026-11-28
+$ df -h /srv
+Filesystem  Size  Used Avail Use% Mounted on
+/dev/sdb1   1,8T  1,1T  640G  64% /srv</pre></div>
+      <div class="win" style="left:330px;top:250px;width:420px;height:250px"><div class="wt">Monitor do sistema</div><pre style="background:#fff;color:#222">CPU   ▇▇▇▃▂▂▃▅▃▂  23%
+Mem   ▇▇▇▇▇▅▅▅▅▅  5,2/16 GiB
+Rede  ▂▃▂▂▅▇▃▂▂▂  1,4 MB/s</pre></div>
+      <div class="panel"><b>Aplicativos</b><span style="flex:1"></span><span>08:14</span></div></div>`;
+  const num = conn.name.replace(/\D/g, '');
+  return `<div class="screen pos">
+    <div class="ph"><b>Caixa ${num}</b><span>Operador: Maria S.</span><span class="sp"></span><span>29/11/2026 08:14</span></div>
+    <div class="body">
+      <table><tr><th>#</th><th>Item</th><th class="n">Qtd</th><th class="n">Total</th></tr>
+        <tr><td>1</td><td>Arroz tipo 1 5 kg</td><td class="n">1</td><td class="n">27,90</td></tr>
+        <tr><td>2</td><td>Feijão carioca 1 kg</td><td class="n">2</td><td class="n">15,98</td></tr>
+        <tr><td>3</td><td>Café torrado 500 g</td><td class="n">1</td><td class="n">18,49</td></tr>
+        <tr><td>4</td><td>Leite integral 1 L</td><td class="n">6</td><td class="n">32,94</td></tr>
+        <tr><td>5</td><td>Banana prata kg</td><td class="n">1,235</td><td class="n">8,63</td></tr>
+        <tr><td>6</td><td>Detergente 500 ml</td><td class="n">3</td><td class="n">7,47</td></tr>
+      </table>
+      <div class="side">
+        <div class="box"><small>Último item</small><b style="font-size:18px">Detergente 500 ml</b><br><small>3 × 2,49</small></div>
+        <div class="box"><small>Itens</small><big>14</big></div>
+        <div class="box"><small>Cliente</small>CPF não informado</div>
+      </div>
+    </div>
+    <div class="pf"><div class="keys"><span>F2 Cliente</span><span>F4 Desconto</span><span>F8 Cancelar</span><span>F10 Pagamento</span></div><div><small>TOTAL R$</small> <big>111,41</big></div></div>
+  </div>`;
+}
+
+/* Sessões */
+function parseQuick(text) {
+  text = text.trim();
+  if (!text) return null;
+  const m = text.match(/^(?:([^@\s]+)@)?([^:\s]+)(?::(\d+))?$/);
+  if (!m) return null;
+  return { user: m[1] || '', host: m[2], port: m[3] ? +m[3] : null };
+}
+function quickConnect(text) {
+  const t = parseQuick(text);
+  if (!t) return toast('Informe usuario@host, host ou host:porta.', 'warn');
+  const known = connections.find(x => x.host === t.host || x.name.toLowerCase() === t.host.toLowerCase());
+  if (known) return openConnection(known.id);
+  const vnc = t.port && t.port >= 5900 && t.port < 6000;
+  const conn = { id: 'q' + Date.now(), name: t.host, host: t.host, folder: '', tags: [], fav: false, last: null,
+    user: t.user || 'root', services: { sftp: !vnc, vnc, ssh: !vnc }, vncPort: t.port || 5900, sshPort: vnc ? 22 : (t.port || 22), tunnel: false, quick: true };
+  startSession(conn);
+}
+function openConnection(id) {
+  const conn = connections.find(x => x.id === id);
+  const open = openSessionOf(conn);
+  if (open) return activate(open.id);
+  if (conn.services.ssh && !ui.knownHosts.has(conn.host)) return hostKeyPrompt(conn);
+  startSession(conn);
+}
+function startSession(conn) {
+  const s = { id: nextSession++, conn, state: 'connecting',
+    min: { sftp: !conn.services.sftp, vnc: !conn.services.vnc, ssh: !conn.services.ssh },
+    widths: { sftp: 300, ssh: 440 }, scale: 'fit', monitor: 'all', grab: false,
+    term: { tabs: [{ n: 1, lines: initialTerm(conn) }], active: 1, next: 2, find: false },
+    sftp: { path: conn.user === 'root' ? '/root' : `/home/${conn.user || 'pdv'}`, sel: null, hidden: false, follow: false,
+      open: new Set(['/', '/home', `/home/${conn.user || 'pdv'}`, '/var', '/var/log']) } };
+  ui.sessions.push(s);
+  conn.last = Date.now();
+  activate(s.id);
+  setTimeout(() => { s.state = 'connected'; if (ui.active === s.id) render(); else renderTabs(); toast(`Conectado a ${conn.name}.`, 'ok'); }, 700);
+}
+function activate(id) { ui.active = id; ui.view = 'session'; render(); }
+function closeSession(id) {
+  const i = ui.sessions.findIndex(s => s.id === id);
+  if (i < 0) return;
+  ui.sessions.splice(i, 1);
+  if (ui.active === id) {
+    const next = ui.sessions[Math.min(i, ui.sessions.length - 1)];
+    if (next) ui.active = next.id; else { ui.active = null; ui.view = 'catalog'; }
+  }
+  render();
+}
+function current() { return ui.sessions.find(s => s.id === ui.active); }
+
+function renderSession() {
+  const s = current();
+  const conn = s.conn;
+  const view = document.getElementById('view');
+  const via = conn.services.vnc ? (conn.tunnel ? `VNC ${esc(conn.host)}:${conn.vncPort} pelo túnel SSH` : `VNC direto em ${esc(conn.host)}:${conn.vncPort}`) : '';
+  const folderChip = conn.folder ? `<span class="chip folder" style="background:color-mix(in srgb, ${folderColor(conn.folder)} 16%, transparent);color:var(--text-strong)"><span class="dot" style="background:${folderColor(conn.folder)}"></span>${esc(conn.folder)}</span>` : '<span class="chip">conexão rápida, não salva</span>';
+  const colBtn = (k, label, ic) => `<button data-col="${k}" class="${s.min[k] ? '' : 'on'}" ${conn.services[k] ? '' : 'disabled title="Serviço não marcado nesta conexão"'} onclick="toggleCol('${k}')">${icon(ic, 's')} ${label}</button>`;
+  view.innerHTML = `
+    <div class="session-head">
+      <div class="host"><span class="dot ${s.state === 'connected' ? 'ok' : 'warn pulse'}"></span><b>${esc(conn.name)}</b><span class="mono weak">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span></div>
+      ${folderChip}
+      ${via ? `<span class="chip" title="${via}">${icon(conn.tunnel ? 'lock' : 'monitor', 's')} ${conn.tunnel ? 'túnel SSH' : 'VNC direto'}</span>` : ''}
+      <span class="sp"></span>
+      <div class="colsw">${colBtn('sftp', 'SFTP', 'folder')}${colBtn('vnc', 'VNC', 'monitor')}${colBtn('ssh', 'SSH', 'terminal')}</div>
+      <button class="btn icon" title="Configurações" onclick="openSettings()">${icon('settings', 's')}</button>
+      <button class="btn danger" onclick="closeSession(${s.id})">${icon('power', 's')} Desconectar</button>
+    </div>
+    ${conn.id === 'fs01' && s.state === 'connected' && s.showLost ? `<div class="banner warn">${icon('alert', 's')} Conexão perdida (conexão recusada). Reconectando, tentativa 2…</div>` : ''}
+    <div class="columns" id="columns"></div>
+    ${s.state === 'connecting' ? `<div class="connecting"><div class="box"><div class="spinner"></div><div class="strong" style="font-size:16px">Conectando a ${esc(conn.name)}…</div><div class="weak" style="margin-top:4px">${esc(conn.host)}${via ? ' · ' + via : ''}</div><br><button class="btn" onclick="closeSession(${s.id})">Cancelar</button></div></div>` : ''}`;
+  renderColumns();
+}
+function renderColumns() {
+  const s = current();
+  const cols = document.getElementById('columns');
+  const parts = [];
+  const minStrip = (k, label) => `<div class="col min" title="Mostrar ${label}" onclick="toggleCol('${k}')">${icon('right', 's')}<span class="vtitle">${label}</span></div>`;
+  const visible = ['sftp', 'vnc', 'ssh'].filter(k => s.conn.services[k] && !s.min[k]);
+  if (s.conn.services.sftp) parts.push(s.min.sftp ? minStrip('sftp', 'SFTP') : sftpCol(s, visible));
+  if (s.conn.services.sftp && !s.min.sftp && visible.length > 1) parts.push(`<div class="splitter" onmousedown="drag(event,'sftp')"></div>`);
+  if (s.conn.services.vnc) parts.push(s.min.vnc ? minStrip('vnc', 'VNC') : vncCol(s));
+  if (s.conn.services.ssh && !s.min.ssh && visible.length > 1) parts.push(`<div class="splitter" onmousedown="drag(event,'ssh')"></div>`);
+  if (s.conn.services.ssh) parts.push(s.min.ssh ? minStrip('ssh', 'SSH') : sshCol(s, visible));
+  if (!visible.length) parts.push(`<div class="col grow"><div class="empty"><b>Todas as colunas estão minimizadas.</b>Clique numa faixa para mostrar a coluna.</div></div>`);
+  cols.innerHTML = parts.join('');
+  if (!s.min.vnc && s.conn.services.vnc) fitScreen();
+  const term = document.querySelector('.term');
+  if (term) term.scrollTop = term.scrollHeight;
+}
+function toggleCol(k) { const s = current(); s.min[k] = !s.min[k]; renderSession(); }
+function colHead(title, ic, k, extra = '') {
+  return `<div class="col-head"><span class="t">${icon(ic, 's')}${title}</span><span class="sp"></span>${extra}<button class="btn ghost sm icon" title="Minimizar a coluna" onclick="toggleCol('${k}')">${icon('minus', 's')}</button></div>`;
+}
+
+/* Coluna SFTP */
+const FS = {
+  '/': ['etc/', 'home/', 'opt/', 'var/'],
+  '/etc': ['hosts', 'hostname', 'os-release'],
+  '/home': ['pdv/', 'suporte/'],
+  '/home/pdv': ['.bashrc', '.profile', 'caixa/', 'logs/', 'backup_2026-11-28.tar.gz'],
+  '/home/pdv/caixa': ['caixa.ini', 'perifericos.ini', 'versao.txt'],
+  '/home/pdv/logs': ['app.log', 'app.log.1', 'tef.log'],
+  '/home/suporte': ['.bashrc', 'scripts/'],
+  '/home/suporte/scripts': ['coleta.sh'],
+  '/opt': ['caixa/'],
+  '/opt/caixa': ['bin/', 'lib/'],
+  '/opt/caixa/bin': [], '/opt/caixa/lib': [],
+  '/var': ['log/', 'tmp/'],
+  '/var/log': ['syslog', 'auth.log', 'Xorg.0.log', 'caixa/'],
+  '/var/log/caixa': ['app.log', 'fiscal.log'], '/var/tmp': [],
+  '/root': [],
+};
+const SIZES = { 'app.log': '2,4 MB', 'app.log.1': '10 MB', 'tef.log': '640 KB', 'backup_2026-11-28.tar.gz': '1,2 GB', 'syslog': '18 MB', 'auth.log': '96 KB', 'Xorg.0.log': '41 KB', 'fiscal.log': '3,1 MB' };
+let jobs = [
+  { dir: 'down', name: 'backup_2026-11-28.tar.gz', total: 1229, done: 512, from: 340, state: 'run' },
+  { dir: 'up', name: 'perifericos.ini', total: 0.004, done: 0.004, state: 'done' },
+  { dir: 'down', name: 'tef.log', total: 0.64, done: 0.2, state: 'fail', err: 'conexão perdida' },
+];
+function sftpCol(s, visible) {
+  const grow = visible.length === 1 || (s.min.vnc && s.min.ssh);
+  const tree = renderFsNode(s, '/', 0);
+  return `<div class="col ${grow ? 'grow' : 'side'}" style="${grow ? '' : `width:${s.widths.sftp}px`}">
+    ${colHead('SFTP', 'folder', 'sftp')}
+    <div class="col-tools">
+      <button class="btn sm icon" title="Pasta acima">${icon('up', 's')}</button>
+      <button class="btn sm icon" title="Atualizar" onclick="toast('Lista atualizada.','ok')">${icon('refresh', 's')}</button>
+      <button class="btn sm" title="Criar pasta">+ pasta</button>
+      <button class="btn sm" title="Enviar arquivo ou pasta do computador">${icon('upload', 's')} enviar</button>
+      <span class="sp"></span>
+      <button class="btn sm icon ${s.sftp.hidden ? 'on' : ''}" title="Mostrar arquivos ocultos" onclick="current().sftp.hidden=!current().sftp.hidden;renderColumns()">${icon('eye', 's')}</button>
+      <button class="btn sm icon ${s.sftp.follow ? 'on' : ''}" title="Seguir a pasta do terminal (OSC 7)" onclick="current().sftp.follow=!current().sftp.follow;renderColumns()">${icon('link', 's')}</button>
+    </div>
+    <div class="path"><input class="field" value="${esc(s.sftp.path)}" spellcheck="false"></div>
+    <div class="ftree">${tree}</div>
+    <div class="transfers">
+      <div class="col-head" style="height:30px"><span class="t">${icon('download', 's')}Transferências</span><span class="sp"></span><button class="btn ghost sm" onclick="jobs=jobs.filter(j=>j.state!=='done');renderColumns()">limpar</button></div>
+      <div class="list">${jobs.length ? jobs.map(jobHtml).join('') : '<div class="weak" style="font-size:11px;padding:6px 0">Arraste arquivos do computador para a árvore, ou use Baixar no menu de um item.</div>'}</div>
+    </div>
+  </div>`;
+}
+function renderFsNode(s, path, depth) {
+  const entries = (FS[path] || []).filter(n => s.sftp.hidden || !n.startsWith('.'));
+  return entries.map(name => {
+    const isDir = name.endsWith('/');
+    const clean = name.replace(/\/$/, '');
+    const full = (path === '/' ? '' : path) + '/' + clean;
+    const open = isDir && s.sftp.open.has(full);
+    const row = `<div class="fnode ${isDir ? 'dir' : ''} ${s.sftp.sel === full ? 'sel' : ''}" style="padding-left:${8 + depth * 14}px"
+        onclick="fsClick('${esc(full)}',${isDir})" ondblclick="${isDir ? '' : `toast('Abrindo ${esc(clean)} no editor local. Salvar reenvia ao servidor.','info')`}" oncontextmenu="fsMenu(event,'${esc(full)}',${isDir})">
+      <span class="chev">${isDir ? icon(open ? 'down' : 'right', 's') : ''}</span><span class="ico">${icon(isDir ? 'folder' : 'file', 's')}</span>
+      <span>${esc(clean)}</span><span class="sz">${isDir ? '' : SIZES[clean] || '1 KB'}</span></div>`;
+    return row + (open ? renderFsNode(s, full, depth + 1) : '');
+  }).join('');
+}
+function fsClick(path, isDir) {
+  const s = current();
+  s.sftp.sel = path;
+  if (isDir) { s.sftp.open.has(path) ? s.sftp.open.delete(path) : s.sftp.open.add(path); s.sftp.path = path; }
+  renderColumns();
+}
+function jobHtml(j) {
+  const pct = Math.min(100, Math.round(j.done / j.total * 100));
+  const mb = v => v >= 1 ? `${v.toFixed(0)} MB` : `${Math.round(v * 1000)} KB`;
+  const l2 = j.state === 'done' ? `concluído, ${mb(j.total)}` : j.state === 'fail' ? `falhou: ${j.err}` : `${mb(j.done)} de ${mb(j.total)}${j.from ? `, retomado de ${mb(j.from)}` : ''}`;
+  const act = j.state === 'run' ? '<button class="btn ghost sm">cancelar</button>' : j.state === 'fail' ? '<button class="btn ghost sm">repetir</button>' : '';
+  return `<div class="job ${j.state}"><div class="l1">${icon(j.dir === 'down' ? 'download' : 'upload', 's')}<span>${esc(j.name)}</span><span class="sp"></span>${act}</div>
+    <div class="bar"><i style="width:${pct}%"></i></div><div class="l2">${l2}</div></div>`;
+}
+
+/* Coluna VNC */
+function vncCol(s) {
+  const monitors = s.conn.id === 'mon01'
+    ? `<select class="field" style="height:24px;font-size:11px" onchange="current().monitor=this.value;fitScreen()"><option value="all">Todos os 2 monitores</option><option value="1">Monitor 1 (1600×900)</option><option value="2">Monitor 2 (1600×900)</option></select>` : '';
+  return `<div class="col grow">
+    ${colHead('VNC', 'monitor', 'vnc', `<span class="weak mono" style="font-size:11px">800×600 · Tight</span>`)}
+    <div class="col-tools">
+      <div class="seg"><button class="${s.scale === 'fit' ? 'on' : ''}" onclick="setScale('fit')">Ajustar</button><button class="${s.scale === 'one' ? 'on' : ''}" onclick="setScale('one')">1:1</button></div>
+      ${monitors}
+      <span class="sp"></span>
+      <button class="btn sm" title="Enviar Ctrl+Alt+Del" onclick="toast('Ctrl+Alt+Del enviado.','info')">${icon('keyboard', 's')} Ctrl+Alt+Del</button>
+      <button class="btn sm icon" title="Área de transferência sincronizada" onclick="toast('Área de transferência enviada ao servidor.','ok')">${icon('clipboard', 's')}</button>
+      <button class="btn sm icon" title="Tela cheia" data-new onclick="fullVnc()">${icon('maximize', 's')}</button>
+    </div>
+    <div class="viewport ${s.scale === 'one' ? 'one' : ''} ${s.grab ? 'grab' : ''}" id="viewport" onclick="grab(true)">
+      <div class="frame" id="frame">${screenHtml(s.conn)}</div>
+      ${s.grab ? '<div class="grabhint">captura total · <kbd>F8</kbd> libera o teclado</div>' : ''}
+    </div>
+  </div>`;
+}
+function setScale(v) { current().scale = v; renderColumns(); }
+function fitScreen() {
+  const s = current(), vp = document.getElementById('viewport'), frame = document.getElementById('frame');
+  if (!vp || !frame) return;
+  const scr = frame.querySelector('.screen');
+  let k = 1;
+  if (s.scale === 'fit') k = Math.min((vp.clientWidth - 16) / 800, (vp.clientHeight - 16) / 600);
+  frame.style.width = 800 * k + 'px'; frame.style.height = 600 * k + 'px';
+  scr.style.transform = `scale(${k})`;
+}
+function grab(on) { const s = current(); if (!s || s.grab === on) return; s.grab = on; renderColumns(); }
+function fullVnc() { const s = current(); s.min = { sftp: true, vnc: false, ssh: true }; renderSession(); toast('Só a coluna VNC visível. As outras ficam minimizadas.', 'info'); }
+
+/* Coluna SSH */
+function initialTerm(conn) {
+  const p = `<span class="p">${esc(conn.user || 'root')}@${esc(conn.id)}</span>:<span class="d">~</span>$ `;
+  return [
+    `Last login: Sun Nov 29 08:12:03 2026 from <span class="lnk" title="Ctrl+clique oferece conexão rápida a 192.0.2.50">192.0.2.50</span>`,
+    `${p}uptime`,
+    ` 08:14:22 up 3 days,  2:41,  1 user,  load average: 0.12, 0.09, 0.05`,
+    `${p}tail -n 4 /var/log/caixa/app.log`,
+    `2026-11-29 08:13:58 INFO  venda 48213 finalizada`,
+    `2026-11-29 08:14:01 <span class="w">WARN</span>  balança sem resposta em /dev/ttyS1`,
+    `2026-11-29 08:14:05 INFO  balança reconectada`,
+    `2026-11-29 08:14:09 <span class="e">ERROR</span> servidor <span class="lnk" title="Ctrl+clique oferece conexão rápida a 192.0.2.10">192.0.2.10</span> recusou a carga, tentando de novo`,
+  ];
+}
+function sshCol(s, visible) {
+  const isGrow = !s.conn.services.vnc || s.min.vnc;
+  const t = s.term.tabs.find(x => x.n === s.term.active) || s.term.tabs[0];
+  const p = `<span class="p">${esc(s.conn.user || 'root')}@${esc(s.conn.id)}</span>:<span class="d">~</span>$ `;
+  return `<div class="col ${isGrow ? 'grow' : 'side'}" style="${isGrow ? '' : `width:${s.widths.ssh}px`}">
+    ${colHead('SSH', 'terminal', 'ssh', `<button class="btn ghost sm" title="Gravar a saída desta aba em arquivo de texto">${icon('log', 's')} log</button><button class="btn ghost sm" title="Buscar no histórico (Ctrl+Shift+F)" onclick="current().term.find=!current().term.find;renderColumns()">${icon('search', 's')} buscar</button>`)}
+    <div class="ttabs">
+      ${s.term.tabs.map(x => `<div class="ttab ${x.n === s.term.active ? 'on' : ''}" onclick="current().term.active=${x.n};renderColumns()">Terminal ${x.n}<button class="close" title="Fechar a aba" onclick="event.stopPropagation();closeTerm(${x.n})">${icon('x', 's')}</button></div>`).join('')}
+      <button class="btn ghost sm icon" title="Nova aba na mesma conexão" onclick="newTerm()">${icon('plus', 's')}</button>
+    </div>
+    ${s.term.find ? `<div class="findbar"><input class="field" placeholder="Buscar no histórico" autofocus><button class="btn sm">Anterior</button><button class="btn sm">Próxima</button><button class="btn ghost sm icon" onclick="current().term.find=false;renderColumns()">${icon('x', 's')}</button></div>` : ''}
+    ${t ? `<div class="term" onclick="grab(false);this.querySelector('input')?.focus()">${t.lines.join('\n')}\n${p}<input spellcheck="false" autocomplete="off" onkeydown="termKey(event)"></div>`
+        : '<div class="empty" style="flex:1">Nenhuma aba aberta. Use + para abrir um terminal.</div>'}
+  </div>`;
+}
+function newTerm() { const s = current(); const n = s.term.next++; s.term.tabs.push({ n, lines: [] }); s.term.active = n; renderColumns(); }
+function closeTerm(n) { const s = current(); s.term.tabs = s.term.tabs.filter(x => x.n !== n); s.term.active = s.term.tabs[0]?.n; renderColumns(); }
+function termKey(e) {
+  if (e.key !== 'Enter') return;
+  const s = current(), t = s.term.tabs.find(x => x.n === s.term.active);
+  const cmd = e.target.value;
+  const p = `<span class="p">${esc(s.conn.user || 'root')}@${esc(s.conn.id)}</span>:<span class="d">~</span>$ `;
+  if (cmd.trim() === 'clear') t.lines = [];
+  else {
+    t.lines.push(p + esc(cmd));
+    const out = {
+      'df -h': 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        58G   21G   35G  38% /',
+      'free -m': '               total        used        free      shared  buff/cache   available\nMem:            3843        1211         902          88        1729        2339',
+      'ls': '<span class="d">caixa</span>  <span class="d">logs</span>  backup_2026-11-28.tar.gz',
+      'whoami': esc(s.conn.user || 'root'),
+    }[cmd.trim()];
+    if (cmd.trim()) t.lines.push(out ?? `(saída de ${esc(cmd.trim())} no servidor)`);
+  }
+  renderColumns();
+  document.querySelector('.term input')?.focus();
+}
+
+/* Redimensionar colunas */
+function drag(e, k) {
+  const s = current(), start = e.clientX, w0 = s.widths[k], sp = e.target;
+  sp.classList.add('drag');
+  const move = ev => {
+    const dx = ev.clientX - start;
+    s.widths[k] = Math.max(220, Math.min(720, k === 'sftp' ? w0 + dx : w0 - dx));
+    const col = k === 'sftp' ? sp.previousElementSibling : sp.nextElementSibling;
+    col.style.width = s.widths[k] + 'px';
+    fitScreen();
+  };
+  const up = () => { sp.classList.remove('drag'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); };
+  addEventListener('mousemove', move); addEventListener('mouseup', up);
+  e.preventDefault();
+}
+
+/* Menus de contexto */
+function showMenu(e, html) {
+  e.preventDefault(); e.stopPropagation();
+  closeMenu();
+  const m = document.createElement('div');
+  m.className = 'menu'; m.id = 'menu'; m.innerHTML = html;
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + 'px';
+  m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + 'px';
+}
+function closeMenu() { document.getElementById('menu')?.remove(); }
+addEventListener('click', closeMenu);
+function rowMenu(e, id) {
+  ui.selected = id; renderCatalogBody();
+  const conn = connections.find(x => x.id === id);
+  const others = Object.keys(folders).filter(f => f !== conn.folder).sort();
+  showMenu(e, `
+    <button onclick="openConnection('${id}')">${icon('right', 's')} Abrir</button>
+    <button onclick="openEditor('${id}')">${icon('edit', 's')} Editar…</button>
+    <button onclick="duplicate('${id}')">${icon('copy', 's')} Duplicar</button>
+    <button onclick="toggleFav('${id}')">${icon('star', 's')} ${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}</button>
+    <hr><div class="mh">Mover para pasta</div>
+    ${others.map(f => `<button onclick="moveTo('${id}','${esc(f)}')"><span class="dot" style="background:${folderColor(f)}"></span> ${esc(f)}</button>`).join('')}
+    <hr><button class="danger" onclick="confirmDelete('${id}')">${icon('trash', 's')} Excluir…</button>`);
+}
+function folderMenu(e, path) {
+  const n = connections.filter(x => inFolder(x, path)).length;
+  showMenu(e, `
+    <div class="mh">${esc(path)}</div>
+    <button onclick="newFolder('${esc(path)}')">${icon('plus', 's')} Nova subpasta</button>
+    <div class="mh" data-new>Cor</div>
+    <div class="swatches">${FOLDER_COLORS.map(cl => `<button class="${folders[path].color === cl ? 'on' : ''}" style="background:var(--c-${cl})" title="${cl}" onclick="folders['${esc(path)}'].color='${cl}';render()"></button>`).join('')}</div>
+    <hr><button class="danger" ${n ? 'disabled title="Mova ou exclua as conexões da pasta antes" style="opacity:.4"' : ''}>${icon('trash', 's')} Excluir pasta</button>`);
+}
+function fsMenu(e, path, isDir) {
+  showMenu(e, `
+    ${isDir ? `<button>${icon('folder', 's')} Abrir como raiz</button><button>${icon('upload', 's')} Enviar para esta pasta…</button><button>${icon('plus', 's')} Nova pasta…</button>`
+            : `<button>${icon('edit', 's')} Abrir no editor local</button><button onclick="toast('Baixando para ~/Downloads.','info')">${icon('download', 's')} Baixar</button>`}
+    <button>${icon('edit', 's')} Renomear…</button>
+    <button>${icon('key', 's')} Permissões e dono…</button>
+    <button onclick="toast('Caminho copiado: ${esc(path)}','ok')">${icon('copy', 's')} Copiar caminho</button>
+    <hr><button class="danger">${icon('trash', 's')} Excluir…</button>`);
+}
+function fileMenu(e) {
+  showMenu(e, `<button onclick="toast('Escolha o arquivo TOML para importar.','info')">${icon('upload', 's')} Importar catálogo…</button>
+    <button onclick="toast('Catálogo exportado. Senhas nunca entram nele.','ok')">${icon('download', 's')} Exportar catálogo…</button>`);
+}
+function moveTo(id, folder) { connections.find(x => x.id === id).folder = folder; render(); toast(`Movida para ${folder}.`, 'ok'); }
+function duplicate(id) {
+  const src = connections.find(x => x.id === id);
+  const copy = { ...src, id: src.id + Date.now(), name: `${src.name} (cópia)`, fav: false, last: null, services: { ...src.services }, tags: [...src.tags] };
+  connections.splice(connections.indexOf(src) + 1, 0, copy);
+  ui.selected = copy.id; render();
+}
+function newFolder(parent) {
+  const name = prompt(parent ? `Nova pasta em ${parent}` : 'Nova pasta');
+  if (!name) return;
+  const path = parent ? `${parent}/${name}` : name;
+  folders[path] = { color: parent ? folders[parent].color : 'indigo', open: true };
+  if (parent) folders[parent].open = true;
+  render();
+}
+
+/* Janelas */
+function modal(html) {
+  document.getElementById('layer').innerHTML = `<div class="veil-modal" onmousedown="if(event.target===this)closeModal()">${html}</div>`;
+  document.querySelector('#layer [autofocus]')?.focus();
+}
+function closeModal() { document.getElementById('layer').innerHTML = ''; }
+function confirmDelete(id) {
+  const conn = connections.find(x => x.id === id);
+  modal(`<div class="dialog" style="width:400px"><div class="dh">${icon('trash')} Excluir conexão</div>
+    <div class="db">Excluir “${esc(conn.name)}”? As senhas dela no cofre do sistema também são apagadas.</div>
+    <div class="df"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" style="background:var(--danger);border-color:var(--danger)" onclick="connections=connections.filter(x=>x.id!=='${id}');closeModal();render()">Excluir</button></div></div>`);
+}
+function hostKeyPrompt(conn) {
+  modal(`<div class="dialog" style="width:460px"><div class="dh">${icon('key')} Chave de host desconhecida</div>
+    <div class="db">
+      <div>Primeira conexão SSH a <b class="mono strong">${esc(conn.host)}:${conn.sshPort}</b>. Chave ssh-ed25519:</div>
+      <div class="fp">SHA256:k3Vq9Xn0b7m2Yc+Jt5hRw1LsPq8eZf4uGd6TaOy2HcE</div>
+      <div class="weak" style="font-size:12px">Confira a impressão digital com quem administra o host antes de confiar.</div>
+    </div>
+    <div class="df"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" onclick="ui.knownHosts.add('${esc(conn.host)}');closeModal();startSession(connections.find(x=>x.id==='${conn.id}'))">Confiar e conectar</button></div></div>`);
+}
+function openEditor(id) {
+  const conn = id ? connections.find(x => x.id === id) : { name: '', host: '', folder: ui.filter.includes('/') || folders[ui.filter] ? ui.filter : '', tags: [], services: { sftp: true, vnc: true, ssh: true }, sshPort: 22, vncPort: 5900, user: '', tunnel: true };
+  const folderOpts = ['', ...Object.keys(folders).sort()].map(f => `<option value="${esc(f)}" ${f === conn.folder ? 'selected' : ''}>${f ? esc(f) : '(raiz)'}</option>`).join('');
+  modal(`<form class="dialog" style="width:540px" onsubmit="event.preventDefault();saveEditor(this,'${id || ''}')">
+    <div class="dh">${icon(id ? 'edit' : 'plus')} ${id ? 'Editar conexão' : 'Nova conexão'}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db">
+      <div class="form">
+        <label>Nome</label><input class="field" name="name" required placeholder="PDV 301" value="${esc(conn.name)}" autofocus>
+        <label>Host</label><input class="field mono" name="host" required placeholder="192.0.2.10 ou pdv301.loja" value="${esc(conn.host)}">
+        <label>Pasta</label><select class="field" name="folder">${folderOpts}</select>
+        <label>Tags</label><input class="field" name="tags" placeholder="separadas por vírgula" value="${esc(conn.tags.join(', '))}">
+      </div>
+      <div><div class="weak" style="font-size:12px;margin-bottom:6px">Serviços</div>
+        <div class="svc-pick">
+          ${['sftp', 'vnc', 'ssh'].map(k => `<label><input type="checkbox" name="${k}" ${conn.services[k] ? 'checked' : ''}><span class="badge ${k}">${k.toUpperCase()}</span>${{ sftp: 'Arquivos', vnc: 'Tela', ssh: 'Terminal' }[k]}</label>`).join('')}
+        </div>
+      </div>
+      <div class="fieldset"><div class="legend">${icon('terminal', 's')} SSH <span style="text-transform:none;letter-spacing:0;font-weight:400">· terminal e SFTP usam a mesma conexão</span></div>
+        <div class="form">
+          <label>Porta</label><input class="field mono" name="sshPort" style="width:80px" value="${conn.sshPort}">
+          <label>Usuário</label><input class="field" name="user" value="${esc(conn.user)}">
+          <label>Autenticação</label><div class="seg"><button type="button" class="on">Senha</button><button type="button">Chave</button><button type="button">Agent</button></div>
+          <label>Senha</label><input class="field" type="password" placeholder="${id ? 'em branco mantém a do cofre' : ''}">
+        </div>
+      </div>
+      <div class="fieldset"><div class="legend">${icon('monitor', 's')} VNC</div>
+        <div class="form">
+          <label>Porta</label><input class="field mono" name="vncPort" style="width:80px" value="${conn.vncPort}">
+          <label>Senha</label><input class="field" type="password" placeholder="${id ? 'em branco mantém a do cofre' : ''}">
+          <span></span><label class="check"><input type="checkbox" name="tunnel" ${conn.tunnel ? 'checked' : ''}> Pelo túnel SSH</label>
+        </div>
+      </div>
+      <div class="weak" style="font-size:11px">${icon('lock', 's')} As senhas ficam no cofre do sistema, nunca no catálogo.</div>
+    </div>
+    <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>
+  </form>`);
+}
+function saveEditor(f, id) {
+  const services = { sftp: f.sftp.checked, vnc: f.vnc.checked, ssh: f.ssh.checked };
+  if (!services.sftp && !services.vnc && !services.ssh) return toast('Marque ao menos um serviço.', 'warn');
+  const data = { name: f.name.value.trim(), host: f.host.value.trim(), folder: f.folder.value, tags: f.tags.value.split(',').map(t => t.trim()).filter(Boolean),
+    services, sshPort: +f.sshPort.value, vncPort: +f.vncPort.value, user: f.user.value.trim(), tunnel: f.tunnel.checked };
+  if (id) Object.assign(connections.find(x => x.id === id), data);
+  else { const conn = { id: 'n' + Date.now(), fav: false, last: null, ...data }; connections.push(conn); ui.selected = conn.id; }
+  closeModal(); render(); toast('Conexão salva.', 'ok');
+}
+let settingsPane = 'aparencia';
+function openSettings() {
+  const panes = [['aparencia', 'Aparência'], ['terminal', 'Terminal'], ['grade', 'Grade'], ['teclado', 'Teclado'], ['conexao', 'Conexão']];
+  const themes = [['dark', 'Escuro', '#14171d', '#0f1115', '#6d7cff'], ['light', 'Claro', '#eceef2', '#f5f6f8', '#4f5bd5'], ['nord', 'Nord', '#2a2f3a', '#2e3440', '#88c0d0'], ['system', 'Sistema', '#14171d', '#f5f6f8', '#6d7cff']];
+  const body = {
+    aparencia: `<div><h4>Tema do app</h4><div class="themes">${themes.map(([id, label, a, b, acc]) => `<button class="theme-opt ${ui.theme === id ? 'on' : ''}" onclick="setTheme('${id}')"><div class="pv"><i style="background:${a}"></i><i style="background:${b};border-top:6px solid ${acc}"></i></div>${label}</button>`).join('')}</div></div>
+      <div class="form"><label>Tema do terminal</label><select class="field"><option>ShellView escuro</option><option>ShellView claro</option><option>Solarized Dark</option><option>Gruvbox Dark</option></select>
+      <label>Idioma</label><select class="field"><option>Português (Brasil)</option><option>English</option></select>
+      <label>Tamanho da interface</label><select class="field" data-new><option>100%</option><option>110%</option><option>125%</option></select></div>
+      <div class="weak" style="font-size:12px">Uma cópia de qualquer tema pode ser renomeada e recolorida.</div>`,
+    terminal: `<div class="form"><label>Fonte</label><select class="field"><option>JetBrains Mono</option><option>DejaVu Sans Mono</option></select><label>Tamanho</label><input class="field" style="width:80px" value="13"><label>Histórico</label><input class="field" style="width:120px" value="10000 linhas"><label>Pasta de logs</label><input class="field mono" value="~/.local/share/shellview/logs"></div>`,
+    grade: `<div class="form"><label>Taxa</label><select class="field"><option>1 quadro/s</option></select><label>Qualidade</label><select class="field"><option>baixa</option></select><label>Largura mínima</label><input class="field" style="width:80px" value="260"></div>`,
+    teclado: `<div class="form"><label>Captura</label><select class="field"><option>captura total</option><option>sem captura de atalhos do sistema</option></select><label>Tecla que libera</label><input class="field mono" style="width:80px" value="F8"></div>`,
+    conexao: `<div class="form"><label>Tempo de conexão</label><input class="field" style="width:80px" value="10 s"><label>Reconectar</label><label class="check"><input type="checkbox" checked> Tentar de novo ao perder a conexão</label><label>Ao abrir</label><label class="check" data-new><input type="checkbox" checked> Reabrir as abas da última vez</label></div>`,
+  }[settingsPane];
+  modal(`<div class="dialog wide"><div class="dh">${icon('settings')} Configurações<button class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="settings"><nav>${panes.map(([id, l]) => `<button class="nav-item ${settingsPane === id ? 'on' : ''}" onclick="settingsPane='${id}';openSettings()">${l}</button>`).join('')}</nav><div class="pane">${body}</div></div></div>`);
+}
+function setTheme(t) {
+  ui.theme = t;
+  const real = t === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t;
+  document.documentElement.dataset.theme = real;
+  openSettings();
+}
+
+/* Avisos */
+function toast(text, kind = 'info') {
+  const color = { ok: 'var(--ok)', warn: 'var(--warn)', err: 'var(--danger)', info: 'var(--accent)' }[kind];
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `<span class="bar-l" style="background:${color}"></span><span>${esc(text)}</span>`;
+  document.getElementById('toasts').appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+/* Teclado */
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeModal(); closeMenu(); }
+  if (e.key === 'F8') { e.preventDefault(); grab(false); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (ui.view !== 'catalog') { ui.view = 'catalog'; ui.active = null; render(); } document.getElementById('q')?.focus(); }
+  if (e.ctrlKey && e.key === 'Tab' && ui.sessions.length) {
+    e.preventDefault();
+    const i = ui.sessions.findIndex(s => s.id === ui.active);
+    activate(ui.sessions[(i + 1 + ui.sessions.length) % ui.sessions.length].id);
+  }
+  if (ui.view === 'catalog' && document.activeElement?.tagName !== 'INPUT' && ui.selected && e.key === 'Enter') openConnection(ui.selected);
+});
+addEventListener('resize', () => { if (ui.view === 'session') fitScreen(); if (ui.view === 'grid') fitTiles(); });
+
+/* Progresso da transferência em andamento */
+setInterval(() => {
+  const j = jobs.find(x => x.state === 'run');
+  if (!j) return;
+  j.done = Math.min(j.total, j.done + 9);
+  if (j.done >= j.total) j.state = 'done';
+  const list = document.querySelector('.transfers .list');
+  if (list) list.innerHTML = jobs.map(jobHtml).join('');
+}, 1000);
+
+function render() {
+  renderNav(); renderTree(); renderTabs();
+  if (ui.view === 'session' && current()) renderSession();
+  else if (ui.view === 'grid') renderGrid();
+  else renderCatalog();
+  const n = ui.sessions.length;
+  document.getElementById('sb-left').textContent = `${connections.length} conexões · ${n ? `${n} ${n === 1 ? 'sessão aberta' : 'sessões abertas'}` : 'nenhuma sessão aberta'}`;
+  document.querySelectorAll('[data-icon]').forEach(b => { b.innerHTML = icon(b.dataset.icon) + (b.dataset.label ? `<span class="label">${b.dataset.label}</span>` : ''); });
+}
+
+/* Começa com duas sessões abertas para mostrar as abas. */
+for (const id of ['pdv301', 'fs01']) {
+  const conn = connections.find(x => x.id === id);
+  const s = { id: nextSession++, conn, state: 'connected', showLost: id === 'fs01',
+    min: { sftp: !conn.services.sftp, vnc: !conn.services.vnc, ssh: !conn.services.ssh }, widths: { sftp: 300, ssh: 440 }, scale: 'fit', monitor: 'all', grab: false,
+    term: { tabs: [{ n: 1, lines: initialTerm(conn) }], active: 1, next: 2, find: false },
+    sftp: { path: `/home/${conn.user}`, sel: null, hidden: false, follow: false, open: new Set(['/', '/home', '/home/pdv', '/var', '/var/log']) } };
+  ui.sessions.push(s);
+}
+render();
+</script>
+</body>
+</html>
