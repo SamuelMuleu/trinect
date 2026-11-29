@@ -1,0 +1,99 @@
+{
+  "$description": "Textos do manual. scripts/gerar.py escreve cada um no lugar marcado em manual/index.html; o layout é o mesmo para toda marca. **negrito** vira <b>. Nome e versão ficam em tokens.json.",
+  "para": "Quem implementa e divulga o shellview",
+  "data": "29.11.2026",
+  "capa": {
+    "titulo": "Manual de marca",
+    "descricao": "Como usar a marca shellview, cliente de acesso remoto que abre VNC, SSH e SFTP do mesmo host numa janela, em **app, repositório e site**: logo, cor, tipografia, componentes, movimento e tokens."
+  },
+  "secoes": {
+    "regras": { "rotulo": "Regras", "titulo": "Três regras antes de tudo", "lead": "Cada seção deste manual aplica uma delas. Quando houver dúvida, a regra decide." },
+    "logo": { "rotulo": "Logo", "titulo": "Três colunas, uma janela", "lead": "As barras são a sessão: **SFTP estreita, VNC larga, SSH média**. O nome vem sempre em minúsculas, com o mesmo traço." },
+    "construcao": { "rotulo": "Construção", "titulo": "Tudo sai de uma medida", "lead": "A barra mais estreita é a unidade **X**. Larguras, vãos, altura do nome e proteção são múltiplos dela." },
+    "protecao": { "rotulo": "Proteção", "titulo": "Espaço e tamanho mínimo", "lead": "Nada entra na faixa de proteção. O símbolo não é usado abaixo de 16 px." },
+    "versoes": { "rotulo": "Versões", "titulo": "Quatro versões de cor", "lead": "Só estas existem. A escolha depende do fundo, nunca do gosto." },
+    "incorretos": { "rotulo": "Usos incorretos", "titulo": "O que não fazer", "lead": "O logo é usado como está no arquivo. Cada erro abaixo muda a leitura das três colunas." },
+    "paleta": { "rotulo": "Paleta", "titulo": "Cinza para trabalhar, ciano para agir", "lead": "A tela remota e o terminal já têm cor; a interface em volta fica neutra. Clique em qualquer cor para **copiar o hex**." },
+    "contraste": { "rotulo": "Contraste", "titulo": "Todo par medido", "lead": "Cada combinação de texto e fundo, com a razão no claro e no escuro. Texto pede **4,5:1**; borda e ícone, **3:1**." },
+    "tipografia": { "rotulo": "Tipografia", "titulo": "Inter para ler, JetBrains Mono para copiar", "lead": "Duas famílias de licença OFL, embutidas no binário. Tudo que o técnico copia (host, caminho, porta, comando) vem em mono." },
+    "componentes": { "rotulo": "Componentes", "titulo": "Peças feitas só de tokens", "lead": "Botão, campo e aviso usam os papéis de cor, o raio de 4 px e o espaçamento. Nenhum valor é escrito à mão." },
+    "movimento": { "rotulo": "Movimento", "titulo": "Seco, sem mola", "lead": "No app só se movem progresso e indicador de estado. O manual usa 120 a 240 ms, quase linear. Toque cada exemplo." },
+    "aplicacoes": { "rotulo": "Aplicações", "titulo": "A marca em uso", "lead": "Ícone de app, favicon e o catálogo do shellview montado só com os tokens deste manual." },
+    "tokens": { "rotulo": "Tokens", "titulo": "Copie e cole no sistema", "lead": "**tokens.css** traz claro, escuro e movimento reduzido. **tokens.json** segue o formato DTCG; o app lê os mesmos valores em theme.rs." },
+    "arquivos": { "rotulo": "Arquivos", "titulo": "Tudo para baixar", "lead": "SVG em cor, preto e branco. Os arquivos saem dos mesmos desenhos e tokens deste manual." }
+  },
+  "regras": [
+    { "titulo": "O ciano marca seleção e ação", "texto": "A cor de marca aparece no que está selecionado, em foco ou é a ação principal da tela. Logo, texto, painel e ícone ficam neutros." },
+    { "titulo": "Tudo sai da barra X", "texto": "Barras de X, 3X e 2X separadas por X. Altura do nome, proteção, raio e grade de espaçamento do app são múltiplos de X." },
+    { "titulo": "Estado tem texto, não só cor", "texto": "Ligado, fora do ar, queda e erro vêm sempre com rótulo escrito e ícone. Todo par de texto e fundo está medido nos temas." }
+  ],
+  "logo": {
+    "logo-horizontal": "Principal: barra de título, README e site.",
+    "logo-vertical": "Para espaços quadrados, como a tela Sobre.",
+    "simbolo": "Sozinho em ícone do app, favicon e bandeja."
+  },
+  "construcao": [
+    "O símbolo ocupa 8X por 8X: três barras de 8X de altura com larguras X, 3X e 2X.",
+    "Os dois vãos entre as barras medem X. A ordem das barras não muda: estreita, larga, média.",
+    "O nome tem 8X de altura nas hastes e 5X na altura de x, com traço X, a 2X do símbolo."
+  ],
+  "protecao": {
+    "faixa": "Nenhum texto, borda ou imagem entra na faixa de **2X** ao redor do logo: o dobro do vão entre as barras.",
+    "minimo": "Símbolo e logo com nome: **16 px** de altura em tela, quando X vale 2 px. Impresso: 4 mm de altura, com X de 0,5 mm."
+  },
+  "versoes": [
+    "Principal: quase preto sobre fundo claro.",
+    "Sobre escuro: branco.",
+    "Negativa, sobre o ciano de ação.",
+    "Uma cor: carimbo, gravação e terminal."
+  ],
+  "incorretos": [
+    { "erro": "distorcer", "texto": "Não distorça: as larguras são X, 3X e 2X." },
+    { "erro": "girar", "texto": "Não gire: barras deitadas não são colunas." },
+    { "erro": "contraste", "texto": "Não use com pouco contraste." },
+    { "erro": "efeito", "texto": "Não aplique sombra ou brilho." },
+    { "erro": "cor", "texto": "Não pinte o logo: ele é neutro." },
+    { "erro": "aproximar", "texto": "Não aproxime o nome: ele vira a quarta barra." }
+  ],
+  "paleta": [
+    { "papel": "logo.color", "nome": "Tinta", "uso": "Símbolo, logo e títulos" },
+    { "papel": "action.bg", "nome": "Ciano-petróleo", "uso": "Ação principal, seleção e foco" },
+    { "papel": "text.default", "nome": "Texto", "uso": "Texto corrido" },
+    { "papel": "bg.page", "nome": "Fundo", "uso": "Fundo das telas" }
+  ],
+  "tipografia": {
+    "amostra": "pdv@192.0.2.31:22 aberta",
+    "texto": "No manual o texto corrido usa Inter em 16 px com entrelinha de 1,5. No app a base é 13 pt, com 12 pt para apoio e 11 pt só para rótulo de seção."
+  },
+  "componentes": {
+    "acao": "Abrir sessão",
+    "secundaria": "Editar conexão",
+    "campo": "Host",
+    "valor": "192.0.2.31",
+    "avisos": {
+      "success": "PDV 301 respondeu: VNC e SSH no ar.",
+      "warning": "Conexão perdida. Nova tentativa em 5 s (2 de 5).",
+      "danger": "Não foi possível conectar: chave de host mudou.",
+      "info": "A grade mostra a última imagem guardada."
+    }
+  },
+  "movimento": {
+    "aviso": "Sessão aberta"
+  },
+  "aplicacoes": {
+    "legendas": {
+      "tela": "Feita só com tokens: papéis de cor, raio, espaço e tipografia.",
+      "icone": "Símbolo na versão negativa, com folga de 4X: ocupa metade do ícone.",
+      "favicon": "O símbolo sozinho em 16 px: X vale 2 px e cada vão continua aberto."
+    },
+    "tela": {
+      "titulo": "Catálogo",
+      "menu": ["Todas as conexões", "Favoritas", "Recentes"],
+      "itens": [
+        { "nome": "PDV 301", "detalhe": "pdv@192.0.2.31", "estado": "success", "rotulo": "Ligado" },
+        { "nome": "PDV 402", "detalhe": "pdv@192.0.2.142", "estado": "warning", "rotulo": "Só SSH responde" },
+        { "nome": "Servidor de arquivos", "detalhe": "suporte@198.51.100.20", "estado": "danger", "rotulo": "Fora do ar" }
+      ]
+    }
+  }
+}

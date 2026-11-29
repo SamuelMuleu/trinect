@@ -1,0 +1,2540 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<!-- gerado:meta -->
+<title>shellview: manual de marca</title>
+<meta name="application-name" content="shellview">
+<!-- /gerado:meta -->
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="gerado.css">
+<link rel="stylesheet" href="manual.css">
+<link rel="stylesheet" href="movimento.css">
+<!-- Sem defer: liga o tema salvo e a abertura antes da primeira pintura. -->
+<script src="manual.js"></script>
+<script src="movimento.js" defer></script>
+</head>
+<body>
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+  <symbol id="i-baixar" viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-seta" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-baixo" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-copiar" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 3.5A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 3.5 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 16 16"><path d="M8 4.5v4.5M8 11.5v.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-tocar" viewBox="0 0 16 16"><path d="M5 3.5v9l7.5-4.5z" fill="currentColor"/></symbol>
+  <symbol id="i-tema" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></symbol>
+</svg>
+<!-- gerado:simbolo --><svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="simbolo" viewBox="0 0 16 16"><rect x="0" y="0" width="2" height="16" fill="currentColor"/><rect x="4" y="0" width="6" height="16" fill="currentColor"/><rect x="12" y="0" width="4" height="16" fill="currentColor"/></symbol><symbol id="nome" viewBox="0 0 77 16"><path d="M6 7H3A2 2 0 0 0 3 11H4A2 2 0 0 1 4 15H1M10 0V16M10 10A3 3 0 0 1 16 10V16M20 11H28A4 4 0 1 0 24 15M32 0V16M36 0V16M50 6V16M54 11H62A4 4 0 1 0 58 15" fill="none" stroke="currentColor" stroke-width="2"/><path d="M39 6h2.2l1.8 6.6 1.8-6.6h2.2l-3 10h-2zM65 6h2.1l1.5 6.4 1.5-6.4h1.8l1.5 6.4 1.5-6.4h2.1l-2.6 10h-2l-1.4-6-1.4 6h-2z" fill="currentColor"/><rect x="49" y="1" width="2" height="2" fill="currentColor"/></symbol><symbol id="logo-horizontal" viewBox="0 0 97 16"><rect x="0" y="0" width="2" height="16" fill="currentColor"/><rect x="4" y="0" width="6" height="16" fill="currentColor"/><rect x="12" y="0" width="4" height="16" fill="currentColor"/><g transform="translate(20 0)"><path d="M6 7H3A2 2 0 0 0 3 11H4A2 2 0 0 1 4 15H1M10 0V16M10 10A3 3 0 0 1 16 10V16M20 11H28A4 4 0 1 0 24 15M32 0V16M36 0V16M50 6V16M54 11H62A4 4 0 1 0 58 15" fill="none" stroke="currentColor" stroke-width="2"/><path d="M39 6h2.2l1.8 6.6 1.8-6.6h2.2l-3 10h-2zM65 6h2.1l1.5 6.4 1.5-6.4h1.8l1.5 6.4 1.5-6.4h2.1l-2.6 10h-2l-1.4-6-1.4 6h-2z" fill="currentColor"/><rect x="49" y="1" width="2" height="2" fill="currentColor"/></g></symbol><symbol id="logo-vertical" viewBox="0 0 77 36"><g transform="translate(30.5 0)"><rect x="0" y="0" width="2" height="16" fill="currentColor"/><rect x="4" y="0" width="6" height="16" fill="currentColor"/><rect x="12" y="0" width="4" height="16" fill="currentColor"/></g><g transform="translate(0 20)"><path d="M6 7H3A2 2 0 0 0 3 11H4A2 2 0 0 1 4 15H1M10 0V16M10 10A3 3 0 0 1 16 10V16M20 11H28A4 4 0 1 0 24 15M32 0V16M36 0V16M50 6V16M54 11H62A4 4 0 1 0 58 15" fill="none" stroke="currentColor" stroke-width="2"/><path d="M39 6h2.2l1.8 6.6 1.8-6.6h2.2l-3 10h-2zM65 6h2.1l1.5 6.4 1.5-6.4h1.8l1.5 6.4 1.5-6.4h2.1l-2.6 10h-2l-1.4-6-1.4 6h-2z" fill="currentColor"/><rect x="49" y="1" width="2" height="2" fill="currentColor"/></g></symbol></svg><!-- /gerado:simbolo -->
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+<div class="barra" aria-hidden="true"></div>
+
+<header class="topo">
+  <a class="topo__logo cor-logo" href="#capa" aria-label="Início do manual">
+    <svg class="prop-logo-horizontal" aria-hidden="true"><use href="#logo-horizontal"/></svg>
+  </a>
+  <div class="topo__dir">
+    <p class="rot topo__rot">Manual de marca · v<!-- gerado:versao -->1.0.0<!-- /gerado:versao --></p>
+    <button class="pilula pilula--clara pilula--icone" type="button" data-tema aria-label="Tema: sistema">
+      <svg class="ic" aria-hidden="true"><use href="#i-tema"/></svg>
+    </button>
+    <a class="pilula pilula--clara" href="#logo"><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg>Logos</a>
+    <a class="pilula" href="#tokens">Tokens<svg class="ic" aria-hidden="true"><use href="#i-seta"/></svg></a>
+  </div>
+</header>
+
+<section class="capa" id="capa" aria-labelledby="titulo">
+  <div class="recorte" aria-hidden="true">
+    <svg class="capa__fantasma prop-simbolo"><use href="#simbolo"/></svg>
+  </div>
+  <!-- gerado:capa-simbolo --><svg class="capa__simbolo cor-logo" viewBox="0 0 16 16" role="img" aria-label="Símbolo shellview"><rect class="la-massa" x="0" y="0" width="2" height="16" fill="currentColor"/><rect class="la-massa" x="4" y="0" width="6" height="16" fill="currentColor"/><rect class="la-massa" x="12" y="0" width="4" height="16" fill="currentColor"/></svg><!-- /gerado:capa-simbolo -->
+  <div class="dentro">
+    <h1 id="titulo"><!-- gerado:capa-titulo --><span class="w"><span class="wi">Manual</span></span> <span class="w"><span class="wi">de</span></span> <span class="w"><em class="wi">marca</em></span><!-- /gerado:capa-titulo --></h1>
+    <div class="capa__fio"></div>
+    <div class="capa__pe">
+      <p class="sub"><!-- gerado:texto-capa.descricao -->Como usar a marca shellview, cliente de acesso remoto que abre VNC, SSH e SFTP do mesmo host numa janela, em <b>app, repositório e site</b>: logo, cor, tipografia, componentes, movimento e tokens.<!-- /gerado:texto-capa.descricao --></p>
+      <dl class="meta"><!-- gerado:capa-meta -->
+<div><dt class="rot">Marca</dt><dd>shellview</dd></div>
+<div><dt class="rot">Para</dt><dd>Quem implementa e divulga o shellview</dd></div>
+<div><dt class="rot">Versão</dt><dd>1.0.0</dd></div>
+<div><dt class="rot">Data</dt><dd>29.11.2026</dd></div>
+<!-- /gerado:capa-meta --></dl>
+    </div>
+    <a class="rolar rot" href="#conteudo"><svg class="ic" aria-hidden="true"><use href="#i-baixo"/></svg>Role para ver o manual</a>
+  </div>
+</section>
+
+<div class="layout">
+<!-- gerado:indice -->
+<nav class="indice" aria-label="Seções do manual"><div class="indice__grupos">
+<div class="indice__grupo"><p class="rot">Início</p><a href="#regras">Regras</a></div>
+<div class="indice__grupo"><p class="rot">Logo</p><a href="#logo">Logo</a><a href="#construcao">Construção</a><a href="#protecao">Proteção</a><a href="#versoes">Versões</a><a href="#incorretos">Usos incorretos</a></div>
+<div class="indice__grupo"><p class="rot">Sistema</p><a href="#paleta">Paleta</a><a href="#contraste">Contraste</a><a href="#tipografia">Tipografia</a><a href="#componentes">Componentes</a><a href="#movimento">Movimento</a></div>
+<div class="indice__grupo"><p class="rot">Entrega</p><a href="#aplicacoes">Aplicações</a><a href="#tokens">Tokens</a><a href="#arquivos">Arquivos</a></div>
+</div></nav>
+<!-- /gerado:indice -->
+<main id="conteudo">
+
+<section class="secao" id="regras" aria-labelledby="h-regras"><div class="dentro">
+<!-- gerado:cabeca-regras -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Regras</p>
+<h2 class="titulo split" id="h-regras"><a class="ancora" href="#regras" data-copia-link>Três regras antes de tudo<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>Cada seção deste manual aplica uma delas. Quando houver dúvida, a regra decide.</p>
+</div>
+<!-- /gerado:cabeca-regras -->
+<!-- gerado:regras -->
+<ol class="regras">
+<li class="regra" data-a><span class="regra__n">01</span><h3>O ciano marca seleção e ação</h3><p>A cor de marca aparece no que está selecionado, em foco ou é a ação principal da tela. Logo, texto, painel e ícone ficam neutros.</p></li>
+<li class="regra" data-a><span class="regra__n">02</span><h3>Tudo sai da barra X</h3><p>Barras de X, 3X e 2X separadas por X. Altura do nome, proteção, raio e grade de espaçamento do app são múltiplos de X.</p></li>
+<li class="regra" data-a><span class="regra__n">03</span><h3>Estado tem texto, não só cor</h3><p>Ligado, fora do ar, queda e erro vêm sempre com rótulo escrito e ícone. Todo par de texto e fundo está medido nos temas.</p></li>
+</ol>
+<!-- /gerado:regras -->
+</div></section>
+
+<section class="secao secao--tinta" id="logo" aria-labelledby="h-logo"><div class="dentro">
+<!-- gerado:cabeca-logo -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Logo</p>
+<h2 class="titulo split" id="h-logo"><a class="ancora" href="#logo" data-copia-link>Três colunas, uma janela<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>As barras são a sessão: <b>SFTP estreita, VNC larga, SSH média</b>. O nome vem sempre em minúsculas, com o mesmo traço.</p>
+</div>
+<!-- /gerado:cabeca-logo -->
+<!-- gerado:vitrines -->
+<div class="vitrines">
+<figure class="vitrine vitrine--logo-horizontal" data-a><div class="vitrine__palco"><svg class="prop-logo-horizontal cor-logo" role="img" aria-label="Horizontal, shellview"><use href="#logo-horizontal"/></svg></div><figcaption><span class="rot">Horizontal</span>Principal: barra de título, README e site.</figcaption><a class="baixar" href="downloads/logo-horizontal-cor.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg>Baixar</a></figure>
+<figure class="vitrine vitrine--logo-vertical" data-a><div class="vitrine__palco"><svg class="prop-logo-vertical cor-logo" role="img" aria-label="Vertical, shellview"><use href="#logo-vertical"/></svg></div><figcaption><span class="rot">Vertical</span>Para espaços quadrados, como a tela Sobre.</figcaption><a class="baixar" href="downloads/logo-vertical-cor.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg>Baixar</a></figure>
+<figure class="vitrine vitrine--simbolo" data-a><div class="vitrine__palco"><svg class="prop-simbolo cor-logo" role="img" aria-label="Símbolo, shellview"><use href="#simbolo"/></svg></div><figcaption><span class="rot">Símbolo</span>Sozinho em ícone do app, favicon e bandeja.</figcaption><a class="baixar" href="downloads/simbolo-cor.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg>Baixar</a></figure>
+</div>
+<!-- /gerado:vitrines -->
+</div></section>
+
+<section class="secao" id="construcao" aria-labelledby="h-construcao"><div class="dentro">
+<!-- gerado:cabeca-construcao -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Construção</p>
+<h2 class="titulo split" id="h-construcao"><a class="ancora" href="#construcao" data-copia-link>Tudo sai de uma medida<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>A barra mais estreita é a unidade <b>X</b>. Larguras, vãos, altura do nome e proteção são múltiplos dela.</p>
+</div>
+<!-- /gerado:cabeca-construcao -->
+<!-- gerado:construcao -->
+<div class="construcao">
+<figure class="construcao__arte" data-a><svg viewBox="-3.2 -3.2 22.4 22.4" role="img" aria-label="Construção do símbolo sobre a grade de X"><g class="guias"><g class="grade"><line x1="0" y1="0" x2="0" y2="16"/><line x1="1" y1="0" x2="1" y2="16"/><line x1="2" y1="0" x2="2" y2="16"/><line x1="3" y1="0" x2="3" y2="16"/><line x1="4" y1="0" x2="4" y2="16"/><line x1="5" y1="0" x2="5" y2="16"/><line x1="6" y1="0" x2="6" y2="16"/><line x1="7" y1="0" x2="7" y2="16"/><line x1="8" y1="0" x2="8" y2="16"/><line x1="9" y1="0" x2="9" y2="16"/><line x1="10" y1="0" x2="10" y2="16"/><line x1="11" y1="0" x2="11" y2="16"/><line x1="12" y1="0" x2="12" y2="16"/><line x1="13" y1="0" x2="13" y2="16"/><line x1="14" y1="0" x2="14" y2="16"/><line x1="15" y1="0" x2="15" y2="16"/><line x1="16" y1="0" x2="16" y2="16"/><line x1="0" y1="0" x2="16" y2="0"/><line x1="0" y1="1" x2="16" y2="1"/><line x1="0" y1="2" x2="16" y2="2"/><line x1="0" y1="3" x2="16" y2="3"/><line x1="0" y1="4" x2="16" y2="4"/><line x1="0" y1="5" x2="16" y2="5"/><line x1="0" y1="6" x2="16" y2="6"/><line x1="0" y1="7" x2="16" y2="7"/><line x1="0" y1="8" x2="16" y2="8"/><line x1="0" y1="9" x2="16" y2="9"/><line x1="0" y1="10" x2="16" y2="10"/><line x1="0" y1="11" x2="16" y2="11"/><line x1="0" y1="12" x2="16" y2="12"/><line x1="0" y1="13" x2="16" y2="13"/><line x1="0" y1="14" x2="16" y2="14"/><line x1="0" y1="15" x2="16" y2="15"/><line x1="0" y1="16" x2="16" y2="16"/></g><rect class="caixa" x="0" y="0" width="16" height="16"/><g class="cota" font-size="0.84"><line x1="0" y1="-1.6" x2="16" y2="-1.6"/><text x="8" y="-2.1" text-anchor="middle">8X</text><line x1="-1.6" y1="0" x2="-1.6" y2="16"/><text x="-2.1" y="8" text-anchor="middle" transform="rotate(-90 -2.1 8)">8X</text><rect class="unidade" x="17.12" y="0" width="2" height="2"/><text x="18.12" y="3.5" text-anchor="middle">X</text></g></g><g class="desenha cor-logo"><rect class="la-massa" x="0" y="0" width="2" height="16" fill="currentColor"/><rect class="la-massa" x="4" y="0" width="6" height="16" fill="currentColor"/><rect class="la-massa" x="12" y="0" width="4" height="16" fill="currentColor"/></g></svg></figure>
+<ol class="notas"><li data-a>O símbolo ocupa 8X por 8X: três barras de 8X de altura com larguras X, 3X e 2X.</li><li data-a>Os dois vãos entre as barras medem X. A ordem das barras não muda: estreita, larga, média.</li><li data-a>O nome tem 8X de altura nas hastes e 5X na altura de x, com traço X, a 2X do símbolo.</li></ol>
+</div>
+<!-- /gerado:construcao -->
+</div></section>
+
+<section class="secao secao--tinta" id="protecao" aria-labelledby="h-protecao"><div class="dentro">
+<!-- gerado:cabeca-protecao -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Proteção</p>
+<h2 class="titulo split" id="h-protecao"><a class="ancora" href="#protecao" data-copia-link>Espaço e tamanho mínimo<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>Nada entra na faixa de proteção. O símbolo não é usado abaixo de 16 px.</p>
+</div>
+<!-- /gerado:cabeca-protecao -->
+<!-- gerado:protecao -->
+<div class="protecao">
+<figure class="protecao__arte" data-a><svg viewBox="-4 -4 105 24" role="img" aria-label="Área de proteção do logo"><path class="zona" fill-rule="evenodd" d="M-4 -4h105v24h-105z M0 0v16h97v-16z"/><rect class="limite" x="-4" y="-4" width="105" height="24"/><use class="cor-logo" href="#logo-horizontal" width="97" height="16"/></svg><figcaption>Nenhum texto, borda ou imagem entra na faixa de <b>2X</b> ao redor do logo: o dobro do vão entre as barras.</figcaption></figure>
+<figure class="protecao__minimo" data-a><ol class="tamanhos"><li><span class="minimo minimo--16"><svg class="prop-simbolo cor-logo" aria-hidden="true"><use href="#simbolo"/></svg></span><span class="rot">16 px</span></li><li><span class="minimo minimo--24"><svg class="prop-simbolo cor-logo" aria-hidden="true"><use href="#simbolo"/></svg></span><span class="rot">24 px</span></li><li><span class="minimo minimo--32"><svg class="prop-simbolo cor-logo" aria-hidden="true"><use href="#simbolo"/></svg></span><span class="rot">32 px</span></li><li><span class="minimo minimo--48"><svg class="prop-simbolo cor-logo" aria-hidden="true"><use href="#simbolo"/></svg></span><span class="rot">48 px</span></li></ol><figcaption>Símbolo e logo com nome: <b>16 px</b> de altura em tela, quando X vale 2 px. Impresso: 4 mm de altura, com X de 0,5 mm.</figcaption></figure>
+</div>
+<!-- /gerado:protecao -->
+</div></section>
+
+<section class="secao" id="versoes" aria-labelledby="h-versoes"><div class="dentro">
+<!-- gerado:cabeca-versoes -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Versões</p>
+<h2 class="titulo split" id="h-versoes"><a class="ancora" href="#versoes" data-copia-link>Quatro versões de cor<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>Só estas existem. A escolha depende do fundo, nunca do gosto.</p>
+</div>
+<!-- /gerado:cabeca-versoes -->
+<!-- gerado:versoes -->
+<div class="versoes">
+<figure class="versao versao--principal" data-a><div class="versao__palco"><svg class="prop-logo-horizontal" aria-hidden="true"><use href="#logo-horizontal"/></svg></div><figcaption>Principal: quase preto sobre fundo claro.</figcaption></figure>
+<figure class="versao versao--escuro" data-a><div class="versao__palco" data-theme="dark"><svg class="prop-logo-horizontal" aria-hidden="true"><use href="#logo-horizontal"/></svg></div><figcaption>Sobre escuro: branco.</figcaption></figure>
+<figure class="versao versao--negativa" data-a><div class="versao__palco"><svg class="prop-logo-horizontal" aria-hidden="true"><use href="#logo-horizontal"/></svg></div><figcaption>Negativa, sobre o ciano de ação.</figcaption></figure>
+<figure class="versao versao--mono" data-a><div class="versao__palco"><svg class="prop-logo-horizontal" aria-hidden="true"><use href="#logo-horizontal"/></svg></div><figcaption>Uma cor: carimbo, gravação e terminal.</figcaption></figure>
+</div>
+<!-- /gerado:versoes -->
+</div></section>
+
+<section class="secao secao--tinta" id="incorretos" aria-labelledby="h-incorretos"><div class="dentro">
+<!-- gerado:cabeca-incorretos -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Usos incorretos</p>
+<h2 class="titulo split" id="h-incorretos"><a class="ancora" href="#incorretos" data-copia-link>O que não fazer<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>O logo é usado como está no arquivo. Cada erro abaixo muda a leitura das três colunas.</p>
+</div>
+<!-- /gerado:cabeca-incorretos -->
+<!-- gerado:incorretos -->
+<div class="erros">
+<figure class="erro erro--distorcer" data-a><div class="erro__palco"><svg class="prop-logo-horizontal cor-logo" aria-hidden="true"><use href="#logo-horizontal"/></svg></div><figcaption><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>Não distorça: as larguras são X, 3X e 2X.</figcaption></figure>
+<figure class="erro erro--girar" data-a><div class="erro__palco"><svg class="prop-logo-horizontal cor-logo" aria-hidden="true"><use href="#logo-horizontal"/></svg></div><figcaption><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>Não gire: barras deitadas não são colunas.</figcaption></figure>
+<figure class="erro erro--contraste" data-a><div class="erro__palco"><svg class="prop-logo-horizontal cor-logo" aria-hidden="true"><use href="#logo-horizontal"/></svg></div><figcaption><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>Não use com pouco contraste.</figcaption></figure>
+<figure class="erro erro--efeito" data-a><div class="erro__palco"><svg class="prop-logo-horizontal cor-logo" aria-hidden="true"><use href="#logo-horizontal"/></svg></div><figcaption><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>Não aplique sombra ou brilho.</figcaption></figure>
+<figure class="erro erro--cor" data-a><div class="erro__palco"><svg class="prop-logo-horizontal cor-logo" aria-hidden="true"><use href="#logo-horizontal"/></svg></div><figcaption><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>Não pinte o logo: ele é neutro.</figcaption></figure>
+<figure class="erro erro--aproximar" data-a><div class="erro__palco"><svg class="cor-logo" viewBox="0 0 93 16" aria-hidden="true"><rect x="0" y="0" width="2" height="16" fill="currentColor"/><rect x="4" y="0" width="6" height="16" fill="currentColor"/><rect x="12" y="0" width="4" height="16" fill="currentColor"/><g transform="translate(16 0)"><path d="M6 7H3A2 2 0 0 0 3 11H4A2 2 0 0 1 4 15H1M10 0V16M10 10A3 3 0 0 1 16 10V16M20 11H28A4 4 0 1 0 24 15M32 0V16M36 0V16M50 6V16M54 11H62A4 4 0 1 0 58 15" fill="none" stroke="currentColor" stroke-width="2"/><path d="M39 6h2.2l1.8 6.6 1.8-6.6h2.2l-3 10h-2zM65 6h2.1l1.5 6.4 1.5-6.4h1.8l1.5 6.4 1.5-6.4h2.1l-2.6 10h-2l-1.4-6-1.4 6h-2z" fill="currentColor"/><rect x="49" y="1" width="2" height="2" fill="currentColor"/></g></svg></div><figcaption><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>Não aproxime o nome: ele vira a quarta barra.</figcaption></figure>
+</div>
+<!-- /gerado:incorretos -->
+</div></section>
+
+<section class="secao" id="paleta" aria-labelledby="h-paleta"><div class="dentro">
+<!-- gerado:cabeca-paleta -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Paleta</p>
+<h2 class="titulo split" id="h-paleta"><a class="ancora" href="#paleta" data-copia-link>Cinza para trabalhar, ciano para agir<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>A tela remota e o terminal já têm cor; a interface em volta fica neutra. Clique em qualquer cor para <b>copiar o hex</b>.</p>
+</div>
+<!-- /gerado:cabeca-paleta -->
+<!-- gerado:paleta -->
+<div class="cores">
+<div class="cor" data-a><button class="cor__amostra sw-color-neutral-950 tinta-clara" type="button" data-copiar="#131717" aria-label="Copiar #131717"><span class="rot">neutral.950</span><span class="dica-copiar"><svg class="ic" aria-hidden="true"><use href="#i-copiar"/></svg>Copiar</span></button><div class="cor__dados"><h3>Tinta</h3><p>Símbolo, logo e títulos</p><p class="hex">#131717<span>oklch(0.200 0.006 197)</span></p><code>--logo-color</code></div></div>
+<div class="cor" data-a><button class="cor__amostra sw-color-brand-600 tinta-clara" type="button" data-copiar="#007071" aria-label="Copiar #007071"><span class="rot">brand.600</span><span class="dica-copiar"><svg class="ic" aria-hidden="true"><use href="#i-copiar"/></svg>Copiar</span></button><div class="cor__dados"><h3>Ciano-petróleo</h3><p>Ação principal, seleção e foco</p><p class="hex">#007071<span>oklch(0.493 0.084 197)</span></p><code>--action-bg</code></div></div>
+<div class="cor" data-a><button class="cor__amostra sw-color-neutral-900 tinta-clara" type="button" data-copiar="#232727" aria-label="Copiar #232727"><span class="rot">neutral.900</span><span class="dica-copiar"><svg class="ic" aria-hidden="true"><use href="#i-copiar"/></svg>Copiar</span></button><div class="cor__dados"><h3>Texto</h3><p>Texto corrido</p><p class="hex">#232727<span>oklch(0.270 0.006 197)</span></p><code>--text-default</code></div></div>
+<div class="cor" data-a><button class="cor__amostra sw-color-neutral-50 tinta-escura" type="button" data-copiar="#f2f8f8" aria-label="Copiar #f2f8f8"><span class="rot">neutral.50</span><span class="dica-copiar"><svg class="ic" aria-hidden="true"><use href="#i-copiar"/></svg>Copiar</span></button><div class="cor__dados"><h3>Fundo</h3><p>Fundo das telas</p><p class="hex">#F2F8F8<span>oklch(0.975 0.006 197)</span></p><code>--bg-page</code></div></div>
+</div>
+<div class="rampas">
+<div class="rampa" data-a><p class="rot">brand <span>matiz 197°</span></p><div class="rampa__passos"><button class="passo sw-color-brand-50 tinta-escura" type="button" data-copiar="#f0f9f9" aria-label="Copiar brand 50, #f0f9f9"><b>50</b><span>#F0F9F9</span></button><button class="passo sw-color-brand-100 tinta-escura" type="button" data-copiar="#dbefef" aria-label="Copiar brand 100, #dbefef"><b>100</b><span>#DBEFEF</span></button><button class="passo sw-color-brand-200 tinta-escura" type="button" data-copiar="#b8dedf" aria-label="Copiar brand 200, #b8dedf"><b>200</b><span>#B8DEDF</span></button><button class="passo sw-color-brand-300 tinta-escura" type="button" data-copiar="#88c8c9" aria-label="Copiar brand 300, #88c8c9"><b>300</b><span>#88C8C9</span></button><button class="passo sw-color-brand-400 tinta-escura" type="button" data-copiar="#52aaab" aria-label="Copiar brand 400, #52aaab"><b>400</b><span>#52AAAB</span></button><button class="passo sw-color-brand-500 tinta-escura" type="button" data-copiar="#0f8b8d" aria-label="Copiar brand 500, #0f8b8d"><b>500</b><span>#0F8B8D</span></button><button class="passo sw-color-brand-600 tinta-clara" type="button" data-copiar="#007071" aria-label="Copiar brand 600, #007071"><b>600</b><span>#007071</span></button><button class="passo sw-color-brand-700 tinta-clara" type="button" data-copiar="#005859" aria-label="Copiar brand 700, #005859"><b>700</b><span>#005859</span></button><button class="passo sw-color-brand-800 tinta-clara" type="button" data-copiar="#004143" aria-label="Copiar brand 800, #004143"><b>800</b><span>#004143</span></button><button class="passo sw-color-brand-900 tinta-clara" type="button" data-copiar="#002c2d" aria-label="Copiar brand 900, #002c2d"><b>900</b><span>#002C2D</span></button><button class="passo sw-color-brand-950 tinta-clara" type="button" data-copiar="#001b1b" aria-label="Copiar brand 950, #001b1b"><b>950</b><span>#001B1B</span></button></div></div>
+<div class="rampa" data-a><p class="rot">neutral <span>matiz 197°</span></p><div class="rampa__passos"><button class="passo sw-color-neutral-0 tinta-escura" type="button" data-copiar="#ffffff" aria-label="Copiar neutral 0, #ffffff"><b>0</b><span>#FFFFFF</span></button><button class="passo sw-color-neutral-50 tinta-escura" type="button" data-copiar="#f2f8f8" aria-label="Copiar neutral 50, #f2f8f8"><b>50</b><span>#F2F8F8</span></button><button class="passo sw-color-neutral-100 tinta-escura" type="button" data-copiar="#e7ecec" aria-label="Copiar neutral 100, #e7ecec"><b>100</b><span>#E7ECEC</span></button><button class="passo sw-color-neutral-200 tinta-escura" type="button" data-copiar="#d3d9d9" aria-label="Copiar neutral 200, #d3d9d9"><b>200</b><span>#D3D9D9</span></button><button class="passo sw-color-neutral-300 tinta-escura" type="button" data-copiar="#b9bfbf" aria-label="Copiar neutral 300, #b9bfbf"><b>300</b><span>#B9BFBF</span></button><button class="passo sw-color-neutral-400 tinta-escura" type="button" data-copiar="#9aa0a0" aria-label="Copiar neutral 400, #9aa0a0"><b>400</b><span>#9AA0A0</span></button><button class="passo sw-color-neutral-500 tinta-escura" type="button" data-copiar="#7c8181" aria-label="Copiar neutral 500, #7c8181"><b>500</b><span>#7C8181</span></button><button class="passo sw-color-neutral-600 tinta-clara" type="button" data-copiar="#626767" aria-label="Copiar neutral 600, #626767"><b>600</b><span>#626767</span></button><button class="passo sw-color-neutral-700 tinta-clara" type="button" data-copiar="#4c5151" aria-label="Copiar neutral 700, #4c5151"><b>700</b><span>#4C5151</span></button><button class="passo sw-color-neutral-800 tinta-clara" type="button" data-copiar="#373b3b" aria-label="Copiar neutral 800, #373b3b"><b>800</b><span>#373B3B</span></button><button class="passo sw-color-neutral-900 tinta-clara" type="button" data-copiar="#232727" aria-label="Copiar neutral 900, #232727"><b>900</b><span>#232727</span></button><button class="passo sw-color-neutral-950 tinta-clara" type="button" data-copiar="#131717" aria-label="Copiar neutral 950, #131717"><b>950</b><span>#131717</span></button></div></div>
+<div class="rampa" data-a><p class="rot">success <span>matiz 150°</span></p><div class="rampa__passos"><button class="passo sw-color-success-50 tinta-escura" type="button" data-copiar="#f1faf2" aria-label="Copiar success 50, #f1faf2"><b>50</b><span>#F1FAF2</span></button><button class="passo sw-color-success-100 tinta-escura" type="button" data-copiar="#ddf1e1" aria-label="Copiar success 100, #ddf1e1"><b>100</b><span>#DDF1E1</span></button><button class="passo sw-color-success-200 tinta-escura" type="button" data-copiar="#bde3c3" aria-label="Copiar success 200, #bde3c3"><b>200</b><span>#BDE3C3</span></button><button class="passo sw-color-success-300 tinta-escura" type="button" data-copiar="#91cf9d" aria-label="Copiar success 300, #91cf9d"><b>300</b><span>#91CF9D</span></button><button class="passo sw-color-success-400 tinta-escura" type="button" data-copiar="#61b475" aria-label="Copiar success 400, #61b475"><b>400</b><span>#61B475</span></button><button class="passo sw-color-success-500 tinta-escura" type="button" data-copiar="#319751" aria-label="Copiar success 500, #319751"><b>500</b><span>#319751</span></button><button class="passo sw-color-success-600 tinta-clara" type="button" data-copiar="#017b37" aria-label="Copiar success 600, #017b37"><b>600</b><span>#017B37</span></button><button class="passo sw-color-success-700 tinta-clara" type="button" data-copiar="#006129" aria-label="Copiar success 700, #006129"><b>700</b><span>#006129</span></button><button class="passo sw-color-success-800 tinta-clara" type="button" data-copiar="#00481d" aria-label="Copiar success 800, #00481d"><b>800</b><span>#00481D</span></button><button class="passo sw-color-success-900 tinta-clara" type="button" data-copiar="#003011" aria-label="Copiar success 900, #003011"><b>900</b><span>#003011</span></button><button class="passo sw-color-success-950 tinta-clara" type="button" data-copiar="#001d07" aria-label="Copiar success 950, #001d07"><b>950</b><span>#001D07</span></button></div></div>
+<div class="rampa" data-a><p class="rot">warning <span>matiz 80°</span></p><div class="rampa__passos"><button class="passo sw-color-warning-50 tinta-escura" type="button" data-copiar="#fcf6ed" aria-label="Copiar warning 50, #fcf6ed"><b>50</b><span>#FCF6ED</span></button><button class="passo sw-color-warning-100 tinta-escura" type="button" data-copiar="#f6e9d5" aria-label="Copiar warning 100, #f6e9d5"><b>100</b><span>#F6E9D5</span></button><button class="passo sw-color-warning-200 tinta-escura" type="button" data-copiar="#ecd4ac" aria-label="Copiar warning 200, #ecd4ac"><b>200</b><span>#ECD4AC</span></button><button class="passo sw-color-warning-300 tinta-escura" type="button" data-copiar="#deb775" aria-label="Copiar warning 300, #deb775"><b>300</b><span>#DEB775</span></button><button class="passo sw-color-warning-400 tinta-escura" type="button" data-copiar="#c69537" aria-label="Copiar warning 400, #c69537"><b>400</b><span>#C69537</span></button><button class="passo sw-color-warning-500 tinta-escura" type="button" data-copiar="#a77600" aria-label="Copiar warning 500, #a77600"><b>500</b><span>#A77600</span></button><button class="passo sw-color-warning-600 tinta-clara" type="button" data-copiar="#855e00" aria-label="Copiar warning 600, #855e00"><b>600</b><span>#855E00</span></button><button class="passo sw-color-warning-700 tinta-clara" type="button" data-copiar="#694900" aria-label="Copiar warning 700, #694900"><b>700</b><span>#694900</span></button><button class="passo sw-color-warning-800 tinta-clara" type="button" data-copiar="#4e3500" aria-label="Copiar warning 800, #4e3500"><b>800</b><span>#4E3500</span></button><button class="passo sw-color-warning-900 tinta-clara" type="button" data-copiar="#352300" aria-label="Copiar warning 900, #352300"><b>900</b><span>#352300</span></button><button class="passo sw-color-warning-950 tinta-clara" type="button" data-copiar="#201300" aria-label="Copiar warning 950, #201300"><b>950</b><span>#201300</span></button></div></div>
+<div class="rampa" data-a><p class="rot">danger <span>matiz 27°</span></p><div class="rampa__passos"><button class="passo sw-color-danger-50 tinta-escura" type="button" data-copiar="#fff4f2" aria-label="Copiar danger 50, #fff4f2"><b>50</b><span>#FFF4F2</span></button><button class="passo sw-color-danger-100 tinta-escura" type="button" data-copiar="#ffe4e0" aria-label="Copiar danger 100, #ffe4e0"><b>100</b><span>#FFE4E0</span></button><button class="passo sw-color-danger-200 tinta-escura" type="button" data-copiar="#fcc9c3" aria-label="Copiar danger 200, #fcc9c3"><b>200</b><span>#FCC9C3</span></button><button class="passo sw-color-danger-300 tinta-escura" type="button" data-copiar="#f5a69d" aria-label="Copiar danger 300, #f5a69d"><b>300</b><span>#F5A69D</span></button><button class="passo sw-color-danger-400 tinta-escura" type="button" data-copiar="#e17f74" aria-label="Copiar danger 400, #e17f74"><b>400</b><span>#E17F74</span></button><button class="passo sw-color-danger-500 tinta-escura" type="button" data-copiar="#c65a51" aria-label="Copiar danger 500, #c65a51"><b>500</b><span>#C65A51</span></button><button class="passo sw-color-danger-600 tinta-clara" type="button" data-copiar="#a73e37" aria-label="Copiar danger 600, #a73e37"><b>600</b><span>#A73E37</span></button><button class="passo sw-color-danger-700 tinta-clara" type="button" data-copiar="#892b26" aria-label="Copiar danger 700, #892b26"><b>700</b><span>#892B26</span></button><button class="passo sw-color-danger-800 tinta-clara" type="button" data-copiar="#681c18" aria-label="Copiar danger 800, #681c18"><b>800</b><span>#681C18</span></button><button class="passo sw-color-danger-900 tinta-clara" type="button" data-copiar="#480f0d" aria-label="Copiar danger 900, #480f0d"><b>900</b><span>#480F0D</span></button><button class="passo sw-color-danger-950 tinta-clara" type="button" data-copiar="#2d0706" aria-label="Copiar danger 950, #2d0706"><b>950</b><span>#2D0706</span></button></div></div>
+<div class="rampa" data-a><p class="rot">info <span>matiz 245°</span></p><div class="rampa__passos"><button class="passo sw-color-info-50 tinta-escura" type="button" data-copiar="#f0f8ff" aria-label="Copiar info 50, #f0f8ff"><b>50</b><span>#F0F8FF</span></button><button class="passo sw-color-info-100 tinta-escura" type="button" data-copiar="#dbeeff" aria-label="Copiar info 100, #dbeeff"><b>100</b><span>#DBEEFF</span></button><button class="passo sw-color-info-200 tinta-escura" type="button" data-copiar="#b8dcfc" aria-label="Copiar info 200, #b8dcfc"><b>200</b><span>#B8DCFC</span></button><button class="passo sw-color-info-300 tinta-escura" type="button" data-copiar="#89c5f7" aria-label="Copiar info 300, #89c5f7"><b>300</b><span>#89C5F7</span></button><button class="passo sw-color-info-400 tinta-escura" type="button" data-copiar="#55a6e6" aria-label="Copiar info 400, #55a6e6"><b>400</b><span>#55A6E6</span></button><button class="passo sw-color-info-500 tinta-escura" type="button" data-copiar="#1f86cd" aria-label="Copiar info 500, #1f86cd"><b>500</b><span>#1F86CD</span></button><button class="passo sw-color-info-600 tinta-clara" type="button" data-copiar="#006baa" aria-label="Copiar info 600, #006baa"><b>600</b><span>#006BAA</span></button><button class="passo sw-color-info-700 tinta-clara" type="button" data-copiar="#005487" aria-label="Copiar info 700, #005487"><b>700</b><span>#005487</span></button><button class="passo sw-color-info-800 tinta-clara" type="button" data-copiar="#003e65" aria-label="Copiar info 800, #003e65"><b>800</b><span>#003E65</span></button><button class="passo sw-color-info-900 tinta-clara" type="button" data-copiar="#002945" aria-label="Copiar info 900, #002945"><b>900</b><span>#002945</span></button><button class="passo sw-color-info-950 tinta-clara" type="button" data-copiar="#00182b" aria-label="Copiar info 950, #00182b"><b>950</b><span>#00182B</span></button></div></div>
+</div>
+<!-- /gerado:paleta -->
+</div></section>
+
+<section class="secao secao--tinta" id="contraste" aria-labelledby="h-contraste"><div class="dentro">
+<!-- gerado:cabeca-contraste -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Contraste</p>
+<h2 class="titulo split" id="h-contraste"><a class="ancora" href="#contraste" data-copia-link>Todo par medido<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>Cada combinação de texto e fundo, com a razão no claro e no escuro. Texto pede <b>4,5:1</b>; borda e ícone, <b>3:1</b>.</p>
+</div>
+<!-- /gerado:cabeca-contraste -->
+<!-- gerado:contraste -->
+<div class="pares">
+<figure class="par" data-a><div class="par__amostra fg-text-default bg-bg-page"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">14,1</span><span class="no-escuro">16,8</span><small>:1</small></span></div><figcaption><b>Texto corrido</b><span><code>text.default</code> sobre <code>bg.page, bg.surface, bg.muted</code></span><span class="par__veredito par__veredito--passa">Passa 4,5:1 texto</span><span class="par__pior"><span class="no-claro">escuro 16,8:1</span><span class="no-escuro">claro 14,1:1</span>, pior caso 10,6:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-text-muted bg-bg-page"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">5,4</span><span class="no-escuro">9,7</span><small>:1</small></span></div><figcaption><b>Texto de apoio</b><span><code>text.muted</code> sobre <code>bg.page, bg.surface, bg.muted</code></span><span class="par__veredito par__veredito--passa">Passa 4,5:1 texto</span><span class="par__pior"><span class="no-claro">escuro 9,7:1</span><span class="no-escuro">claro 5,4:1</span>, pior caso 4,8:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-text-on-action bg-action-bg"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">5,9</span><span class="no-escuro">9,6</span><small>:1</small></span></div><figcaption><b>Rótulo da ação principal</b><span><code>text.on-action</code> sobre <code>action.bg, action.bg-hover</code></span><span class="par__veredito par__veredito--passa">Passa 4,5:1 texto</span><span class="par__pior"><span class="no-claro">escuro 9,6:1</span><span class="no-escuro">claro 5,9:1</span>, pior caso 5,9:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-brand-text bg-bg-page"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">7,7</span><span class="no-escuro">9,6</span><small>:1</small></span></div><figcaption><b>Link e texto na cor de marca</b><span><code>brand.text</code> sobre <code>bg.page, bg.surface</code></span><span class="par__veredito par__veredito--passa">Passa 4,5:1 texto</span><span class="par__pior"><span class="no-claro">escuro 9,6:1</span><span class="no-escuro">claro 7,7:1</span>, pior caso 7,7:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-brand-subtle-text bg-brand-subtle-bg"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">10,7</span><span class="no-escuro">12,6</span><small>:1</small></span></div><figcaption><b>Destaque suave de marca</b><span><code>brand.subtle-text</code> sobre <code>brand.subtle-bg</code></span><span class="par__veredito par__veredito--passa">Passa 4,5:1 texto</span><span class="par__pior"><span class="no-claro">escuro 12,6:1</span><span class="no-escuro">claro 10,7:1</span>, pior caso 10,7:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-state-success-text bg-state-success-bg"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">7,2</span><span class="no-escuro">10,4</span><small>:1</small></span></div><figcaption><b>Mensagem de sucesso</b><span><code>state.success.text</code> sobre <code>state.success.bg</code></span><span class="par__veredito par__veredito--passa">Passa 4,5:1 texto</span><span class="par__pior"><span class="no-claro">escuro 10,4:1</span><span class="no-escuro">claro 7,2:1</span>, pior caso 7,2:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-state-warning-text bg-state-warning-bg"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">7,7</span><span class="no-escuro">10,5</span><small>:1</small></span></div><figcaption><b>Mensagem de atenção</b><span><code>state.warning.text</code> sobre <code>state.warning.bg</code></span><span class="par__veredito par__veredito--passa">Passa 4,5:1 texto</span><span class="par__pior"><span class="no-claro">escuro 10,5:1</span><span class="no-escuro">claro 7,7:1</span>, pior caso 7,7:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-state-danger-text bg-state-danger-bg"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">8,0</span><span class="no-escuro">10,6</span><small>:1</small></span></div><figcaption><b>Mensagem de erro</b><span><code>state.danger.text</code> sobre <code>state.danger.bg</code></span><span class="par__veredito par__veredito--passa">Passa 4,5:1 texto</span><span class="par__pior"><span class="no-claro">escuro 10,6:1</span><span class="no-escuro">claro 8,0:1</span>, pior caso 8,0:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-state-info-text bg-state-info-bg"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">7,5</span><span class="no-escuro">10,5</span><small>:1</small></span></div><figcaption><b>Mensagem informativa</b><span><code>state.info.text</code> sobre <code>state.info.bg</code></span><span class="par__veredito par__veredito--passa">Passa 4,5:1 texto</span><span class="par__pior"><span class="no-claro">escuro 10,5:1</span><span class="no-escuro">claro 7,5:1</span>, pior caso 7,5:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-action-bg bg-bg-page"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">5,5</span><span class="no-escuro">9,6</span><small>:1</small></span></div><figcaption><b>Botão principal contra a página</b><span><code>action.bg</code> sobre <code>bg.page, bg.surface</code></span><span class="par__veredito par__veredito--passa">Passa 3:1 gráfico</span><span class="par__pior"><span class="no-claro">escuro 9,6:1</span><span class="no-escuro">claro 5,5:1</span>, pior caso 5,5:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-border-strong bg-bg-page"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">3,7</span><span class="no-escuro">6,8</span><small>:1</small></span></div><figcaption><b>Borda de campo de formulário</b><span><code>border.strong</code> sobre <code>bg.page, bg.surface</code></span><span class="par__veredito par__veredito--passa">Passa 3:1 gráfico</span><span class="par__pior"><span class="no-claro">escuro 6,8:1</span><span class="no-escuro">claro 3,7:1</span>, pior caso 3,7:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-focus-ring bg-bg-page"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">5,5</span><span class="no-escuro">9,6</span><small>:1</small></span></div><figcaption><b>Anel de foco</b><span><code>focus.ring</code> sobre <code>bg.page, bg.surface, bg.muted</code></span><span class="par__veredito par__veredito--passa">Passa 3:1 gráfico</span><span class="par__pior"><span class="no-claro">escuro 9,6:1</span><span class="no-escuro">claro 5,5:1</span>, pior caso 5,0:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-logo-color bg-bg-page"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">16,8</span><span class="no-escuro">18,1</span><small>:1</small></span></div><figcaption><b>Símbolo e logo</b><span><code>logo.color</code> sobre <code>bg.page, bg.surface</code></span><span class="par__veredito par__veredito--passa">Passa 3:1 gráfico</span><span class="par__pior"><span class="no-claro">escuro 18,1:1</span><span class="no-escuro">claro 16,8:1</span>, pior caso 15,1:1</span></figcaption></figure>
+<figure class="par" data-a><div class="par__amostra fg-state-danger-border bg-state-danger-bg"><span class="par__aa">Aa</span><span class="par__razao"><span class="no-claro">5,7</span><span class="no-escuro">5,5</span><small>:1</small></span></div><figcaption><b>Borda de mensagem de erro</b><span><code>state.danger.border</code> sobre <code>state.danger.bg</code></span><span class="par__veredito par__veredito--passa">Passa 3:1 gráfico</span><span class="par__pior"><span class="no-claro">escuro 5,5:1</span><span class="no-escuro">claro 5,7:1</span>, pior caso 5,5:1</span></figcaption></figure>
+</div>
+<!-- /gerado:contraste -->
+</div></section>
+
+<section class="secao" id="tipografia" aria-labelledby="h-tipografia"><div class="dentro">
+<!-- gerado:cabeca-tipografia -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Tipografia</p>
+<h2 class="titulo split" id="h-tipografia"><a class="ancora" href="#tipografia" data-copia-link>Inter para ler, JetBrains Mono para copiar<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>Duas famílias de licença OFL, embutidas no binário. Tudo que o técnico copia (host, caminho, porta, comando) vem em mono.</p>
+</div>
+<!-- /gerado:cabeca-tipografia -->
+<div class="especime">
+  <figure class="especime__titulo" data-a>
+    <p class="especime__aa titulo-fonte" aria-hidden="true">Aa</p>
+    <p class="especime__frase titulo-fonte"><!-- gerado:texto-tipografia.amostra -->pdv@192.0.2.31:22 aberta<!-- /gerado:texto-tipografia.amostra --></p>
+  </figure>
+  <div class="especime__dados" data-a>
+    <!-- gerado:familias --><p class="rot">Título</p><p class="familia__pilha">Inter, Segoe UI, system-ui</p><p class="rot">Texto</p><p class="familia__pilha">Inter, Segoe UI, system-ui</p><!-- /gerado:familias -->
+    <p class="especime__texto"><!-- gerado:texto-tipografia.texto -->No manual o texto corrido usa Inter em 16 px com entrelinha de 1,5. No app a base é 13 pt, com 12 pt para apoio e 11 pt só para rótulo de seção.<!-- /gerado:texto-tipografia.texto --></p>
+  </div>
+</div>
+<!-- gerado:escala -->
+<ol class="escala">
+<li data-a><span class="escala__dado"><code>--font-size-3xl</code>40 px</span><span class="t-3xl titulo-fonte">Título de capa</span></li>
+<li data-a><span class="escala__dado"><code>--font-size-2xl</code>28 px</span><span class="t-2xl titulo-fonte">Título de seção</span></li>
+<li data-a><span class="escala__dado"><code>--font-size-xl</code>23 px</span><span class="t-xl titulo-fonte">Subtítulo</span></li>
+<li data-a><span class="escala__dado"><code>--font-size-lg</code>19 px</span><span class="t-lg">Lide, destaque</span></li>
+<li data-a><span class="escala__dado"><code>--font-size-md</code>16 px</span><span class="t-md">Texto corrido</span></li>
+<li data-a><span class="escala__dado"><code>--font-size-sm</code>14 px</span><span class="t-sm">Rótulos, tabelas</span></li>
+<li data-a><span class="escala__dado"><code>--font-size-xs</code>12 px</span><span class="t-xs">Legendas. Nunca texto corrido</span></li>
+</ol>
+<!-- /gerado:escala -->
+</div></section>
+
+<section class="secao secao--tinta" id="componentes" aria-labelledby="h-componentes"><div class="dentro">
+<!-- gerado:cabeca-componentes -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Componentes</p>
+<h2 class="titulo split" id="h-componentes"><a class="ancora" href="#componentes" data-copia-link>Peças feitas só de tokens<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>Botão, campo e aviso usam os papéis de cor, o raio de 4 px e o espaçamento. Nenhum valor é escrito à mão.</p>
+</div>
+<!-- /gerado:cabeca-componentes -->
+<div class="pecas">
+  <div class="peca" data-a>
+    <p class="rot">Botões</p>
+    <div class="peca__linha">
+      <button class="botao botao--acao" type="button"><!-- gerado:texto-componentes.acao -->Abrir sessão<!-- /gerado:texto-componentes.acao --></button>
+      <button class="botao" type="button"><!-- gerado:texto-componentes.secundaria -->Editar conexão<!-- /gerado:texto-componentes.secundaria --></button>
+    </div>
+  </div>
+  <div class="peca" data-a>
+    <p class="rot" id="campo-rotulo"><!-- gerado:texto-componentes.campo -->Host<!-- /gerado:texto-componentes.campo --></p>
+    <p class="campo" aria-labelledby="campo-rotulo"><!-- gerado:texto-componentes.valor -->192.0.2.31<!-- /gerado:texto-componentes.valor --></p>
+  </div>
+  <div class="peca peca--larga" data-a>
+    <p class="rot">Avisos</p>
+    <ul class="avisos">
+      <li class="aviso aviso--success"><svg class="ic" aria-hidden="true"><use href="#i-ok"/></svg><span><!-- gerado:texto-componentes.avisos.success -->PDV 301 respondeu: VNC e SSH no ar.<!-- /gerado:texto-componentes.avisos.success --></span></li>
+      <li class="aviso aviso--warning"><svg class="ic" aria-hidden="true"><use href="#i-alerta"/></svg><span><!-- gerado:texto-componentes.avisos.warning -->Conexão perdida. Nova tentativa em 5 s (2 de 5).<!-- /gerado:texto-componentes.avisos.warning --></span></li>
+      <li class="aviso aviso--danger"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg><span><!-- gerado:texto-componentes.avisos.danger -->Não foi possível conectar: chave de host mudou.<!-- /gerado:texto-componentes.avisos.danger --></span></li>
+      <li class="aviso aviso--info"><svg class="ic" aria-hidden="true"><use href="#i-seta"/></svg><span><!-- gerado:texto-componentes.avisos.info -->A grade mostra a última imagem guardada.<!-- /gerado:texto-componentes.avisos.info --></span></li>
+    </ul>
+  </div>
+</div>
+</div></section>
+
+<section class="secao" id="movimento" aria-labelledby="h-movimento"><div class="dentro">
+<!-- gerado:cabeca-movimento -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Movimento</p>
+<h2 class="titulo split" id="h-movimento"><a class="ancora" href="#movimento" data-copia-link>Seco, sem mola<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>No app só se movem progresso e indicador de estado. O manual usa 120 a 240 ms, quase linear. Toque cada exemplo.</p>
+</div>
+<!-- /gerado:cabeca-movimento -->
+<div class="demos">
+  <figure class="demo demo--logo" data-a>
+    <div class="demo__palco cor-logo" data-demo="logo"><!-- gerado:logo-animado --><svg class="la prop-logo-horizontal" viewBox="0 0 97 16" role="img" aria-label="Logo shellview"><rect class="la-massa" x="0" y="0" width="2" height="16" fill="currentColor"/><rect class="la-massa" x="4" y="0" width="6" height="16" fill="currentColor"/><rect class="la-massa" x="12" y="0" width="4" height="16" fill="currentColor"/><g transform="translate(20 0)"><g class="la-nome"><path d="M6 7H3A2 2 0 0 0 3 11H4A2 2 0 0 1 4 15H1M10 0V16M10 10A3 3 0 0 1 16 10V16M20 11H28A4 4 0 1 0 24 15M32 0V16M36 0V16M50 6V16M54 11H62A4 4 0 1 0 58 15" fill="none" stroke="currentColor" stroke-width="2"/><path d="M39 6h2.2l1.8 6.6 1.8-6.6h2.2l-3 10h-2zM65 6h2.1l1.5 6.4 1.5-6.4h1.8l1.5 6.4 1.5-6.4h2.1l-2.6 10h-2l-1.4-6-1.4 6h-2z" fill="currentColor"/><rect x="49" y="1" width="2" height="2" fill="currentColor"/></g></g></svg><!-- /gerado:logo-animado --></div>
+    <figcaption><b>Logo de abertura</b><span>Traço, ponto e nome, nessa ordem.</span>
+      <button class="pilula pilula--clara" type="button" data-tocar="logo"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg>Tocar</button></figcaption>
+  </figure>
+  <figure class="demo" data-a>
+    <div class="demo__palco" data-demo="entrada"><span class="demo__cartao"></span><span class="demo__cartao"></span><span class="demo__cartao"></span></div>
+    <figcaption><b>Entrada em escada</b><span>Sai rápido e freia.</span>
+      <button class="pilula pilula--clara" type="button" data-tocar="entrada"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg>Tocar</button></figcaption>
+  </figure>
+  <figure class="demo" data-a>
+    <div class="demo__palco" data-demo="aviso"><span class="demo__aviso"><svg class="ic" aria-hidden="true"><use href="#i-ok"/></svg><!-- gerado:texto-movimento.aviso -->Sessão aberta<!-- /gerado:texto-movimento.aviso --></span></div>
+    <figcaption><b>Aviso</b><span>Pousa com mola, sai mais rápido.</span>
+      <button class="pilula pilula--clara" type="button" data-tocar="aviso"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg>Tocar</button></figcaption>
+  </figure>
+</div>
+<!-- gerado:movimento -->
+<ul class="tempos">
+<li data-a><code>--duration-instant</code><b>80ms</b><span>Pressionar: resposta ao toque</span></li>
+<li data-a><code>--duration-fast</code><b>120ms</b><span>Hover, foco, troca de cor</span></li>
+<li data-a><code>--duration-base</code><b>140ms</b><span>Entrada e saída de elementos pequenos</span></li>
+<li data-a><code>--duration-slow</code><b>240ms</b><span>Painéis, avisos e mudanças de layout</span></li>
+<li data-a><code>--duration-emphasis</code><b>640ms</b><span>Momento de marca: título de capa, fio, contador</span></li>
+<li data-a><code>--duration-hold</code><b>2400ms</b><span>Permanência de um aviso temporário na tela</span></li>
+<li data-a><svg class="curva" viewBox="-0.1 -0.5 1.2 2" aria-hidden="true"><path class="curva__eixo" d="M0 1H1M0 0H1"/><path d="M0 1C0.2 1 0 0 1 0"/></svg><code>--easing-standard</code><span>Mudança no lugar: cor, tamanho, troca de estado</span></li>
+<li data-a><svg class="curva" viewBox="-0.1 -0.5 1.2 2" aria-hidden="true"><path class="curva__eixo" d="M0 1H1M0 0H1"/><path d="M0 1C0.2 1 0.4 0 1 0"/></svg><code>--easing-enter</code><span>O que chega: quase linear, sem balanço</span></li>
+<li data-a><svg class="curva" viewBox="-0.1 -0.5 1.2 2" aria-hidden="true"><path class="curva__eixo" d="M0 1H1M0 0H1"/><path d="M0 1C0.4 1 1 0 1 0"/></svg><code>--easing-exit</code><span>O que sai: acelera e não chama atenção</span></li>
+<li data-a><svg class="curva" viewBox="-0.1 -0.5 1.2 2" aria-hidden="true"><path class="curva__eixo" d="M0 1H1M0 0H1"/><path d="M0 1C0 1 1 0 1 0"/></svg><code>--easing-linear</code><span>Progresso ligado à rolagem e pulso de espera</span></li>
+<li data-a><svg class="curva" viewBox="-0.1 -0.5 1.2 2" aria-hidden="true"><path class="curva__eixo" d="M0 1H1M0 0H1"/><path d="M0 1C0.2 1 0 0 1 0"/></svg><code>--easing-spring</code><span>Sem mola nesta marca: igual a standard</span></li>
+</ul>
+<!-- /gerado:movimento -->
+</div></section>
+
+<section class="secao secao--tinta" id="aplicacoes" aria-labelledby="h-aplicacoes"><div class="dentro">
+<!-- gerado:cabeca-aplicacoes -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Aplicações</p>
+<h2 class="titulo split" id="h-aplicacoes"><a class="ancora" href="#aplicacoes" data-copia-link>A marca em uso<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>Ícone de app, favicon e o catálogo do shellview montado só com os tokens deste manual.</p>
+</div>
+<!-- /gerado:cabeca-aplicacoes -->
+<div class="apps">
+  <figure class="app app--tela" data-a>
+    <div class="app__palco"><div class="tela"><!-- gerado:tela --><div class="tela__lado"><svg class="prop-logo-horizontal cor-logo tela__logo" aria-hidden="true"><use href="#logo-horizontal"/></svg><span class="tela__item tela__item--ativo">Todas as conexões</span><span class="tela__item">Favoritas</span><span class="tela__item">Recentes</span></div><div class="tela__corpo"><div class="tela__topo"><h3>Catálogo</h3><span class="botao botao--acao">Abrir sessão</span></div><ul class="tela__lista"><li><span class="tela__sala"><b>PDV 301</b><small>pdv@192.0.2.31</small></span><span class="selo selo--success">Ligado</span></li><li><span class="tela__sala"><b>PDV 402</b><small>pdv@192.0.2.142</small></span><span class="selo selo--warning">Só SSH responde</span></li><li><span class="tela__sala"><b>Servidor de arquivos</b><small>suporte@198.51.100.20</small></span><span class="selo selo--danger">Fora do ar</span></li></ul></div><!-- /gerado:tela --></div></div>
+    <figcaption><b>Tela do sistema</b><span><!-- gerado:texto-aplicacoes.legendas.tela -->Feita só com tokens: papéis de cor, raio, espaço e tipografia.<!-- /gerado:texto-aplicacoes.legendas.tela --></span></figcaption>
+  </figure>
+  <figure class="app" data-a>
+    <div class="app__palco">
+      <ul class="tamanhos">
+        <li><span class="app__icone app__icone--g"><svg class="prop-simbolo" aria-hidden="true"><use href="#simbolo"/></svg></span><span class="rot">96 px</span></li>
+        <li><span class="app__icone app__icone--m"><svg class="prop-simbolo" aria-hidden="true"><use href="#simbolo"/></svg></span><span class="rot">60 px</span></li>
+        <li><span class="app__icone app__icone--p"><svg class="prop-simbolo" aria-hidden="true"><use href="#simbolo"/></svg></span><span class="rot">40 px</span></li>
+      </ul>
+    </div>
+    <figcaption><b>Ícone de app</b><span><!-- gerado:texto-aplicacoes.legendas.icone -->Símbolo na versão negativa, com folga de 4X: ocupa metade do ícone.<!-- /gerado:texto-aplicacoes.legendas.icone --></span></figcaption>
+  </figure>
+  <figure class="app" data-a>
+    <div class="app__palco app__palco--favicon">
+      <span class="navegador"><span class="aba"><!-- gerado:aba --><img src="assets/favicon.svg" alt="" width="16" height="16"><span class="aba__titulo">Catálogo · shellview</span><!-- /gerado:aba --></span></span>
+      <ul class="tamanhos">
+        <li><img src="assets/favicon.svg" alt="" width="16" height="16"><span class="rot">16 px</span></li>
+        <li><img src="assets/favicon.svg" alt="" width="32" height="32"><span class="rot">32 px</span></li>
+        <li><img src="assets/favicon.svg" alt="" width="48" height="48"><span class="rot">48 px</span></li>
+      </ul>
+    </div>
+    <figcaption><b>Favicon</b><span><!-- gerado:texto-aplicacoes.legendas.favicon -->O símbolo sozinho em 16 px: X vale 2 px e cada vão continua aberto.<!-- /gerado:texto-aplicacoes.legendas.favicon --></span></figcaption>
+  </figure>
+</div>
+</div></section>
+
+<section class="secao" id="tokens" aria-labelledby="h-tokens"><div class="dentro">
+<!-- gerado:cabeca-tokens -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Tokens</p>
+<h2 class="titulo split" id="h-tokens"><a class="ancora" href="#tokens" data-copia-link>Copie e cole no sistema<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a><b>tokens.css</b> traz claro, escuro e movimento reduzido. <b>tokens.json</b> segue o formato DTCG; o app lê os mesmos valores em theme.rs.</p>
+</div>
+<!-- /gerado:cabeca-tokens -->
+<div class="codigo" data-a>
+  <div class="codigo__barra">
+    <div class="abas" role="tablist" aria-label="Formato dos tokens">
+      <button class="aba-bt" type="button" role="tab" id="aba-css" aria-controls="painel-css" aria-selected="true">CSS</button>
+      <button class="aba-bt" type="button" role="tab" id="aba-json" aria-controls="painel-json" aria-selected="false" tabindex="-1">JSON</button>
+    </div>
+    <div class="codigo__acoes">
+      <button class="pilula pilula--clara" type="button" data-copiar-codigo><svg class="ic" aria-hidden="true"><use href="#i-copiar"/></svg>Copiar</button>
+      <a class="pilula" href="tokens.css" download data-baixar-codigo><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg>Baixar</a>
+    </div>
+  </div>
+  <pre class="codigo__painel" id="painel-css" role="tabpanel" aria-labelledby="aba-css" tabindex="0" data-arquivo="tokens.css"><code><!-- gerado:tokens-css -->
+/* Gerado por scripts/gerar.py a partir de tokens.json. Não edite: altere a fonte e gere de novo. */
+:root {
+  color-scheme: light dark;
+  --color-brand-50: #f0f9f9;
+  --color-brand-100: #dbefef;
+  --color-brand-200: #b8dedf;
+  --color-brand-300: #88c8c9;
+  --color-brand-400: #52aaab;
+  --color-brand-500: #0f8b8d;
+  --color-brand-600: #007071;
+  --color-brand-700: #005859;
+  --color-brand-800: #004143;
+  --color-brand-900: #002c2d;
+  --color-brand-950: #001b1b;
+  --color-neutral-0: #ffffff;
+  --color-neutral-50: #f2f8f8;
+  --color-neutral-100: #e7ecec;
+  --color-neutral-200: #d3d9d9;
+  --color-neutral-300: #b9bfbf;
+  --color-neutral-400: #9aa0a0;
+  --color-neutral-500: #7c8181;
+  --color-neutral-600: #626767;
+  --color-neutral-700: #4c5151;
+  --color-neutral-800: #373b3b;
+  --color-neutral-900: #232727;
+  --color-neutral-950: #131717;
+  --color-success-50: #f1faf2;
+  --color-success-100: #ddf1e1;
+  --color-success-200: #bde3c3;
+  --color-success-300: #91cf9d;
+  --color-success-400: #61b475;
+  --color-success-500: #319751;
+  --color-success-600: #017b37;
+  --color-success-700: #006129;
+  --color-success-800: #00481d;
+  --color-success-900: #003011;
+  --color-success-950: #001d07;
+  --color-warning-50: #fcf6ed;
+  --color-warning-100: #f6e9d5;
+  --color-warning-200: #ecd4ac;
+  --color-warning-300: #deb775;
+  --color-warning-400: #c69537;
+  --color-warning-500: #a77600;
+  --color-warning-600: #855e00;
+  --color-warning-700: #694900;
+  --color-warning-800: #4e3500;
+  --color-warning-900: #352300;
+  --color-warning-950: #201300;
+  --color-danger-50: #fff4f2;
+  --color-danger-100: #ffe4e0;
+  --color-danger-200: #fcc9c3;
+  --color-danger-300: #f5a69d;
+  --color-danger-400: #e17f74;
+  --color-danger-500: #c65a51;
+  --color-danger-600: #a73e37;
+  --color-danger-700: #892b26;
+  --color-danger-800: #681c18;
+  --color-danger-900: #480f0d;
+  --color-danger-950: #2d0706;
+  --color-info-50: #f0f8ff;
+  --color-info-100: #dbeeff;
+  --color-info-200: #b8dcfc;
+  --color-info-300: #89c5f7;
+  --color-info-400: #55a6e6;
+  --color-info-500: #1f86cd;
+  --color-info-600: #006baa;
+  --color-info-700: #005487;
+  --color-info-800: #003e65;
+  --color-info-900: #002945;
+  --color-info-950: #00182b;
+  --font-family-display: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-family-body: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-family-mono: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --font-weight-regular: 400;
+  --font-weight-bold: 700;
+  --font-weight-display: 600;
+  --font-leading-tight: 1.15;
+  --font-leading-normal: 1.5;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.1875rem;
+  --font-size-xl: 1.4375rem;
+  --font-size-2xl: 1.75rem;
+  --font-size-3xl: 2.5rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-full: 999px;
+  --stroke-thin: 1px;
+  --stroke-thick: 2px;
+  --duration-instant: 80ms;
+  --duration-fast: 120ms;
+  --duration-base: 140ms;
+  --duration-slow: 240ms;
+  --duration-emphasis: 640ms;
+  --duration-hold: 2400ms;
+  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --easing-enter: cubic-bezier(0.2, 0, 0.4, 1);
+  --easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --easing-linear: cubic-bezier(0, 0, 1, 1);
+  --easing-spring: cubic-bezier(0.2, 0, 0, 1);
+  --motion-distance-xs: 0.125rem;
+  --motion-distance-sm: 0.25rem;
+  --motion-distance-md: 0.5rem;
+  --motion-distance-lg: 1rem;
+  --motion-scale-press: 0.97;
+  --motion-scale-enter: 0.96;
+  --motion-stagger: 40ms;
+  --motion-exit-ratio: 0.7;
+  --motion-loop-period: 1200ms;
+  --motion-loop-count: 3;
+  --motion-logo-draw: 640ms;
+  --motion-logo-land-delay: 600ms;
+  --motion-logo-land: 320ms;
+  --motion-logo-name-delay: 800ms;
+  --motion-logo-name: 400ms;
+}
+
+:root, [data-theme="light"] {
+  --color-brand-base: var(--color-brand-500);
+  --color-brand-action: var(--color-brand-600);
+  --color-brand-action-hover: var(--color-brand-700);
+  --color-brand-on-action: var(--color-neutral-0);
+  --radius-control: var(--radius-sm);
+  --radius-container: var(--radius-sm);
+  --bg-page: var(--color-neutral-50);
+  --bg-surface: var(--color-neutral-0);
+  --bg-muted: var(--color-neutral-100);
+  --text-default: var(--color-neutral-900);
+  --text-muted: var(--color-neutral-600);
+  --text-on-action: var(--color-brand-on-action);
+  --border-default: var(--color-neutral-200);
+  --border-strong: var(--color-neutral-500);
+  --action-bg: var(--color-brand-action);
+  --action-bg-hover: var(--color-brand-action-hover);
+  --brand-text: var(--color-brand-700);
+  --brand-subtle-bg: var(--color-brand-50);
+  --brand-subtle-text: var(--color-brand-800);
+  --focus-ring: var(--color-brand-action);
+  --logo-color: var(--color-neutral-950);
+  --state-success-bg: var(--color-success-50);
+  --state-success-text: var(--color-success-700);
+  --state-success-border: var(--color-success-600);
+  --state-warning-bg: var(--color-warning-50);
+  --state-warning-text: var(--color-warning-700);
+  --state-warning-border: var(--color-warning-600);
+  --state-danger-bg: var(--color-danger-50);
+  --state-danger-text: var(--color-danger-700);
+  --state-danger-border: var(--color-danger-600);
+  --state-info-bg: var(--color-info-50);
+  --state-info-text: var(--color-info-700);
+  --state-info-border: var(--color-info-600);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-page: var(--color-neutral-950);
+    --bg-surface: var(--color-neutral-900);
+    --bg-muted: var(--color-neutral-800);
+    --text-default: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-300);
+    --text-on-action: var(--color-neutral-950);
+    --border-default: var(--color-neutral-700);
+    --border-strong: var(--color-neutral-400);
+    --action-bg: var(--color-brand-300);
+    --action-bg-hover: var(--color-brand-200);
+    --brand-text: var(--color-brand-300);
+    --brand-subtle-bg: var(--color-brand-900);
+    --brand-subtle-text: var(--color-brand-100);
+    --focus-ring: var(--color-brand-300);
+    --logo-color: var(--color-neutral-0);
+    --state-success-bg: var(--color-success-900);
+    --state-success-text: var(--color-success-200);
+    --state-success-border: var(--color-success-400);
+    --state-warning-bg: var(--color-warning-900);
+    --state-warning-text: var(--color-warning-200);
+    --state-warning-border: var(--color-warning-400);
+    --state-danger-bg: var(--color-danger-900);
+    --state-danger-text: var(--color-danger-200);
+    --state-danger-border: var(--color-danger-400);
+    --state-info-bg: var(--color-info-900);
+    --state-info-text: var(--color-info-200);
+    --state-info-border: var(--color-info-400);
+  }
+}
+
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-page: var(--color-neutral-950);
+    --bg-surface: var(--color-neutral-900);
+    --bg-muted: var(--color-neutral-800);
+    --text-default: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-300);
+    --text-on-action: var(--color-neutral-950);
+    --border-default: var(--color-neutral-700);
+    --border-strong: var(--color-neutral-400);
+    --action-bg: var(--color-brand-300);
+    --action-bg-hover: var(--color-brand-200);
+    --brand-text: var(--color-brand-300);
+    --brand-subtle-bg: var(--color-brand-900);
+    --brand-subtle-text: var(--color-brand-100);
+    --focus-ring: var(--color-brand-300);
+    --logo-color: var(--color-neutral-0);
+    --state-success-bg: var(--color-success-900);
+    --state-success-text: var(--color-success-200);
+    --state-success-border: var(--color-success-400);
+    --state-warning-bg: var(--color-warning-900);
+    --state-warning-text: var(--color-warning-200);
+    --state-warning-border: var(--color-warning-400);
+    --state-danger-bg: var(--color-danger-900);
+    --state-danger-text: var(--color-danger-200);
+    --state-danger-border: var(--color-danger-400);
+    --state-info-bg: var(--color-info-900);
+    --state-info-text: var(--color-info-200);
+    --state-info-border: var(--color-info-400);
+  }
+}
+
+:root [data-theme="dark"] {
+  --bg-page: var(--color-neutral-950);
+  --bg-surface: var(--color-neutral-900);
+  --bg-muted: var(--color-neutral-800);
+  --text-default: var(--color-neutral-50);
+  --text-muted: var(--color-neutral-300);
+  --text-on-action: var(--color-neutral-950);
+  --border-default: var(--color-neutral-700);
+  --border-strong: var(--color-neutral-400);
+  --action-bg: var(--color-brand-300);
+  --action-bg-hover: var(--color-brand-200);
+  --brand-text: var(--color-brand-300);
+  --brand-subtle-bg: var(--color-brand-900);
+  --brand-subtle-text: var(--color-brand-100);
+  --focus-ring: var(--color-brand-300);
+  --logo-color: var(--color-neutral-0);
+  --state-success-bg: var(--color-success-900);
+  --state-success-text: var(--color-success-200);
+  --state-success-border: var(--color-success-400);
+  --state-warning-bg: var(--color-warning-900);
+  --state-warning-text: var(--color-warning-200);
+  --state-warning-border: var(--color-warning-400);
+  --state-danger-bg: var(--color-danger-900);
+  --state-danger-text: var(--color-danger-200);
+  --state-danger-border: var(--color-danger-400);
+  --state-info-bg: var(--color-info-900);
+  --state-info-text: var(--color-info-200);
+  --state-info-border: var(--color-info-400);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --easing-spring: linear(0, 0.077, 0.255, 0.467, 0.67, 0.838, 0.961, 1.04, 1.082, 1.095, 1.089, 1.073, 1.053, 1.033, 1.017, 1.005, 0.997, 0.993, 0.991, 0.991, 0.993, 0.995, 0.997, 0.998, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-base: var(--duration-fast);
+    --duration-slow: var(--duration-fast);
+    --duration-emphasis: var(--duration-fast);
+    --easing-spring: var(--easing-standard);
+    --motion-distance-xs: 0rem;
+    --motion-distance-sm: 0rem;
+    --motion-distance-md: 0rem;
+    --motion-distance-lg: 0rem;
+    --motion-scale-press: 1;
+    --motion-scale-enter: 1;
+    --motion-stagger: 0ms;
+    --motion-logo-draw: 0ms;
+    --motion-logo-land-delay: 0ms;
+    --motion-logo-land: 0ms;
+    --motion-logo-name-delay: 0ms;
+    --motion-logo-name: 0ms;
+  }
+}
+
+<!-- /gerado:tokens-css --></code></pre>
+  <pre class="codigo__painel" id="painel-json" role="tabpanel" aria-labelledby="aba-json" tabindex="0" data-arquivo="downloads/tokens.json" hidden><code><!-- gerado:tokens-json -->
+{
+  "$description": "Fonte única dos tokens da marca. As rampas de cor (grupo color) e os tamanhos de fonte (font.size) não ficam aqui: scripts/gerar.py deriva as rampas das sementes em seed e a escala da razão em type.",
+  "$extensions": {
+    "kit.marca": {
+      "nome": "shellview",
+      "versao": "1.0.0",
+      "palette": {
+        "strategy": "neutra-com-acento"
+      },
+      "neutral": {
+        "chroma": 0.006
+      },
+      "fontes": [
+        {
+          "familia": "Inter",
+          "licenca": "OFL-1.1",
+          "origem": "https://github.com/rsms/inter"
+        },
+        {
+          "familia": "JetBrains Mono",
+          "licenca": "OFL-1.1",
+          "origem": "https://github.com/JetBrains/JetBrainsMono"
+        }
+      ],
+      "states": {
+        "chroma": 0.14,
+        "hues": {
+          "success": 150,
+          "warning": 80,
+          "danger": 27,
+          "info": 245
+        }
+      },
+      "type": {
+        "base": 16,
+        "ratio": 1.2,
+        "steps": {
+          "lg": 1,
+          "xl": 2,
+          "2xl": 3,
+          "3xl": 5
+        },
+        "usos": {
+          "xs": "Legendas. Nunca texto corrido",
+          "sm": "Rótulos, tabelas",
+          "md": "Texto corrido",
+          "lg": "Lide, destaque",
+          "xl": "Subtítulo",
+          "2xl": "Título de seção",
+          "3xl": "Título de capa"
+        }
+      },
+      "favicon": "logo.color",
+      "logo": {
+        "construcao": {
+          "arquetipo": "pictograma",
+          "pintura": "cheio",
+          "unidade": "modulo",
+          "x": 2
+        },
+        "composicao": "simbolo+nome",
+        "distancia": 4,
+        "abertura_max_ms": 1200
+      },
+      "contrast": [
+        {
+          "uso": "Texto corrido",
+          "fg": "text.default",
+          "bg": [
+            "bg.page",
+            "bg.surface",
+            "bg.muted"
+          ],
+          "min": 4.5
+        },
+        {
+          "uso": "Texto de apoio",
+          "fg": "text.muted",
+          "bg": [
+            "bg.page",
+            "bg.surface",
+            "bg.muted"
+          ],
+          "min": 4.5
+        },
+        {
+          "uso": "Rótulo da ação principal",
+          "fg": "text.on-action",
+          "bg": [
+            "action.bg",
+            "action.bg-hover"
+          ],
+          "min": 4.5
+        },
+        {
+          "uso": "Link e texto na cor de marca",
+          "fg": "brand.text",
+          "bg": [
+            "bg.page",
+            "bg.surface"
+          ],
+          "min": 4.5
+        },
+        {
+          "uso": "Destaque suave de marca",
+          "fg": "brand.subtle-text",
+          "bg": [
+            "brand.subtle-bg"
+          ],
+          "min": 4.5
+        },
+        {
+          "uso": "Mensagem de sucesso",
+          "fg": "state.success.text",
+          "bg": [
+            "state.success.bg"
+          ],
+          "min": 4.5
+        },
+        {
+          "uso": "Mensagem de atenção",
+          "fg": "state.warning.text",
+          "bg": [
+            "state.warning.bg"
+          ],
+          "min": 4.5
+        },
+        {
+          "uso": "Mensagem de erro",
+          "fg": "state.danger.text",
+          "bg": [
+            "state.danger.bg"
+          ],
+          "min": 4.5
+        },
+        {
+          "uso": "Mensagem informativa",
+          "fg": "state.info.text",
+          "bg": [
+            "state.info.bg"
+          ],
+          "min": 4.5
+        },
+        {
+          "uso": "Botão principal contra a página",
+          "fg": "action.bg",
+          "bg": [
+            "bg.page",
+            "bg.surface"
+          ],
+          "min": 3
+        },
+        {
+          "uso": "Borda de campo de formulário",
+          "fg": "border.strong",
+          "bg": [
+            "bg.page",
+            "bg.surface"
+          ],
+          "min": 3
+        },
+        {
+          "uso": "Anel de foco",
+          "fg": "focus.ring",
+          "bg": [
+            "bg.page",
+            "bg.surface",
+            "bg.muted"
+          ],
+          "min": 3
+        },
+        {
+          "uso": "Símbolo e logo",
+          "fg": "logo.color",
+          "bg": [
+            "bg.page",
+            "bg.surface"
+          ],
+          "min": 3
+        },
+        {
+          "uso": "Borda de mensagem de erro",
+          "fg": "state.danger.border",
+          "bg": [
+            "state.danger.bg"
+          ],
+          "min": 3
+        }
+      ]
+    }
+  },
+  "seed": {
+    "$type": "color",
+    "$description": "Cores de marca. Cada semente vira uma rampa de 11 passos com a matiz travada; a semente ocupa, sem alteração, o passo de luminosidade mais próxima.",
+    "brand": {
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.5785,
+          0.0959,
+          196.66
+        ],
+        "hex": "#0f8b8d"
+      },
+      "$description": "Ciano-petróleo shellview"
+    }
+  },
+  "color": {
+    "$type": "color",
+    "brand": {
+      "50": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.975,
+            0.0096,
+            196.66
+          ],
+          "hex": "#f0f9f9"
+        }
+      },
+      "100": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.938,
+            0.0211,
+            196.66
+          ],
+          "hex": "#dbefef"
+        }
+      },
+      "200": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.8746,
+            0.0403,
+            196.66
+          ],
+          "hex": "#b8dedf"
+        }
+      },
+      "300": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.79,
+            0.0652,
+            196.66
+          ],
+          "hex": "#88c8c9"
+        }
+      },
+      "400": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.6843,
+            0.0844,
+            196.66
+          ],
+          "hex": "#52aaab"
+        }
+      },
+      "500": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.5785,
+            0.0959,
+            196.66
+          ],
+          "hex": "#0f8b8d"
+        }
+      },
+      "600": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.4934,
+            0.084,
+            196.66
+          ],
+          "hex": "#007071"
+        }
+      },
+      "700": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.4177,
+            0.0711,
+            196.66
+          ],
+          "hex": "#005859"
+        }
+      },
+      "800": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.3419,
+            0.0582,
+            196.66
+          ],
+          "hex": "#004143"
+        }
+      },
+      "900": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.2662,
+            0.0454,
+            196.66
+          ],
+          "hex": "#002c2d"
+        }
+      },
+      "950": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.2,
+            0.0341,
+            196.66
+          ],
+          "hex": "#001b1b"
+        }
+      },
+      "base": {
+        "$value": "{color.brand.500}",
+        "$description": "Cor exata da semente"
+      },
+      "action": {
+        "$value": "{color.brand.600}",
+        "$description": "Passo mais próximo da semente que se destaca do fundo claro e sustenta rótulo a 4,5:1"
+      },
+      "action-hover": {
+        "$value": "{color.brand.700}",
+        "$description": "Passo vizinho, para a ação sob o cursor"
+      },
+      "on-action": {
+        "$value": "{color.neutral.0}",
+        "$description": "Tinta do rótulo sobre action"
+      }
+    },
+    "neutral": {
+      "0": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            1.0,
+            0.0,
+            196.66
+          ],
+          "hex": "#ffffff"
+        }
+      },
+      "50": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.975,
+            0.006,
+            196.66
+          ],
+          "hex": "#f2f8f8"
+        }
+      },
+      "100": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.94,
+            0.006,
+            196.66
+          ],
+          "hex": "#e7ecec"
+        }
+      },
+      "200": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.88,
+            0.006,
+            196.66
+          ],
+          "hex": "#d3d9d9"
+        }
+      },
+      "300": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.8,
+            0.006,
+            196.66
+          ],
+          "hex": "#b9bfbf"
+        }
+      },
+      "400": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.7,
+            0.006,
+            196.66
+          ],
+          "hex": "#9aa0a0"
+        }
+      },
+      "500": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.6,
+            0.006,
+            196.66
+          ],
+          "hex": "#7c8181"
+        }
+      },
+      "600": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.51,
+            0.006,
+            196.66
+          ],
+          "hex": "#626767"
+        }
+      },
+      "700": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.43,
+            0.006,
+            196.66
+          ],
+          "hex": "#4c5151"
+        }
+      },
+      "800": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.35,
+            0.006,
+            196.66
+          ],
+          "hex": "#373b3b"
+        }
+      },
+      "900": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.27,
+            0.006,
+            196.66
+          ],
+          "hex": "#232727"
+        }
+      },
+      "950": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.2,
+            0.006,
+            196.66
+          ],
+          "hex": "#131717"
+        }
+      }
+    },
+    "success": {
+      "50": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.975,
+            0.014,
+            150
+          ],
+          "hex": "#f1faf2"
+        }
+      },
+      "100": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.94,
+            0.0308,
+            150
+          ],
+          "hex": "#ddf1e1"
+        }
+      },
+      "200": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.88,
+            0.0588,
+            150
+          ],
+          "hex": "#bde3c3"
+        }
+      },
+      "300": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.8,
+            0.0952,
+            150
+          ],
+          "hex": "#91cf9d"
+        }
+      },
+      "400": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.7,
+            0.1232,
+            150
+          ],
+          "hex": "#61b475"
+        }
+      },
+      "500": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.6,
+            0.14,
+            150
+          ],
+          "hex": "#319751"
+        }
+      },
+      "600": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.51,
+            0.14,
+            150
+          ],
+          "hex": "#017b37"
+        }
+      },
+      "700": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.43,
+            0.1184,
+            150
+          ],
+          "hex": "#006129"
+        }
+      },
+      "800": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.35,
+            0.0964,
+            150
+          ],
+          "hex": "#00481d"
+        }
+      },
+      "900": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.27,
+            0.0744,
+            150
+          ],
+          "hex": "#003011"
+        }
+      },
+      "950": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.2,
+            0.0551,
+            150
+          ],
+          "hex": "#001d07"
+        }
+      }
+    },
+    "warning": {
+      "50": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.975,
+            0.014,
+            80
+          ],
+          "hex": "#fcf6ed"
+        }
+      },
+      "100": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.94,
+            0.0308,
+            80
+          ],
+          "hex": "#f6e9d5"
+        }
+      },
+      "200": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.88,
+            0.0588,
+            80
+          ],
+          "hex": "#ecd4ac"
+        }
+      },
+      "300": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.8,
+            0.0952,
+            80
+          ],
+          "hex": "#deb775"
+        }
+      },
+      "400": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.7,
+            0.1232,
+            80
+          ],
+          "hex": "#c69537"
+        }
+      },
+      "500": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.6,
+            0.1243,
+            80
+          ],
+          "hex": "#a77600"
+        }
+      },
+      "600": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.51,
+            0.1056,
+            80
+          ],
+          "hex": "#855e00"
+        }
+      },
+      "700": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.43,
+            0.0891,
+            80
+          ],
+          "hex": "#694900"
+        }
+      },
+      "800": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.35,
+            0.0725,
+            80
+          ],
+          "hex": "#4e3500"
+        }
+      },
+      "900": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.27,
+            0.056,
+            80
+          ],
+          "hex": "#352300"
+        }
+      },
+      "950": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.2,
+            0.0415,
+            80
+          ],
+          "hex": "#201300"
+        }
+      }
+    },
+    "danger": {
+      "50": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.975,
+            0.0122,
+            27
+          ],
+          "hex": "#fff4f2"
+        }
+      },
+      "100": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.94,
+            0.0302,
+            27
+          ],
+          "hex": "#ffe4e0"
+        }
+      },
+      "200": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.88,
+            0.0588,
+            27
+          ],
+          "hex": "#fcc9c3"
+        }
+      },
+      "300": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.8,
+            0.0952,
+            27
+          ],
+          "hex": "#f5a69d"
+        }
+      },
+      "400": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.7,
+            0.1232,
+            27
+          ],
+          "hex": "#e17f74"
+        }
+      },
+      "500": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.6,
+            0.14,
+            27
+          ],
+          "hex": "#c65a51"
+        }
+      },
+      "600": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.51,
+            0.14,
+            27
+          ],
+          "hex": "#a73e37"
+        }
+      },
+      "700": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.43,
+            0.1288,
+            27
+          ],
+          "hex": "#892b26"
+        }
+      },
+      "800": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.35,
+            0.1092,
+            27
+          ],
+          "hex": "#681c18"
+        }
+      },
+      "900": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.27,
+            0.0868,
+            27
+          ],
+          "hex": "#480f0d"
+        }
+      },
+      "950": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.2,
+            0.063,
+            27
+          ],
+          "hex": "#2d0706"
+        }
+      }
+    },
+    "info": {
+      "50": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.975,
+            0.0127,
+            245
+          ],
+          "hex": "#f0f8ff"
+        }
+      },
+      "100": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.94,
+            0.0308,
+            245
+          ],
+          "hex": "#dbeeff"
+        }
+      },
+      "200": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.88,
+            0.0588,
+            245
+          ],
+          "hex": "#b8dcfc"
+        }
+      },
+      "300": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.8,
+            0.0952,
+            245
+          ],
+          "hex": "#89c5f7"
+        }
+      },
+      "400": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.7,
+            0.1232,
+            245
+          ],
+          "hex": "#55a6e6"
+        }
+      },
+      "500": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.6,
+            0.14,
+            245
+          ],
+          "hex": "#1f86cd"
+        }
+      },
+      "600": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.51,
+            0.1284,
+            245
+          ],
+          "hex": "#006baa"
+        }
+      },
+      "700": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.43,
+            0.1082,
+            245
+          ],
+          "hex": "#005487"
+        }
+      },
+      "800": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.35,
+            0.0881,
+            245
+          ],
+          "hex": "#003e65"
+        }
+      },
+      "900": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.27,
+            0.068,
+            245
+          ],
+          "hex": "#002945"
+        }
+      },
+      "950": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.2,
+            0.0504,
+            245
+          ],
+          "hex": "#00182b"
+        }
+      }
+    }
+  },
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "display": {
+        "$value": [
+          "Inter",
+          "Segoe UI",
+          "system-ui",
+          "sans-serif"
+        ]
+      },
+      "body": {
+        "$value": [
+          "Inter",
+          "Segoe UI",
+          "system-ui",
+          "sans-serif"
+        ]
+      },
+      "mono": {
+        "$value": [
+          "JetBrains Mono",
+          "Cascadia Mono",
+          "DejaVu Sans Mono",
+          "ui-monospace",
+          "monospace"
+        ]
+      }
+    },
+    "weight": {
+      "$type": "fontWeight",
+      "regular": {
+        "$value": 400
+      },
+      "bold": {
+        "$value": 700
+      },
+      "display": {
+        "$value": 600,
+        "$description": "Peso dos títulos"
+      }
+    },
+    "leading": {
+      "$type": "number",
+      "tight": {
+        "$value": 1.15
+      },
+      "normal": {
+        "$value": 1.5
+      }
+    },
+    "size": {
+      "$type": "dimension",
+      "xs": {
+        "$value": {
+          "value": 0.75,
+          "unit": "rem"
+        },
+        "$description": "Legendas. Nunca texto corrido"
+      },
+      "sm": {
+        "$value": {
+          "value": 0.875,
+          "unit": "rem"
+        },
+        "$description": "Rótulos, tabelas"
+      },
+      "md": {
+        "$value": {
+          "value": 1.0,
+          "unit": "rem"
+        },
+        "$description": "Texto corrido"
+      },
+      "lg": {
+        "$value": {
+          "value": 1.1875,
+          "unit": "rem"
+        },
+        "$description": "Lide, destaque"
+      },
+      "xl": {
+        "$value": {
+          "value": 1.4375,
+          "unit": "rem"
+        },
+        "$description": "Subtítulo"
+      },
+      "2xl": {
+        "$value": {
+          "value": 1.75,
+          "unit": "rem"
+        },
+        "$description": "Título de seção"
+      },
+      "3xl": {
+        "$value": {
+          "value": 2.5,
+          "unit": "rem"
+        },
+        "$description": "Título de capa"
+      }
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "1": {
+      "$value": {
+        "value": 0.25,
+        "unit": "rem"
+      }
+    },
+    "2": {
+      "$value": {
+        "value": 0.5,
+        "unit": "rem"
+      }
+    },
+    "3": {
+      "$value": {
+        "value": 0.75,
+        "unit": "rem"
+      }
+    },
+    "4": {
+      "$value": {
+        "value": 1,
+        "unit": "rem"
+      }
+    },
+    "6": {
+      "$value": {
+        "value": 1.5,
+        "unit": "rem"
+      }
+    },
+    "8": {
+      "$value": {
+        "value": 2,
+        "unit": "rem"
+      }
+    },
+    "12": {
+      "$value": {
+        "value": 3,
+        "unit": "rem"
+      }
+    },
+    "16": {
+      "$value": {
+        "value": 4,
+        "unit": "rem"
+      }
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "sm": {
+      "$value": {
+        "value": 0.25,
+        "unit": "rem"
+      },
+      "$description": "Elementos de até 24 px de altura"
+    },
+    "md": {
+      "$value": {
+        "value": 0.375,
+        "unit": "rem"
+      },
+      "$description": "Janelas e menus"
+    },
+    "lg": {
+      "$value": {
+        "value": 0.5,
+        "unit": "rem"
+      },
+      "$description": "Reserva; o app não usa"
+    },
+    "full": {
+      "$value": {
+        "value": 999,
+        "unit": "px"
+      },
+      "$description": "Só para pontos de estado"
+    },
+    "control": {
+      "$value": "{radius.sm}",
+      "$description": "Botões e seletores"
+    },
+    "container": {
+      "$value": "{radius.sm}",
+      "$description": "Cartões, palcos e painéis"
+    }
+  },
+  "stroke": {
+    "$type": "dimension",
+    "thin": {
+      "$value": {
+        "value": 1,
+        "unit": "px"
+      }
+    },
+    "thick": {
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      }
+    }
+  },
+  "duration": {
+    "$type": "duration",
+    "$description": "Escala de tempo. Resposta a uma ação do usuário vai de instant a slow; emphasis fica para momento de marca. O valor em $extensions[kit.marca].reduced vale com prefers-reduced-motion.",
+    "instant": {
+      "$value": {
+        "value": 80,
+        "unit": "ms"
+      },
+      "$description": "Pressionar: resposta ao toque"
+    },
+    "fast": {
+      "$value": {
+        "value": 120,
+        "unit": "ms"
+      },
+      "$description": "Hover, foco, troca de cor"
+    },
+    "base": {
+      "$value": {
+        "value": 140,
+        "unit": "ms"
+      },
+      "$description": "Entrada e saída de elementos pequenos",
+      "$extensions": {
+        "kit.marca": {
+          "reduced": "{duration.fast}"
+        }
+      }
+    },
+    "slow": {
+      "$value": {
+        "value": 240,
+        "unit": "ms"
+      },
+      "$description": "Painéis, avisos e mudanças de layout",
+      "$extensions": {
+        "kit.marca": {
+          "reduced": "{duration.fast}"
+        }
+      }
+    },
+    "emphasis": {
+      "$value": {
+        "value": 640,
+        "unit": "ms"
+      },
+      "$description": "Momento de marca: título de capa, fio, contador",
+      "$extensions": {
+        "kit.marca": {
+          "reduced": "{duration.fast}"
+        }
+      }
+    },
+    "hold": {
+      "$value": {
+        "value": 2400,
+        "unit": "ms"
+      },
+      "$description": "Permanência de um aviso temporário na tela"
+    }
+  },
+  "easing": {
+    "$type": "cubicBezier",
+    "standard": {
+      "$value": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "$description": "Mudança no lugar: cor, tamanho, troca de estado"
+    },
+    "enter": {
+      "$value": [
+        0.2,
+        0,
+        0.4,
+        1
+      ],
+      "$description": "O que chega: quase linear, sem balanço"
+    },
+    "exit": {
+      "$value": [
+        0.4,
+        0,
+        1,
+        1
+      ],
+      "$description": "O que sai: acelera e não chama atenção"
+    },
+    "linear": {
+      "$value": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "$description": "Progresso ligado à rolagem e pulso de espera"
+    },
+    "spring": {
+      "$value": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "$description": "Sem mola nesta marca: igual a standard",
+      "$extensions": {
+        "kit.marca": {
+          "mola": {
+            "amortecimento": 0.6
+          },
+          "reduced": "{easing.standard}"
+        }
+      }
+    }
+  },
+  "motion": {
+    "$description": "Distâncias, escalas e ritmo do movimento. Com prefers-reduced-motion as distâncias vão a zero e as escalas a 1: sobra a troca de opacidade.",
+    "distance": {
+      "$type": "dimension",
+      "xs": {
+        "$value": {
+          "value": 0.125,
+          "unit": "rem"
+        },
+        "$description": "Elevação sob o cursor",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": {
+              "value": 0,
+              "unit": "rem"
+            }
+          }
+        }
+      },
+      "sm": {
+        "$value": {
+          "value": 0.25,
+          "unit": "rem"
+        },
+        "$description": "Troca de rótulo, dica",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": {
+              "value": 0,
+              "unit": "rem"
+            }
+          }
+        }
+      },
+      "md": {
+        "$value": {
+          "value": 0.5,
+          "unit": "rem"
+        },
+        "$description": "Saída de aviso, ação revelada, anel de foco",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": {
+              "value": 0,
+              "unit": "rem"
+            }
+          }
+        }
+      },
+      "lg": {
+        "$value": {
+          "value": 1,
+          "unit": "rem"
+        },
+        "$description": "Entrada de seção, cartão e aviso",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": {
+              "value": 0,
+              "unit": "rem"
+            }
+          }
+        }
+      }
+    },
+    "scale": {
+      "$type": "number",
+      "press": {
+        "$value": 0.97,
+        "$description": "Botão pressionado",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": 1
+          }
+        }
+      },
+      "enter": {
+        "$value": 0.96,
+        "$description": "Superfície que abre",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": 1
+          }
+        }
+      }
+    },
+    "stagger": {
+      "$type": "duration",
+      "$value": {
+        "value": 40,
+        "unit": "ms"
+      },
+      "$description": "Atraso entre itens de uma entrada em escada",
+      "$extensions": {
+        "kit.marca": {
+          "reduced": {
+            "value": 0,
+            "unit": "ms"
+          }
+        }
+      }
+    },
+    "exit-ratio": {
+      "$type": "number",
+      "$value": 0.7,
+      "$description": "Saída dura esta fração da entrada: o que fecha não faz esperar"
+    },
+    "loop": {
+      "period": {
+        "$type": "duration",
+        "$value": {
+          "value": 1200,
+          "unit": "ms"
+        },
+        "$description": "Um ciclo de pulso ou onda; nunca abaixo de 334 ms (três por segundo)"
+      },
+      "count": {
+        "$type": "number",
+        "$value": 3,
+        "$description": "Repetições de um indicador que não tem controle de pausa"
+      }
+    },
+    "logo": {
+      "$type": "duration",
+      "$description": "Coreografia do logo de abertura. O fim do último passo não passa de logo.abertura_max_ms.",
+      "draw": {
+        "$value": {
+          "value": 640,
+          "unit": "ms"
+        },
+        "$description": "Os traços do símbolo se desenham",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": {
+              "value": 0,
+              "unit": "ms"
+            }
+          }
+        }
+      },
+      "land-delay": {
+        "$value": {
+          "value": 600,
+          "unit": "ms"
+        },
+        "$description": "Espera até as formas cheias pousarem",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": {
+              "value": 0,
+              "unit": "ms"
+            }
+          }
+        }
+      },
+      "land": {
+        "$value": {
+          "value": 320,
+          "unit": "ms"
+        },
+        "$description": "As formas cheias pousam com a mola",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": {
+              "value": 0,
+              "unit": "ms"
+            }
+          }
+        }
+      },
+      "name-delay": {
+        "$value": {
+          "value": 800,
+          "unit": "ms"
+        },
+        "$description": "Espera até o nome chegar",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": {
+              "value": 0,
+              "unit": "ms"
+            }
+          }
+        }
+      },
+      "name": {
+        "$value": {
+          "value": 400,
+          "unit": "ms"
+        },
+        "$description": "O nome chega ao lado do símbolo",
+        "$extensions": {
+          "kit.marca": {
+            "reduced": {
+              "value": 0,
+              "unit": "ms"
+            }
+          }
+        }
+      }
+    }
+  },
+  "bg": {
+    "$type": "color",
+    "page": {
+      "$value": "{color.neutral.50}",
+      "$description": "Fundo da página",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.neutral.950}"
+        }
+      }
+    },
+    "surface": {
+      "$value": "{color.neutral.0}",
+      "$description": "Cartões, campos, painéis",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.neutral.900}"
+        }
+      }
+    },
+    "muted": {
+      "$value": "{color.neutral.100}",
+      "$description": "Blocos de código, áreas rebaixadas",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.neutral.800}"
+        }
+      }
+    }
+  },
+  "text": {
+    "$type": "color",
+    "default": {
+      "$value": "{color.neutral.900}",
+      "$description": "Texto corrido e títulos",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.neutral.50}"
+        }
+      }
+    },
+    "muted": {
+      "$value": "{color.neutral.600}",
+      "$description": "Legendas e texto de apoio",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.neutral.300}"
+        }
+      }
+    },
+    "on-action": {
+      "$value": "{color.brand.on-action}",
+      "$description": "Rótulo sobre a ação principal",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.neutral.950}"
+        }
+      }
+    }
+  },
+  "border": {
+    "$type": "color",
+    "default": {
+      "$value": "{color.neutral.200}",
+      "$description": "Divisórias decorativas",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.neutral.700}"
+        }
+      }
+    },
+    "strong": {
+      "$value": "{color.neutral.500}",
+      "$description": "Contorno de campos e controles",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.neutral.400}"
+        }
+      }
+    }
+  },
+  "action": {
+    "$type": "color",
+    "bg": {
+      "$value": "{color.brand.action}",
+      "$description": "Fundo da ação principal: uma por tela",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.brand.300}"
+        }
+      }
+    },
+    "bg-hover": {
+      "$value": "{color.brand.action-hover}",
+      "$description": "Ação principal sob o cursor",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.brand.200}"
+        }
+      }
+    }
+  },
+  "brand": {
+    "$type": "color",
+    "text": {
+      "$value": "{color.brand.700}",
+      "$description": "Links e texto na cor de marca",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.brand.300}"
+        }
+      }
+    },
+    "subtle-bg": {
+      "$value": "{color.brand.50}",
+      "$description": "Fundo de destaque suave",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.brand.900}"
+        }
+      }
+    },
+    "subtle-text": {
+      "$value": "{color.brand.800}",
+      "$description": "Texto sobre o destaque suave",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.brand.100}"
+        }
+      }
+    }
+  },
+  "focus": {
+    "$type": "color",
+    "ring": {
+      "$value": "{color.brand.action}",
+      "$description": "Anel de foco do teclado",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.brand.300}"
+        }
+      }
+    }
+  },
+  "logo": {
+    "$type": "color",
+    "color": {
+      "$value": "{color.neutral.950}",
+      "$description": "Símbolo e logotipo na versão principal",
+      "$extensions": {
+        "kit.marca": {
+          "dark": "{color.neutral.0}"
+        }
+      }
+    }
+  },
+  "state": {
+    "$type": "color",
+    "success": {
+      "bg": {
+        "$value": "{color.success.50}",
+        "$description": "Fundo da mensagem de sucesso",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.success.900}"
+          }
+        }
+      },
+      "text": {
+        "$value": "{color.success.700}",
+        "$description": "Texto da mensagem de sucesso",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.success.200}"
+          }
+        }
+      },
+      "border": {
+        "$value": "{color.success.600}",
+        "$description": "Borda e ícone de sucesso",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.success.400}"
+          }
+        }
+      }
+    },
+    "warning": {
+      "bg": {
+        "$value": "{color.warning.50}",
+        "$description": "Fundo da mensagem de atenção",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.warning.900}"
+          }
+        }
+      },
+      "text": {
+        "$value": "{color.warning.700}",
+        "$description": "Texto da mensagem de atenção",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.warning.200}"
+          }
+        }
+      },
+      "border": {
+        "$value": "{color.warning.600}",
+        "$description": "Borda e ícone de atenção",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.warning.400}"
+          }
+        }
+      }
+    },
+    "danger": {
+      "bg": {
+        "$value": "{color.danger.50}",
+        "$description": "Fundo da mensagem de erro",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.danger.900}"
+          }
+        }
+      },
+      "text": {
+        "$value": "{color.danger.700}",
+        "$description": "Texto da mensagem de erro",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.danger.200}"
+          }
+        }
+      },
+      "border": {
+        "$value": "{color.danger.600}",
+        "$description": "Borda e ícone de erro",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.danger.400}"
+          }
+        }
+      }
+    },
+    "info": {
+      "bg": {
+        "$value": "{color.info.50}",
+        "$description": "Fundo da mensagem de informação",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.info.900}"
+          }
+        }
+      },
+      "text": {
+        "$value": "{color.info.700}",
+        "$description": "Texto da mensagem de informação",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.info.200}"
+          }
+        }
+      },
+      "border": {
+        "$value": "{color.info.600}",
+        "$description": "Borda e ícone de informação",
+        "$extensions": {
+          "kit.marca": {
+            "dark": "{color.info.400}"
+          }
+        }
+      }
+    }
+  }
+}
+<!-- /gerado:tokens-json --></code></pre>
+</div>
+</div></section>
+
+<section class="secao secao--tinta" id="arquivos" aria-labelledby="h-arquivos"><div class="dentro">
+<!-- gerado:cabeca-arquivos -->
+<div class="cabeca">
+<div>
+<p class="rot" data-embaralha>Arquivos</p>
+<h2 class="titulo split" id="h-arquivos"><a class="ancora" href="#arquivos" data-copia-link>Tudo para baixar<svg class="ic" aria-hidden="true"><use href="#i-link"/></svg></a></h2>
+</div>
+<p class="lede" data-a>SVG em cor, preto e branco. Os arquivos saem dos mesmos desenhos e tokens deste manual.</p>
+</div>
+<!-- /gerado:cabeca-arquivos -->
+<!-- gerado:arquivos -->
+<ul class="arquivos">
+<li data-a><a href="downloads/simbolo-cor.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Símbolo, cor</span><small>SVG, 0,3 KB</small></a></li>
+<li data-a><a href="downloads/simbolo-preto.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Símbolo, preto</span><small>SVG, 0,3 KB</small></a></li>
+<li data-a><a href="downloads/simbolo-branco.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Símbolo, branco</span><small>SVG, 0,3 KB</small></a></li>
+<li data-a><a href="downloads/logo-horizontal-cor.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Logo horizontal, cor</span><small>SVG, 0,7 KB</small></a></li>
+<li data-a><a href="downloads/logo-horizontal-preto.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Logo horizontal, preto</span><small>SVG, 0,7 KB</small></a></li>
+<li data-a><a href="downloads/logo-horizontal-branco.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Logo horizontal, branco</span><small>SVG, 0,7 KB</small></a></li>
+<li data-a><a href="downloads/logo-vertical-cor.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Logo vertical, cor</span><small>SVG, 0,7 KB</small></a></li>
+<li data-a><a href="downloads/logo-vertical-preto.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Logo vertical, preto</span><small>SVG, 0,7 KB</small></a></li>
+<li data-a><a href="downloads/logo-vertical-branco.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Logo vertical, branco</span><small>SVG, 0,7 KB</small></a></li>
+<li data-a><a href="downloads/logo-animado.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Logo animado</span><small>SVG, 1,8 KB</small></a></li>
+<li data-a><a href="assets/favicon.svg" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Favicon</span><small>SVG, 0,4 KB</small></a></li>
+<li data-a><a href="tokens.css" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Tokens, CSS</span><small>CSS, 10,1 KB</small></a></li>
+<li data-a><a href="downloads/tokens.json" download><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg><span>Tokens, JSON</span><small>JSON, 36,1 KB</small></a></li>
+</ul>
+<!-- /gerado:arquivos -->
+</div></section>
+
+</main>
+</div>
+
+<footer class="rodape">
+  <svg class="prop-logo-horizontal cor-logo" aria-hidden="true"><use href="#logo-horizontal"/></svg>
+  <p><!-- gerado:rodape -->Manual de marca shellview, versão 1.0.0, 29.11.2026<!-- /gerado:rodape --></p>
+</footer>
+<p class="aviso-flut" role="status" aria-live="polite"><svg class="ic" aria-hidden="true"><use href="#i-ok"/></svg><span></span></p>
+</body>
+</html>

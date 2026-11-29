@@ -1,0 +1,146 @@
+/* Gerado por scripts/gerar.py a partir de tokens.json. Não edite: altere a fonte e gere de novo. */
+/* Classes de amostra: o manual pinta cada cor sem style inline, o que
+   mantém a política de conteúdo sem 'unsafe-inline'. */
+.sw-color-brand-50 { background: var(--color-brand-50); }
+.sw-color-brand-100 { background: var(--color-brand-100); }
+.sw-color-brand-200 { background: var(--color-brand-200); }
+.sw-color-brand-300 { background: var(--color-brand-300); }
+.sw-color-brand-400 { background: var(--color-brand-400); }
+.sw-color-brand-500 { background: var(--color-brand-500); }
+.sw-color-brand-600 { background: var(--color-brand-600); }
+.sw-color-brand-700 { background: var(--color-brand-700); }
+.sw-color-brand-800 { background: var(--color-brand-800); }
+.sw-color-brand-900 { background: var(--color-brand-900); }
+.sw-color-brand-950 { background: var(--color-brand-950); }
+.sw-color-neutral-0 { background: var(--color-neutral-0); }
+.sw-color-neutral-50 { background: var(--color-neutral-50); }
+.sw-color-neutral-100 { background: var(--color-neutral-100); }
+.sw-color-neutral-200 { background: var(--color-neutral-200); }
+.sw-color-neutral-300 { background: var(--color-neutral-300); }
+.sw-color-neutral-400 { background: var(--color-neutral-400); }
+.sw-color-neutral-500 { background: var(--color-neutral-500); }
+.sw-color-neutral-600 { background: var(--color-neutral-600); }
+.sw-color-neutral-700 { background: var(--color-neutral-700); }
+.sw-color-neutral-800 { background: var(--color-neutral-800); }
+.sw-color-neutral-900 { background: var(--color-neutral-900); }
+.sw-color-neutral-950 { background: var(--color-neutral-950); }
+.sw-color-success-50 { background: var(--color-success-50); }
+.sw-color-success-100 { background: var(--color-success-100); }
+.sw-color-success-200 { background: var(--color-success-200); }
+.sw-color-success-300 { background: var(--color-success-300); }
+.sw-color-success-400 { background: var(--color-success-400); }
+.sw-color-success-500 { background: var(--color-success-500); }
+.sw-color-success-600 { background: var(--color-success-600); }
+.sw-color-success-700 { background: var(--color-success-700); }
+.sw-color-success-800 { background: var(--color-success-800); }
+.sw-color-success-900 { background: var(--color-success-900); }
+.sw-color-success-950 { background: var(--color-success-950); }
+.sw-color-warning-50 { background: var(--color-warning-50); }
+.sw-color-warning-100 { background: var(--color-warning-100); }
+.sw-color-warning-200 { background: var(--color-warning-200); }
+.sw-color-warning-300 { background: var(--color-warning-300); }
+.sw-color-warning-400 { background: var(--color-warning-400); }
+.sw-color-warning-500 { background: var(--color-warning-500); }
+.sw-color-warning-600 { background: var(--color-warning-600); }
+.sw-color-warning-700 { background: var(--color-warning-700); }
+.sw-color-warning-800 { background: var(--color-warning-800); }
+.sw-color-warning-900 { background: var(--color-warning-900); }
+.sw-color-warning-950 { background: var(--color-warning-950); }
+.sw-color-danger-50 { background: var(--color-danger-50); }
+.sw-color-danger-100 { background: var(--color-danger-100); }
+.sw-color-danger-200 { background: var(--color-danger-200); }
+.sw-color-danger-300 { background: var(--color-danger-300); }
+.sw-color-danger-400 { background: var(--color-danger-400); }
+.sw-color-danger-500 { background: var(--color-danger-500); }
+.sw-color-danger-600 { background: var(--color-danger-600); }
+.sw-color-danger-700 { background: var(--color-danger-700); }
+.sw-color-danger-800 { background: var(--color-danger-800); }
+.sw-color-danger-900 { background: var(--color-danger-900); }
+.sw-color-danger-950 { background: var(--color-danger-950); }
+.sw-color-info-50 { background: var(--color-info-50); }
+.sw-color-info-100 { background: var(--color-info-100); }
+.sw-color-info-200 { background: var(--color-info-200); }
+.sw-color-info-300 { background: var(--color-info-300); }
+.sw-color-info-400 { background: var(--color-info-400); }
+.sw-color-info-500 { background: var(--color-info-500); }
+.sw-color-info-600 { background: var(--color-info-600); }
+.sw-color-info-700 { background: var(--color-info-700); }
+.sw-color-info-800 { background: var(--color-info-800); }
+.sw-color-info-900 { background: var(--color-info-900); }
+.sw-color-info-950 { background: var(--color-info-950); }
+.fg-bg-page { color: var(--bg-page); }
+.bg-bg-page { background: var(--bg-page); }
+.fg-bg-surface { color: var(--bg-surface); }
+.bg-bg-surface { background: var(--bg-surface); }
+.fg-bg-muted { color: var(--bg-muted); }
+.bg-bg-muted { background: var(--bg-muted); }
+.fg-text-default { color: var(--text-default); }
+.bg-text-default { background: var(--text-default); }
+.fg-text-muted { color: var(--text-muted); }
+.bg-text-muted { background: var(--text-muted); }
+.fg-text-on-action { color: var(--text-on-action); }
+.bg-text-on-action { background: var(--text-on-action); }
+.fg-border-default { color: var(--border-default); }
+.bg-border-default { background: var(--border-default); }
+.fg-border-strong { color: var(--border-strong); }
+.bg-border-strong { background: var(--border-strong); }
+.fg-action-bg { color: var(--action-bg); }
+.bg-action-bg { background: var(--action-bg); }
+.fg-action-bg-hover { color: var(--action-bg-hover); }
+.bg-action-bg-hover { background: var(--action-bg-hover); }
+.fg-brand-text { color: var(--brand-text); }
+.bg-brand-text { background: var(--brand-text); }
+.fg-brand-subtle-bg { color: var(--brand-subtle-bg); }
+.bg-brand-subtle-bg { background: var(--brand-subtle-bg); }
+.fg-brand-subtle-text { color: var(--brand-subtle-text); }
+.bg-brand-subtle-text { background: var(--brand-subtle-text); }
+.fg-focus-ring { color: var(--focus-ring); }
+.bg-focus-ring { background: var(--focus-ring); }
+.fg-logo-color { color: var(--logo-color); }
+.bg-logo-color { background: var(--logo-color); }
+.fg-state-success-bg { color: var(--state-success-bg); }
+.bg-state-success-bg { background: var(--state-success-bg); }
+.fg-state-success-text { color: var(--state-success-text); }
+.bg-state-success-text { background: var(--state-success-text); }
+.fg-state-success-border { color: var(--state-success-border); }
+.bg-state-success-border { background: var(--state-success-border); }
+.fg-state-warning-bg { color: var(--state-warning-bg); }
+.bg-state-warning-bg { background: var(--state-warning-bg); }
+.fg-state-warning-text { color: var(--state-warning-text); }
+.bg-state-warning-text { background: var(--state-warning-text); }
+.fg-state-warning-border { color: var(--state-warning-border); }
+.bg-state-warning-border { background: var(--state-warning-border); }
+.fg-state-danger-bg { color: var(--state-danger-bg); }
+.bg-state-danger-bg { background: var(--state-danger-bg); }
+.fg-state-danger-text { color: var(--state-danger-text); }
+.bg-state-danger-text { background: var(--state-danger-text); }
+.fg-state-danger-border { color: var(--state-danger-border); }
+.bg-state-danger-border { background: var(--state-danger-border); }
+.fg-state-info-bg { color: var(--state-info-bg); }
+.bg-state-info-bg { background: var(--state-info-bg); }
+.fg-state-info-text { color: var(--state-info-text); }
+.bg-state-info-text { background: var(--state-info-text); }
+.fg-state-info-border { color: var(--state-info-border); }
+.bg-state-info-border { background: var(--state-info-border); }
+.tinta-clara { color: var(--color-neutral-0); }
+.tinta-escura { color: var(--color-neutral-950); }
+.t-xs { font-size: var(--font-size-xs); }
+.t-sm { font-size: var(--font-size-sm); }
+.t-md { font-size: var(--font-size-md); }
+.t-lg { font-size: var(--font-size-lg); }
+.t-xl { font-size: var(--font-size-xl); }
+.t-2xl { font-size: var(--font-size-2xl); }
+.t-3xl { font-size: var(--font-size-3xl); }
+.prop-simbolo { aspect-ratio: 16 / 16; }
+.prop-nome { aspect-ratio: 77 / 16; }
+.prop-logo-horizontal { aspect-ratio: 97 / 16; }
+.prop-logo-vertical { aspect-ratio: 77 / 36; }
+/* Coreografia do logo: toca dentro de um elemento com a classe la-tocar. */
+.la-tocar .la-traco { animation: la-desenhar var(--motion-logo-draw) var(--easing-standard) backwards; }
+.la-tocar .la-massa { animation: la-pousar var(--motion-logo-land) var(--easing-spring) var(--motion-logo-land-delay) backwards; }
+.la-tocar .la-nome { animation: la-chegar var(--motion-logo-name) var(--easing-enter) var(--motion-logo-name-delay) backwards; }
+.la-massa, .la-nome { transform-box: fill-box; transform-origin: center; }
+@keyframes la-desenhar { from { stroke-dasharray: 1 1.1; stroke-dashoffset: 1.05; } to { stroke-dasharray: 1 1.1; stroke-dashoffset: 0; } }
+@keyframes la-pousar { from { opacity: 0; transform: scale(0); } }
+@keyframes la-chegar { from { opacity: 0; transform: translateX(-8%); } }
+@media (prefers-reduced-motion: reduce) { .la-tocar .la-traco, .la-tocar .la-massa, .la-tocar .la-nome { animation: none; } }

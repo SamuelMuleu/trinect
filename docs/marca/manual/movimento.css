@@ -1,0 +1,84 @@
+/* Movimento do manual. Duração e curva só por token de tokens.css; os
+   múltiplos saem de calc() sobre eles. O estado escondido vale só em tela,
+   com a classe .anima (manual.js a põe quando o sistema não pede menos
+   movimento): sem ela, na impressão ou sem script, tudo aparece pronto. */
+
+:root {
+  --entra: calc(var(--duration-emphasis) * 1.6);
+  --passo: calc(var(--motion-stagger) * 3);
+  --abre: calc(var(--duration-emphasis) * 1.25);
+  --entrada: calc(var(--motion-distance-lg) * 1.75);
+}
+
+@keyframes desce { 50% { transform: translateY(var(--motion-distance-sm)); } }
+@keyframes pousa { from { opacity: 0; transform: translateY(var(--motion-distance-lg)) scale(var(--motion-scale-enter)); } }
+@keyframes sai { to { opacity: 0; transform: translateY(var(--motion-distance-md)); } }
+@keyframes aparece { from { opacity: 0; scale: var(--motion-scale-enter); } }
+@keyframes sobe { from { transform: translateY(115%); } }
+@keyframes surge { from { opacity: 0; transform: translateY(var(--entrada)); } }
+@keyframes cresce { from { transform: scaleX(0); } }
+@keyframes chega { from { opacity: 0; transform: translateY(calc(var(--motion-distance-lg) * 3)); } }
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* O que entra deslocado não serve de âncora: no reload o Chrome
+     compensaria o deslocamento e a página desceria sozinha. */
+  .anima [data-a], .anima .split, .anima .capa { overflow-anchor: none; }
+
+  .anima [data-a] {
+    --d: calc(var(--passo) * var(--i, 0));
+    opacity: 0; transform: translateY(var(--entrada));
+    transition: opacity var(--entra) var(--easing-enter) var(--d), transform var(--entra) var(--easing-enter) var(--d);
+  }
+  .anima [data-a].vis { opacity: 1; transform: none; }
+
+  /* Título: cada palavra sobe de dentro de um recorte */
+  .w { display: inline-block; overflow: hidden; vertical-align: top; padding: .06em .03em .16em; margin: -.06em -.03em -.16em; }
+  .wi { display: inline-block; }
+  .anima .split .wi {
+    transform: translateY(115%);
+    transition: transform var(--entra) var(--easing-enter) calc(var(--passo) * var(--i, 0));
+  }
+  .anima .split.vis .wi { transform: none; }
+
+  /* Rótulo: some até o embaralhamento começar */
+  .anima [data-embaralha]:not(.vis) { opacity: 0; }
+
+  /* Diagrama de construção: cada traço tem pathLength="1" e se desenha;
+     as formas cheias se revelam por recorte; as guias vêm depois */
+  .anima .desenha .la-traco { stroke-dasharray: 1 1.1; stroke-dashoffset: 1.05; }
+  .anima .desenha.vis .la-traco {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset calc(var(--motion-logo-draw) * 1.5) var(--easing-standard) calc(var(--duration-base) + var(--duration-slow) * var(--i, 0));
+  }
+  .anima .desenha .la-massa { clip-path: circle(0 at 50% 50%); }
+  .anima .desenha.vis .la-massa { clip-path: circle(75% at 50% 50%); transition: clip-path calc(var(--duration-slow) * 1.5) var(--easing-enter) calc(var(--motion-logo-draw) * 1.4); }
+  .anima .construcao__arte .guias { opacity: 0; transition: opacity var(--entra) var(--easing-standard) calc(var(--motion-logo-draw) * 1.6); }
+  .anima .construcao__arte.vis .guias { opacity: 1; }
+
+  /* Abertura da capa, só com CSS para começar na primeira pintura:
+     marca d'água, símbolo traço a traço, título palavra a palavra, fio,
+     texto e dados em escada. Termina perto de 1,6 s. */
+  .anima .capa__fantasma { animation: aparece var(--abre) var(--easing-enter) backwards; }
+  /* O símbolo segue a coreografia do logo de abertura (gerado.css). */
+  .anima .capa__simbolo .la-traco { animation: la-desenhar var(--motion-logo-draw) var(--easing-standard) var(--duration-fast) backwards; }
+  .anima .capa__simbolo .la-massa { animation: la-pousar var(--motion-logo-land) var(--easing-spring) calc(var(--duration-fast) + var(--motion-logo-land-delay)) backwards; }
+  .anima .capa h1 .wi { animation: sobe var(--abre) var(--easing-enter) var(--duration-instant) backwards; }
+  .anima .capa h1 .w:nth-child(2) .wi { animation-delay: calc(var(--duration-instant) + var(--passo)); }
+  .anima .capa h1 .w:nth-child(3) .wi { animation-delay: calc(var(--duration-instant) + var(--passo) * 2); }
+  .anima .capa h1 .w:nth-child(n+4) .wi { animation-delay: calc(var(--duration-instant) + var(--passo) * 3); }
+  .anima .capa__fio { transform-origin: left; animation: cresce var(--abre) var(--easing-enter) calc(var(--duration-base) * 2) backwards; }
+  .anima .capa .sub { animation: surge var(--abre) var(--easing-enter) var(--duration-emphasis) backwards; }
+  .anima .capa .meta > div { animation: surge var(--abre) var(--easing-enter) calc(var(--duration-emphasis) - var(--duration-instant)) backwards; }
+  .anima .capa .meta > div:nth-child(2) { animation-delay: calc(var(--duration-emphasis)); }
+  .anima .capa .meta > div:nth-child(3) { animation-delay: calc(var(--duration-emphasis) + var(--duration-instant)); }
+  .anima .capa .meta > div:nth-child(4) { animation-delay: calc(var(--duration-emphasis) + var(--duration-instant) * 2); }
+  .anima .capa .rolar { animation: surge var(--abre) var(--easing-enter) calc(var(--duration-emphasis) + var(--duration-slow) / 2) backwards; }
+  .rolar .ic { animation: desce var(--motion-loop-period) var(--easing-standard) calc(var(--duration-emphasis) * 3) var(--motion-loop-count); }
+
+  /* Demonstrações: tocam só pelo botão */
+  [data-demo="entrada"].toca .demo__cartao { animation: chega var(--entra) var(--easing-enter) backwards; }
+  [data-demo="entrada"].toca .demo__cartao:nth-child(2) { animation-delay: var(--passo); }
+  [data-demo="entrada"].toca .demo__cartao:nth-child(3) { animation-delay: calc(var(--passo) * 2); }
+  [data-demo="aviso"].toca .demo__aviso { animation: pousa var(--duration-slow) var(--easing-spring) backwards; }
+  [data-demo="aviso"].sai .demo__aviso { animation: sai calc(var(--duration-slow) * var(--motion-exit-ratio)) var(--easing-exit) forwards; }
+}
