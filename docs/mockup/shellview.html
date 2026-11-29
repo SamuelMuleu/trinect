@@ -694,7 +694,7 @@ function screenKind(conn) {
 const PREFS_KEY = 'shellview-mockup-prefs';
 const prefs = Object.assign({ theme: 'dark', termTheme: 'follow', uiScale: 100, lang: 'pt-BR', home: 'grid', collapsed: [],
   termFont: 'JetBrains Mono', termSize: 13, history: 10000, logDir: '~/.local/share/shellview/logs', snapOnClose: true,
-  capture: 'total', releaseKey: 'F8', timeout: 10, reconnect: true, reopenTabs: true }, loadPrefs());
+  capture: 'total', releaseKey: 'F8', timeout: 10, reconnect: true, reopenTabs: true, downloadDir: '~/Downloads', downloadAsk: true }, loadPrefs());
 function loadPrefs() {
   try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; }
   catch { return {}; } // página sem armazenamento: valem os padrões
@@ -1404,7 +1404,7 @@ function makeSession(conn, state = 'connecting') {
     widths: { sftp: 300, ssh: 440 }, maxCol: null, prevMin: null, scale: 'fit', monitor: 'all', grab: false,
     term: { tabs: [{ n: 1, lines: initialTerm(conn), log: null }], active: 1, next: 2, find: false, findQ: '', findIdx: 0 },
     sftp: { path: home, root: '/', sel: null, hidden: false, follow: false, edit: null, drop: null,
-      open: new Set(['/', '/home', home, '/var', '/var/log']) } };
+      open: new Set(chainOf(home)) } };
 }
 /* Com salto, a conexão anda em duas etapas: primeiro o salto, depois o destino. */
 function startSession(conn, only) {
@@ -1600,6 +1600,7 @@ function renderColumns() {
   if (term) term.scrollTop = term.scrollHeight;
   applyFind();
   fitBars(cols);
+  document.querySelector('#ftree .fnode.sel')?.scrollIntoView({ block: 'nearest' });
   columnsObserver.disconnect();
   columnsObserver.observe(cols);
 }
@@ -1691,6 +1692,13 @@ function sampleJobs() {
   ];
 }
 const parentOf = path => path.split('/').slice(0, -1).join('/') || '/';
+/* '/home/pdv' vira ['/', '/home', '/home/pdv']: as pastas a abrir para mostrar o caminho. */
+function chainOf(path) { const out = ['/']; let p = ''; for (const part of path.split('/').filter(Boolean)) { p += '/' + part; out.push(p); } return out; }
+/* Caminho e árvore andam juntos: a pasta atual fica aberta, marcada e à vista. */
+function syncTree(s) {
+  chainOf(s.sftp.path).forEach(p => s.sftp.open.add(p));
+  if (!s.sftp.sel || !(s.sftp.sel === s.sftp.path || parentOf(s.sftp.sel) === s.sftp.path)) s.sftp.sel = s.sftp.path;
+}
 const baseOf = path => path.split('/').pop();
 function sizeMB(name) {
   const m = (SIZES[name] || '1 KB').match(/([\d,]+) (KB|MB|GB)/);
@@ -1722,6 +1730,7 @@ function sftpCol(s, visible) {
   </div>`;
 }
 function ftreeHtml(s) {
+  if (!s.sftp.edit) syncTree(s);
   const top = s.sftp.edit?.mode === 'new' && s.sftp.edit.dir === s.sftp.root ? fsEditRow(0) : '';
   return top + renderFsNode(s, s.sftp.root, 0) + `<div class="drop-hint" id="drop-hint"></div>`;
 }
@@ -1759,13 +1768,20 @@ function renderFsNode(s, path, depth) {
 function fsClick(path, isDir) {
   const s = current();
   s.sftp.sel = path;
-  if (isDir) { s.sftp.open.has(path) ? s.sftp.open.delete(path) : s.sftp.open.add(path); s.sftp.path = path; }
+  if (isDir) {
+    const closing = s.sftp.open.has(path);
+    closing ? s.sftp.open.delete(path) : s.sftp.open.add(path);
+    s.sftp.path = path;
+    if (!closing) chainOf(path).forEach(p => s.sftp.open.add(p));
+  } else s.sftp.path = parentOf(path);
   renderColumns();
 }
 function fsUp() {
   const s = current();
   if (s.sftp.root !== '/' && s.sftp.path === s.sftp.root) return fsSetRoot(parentOf(s.sftp.root));
   s.sftp.path = parentOf(s.sftp.path);
+  s.sftp.sel = s.sftp.path;
+  syncTree(s);
   renderColumns();
 }
 function fsGo(path) {
@@ -1891,11 +1907,34 @@ function queueUploads(files, dir) {
   renderJobs();
   toast(`${files.length} ${files.length === 1 ? 'arquivo' : 'arquivos'} na fila para ${dir}.`, 'info');
 }
+/* Baixar pergunta o destino, salvo se o técnico marcou "Sempre usar esta pasta". */
+const LOCAL_DIRS = ['~/Downloads', '~/Documentos/suporte', '~/Área de Trabalho'];
 function fsDownload(path) {
+  if (!prefs.downloadAsk) return queueDownload(path, prefs.downloadDir);
+  const dirs = [...new Set([prefs.downloadDir, ...LOCAL_DIRS])];
+  modal(`<form class="dialog" style="width:460px" data-new onsubmit="event.preventDefault();pickDownload(this,'${esc(path)}')">
+    <div class="dh">${icon('download')} Baixar ${esc(baseOf(path))}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db"><div class="weak" style="font-size:12px"><span class="mono">${esc(path)}</span> · ${SIZES[baseOf(path)] || '1 KB'}</div>
+      <div class="form"><label>Salvar em</label><span class="inline"><input class="field mono" name="dest" style="flex:1" value="${esc(prefs.downloadDir)}" list="dl-dirs" autofocus><datalist id="dl-dirs">${dirs.map(d => `<option value="${esc(d)}">`).join('')}</datalist><button type="button" class="btn" onclick="toast('No app, abre o seletor de pastas do sistema.','info')">Escolher…</button></span>
+        <span></span><div style="display:flex;gap:4px;flex-wrap:wrap">${dirs.map(d => `<button type="button" class="btn sm" onclick="this.form.dest.value='${esc(d)}'">${esc(d)}</button>`).join('')}</div>
+        <span></span><label class="check"><input type="checkbox" name="always"> Sempre usar esta pasta, sem perguntar</label>
+        <span></span><div class="hint">A última pasta escolhida fica lembrada. Dá para voltar a perguntar em Configurações, Conexão.</div></div></div>
+    <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Baixar</button></div></form>`);
+}
+function pickDownload(f, path) {
+  const dest = f.dest.value.trim().replace(/\/+$/, '');
+  if (!dest) return toast('Escolha a pasta de destino.', 'warn');
+  prefs.downloadDir = dest;
+  prefs.downloadAsk = !f.always.checked;
+  savePrefs();
+  closeModal();
+  queueDownload(path, dest);
+}
+function queueDownload(path, dest) {
   const s = current();
-  s.jobs.unshift({ id: nextJob++, dir: 'down', name: baseOf(path), dest: '~/Downloads', total: sizeMB(baseOf(path)), done: 0, state: 'run' });
+  s.jobs.unshift({ id: nextJob++, dir: 'down', name: baseOf(path), dest, total: sizeMB(baseOf(path)), done: 0, state: 'run' });
   renderJobs();
-  toast(`Baixando ${baseOf(path)} para ~/Downloads.`, 'info');
+  toast(`Baixando ${baseOf(path)} para ${dest}.`, 'info');
 }
 /* Arrastar do computador: a pasta sob o cursor recebe; num arquivo, a pasta dele. */
 function fsDropDir(e) {
@@ -2109,7 +2148,7 @@ function sshCol(s, visible) {
       <span class="weak mono find-count" id="find-count"></span>
       <button class="btn sm icon" title="Anterior (Shift+Enter)" onclick="findStep(-1)">${icon('up', 's')}</button><button class="btn sm icon" title="Próxima (Enter)" onclick="findStep(1)">${icon('down', 's')}</button>
       <button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeFind()">${icon('x', 's')}</button></div>` : ''}
-    ${t ? `<div class="term" onclick="termClick(event)">${t.lines.join('\n')}\n${t.proc ? `<span class="running">rodando: ${esc(t.proc)} · Ctrl+C para parar</span><input spellcheck="false" autocomplete="off" aria-label="Entrada do processo" onkeydown="termKey(event)">` : `${promptOf(s.conn)}<input spellcheck="false" autocomplete="off" aria-label="Comando" onkeydown="termKey(event)">`}</div>`
+    ${t ? `<div class="term" onclick="termClick(event)" oncontextmenu="termMenu(event)">${t.lines.join('\n')}\n${t.proc ? `<span class="running">rodando: ${esc(t.proc)} · Ctrl+C para parar</span><input spellcheck="false" autocomplete="off" aria-label="Entrada do processo" onkeydown="termKey(event)">` : `${promptOf(s.conn)}<input spellcheck="false" autocomplete="off" aria-label="Comando" onkeydown="termKey(event)">`}</div>`
         : '<div class="empty" style="flex:1">Nenhuma aba aberta. Use + para abrir um terminal.</div>'}
   </div>`;
 }
@@ -2126,6 +2165,38 @@ function termClick(e) {
   if (link && (e.ctrlKey || e.metaKey)) return ipMenu(e, link.textContent);
   grab(false);
   if (!getSelection().toString()) e.currentTarget.querySelector('input')?.focus();
+}
+/* Simula a área de transferência do sistema: duas linhas, para mostrar a confirmação. */
+const MOCK_CLIP = 'systemctl status caixa\njournalctl -u caixa -n 20';
+function termMenu(e) {
+  if (e.target.closest('.lnk')) return ipMenu(e, e.target.closest('.lnk').textContent);
+  const t = activeTermTab(current()), picked = getSelection().toString();
+  const lines = MOCK_CLIP.split('\n').length;
+  showMenu(e, `<button ${picked ? '' : 'disabled'} onclick="toast('Copiado.','ok')">${icon('copy', 's')} Copiar<span class="sp"></span><kbd>Ctrl+Shift+C</kbd></button>
+    <button onclick="termPaste(false)">${icon('clipboard', 's')} Colar<span class="sp"></span><kbd>Ctrl+Shift+V</kbd></button>
+    <button ${t.proc ? 'disabled' : ''} onclick="termPaste(true)">${icon('terminal', 's')} Colar como comando${lines > 1 ? ` (${lines} linhas)` : ''}</button>
+    <button onclick="termSelectAll()">${icon('square', 's')} Selecionar tudo</button>
+    <hr><button onclick="openFind()">${icon('search', 's')} Buscar<span class="sp"></span><kbd>Ctrl+Shift+F</kbd></button>
+    <button onclick="activeTermTab(current()).lines=[];renderColumns()">${icon('x', 's')} Limpar</button>
+    <button onclick="toggleLog()">${icon('log', 's')} ${t.log ? 'Parar de gravar o log' : 'Gravar log'}</button>`);
+}
+function termPaste(run) {
+  const input = document.querySelector('.term input');
+  if (!run) { if (input) { input.value += MOCK_CLIP.split('\n')[0]; input.focus(); } return toast(MOCK_CLIP.includes('\n') ? 'Colada a primeira linha; o resto fica para Colar como comando.' : 'Colado.', 'info'); }
+  const lines = MOCK_CLIP.split('\n'), s = current();
+  if (lines.length === 1) return runCommand(lines[0]);
+  modal(`<div class="dialog" style="width:460px"><div class="dh">${icon('alert')} Colar ${lines.length} linhas como comando</div>
+    <div class="db"><div>Cada linha roda como um comando em <b>${esc(s.conn.name)}</b> <span class="mono weak">${esc(s.conn.user || 'root')}@${esc(s.conn.host)}</span>:</div>
+      <div class="fp">${lines.map(esc).join('<br>')}</div></div>
+    <div class="df"><button class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn primary" onclick="closeModal();MOCK_CLIP.split('\\n').forEach(l=>runIn(current(),l));renderColumns()">Executar ${lines.length} linhas</button></div></div>`);
+}
+function termSelectAll() {
+  const term = document.querySelector('.term');
+  if (!term) return;
+  const r = document.createRange();
+  r.selectNodeContents(term);
+  getSelection().removeAllRanges();
+  getSelection().addRange(r);
 }
 function ipMenu(e, ip) {
   showMenu(e, `<div class="mh">${esc(ip)}</div>
@@ -2766,7 +2837,7 @@ const SHORTCUTS = [
   ['Geral', [['Ctrl+K', 'Buscar no catálogo'], ['Ctrl+B', 'Mostrar ou recolher o menu'], ['Ctrl+T ou Ctrl+N', 'Nova conexão'], ['Ctrl+Z', 'Desfazer o último mover ou excluir'], ['F1', 'Esta folha de atalhos'], ['Esc', 'Fechar janela, menu ou busca']]],
   ['Catálogo', [['Setas', 'Mover a seleção (grade em 2D, lista em 1D)'], ['Ctrl+clique', 'Somar ou tirar da seleção'], ['Shift+clique', 'Selecionar o intervalo'], ['Ctrl+A', 'Selecionar todas as visíveis'], ['Enter', 'Abrir a selecionada, ou a primeira da busca'], ['F2', 'Editar a conexão ou renomear o grupo'], ['Delete', 'Excluir a selecionada'], ['Duplo clique', 'Abrir']]],
   ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a aba N'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba'], ['Clique do meio', 'Fechar a aba']]],
-  ['Terminal', [['Ctrl+Shift+F', 'Buscar no histórico'], ['Enter / Shift+Enter', 'Próxima e anterior ocorrência'], ['Ctrl+clique num IP', 'Conexão rápida àquele host']]],
+  ['Terminal', [['Ctrl+Shift+F', 'Buscar no histórico'], ['Botão direito', 'Copiar, colar, buscar, limpar e gravar log'], ['Enter / Shift+Enter', 'Próxima e anterior ocorrência'], ['Ctrl+clique num IP', 'Conexão rápida àquele host']]],
   ['Tela VNC', [['Ctrl+Shift+M', 'Maximizar a coluna VNC ou restaurar o layout'], ['F11', 'Tela cheia'], ['F8', 'Liberar o teclado capturado'], ['Esc', 'Sair da tela cheia']]],
 ];
 function shortcutTable() {
@@ -2792,7 +2863,8 @@ function openSettings(pane) {
       <div class="weak" style="font-size:12px">A grade mostra a última imagem guardada. Ela nunca abre conexão.</div>`,
     teclado: `<div class="form"><label>Captura</label>${sel('capture', [['total', 'Captura total'], ['partial', 'Sem atalhos do sistema']])}<label>Tecla que libera</label>${inp('releaseKey', '80px', 'mono')}</div>${shortcutTable()}`,
     comandos: commandsPane(),
-    conexao: `<div class="form"><label>Tempo de conexão</label><span>${inp('timeout', '60px')} s</span><label>Reconectar</label>${chk('reconnect', 'Tentar de novo ao perder a conexão (até 5 vezes)')}<label>Ao abrir</label><span data-new>${chk('reopenTabs', 'Reabrir as abas da última vez')}</span></div>`,
+    conexao: `<div class="form"><label>Tempo de conexão</label><span>${inp('timeout', '60px')} s</span><label>Reconectar</label>${chk('reconnect', 'Tentar de novo ao perder a conexão (até 5 vezes)')}<label>Ao abrir</label><span data-new>${chk('reopenTabs', 'Reabrir as abas da última vez')}</span>
+      <label data-new>Downloads</label>${inp('downloadDir', '100%', 'mono')}<span></span>${chk('downloadAsk', 'Perguntar a pasta a cada download')}</div>`,
     dados: `<div data-new><h4>Catálogo</h4><div class="fp">~/.config/shellview/catalog.toml</div>
         <div class="weak" style="font-size:12px;margin-top:6px">Grupos, conexões, tags, observações e comandos. Senhas ficam no cofre do sistema, nunca neste arquivo.</div>
         <div style="display:flex;gap:6px;margin-top:10px"><button class="btn" onclick="toast('No app, abre a pasta no gerenciador de arquivos.','info')">${icon('folder', 's')} Abrir a pasta</button><button class="btn" onclick="exportCatalog()">${icon('download', 's')} Exportar TOML…</button><button class="btn" onclick="importToml()">${icon('upload', 's')} Importar TOML…</button></div></div>
