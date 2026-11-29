@@ -203,6 +203,7 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .tab .close { width: 18px; height: 18px; border: 0; background: transparent; border-radius: var(--r-s); display: grid; place-items: center; color: var(--text-weak); }
 .tab .close:hover { background: var(--hover); color: var(--text-strong); }
 .tab-add { align-self: center; margin-left: 4px; }
+.tab .bc-ico { color: var(--warn); display: grid; }
 
 /* Catálogo */
 .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
@@ -367,6 +368,15 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .term input { background: transparent; border: 0; outline: none; color: var(--term-fg); font: inherit; width: 60%; padding: 0; caret-color: var(--term-fg); }
 .findbar { display: flex; gap: 4px; align-items: center; padding: 4px 6px; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
 .findbar .field { height: 24px; flex: 1; font-size: 12px; }
+.findbar .find-count { font-size: 11px; min-width: 56px; text-align: right; }
+.term mark.hit { background: color-mix(in srgb, var(--term-yellow) 40%, transparent); color: inherit; border-radius: 2px; }
+.term mark.hit.cur { background: var(--term-yellow); color: var(--term-bg); }
+.bcast { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; color: var(--text-strong); background: color-mix(in srgb, var(--warn) 22%, var(--bg)); border-top: 2px solid var(--warn); border-bottom: 2px solid var(--warn); flex: none; }
+.bcast svg { color: var(--warn); }
+.bcast span { flex: 1; }
+.term.bcasting { box-shadow: inset 0 0 0 2px var(--warn); }
+.btn.rec { color: var(--danger); }
+.ttab .dot { width: 6px; height: 6px; }
 
 /* Janelas, menus e avisos */
 .veil-modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 50; }
@@ -507,6 +517,8 @@ const ICONS = {
   sidebar: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  command: '<path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/>',
+  broadcast: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
   move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
 };
 const icon = (name, size = '') => `<svg class="i ${size}" viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
@@ -540,8 +552,8 @@ let connections = [
 ];
 function c(id, name, host, folder, tags, svc, fav, last) {
   const ssh = svc.includes('s'), vnc = svc.includes('v');
-  return { id, name, host, folder, tags, fav, last, snap: vnc ? last : null, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '',
-    services: { sftp: ssh, vnc, ssh }, vncPort: 5900, sshPort: 22, tunnel: ssh && vnc };
+  return { id, name, host, hostname: id, folder, tags, fav, last, snap: vnc ? last : null, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '',
+    services: { sftp: ssh, vnc, ssh }, vncPort: 5900, sshPort: 22, tunnel: ssh && vnc, auth: 'password', keyPath: '', notes: '', jump: '' };
 }
 function screenKind(conn) {
   if (conn.tags.includes('quiosque')) return 'kiosk';
@@ -577,6 +589,7 @@ const ui = {
   active: null,             // id da sessão aberta em primeiro plano
   sessions: [],
   sidebar: true,
+  broadcast: false,         // enviar o que for digitado a todas as sessões SSH abertas
   editGroup: null,          // { mode: 'new', parent } | { mode: 'rename', path }: edição inline na lateral
   knownHosts: new Set(['192.0.2.31', '192.0.2.141', '198.51.100.20']),
 };
@@ -737,9 +750,9 @@ function setFilter(f) { ui.filter = f; ui.view = 'catalog'; ui.active = null; re
 function renderTabs() {
   const home = `<div class="tab ${ui.view !== 'session' ? 'on' : ''}" onclick="goHome()">${icon('home', 's')}<span class="title">Catálogo</span></div>`;
   const tabs = ui.sessions.map(s => {
-    const dot = s.state === 'connecting' ? 'warn pulse' : s.state === 'reconnecting' ? 'warn pulse' : 'ok';
+    const dot = s.state === 'connecting' || s.lost ? 'warn pulse' : 'ok';
     return `<div class="tab ${ui.view === 'session' && ui.active === s.id ? 'on' : ''}" data-new onclick="activate(${s.id})" onauxclick="if(event.button===1)closeSession(${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)}">
-      <span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span>
+      <span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span>${ui.broadcast && sshTargets().includes(s) ? `<span class="bc-ico" title="Recebe o que for digitado no terminal">${icon('broadcast', 's')}</span>` : ''}
       <button class="close" title="Desconectar" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button></div>`;
   }).join('');
   const add = ui.sessions.length ? `<button class="btn ghost sm icon tab-add" title="Nova sessão: volta ao catálogo" onclick="goHome()">${icon('plus', 's')}</button>` : '';
@@ -925,7 +938,7 @@ function screenHtml(conn) {
   const kind = screenKind(conn);
   if (kind === 'kiosk') return `<div class="screen kiosk"><div class="big">Consulte o preço</div><div class="scan">Passe o código de barras</div><div style="font-size:18px;opacity:.8">${esc(conn.name)}</div></div>`;
   if (kind === 'desk') return `<div class="screen desk">
-      <div class="win" style="left:40px;top:40px;width:470px;height:300px"><div class="wt">suporte@${esc(conn.id)}: ~</div><pre>$ systemctl status nginx
+      <div class="win" style="left:40px;top:40px;width:470px;height:300px"><div class="wt">suporte@${esc(promptHost(conn))}: ~</div><pre>$ systemctl status nginx
 ● nginx.service - A high performance web server
    Active: active (running) since sáb 2026-11-28
 $ df -h /srv
@@ -982,13 +995,18 @@ function openConnection(id) {
   if (conn.services.ssh && !ui.knownHosts.has(conn.host)) return hostKeyPrompt(conn);
   startSession(conn);
 }
-function startSession(conn) {
-  const s = { id: nextSession++, conn, state: 'connecting',
+/* Cada sessão tem o próprio terminal, árvore SFTP e fila de transferências. */
+function makeSession(conn, state = 'connecting') {
+  const home = !conn.user || conn.user === 'root' ? '/root' : `/home/${conn.user}`;
+  return { id: nextSession++, conn, state, lost: null, jobs: [], clip: true, viewOnly: false, quality: 'auto',
     min: { sftp: !conn.services.sftp, vnc: !conn.services.vnc, ssh: !conn.services.ssh },
     widths: { sftp: 300, ssh: 440 }, scale: 'fit', monitor: 'all', grab: false,
-    term: { tabs: [{ n: 1, lines: initialTerm(conn) }], active: 1, next: 2, find: false },
-    sftp: { path: conn.user === 'root' ? '/root' : `/home/${conn.user || 'pdv'}`, sel: null, hidden: false, follow: false,
-      open: new Set(['/', '/home', `/home/${conn.user || 'pdv'}`, '/var', '/var/log']) } };
+    term: { tabs: [{ n: 1, lines: initialTerm(conn), log: null }], active: 1, next: 2, find: false, findQ: '', findIdx: 0 },
+    sftp: { path: home, root: '/', sel: null, hidden: false, follow: false, edit: null, drop: null,
+      open: new Set(['/', '/home', home, '/var', '/var/log']) } };
+}
+function startSession(conn) {
+  const s = makeSession(conn);
   ui.sessions.push(s);
   conn.last = Date.now();
   activate(s.id);
@@ -1008,6 +1026,35 @@ function closeSession(id) {
 }
 function current() { return ui.sessions.find(s => s.id === ui.active); }
 
+/* Queda de conexão: tenta de novo a cada 5 s, até 5 vezes, e mantém o histórico do terminal. */
+const RETRY_MAX = 5;
+function lostText(s) {
+  const l = s.lost;
+  return l.attempt > RETRY_MAX
+    ? `Conexão perdida (${esc(l.reason)}). Parei após ${RETRY_MAX} tentativas. O histórico do terminal continua aqui.`
+    : `Conexão perdida (${esc(l.reason)}). Nova tentativa em ${l.wait} s (tentativa ${l.attempt} de ${RETRY_MAX}). O histórico do terminal continua aqui.`;
+}
+function reconnectNow(id) {
+  const s = ui.sessions.find(x => x.id === id);
+  if (!s) return;
+  s.lost = null; s.state = 'connecting';
+  render();
+  setTimeout(() => {
+    s.state = 'connected';
+    s.term.tabs.forEach(t => t.lines.push('<span class="w">--- reconectado às 08:20; o histórico acima foi mantido ---</span>'));
+    if (ui.active === s.id && ui.view === 'session') render(); else renderTabs();
+    toast(`Reconectado a ${s.conn.name}.`, 'ok');
+  }, 700);
+}
+setInterval(() => {
+  for (const s of ui.sessions) {
+    if (!s.lost || s.lost.attempt > RETRY_MAX) continue;
+    if (--s.lost.wait <= 0) { s.lost.attempt++; s.lost.wait = 5; }
+    const el = document.getElementById(`lost-${s.id}`);
+    if (el) el.innerHTML = lostText(s);
+  }
+}, 1000);
+
 function renderSession() {
   const s = current();
   const conn = s.conn;
@@ -1017,7 +1064,7 @@ function renderSession() {
   const colBtn = (k, label, ic) => `<button data-col="${k}" class="${s.min[k] ? '' : 'on'}" ${conn.services[k] ? '' : 'disabled title="Serviço não marcado nesta conexão"'} onclick="toggleCol('${k}')">${icon(ic, 's')} ${label}</button>`;
   view.innerHTML = `
     <div class="session-head">
-      <div class="host"><span class="dot ${s.state === 'connected' ? 'ok' : 'warn pulse'}"></span><b>${esc(conn.name)}</b><span class="mono weak">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span></div>
+      <div class="host"><span class="dot ${s.state === 'connected' && !s.lost ? 'ok' : 'warn pulse'}"></span><b>${esc(conn.name)}</b><span class="mono weak">${esc(conn.user ? conn.user + '@' : '')}${esc(conn.host)}</span></div>
       ${folderChip}
       ${via ? `<span class="chip" title="${via}">${icon(conn.tunnel ? 'lock' : 'monitor', 's')} ${conn.tunnel ? 'túnel SSH' : 'VNC direto'}</span>` : ''}
       <span class="sp"></span>
@@ -1025,7 +1072,7 @@ function renderSession() {
       <button class="btn icon" title="Configurações" onclick="openSettings()">${icon('settings', 's')}</button>
       <button class="btn danger" onclick="closeSession(${s.id})">${icon('power', 's')} Desconectar</button>
     </div>
-    ${conn.id === 'fs01' && s.state === 'connected' && s.showLost ? `<div class="banner warn">${icon('alert', 's')} Conexão perdida (conexão recusada). Reconectando, tentativa 2…</div>` : ''}
+    ${s.lost ? `<div class="banner warn" data-new>${icon('alert', 's')}<span style="flex:1" id="lost-${s.id}">${lostText(s)}</span><button class="btn sm" onclick="reconnectNow(${s.id})">${icon('refresh', 's')} Reconectar agora</button></div>` : ''}
     <div class="columns" id="columns"></div>
     ${s.state === 'connecting' ? `<div class="connecting"><div class="box"><div class="spinner"></div><div class="strong" style="font-size:16px">Conectando a ${esc(conn.name)}…</div><div class="weak" style="margin-top:4px">${esc(conn.host)}${via ? ' · ' + via : ''}</div><br><button class="btn" onclick="closeSession(${s.id})">Cancelar</button></div></div>` : ''}`;
   renderColumns();
@@ -1046,6 +1093,7 @@ function renderColumns() {
   if (!s.min.vnc && s.conn.services.vnc) fitScreen();
   const term = document.querySelector('.term');
   if (term) term.scrollTop = term.scrollHeight;
+  applyFind();
 }
 function toggleCol(k) { const s = current(); s.min[k] = !s.min[k]; renderSession(); }
 function colHead(title, ic, k, extra = '') {
@@ -1161,54 +1209,161 @@ function grab(on) { const s = current(); if (!s || s.grab === on) return; s.grab
 function fullVnc() { const s = current(); s.min = { sftp: true, vnc: false, ssh: true }; renderSession(); toast('Só a coluna VNC visível. As outras ficam minimizadas.', 'info'); }
 
 /* Coluna SSH */
+function promptHost(conn) { return conn.hostname || conn.host; }
+function promptOf(conn) { return `<span class="p">${esc(conn.user || 'root')}@${esc(promptHost(conn))}</span>:<span class="d">~</span>$ `; }
+/* Recebe texto já escapado; transforma IPv4 em link de Ctrl+clique. */
+function linkIps(html) { return html.replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, a => `<span class="lnk" title="Ctrl+clique: conexão rápida a ${a}">${a}</span>`); }
 function initialTerm(conn) {
-  const p = `<span class="p">${esc(conn.user || 'root')}@${esc(conn.id)}</span>:<span class="d">~</span>$ `;
+  const p = promptOf(conn);
   return [
-    `Last login: Sun Nov 29 08:12:03 2026 from <span class="lnk" title="Ctrl+clique oferece conexão rápida a 192.0.2.50">192.0.2.50</span>`,
+    linkIps(`Last login: Sun Nov 29 08:12:03 2026 from 192.0.2.50`),
     `${p}uptime`,
     ` 08:14:22 up 3 days,  2:41,  1 user,  load average: 0.12, 0.09, 0.05`,
     `${p}tail -n 4 /var/log/caixa/app.log`,
     `2026-11-29 08:13:58 INFO  venda 48213 finalizada`,
     `2026-11-29 08:14:01 <span class="w">WARN</span>  balança sem resposta em /dev/ttyS1`,
     `2026-11-29 08:14:05 INFO  balança reconectada`,
-    `2026-11-29 08:14:09 <span class="e">ERROR</span> servidor <span class="lnk" title="Ctrl+clique oferece conexão rápida a 192.0.2.10">192.0.2.10</span> recusou a carga, tentando de novo`,
+    `2026-11-29 08:14:09 <span class="e">ERROR</span> servidor ${linkIps('192.0.2.10')} recusou a carga, tentando de novo`,
   ];
+}
+const OUTPUTS = {
+  'df -h': () => 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        58G   21G   35G  38% /',
+  'free -m': () => '               total        used        free      shared  buff/cache   available\nMem:            3843        1211         902          88        1729        2339',
+  'ls': () => '<span class="d">caixa</span>  <span class="d">logs</span>  backup_2026-11-28.tar.gz',
+  'whoami': s => esc(s.conn.user || 'root'),
+  'sudo systemctl restart caixa': () => '',
+  'systemctl status nginx': () => '● nginx.service - A high performance web server\n   Active: <span class="p">active (running)</span> since sáb 2026-11-28',
+  'tail -n 50 /var/log/caixa/app.log': () => '2026-11-29 08:14:05 INFO  balança reconectada\n2026-11-29 08:14:09 <span class="e">ERROR</span> servidor 192.0.2.10 recusou a carga, tentando de novo',
+};
+function activeTermTab(s) { return s.term.tabs.find(x => x.n === s.term.active) || s.term.tabs[0]; }
+function runIn(s, cmd) {
+  const t = activeTermTab(s), c = cmd.trim();
+  if (!t) return;
+  if (c === 'clear') { t.lines = []; return; }
+  t.lines.push(promptOf(s.conn) + esc(cmd));
+  if (c) t.lines.push(linkIps(OUTPUTS[c]?.(s) ?? `(saída de ${esc(c)} no servidor)`));
+}
+/* Sessões que recebem o que for digitado quando "enviar a todas" está ligado. */
+function sshTargets() { return ui.sessions.filter(x => x.conn.services.ssh && x.state === 'connected' && !x.lost && x.term.tabs.length); }
+function runCommand(cmd) {
+  const targets = ui.broadcast ? sshTargets() : [current()];
+  targets.forEach(x => runIn(x, cmd));
+  renderColumns();
+  document.querySelector('.term input')?.focus();
+  if (ui.broadcast) toast(`Enviado a ${targets.length} ${targets.length === 1 ? 'sessão' : 'sessões'}.`, 'info');
 }
 function sshCol(s, visible) {
   const isGrow = !s.conn.services.vnc || s.min.vnc;
-  const t = s.term.tabs.find(x => x.n === s.term.active) || s.term.tabs[0];
-  const p = `<span class="p">${esc(s.conn.user || 'root')}@${esc(s.conn.id)}</span>:<span class="d">~</span>$ `;
+  const t = activeTermTab(s);
+  const n = sshTargets().length;
+  const logBtn = t?.log
+    ? `<button class="btn ghost sm rec" data-new title="Gravando em ${esc(t.log)}. Clique para parar." onclick="toggleLog()"><span class="dot err pulse"></span>gravando</button>`
+    : `<button class="btn ghost sm" title="Gravar a saída desta aba em arquivo de texto" ${t ? '' : 'disabled'} onclick="toggleLog()">${icon('log', 's')} log</button>`;
+  const extra = `<button class="btn ghost sm" data-new title="Comandos salvos" onclick="commandsMenu(event)">${icon('command', 's')} Comandos</button>
+    <button class="btn ghost sm ${ui.broadcast ? 'on' : ''}" data-new title="Enviar o que for digitado a todas as sessões SSH abertas (${n})" onclick="toggleBroadcast()">${icon('broadcast', 's')} todas (${n})</button>
+    ${logBtn}
+    <button class="btn ghost sm icon ${s.term.find ? 'on' : ''}" title="Buscar no histórico (Ctrl+Shift+F)" onclick="openFind()">${icon('search', 's')}</button>`;
+  const names = sshTargets().map(x => x.conn.name).join(', ');
   return `<div class="col ${isGrow ? 'grow' : 'side'}" style="${isGrow ? '' : `width:${s.widths.ssh}px`}">
-    ${colHead('SSH', 'terminal', 'ssh', `<button class="btn ghost sm" title="Gravar a saída desta aba em arquivo de texto">${icon('log', 's')} log</button><button class="btn ghost sm" title="Buscar no histórico (Ctrl+Shift+F)" onclick="current().term.find=!current().term.find;renderColumns()">${icon('search', 's')} buscar</button>`)}
+    ${colHead('SSH', 'terminal', 'ssh', extra)}
+    ${ui.broadcast ? `<div class="bcast" data-new>${icon('broadcast', 's')}<span><b>Enviando a ${n} ${n === 1 ? 'sessão' : 'sessões'}:</b> ${esc(names)}. O que você digitar vai para todas.</span><button class="btn sm" onclick="toggleBroadcast()">Desligar</button></div>` : ''}
     <div class="ttabs">
-      ${s.term.tabs.map(x => `<div class="ttab ${x.n === s.term.active ? 'on' : ''}" onclick="current().term.active=${x.n};renderColumns()">Terminal ${x.n}<button class="close" title="Fechar a aba" onclick="event.stopPropagation();closeTerm(${x.n})">${icon('x', 's')}</button></div>`).join('')}
+      ${s.term.tabs.map(x => `<div class="ttab ${x.n === s.term.active ? 'on' : ''}" onclick="current().term.active=${x.n};renderColumns()">${x.log ? '<span class="dot err" title="Gravando log"></span>' : ''}Terminal ${x.n}<button class="close" title="Fechar a aba" onclick="event.stopPropagation();closeTerm(${x.n})">${icon('x', 's')}</button></div>`).join('')}
       <button class="btn ghost sm icon" title="Nova aba na mesma conexão" onclick="newTerm()">${icon('plus', 's')}</button>
     </div>
-    ${s.term.find ? `<div class="findbar"><input class="field" placeholder="Buscar no histórico" autofocus><button class="btn sm">Anterior</button><button class="btn sm">Próxima</button><button class="btn ghost sm icon" onclick="current().term.find=false;renderColumns()">${icon('x', 's')}</button></div>` : ''}
-    ${t ? `<div class="term" onclick="grab(false);this.querySelector('input')?.focus()">${t.lines.join('\n')}\n${p}<input spellcheck="false" autocomplete="off" onkeydown="termKey(event)"></div>`
+    ${s.term.find ? `<div class="findbar"><input class="field" id="find-q" placeholder="Buscar no histórico desta aba" value="${esc(s.term.findQ)}" spellcheck="false" oninput="findInput(this.value)" onkeydown="findKey(event)">
+      <span class="weak mono find-count" id="find-count"></span>
+      <button class="btn sm icon" title="Anterior (Shift+Enter)" onclick="findStep(-1)">${icon('up', 's')}</button><button class="btn sm icon" title="Próxima (Enter)" onclick="findStep(1)">${icon('down', 's')}</button>
+      <button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeFind()">${icon('x', 's')}</button></div>` : ''}
+    ${t ? `<div class="term ${ui.broadcast ? 'bcasting' : ''}" onclick="termClick(event)">${t.lines.join('\n')}\n${promptOf(s.conn)}<input spellcheck="false" autocomplete="off" aria-label="Comando" onkeydown="termKey(event)"></div>`
         : '<div class="empty" style="flex:1">Nenhuma aba aberta. Use + para abrir um terminal.</div>'}
   </div>`;
 }
-function newTerm() { const s = current(); const n = s.term.next++; s.term.tabs.push({ n, lines: [] }); s.term.active = n; renderColumns(); }
+function newTerm() { const s = current(); const n = s.term.next++; s.term.tabs.push({ n, lines: [], log: null }); s.term.active = n; renderColumns(); }
 function closeTerm(n) { const s = current(); s.term.tabs = s.term.tabs.filter(x => x.n !== n); s.term.active = s.term.tabs[0]?.n; renderColumns(); }
 function termKey(e) {
   if (e.key !== 'Enter') return;
-  const s = current(), t = s.term.tabs.find(x => x.n === s.term.active);
-  const cmd = e.target.value;
-  const p = `<span class="p">${esc(s.conn.user || 'root')}@${esc(s.conn.id)}</span>:<span class="d">~</span>$ `;
-  if (cmd.trim() === 'clear') t.lines = [];
-  else {
-    t.lines.push(p + esc(cmd));
-    const out = {
-      'df -h': 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        58G   21G   35G  38% /',
-      'free -m': '               total        used        free      shared  buff/cache   available\nMem:            3843        1211         902          88        1729        2339',
-      'ls': '<span class="d">caixa</span>  <span class="d">logs</span>  backup_2026-11-28.tar.gz',
-      'whoami': esc(s.conn.user || 'root'),
-    }[cmd.trim()];
-    if (cmd.trim()) t.lines.push(out ?? `(saída de ${esc(cmd.trim())} no servidor)`);
+  runCommand(e.target.value);
+}
+function termClick(e) {
+  const link = e.target.closest('.lnk');
+  if (link && (e.ctrlKey || e.metaKey)) return ipMenu(e, link.textContent);
+  grab(false);
+  if (!getSelection().toString()) e.currentTarget.querySelector('input')?.focus();
+}
+function ipMenu(e, ip) {
+  showMenu(e, `<div class="mh">${esc(ip)}</div>
+    <button onclick="quickConnect('${esc(ip)}')">${icon('zap', 's')} Conexão rápida a ${esc(ip)}</button>
+    <button onclick="toast('Copiado: ${esc(ip)}','ok')">${icon('copy', 's')} Copiar</button>`);
+}
+function toggleLog() {
+  const s = current(), t = activeTermTab(s);
+  if (t.log) {
+    const path = t.log;
+    t.log = null;
+    toast(`Log salvo em ${path}`, 'ok');
+  } else {
+    t.log = `${prefs.logDir}/${promptHost(s.conn)}-2026-11-29-0814-terminal${t.n}.log`;
+    toast(`Gravando a saída do Terminal ${t.n}.`, 'info');
   }
   renderColumns();
+}
+function toggleBroadcast() {
+  ui.broadcast = !ui.broadcast;
+  renderTabs(); renderColumns();
   document.querySelector('.term input')?.focus();
+}
+function commandsMenu(e) {
+  const conn = current().conn;
+  const list = commandsFor(conn);
+  const scopes = [...new Set(list.map(x => x.scope))];
+  showMenu(e, `${scopes.map(sc => `<div class="mh">${sc ? esc(sc) : 'Todas as conexões'}</div>${list.filter(x => x.scope === sc).map(x => `<button title="${esc(x.cmd)}" onclick="runCommand(commands.find(c=>c.id===${x.id}).cmd)">${icon('terminal', 's')} ${esc(x.name)}</button>`).join('')}`).join('')}
+    ${list.length ? '' : '<div class="hint" style="padding-left:8px">Nenhum comando para esta conexão.</div>'}
+    <hr><button onclick="openSettings('comandos')">${icon('edit', 's')} Editar comandos…</button>`);
+}
+/* Busca no histórico: marca as ocorrências na aba ativa e anda com Enter e Shift+Enter. */
+function openFind() {
+  const s = current();
+  if (!s || !s.conn.services.ssh) return;
+  s.min.ssh = false;
+  s.term.find = true;
+  renderSession();
+  const q = document.getElementById('find-q');
+  q?.focus(); q?.select();
+}
+function closeFind() { const s = current(); s.term.find = false; s.term.findQ = ''; renderColumns(); document.querySelector('.term input')?.focus(); }
+function findInput(v) { const s = current(); s.term.findQ = v; s.term.findIdx = 0; applyFind(); }
+function findStep(d) { current().term.findIdx += d; applyFind(); }
+function findKey(e) {
+  if (e.key === 'Enter') { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); }
+}
+function applyFind() {
+  const s = current(), term = document.querySelector('.term'), count = document.getElementById('find-count');
+  if (!term || !s) return;
+  term.querySelectorAll('mark.hit').forEach(m => m.replaceWith(m.textContent));
+  term.normalize();
+  if (!s.term.find || !s.term.findQ) { if (count) count.textContent = ''; return; }
+  const q = s.term.findQ.toLowerCase(), hits = [], nodes = [];
+  const walker = document.createTreeWalker(term, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (let node of nodes) {
+    let i;
+    while ((i = node.data.toLowerCase().indexOf(q)) >= 0) {
+      const hit = node.splitText(i);
+      node = hit.splitText(q.length);
+      const m = document.createElement('mark');
+      m.className = 'hit';
+      hit.replaceWith(m);
+      m.appendChild(hit);
+      hits.push(m);
+    }
+  }
+  if (!hits.length) { count.textContent = 'Nenhuma'; return; }
+  s.term.findIdx = ((s.term.findIdx % hits.length) + hits.length) % hits.length;
+  hits[s.term.findIdx].classList.add('cur');
+  hits[s.term.findIdx].scrollIntoView({ block: 'nearest' });
+  count.textContent = `${s.term.findIdx + 1} de ${hits.length}`;
 }
 
 /* Redimensionar colunas */
@@ -1501,6 +1656,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeModal(); closeMenu(); }
   if (e.key === 'F8') { e.preventDefault(); grab(false); }
   if (e.ctrlKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); }
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'f' && ui.view === 'session') { e.preventDefault(); openFind(); }
   if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (ui.view !== 'catalog') goHome(); document.getElementById('q')?.focus(); }
   if (e.ctrlKey && e.key === 'Tab' && ui.sessions.length) {
     e.preventDefault();
@@ -1533,11 +1689,8 @@ function render() {
 applyPrefs();
 /* Começa com duas sessões abertas para mostrar as abas. */
 for (const id of ['pdv301', 'fs01']) {
-  const conn = connections.find(x => x.id === id);
-  const s = { id: nextSession++, conn, state: 'connected', showLost: id === 'fs01',
-    min: { sftp: !conn.services.sftp, vnc: !conn.services.vnc, ssh: !conn.services.ssh }, widths: { sftp: 300, ssh: 440 }, scale: 'fit', monitor: 'all', grab: false,
-    term: { tabs: [{ n: 1, lines: initialTerm(conn) }], active: 1, next: 2, find: false },
-    sftp: { path: `/home/${conn.user}`, sel: null, hidden: false, follow: false, open: new Set(['/', '/home', '/home/pdv', '/var', '/var/log']) } };
+  const s = makeSession(connections.find(x => x.id === id), 'connected');
+  if (id === 'fs01') s.lost = { attempt: 2, wait: 5, reason: 'conexão recusada' };
   ui.sessions.push(s);
 }
 render();
