@@ -257,16 +257,15 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 
 /* Grade de miniaturas */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; align-items: start; }
-.tiles.s { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
-.tiles.l { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
-.tiles.s .tile .host, .tiles.s .no-snap small, .tiles.s .tile .age { display: none; }
-.tiles.s .tile .label { height: 24px; font-size: 11px; padding: 0 6px; }
 .tile.noscreen .thumb { aspect-ratio: auto; height: 52px; }
-.tiles.s .tile.noscreen .thumb { height: 34px; }
-.tile.noscreen .no-snap { flex-direction: row; gap: 8px; }
+/* Sem tela, o texto fica à esquerda para o botão Abrir não cobrir nada. */
+.tile.noscreen .no-snap { flex-direction: row; gap: 8px; justify-content: flex-start; padding: 0 12px; white-space: nowrap; }
+.tile.noscreen:hover .no-snap, .tile.noscreen.sel .no-snap { padding-right: 84px; }
+.tile.noscreen .no-snap small { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tile .tile-open { position: absolute; right: 6px; top: 6px; z-index: 2; display: none; }
 .tile:hover .tile-open, .tile.sel .tile-open { display: inline-flex; }
-.tiles.s .tile .tile-open { height: 20px; padding: 0 6px; font-size: 10px; right: 4px; top: 4px; }
+.tile.noscreen .tile-open { top: 50%; transform: translateY(-50%); }
+.tile .snap-when { position: absolute; left: 6px; bottom: 6px; z-index: 1; padding: 1px 6px; border-radius: var(--r-s); background: rgba(0,0,0,.7); color: #fff; font-size: 10px; pointer-events: none; }
 .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-l); overflow: hidden; cursor: pointer; }
 .tile:hover { border-color: var(--accent); }
 .tile .thumb { aspect-ratio: 4 / 3; background: #000; position: relative; overflow: hidden; }
@@ -276,8 +275,8 @@ kbd { font: 10px var(--mono); padding: 1px 5px; border-radius: var(--r-s); borde
 .tile .label { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 12px; }
 .tile .label b { color: var(--text-strong); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tile .label .star { margin-left: -4px; }
-.tile .label .age { margin-left: auto; padding-left: 6px; font-size: 11px; color: var(--text-weak); white-space: nowrap; flex: none; }
 .tile .host { display: flex; align-items: center; gap: 6px; padding: 0 8px 7px 30px; margin-top: -4px; font-size: 11px; color: var(--text-weak); white-space: nowrap; overflow: hidden; }
+.tile .host .age { margin-left: auto; padding-left: 6px; flex: none; }
 .tile .host .mono { flex: none; }
 .tile .host .via, .row .via { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; display: inline-block; line-height: 14px; }
 .tile .host .via svg, .row .via svg { vertical-align: -2px; margin-right: 2px; }
@@ -618,7 +617,8 @@ let folders = {
   'Quiosques': { color: 'emerald', open: true },
   'Servidores': { color: 'violet', open: true },
 };
-const H = 3600e3, D = 24 * H, NOW = Date.now();
+/* O relógio do mockup fica parado em 29/11/2026 08:20, a hora das telas simuladas. */
+const H = 3600e3, D = 24 * H, NOW = new Date(2026, 10, 29, 8, 20).getTime();
 let connections = [
   c('pdv301', 'PDV 301', '192.0.2.31', 'Lojas/Loja 117', ['pdv', 'self'], 'sv', true, NOW - 0.3 * H),
   c('pdv302', 'PDV 302', '192.0.2.32', 'Lojas/Loja 117', ['pdv'], 'sv', false, NOW - 26 * H),
@@ -653,7 +653,7 @@ function screenKind(conn) {
 
 /* Preferências: no app ficam em ~/.config/shellview/settings.toml. */
 const PREFS_KEY = 'shellview-mockup-prefs';
-const prefs = Object.assign({ theme: 'dark', termTheme: 'follow', uiScale: 100, lang: 'pt-BR', home: 'grid', tileSize: 'm', collapsed: [],
+const prefs = Object.assign({ theme: 'dark', termTheme: 'follow', uiScale: 100, lang: 'pt-BR', home: 'grid', collapsed: [],
   termFont: 'JetBrains Mono', termSize: 13, history: 10000, logDir: '~/.local/share/shellview/logs', snapOnClose: true,
   capture: 'total', releaseKey: 'F8', timeout: 10, reconnect: true, reopenTabs: true }, loadPrefs());
 function loadPrefs() {
@@ -737,6 +737,19 @@ function ago(t) {
   if (h < 24) return `há ${h} h`;
   const d = Math.round(h / 24);
   return d === 1 ? 'ontem' : `há ${d} dias`;
+}
+
+/* Data da imagem guardada: dia e hora, para não confundir com o último acesso. */
+function snapWhen(t) {
+  const d = new Date(t), today = new Date(NOW);
+  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / D);
+  const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const day = days === 0 ? 'de hoje' : days === 1 ? 'de ontem' : `de ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
+  return `imagem ${day} ${hm}`;
+}
+/* Nome cortado ganha dica com o nome inteiro. */
+function titleTruncated(root) {
+  root.querySelectorAll('.tile .label b, .row .c-name b').forEach(b => { b.title = b.scrollWidth > b.clientWidth ? b.textContent : ''; });
 }
 
 /* Sidebar */
@@ -874,28 +887,16 @@ function renderCatalog() {
     <div class="subbar">
       <div class="crumb">${swatch}${crumb}<span class="weak mono" id="shown"></span></div>
       <span style="flex:1"></span>
-      ${sizeSwitch()}
       ${viewSwitch()}
     </div>
     <div class="content" id="catalog-body" tabindex="-1"></div>`;
   renderCatalogBody();
 }
-/* Trocar Grade/Lista não mexe em nada da barra: o tamanho só some, sem liberar o espaço. */
+/* Trocar Grade/Lista só troca o corpo: nada da barra muda de lugar. */
 function setHome(mode) {
   if (ui.home === mode) return;
   ui.home = mode;
   document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
-  document.getElementById('size-seg').style.visibility = mode === 'grid' ? 'visible' : 'hidden';
-  renderCatalogBody();
-}
-function sizeSwitch() {
-  return `<div class="seg" id="size-seg" data-new title="Tamanho das miniaturas" style="visibility:${ui.home === 'grid' ? 'visible' : 'hidden'}">
-    ${[['s', 'P', 'Pequenas'], ['m', 'M', 'Médias'], ['l', 'G', 'Grandes']].map(([k, l, t]) => `<button data-size="${k}" class="${prefs.tileSize === k ? 'on' : ''}" title="Miniaturas ${t.toLowerCase()}" onclick="setTileSize('${k}')">${l}</button>`).join('')}</div>`;
-}
-function setTileSize(size) {
-  prefs.tileSize = size;
-  savePrefs();
-  document.querySelectorAll('#size-seg button').forEach(b => b.classList.toggle('on', b.dataset.size === size));
   renderCatalogBody();
 }
 function viewSwitch() {
@@ -928,14 +929,20 @@ function renderCatalogBody() {
         ondragover="dragOver(event,'${esc(folder)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(folder)}')">
       <span class="chev">${icon(closed ? 'right' : 'down', 's')}</span><span class="dot" style="background:${color}"></span>${esc(label)}<span class="weak">${items.length}</span><span class="line"></span></div>`;
     if (closed) return head;
-    const inner = ui.home === 'grid' ? `<div class="tiles ${prefs.tileSize}">${items.map(tileHtml).join('')}</div>` : `<div class="rows ${flat ? 'flat' : ''}">${items.map(x => rowHtml(x, flat)).join('')}</div>`;
+    const inner = ui.home === 'grid' ? `<div class="tiles">${items.map(tileHtml).join('')}</div>` : `<div class="rows ${flat ? 'flat' : ''}">${items.map(x => rowHtml(x, flat)).join('')}</div>`;
     return head + inner;
   }).join('');
   if (ui.home === 'grid') fitTiles();
+  titleTruncated(body);
   tilesObserver.disconnect();
   tilesObserver.observe(body);
 }
-const tilesObserver = new ResizeObserver(() => { if (ui.view === 'catalog' && ui.home === 'grid') fitTiles(); });
+const tilesObserver = new ResizeObserver(() => {
+  if (ui.view !== 'catalog') return;
+  if (ui.home === 'grid') fitTiles();
+  const body = document.getElementById('catalog-body');
+  if (body) titleTruncated(body);
+});
 function toggleSection(folder) {
   prefs.collapsed = prefs.collapsed.includes(folder) ? prefs.collapsed.filter(x => x !== folder) : [...prefs.collapsed, folder];
   savePrefs();
@@ -1099,15 +1106,15 @@ function tileHtml(conn) {
   } else {
     thumb = `<div class="no-snap">${icon('monitor', 'l')}<span>Sem imagem ainda</span><small>Fica guardada ao fechar a sessão</small></div>`;
   }
+  const snapTag = conn.services.vnc && conn.snap ? `<span class="snap-when" data-new title="Quando esta imagem foi guardada. Não é a tela de agora.">${snapWhen(conn.snap)}</span>` : '';
   return `<div class="tile ${ui.selected === conn.id ? 'sel' : ''} ${conn.services.vnc ? '' : 'noscreen'}" data-id="${conn.id}" draggable="true" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
-      onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" title="${esc(conn.host)} · ${open ? 'sessão aberta' : ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
-    <div class="thumb">${thumb}<button class="btn sm tile-open ${open ? '' : 'primary'}" data-new onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></div>
+      onclick="select('${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" title="${esc(conn.name)} · ${esc(conn.host)} · ${open ? 'sessão aberta' : 'último acesso ' + ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
+    <div class="thumb">${thumb}${snapTag}<button class="btn sm tile-open ${open ? '' : 'primary'}" data-new onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></div>
     <div class="label">
       <button class="star ${conn.fav ? 'on' : ''}" title="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button>
       ${open ? '<span class="dot ok" title="Sessão aberta"></span>' : ''}<b>${esc(conn.name)}</b>
-      <span class="age" title="${conn.services.vnc ? 'Idade da imagem' : 'Último acesso'}">${open ? 'aberta' : ago(conn.services.vnc && conn.snap ? conn.snap : conn.last)}</span>
     </div>
-    <div class="host"><span class="mono">${esc(conn.host)}</span>${viaBadge(conn)}</div>
+    <div class="host"><span class="mono">${esc(conn.host)}</span>${viaBadge(conn)}<span class="age" title="Último acesso">${open ? 'aberta' : ago(conn.last)}</span></div>
   </div>`;
 }
 function fitTiles() {
@@ -1210,7 +1217,7 @@ function startSession(conn, only) {
   applyOnly(s, only);
   s.stage = conn.jump ? 'jump' : 'target';
   ui.sessions.push(s);
-  conn.last = Date.now();
+  conn.last = NOW;
   const refresh = () => { if (ui.active === s.id && ui.view === 'session') render(); else renderTabs(); };
   if (conn.jump) setTimeout(() => { s.stage = 'target'; refresh(); }, 700);
   setTimeout(() => {
@@ -1245,7 +1252,7 @@ function closeSession(id, force = false) {
   }
   ui.sessions.splice(i, 1);
   busy.forEach(j => { j.state = 'fail'; j.err = 'cancelado ao fechar'; });
-  if (s.conn.services.vnc && s.state === 'connected' && prefs.snapOnClose) s.conn.snap = Date.now();
+  if (s.conn.services.vnc && s.state === 'connected' && prefs.snapOnClose) s.conn.snap = NOW;
   if (ui.active === id) {
     if (ui.fullscreen) { ui.fullscreen = false; document.getElementById('app').classList.remove('fs'); }
     const next = ui.sessions[Math.min(i, ui.sessions.length - 1)];
@@ -1264,7 +1271,7 @@ function closeOthers(id) {
     if (s.id === id) continue;
     if (runningJobs(s).length) { kept.push(s.conn.name); continue; }
     ui.sessions.splice(ui.sessions.indexOf(s), 1);
-    if (s.conn.services.vnc && s.state === 'connected' && prefs.snapOnClose) s.conn.snap = Date.now();
+    if (s.conn.services.vnc && s.state === 'connected' && prefs.snapOnClose) s.conn.snap = NOW;
   }
   activate(id);
   if (kept.length) toast(`Ficou aberta por ter transferência em andamento: ${kept.join(', ')}.`, 'warn');
@@ -2260,7 +2267,7 @@ function openSettings(pane) {
       <label>Idioma</label>${sel('lang', [['pt-BR', 'Português (Brasil)'], ['en', 'English']])}
       ${prefs.lang !== 'pt-BR' ? '<span></span><div class="hint" style="margin:0">Escolha guardada. Este mockup só tem textos em pt-BR; no app a troca vale ao reabrir.</div>' : ''}</div>`,
     terminal: `<div class="form"><label>Fonte</label>${sel('termFont', [['JetBrains Mono', 'JetBrains Mono'], ['DejaVu Sans Mono', 'DejaVu Sans Mono']])}<label>Tamanho</label>${sel('termSize', [[11, '11'], [12, '12'], [13, '13'], [14, '14'], [16, '16']])}<label>Histórico</label><span>${inp('history', '100px')} linhas</span><label>Pasta de logs</label>${inp('logDir', '100%', 'mono')}</div>`,
-    grade: `<div class="form"><label>Ao abrir</label>${sel('home', [['grid', 'Grade'], ['list', 'Lista']])}<label>Miniaturas</label>${sel('tileSize', [['s', 'Pequenas'], ['m', 'Médias'], ['l', 'Grandes']])}<label>Guardar a tela</label>${chk('snapOnClose', 'Ao fechar cada sessão VNC')}</div>
+    grade: `<div class="form"><label>Ao abrir</label>${sel('home', [['grid', 'Grade'], ['list', 'Lista']])}<label>Guardar a tela</label>${chk('snapOnClose', 'Ao fechar cada sessão VNC')}</div>
       <div class="weak" style="font-size:12px">A grade mostra a última imagem guardada. Ela nunca abre conexão.</div>`,
     teclado: `<div class="form"><label>Captura</label>${sel('capture', [['total', 'Captura total'], ['partial', 'Sem atalhos do sistema']])}<label>Tecla que libera</label>${inp('releaseKey', '80px', 'mono')}</div>${shortcutTable()}`,
     comandos: commandsPane(),
@@ -2283,7 +2290,6 @@ function setPref(key, value) {
   prefs[key] = value;
   savePrefs();
   applyPrefs();
-  if (ui.view === 'catalog' && key === 'tileSize') renderCatalogBody();
   if (document.querySelector('#layer .settings')) openSettings();
 }
 function applyPrefs() {
