@@ -142,6 +142,7 @@ svg.i.l { width: 20px; height: 20px; }
 .btn.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text-strong); }
 .field { height: 30px; border-radius: var(--r-m); border: 1px solid var(--border); background: var(--bg); padding: 0 10px; outline: none; color: var(--text-strong); }
 .field:focus { border-color: var(--accent); }
+.field:disabled, .seg button:disabled, .btn:disabled { opacity: .55; cursor: default; }
 .field::placeholder { color: var(--text-weak); }
 select.field { padding-right: 4px; }
 .search { position: relative; display: flex; align-items: center; }
@@ -475,7 +476,7 @@ textarea.field.danger { border-color: var(--danger); }
 .dialog.wide { width: 760px; height: 560px; }
 .dialog .dh { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); font-weight: 700; color: var(--text-strong); font-size: 15px; }
 .dialog .dh .btn { margin-left: auto; }
-.dialog .db { padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.dialog .db { padding: 14px; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
 .form { display: grid; grid-template-columns: 110px 1fr; gap: 8px 10px; align-items: center; }
 .form label { color: var(--text-weak); font-size: 12px; }
@@ -648,7 +649,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const FOLDER_COLORS = ['indigo', 'cyan', 'emerald', 'amber', 'rose', 'violet'];
 let folders = {
   'Lojas': { color: 'indigo', open: true },
-  'Lojas/Loja 117': { color: 'indigo', open: true },
+  'Lojas/Loja 117': { color: 'indigo', open: true, cred: { user: 'pdv', auth: 'key', keyPath: '~/.ssh/loja117_ed25519', jump: '' } },
   'Lojas/Loja 204': { color: 'cyan', open: true },
   'Lojas/Loja 216': { color: 'amber', open: false },
   'Quiosques': { color: 'emerald', open: true },
@@ -675,6 +676,7 @@ let connections = [
 Object.assign(connections.find(x => x.id === 'bast117'), { hostname: 'bastiao-loja117', sshPort: 2222, auth: 'key', keyPath: '~/.ssh/id_ed25519', notes: 'Única porta aberta da loja 117 para fora. Os PDVs só respondem por ele.' });
 connections.find(x => x.id === 'pdv303').jump = 'bast117';
 connections.find(x => x.id === 'l117srv').jump = 'bast117';
+['pdv301', 'pdv302', 'pdv303'].forEach(id => Object.assign(connections.find(x => x.id === id), { inherit: true, auth: 'key', keyPath: '~/.ssh/loja117_ed25519' }));
 connections.find(x => x.id === 'pdv301').notes = 'Balança na ttyS1. Reiniciar o caixa só fora do horário de pico.';
 connections.find(x => x.id === 'fs01').notes = 'Backup diário às 02:00 em /srv/backup.';
 function c(id, name, host, folder, tags, svc, fav, last) {
@@ -1334,7 +1336,7 @@ function quickConnect(text) {
   if (known) return openConnection(known.id);
   const vnc = t.port && t.port >= 5900 && t.port < 6000;
   const conn = { id: 'q' + Date.now(), name: t.host, host: t.host, folder: '', tags: [], fav: false, last: null,
-    user: t.user || 'root', services: { sftp: !vnc, vnc, ssh: !vnc }, vncPort: t.port || 5900, sshPort: vnc ? 22 : (t.port || 22), tunnel: false, quick: true,
+    user: t.user || 'root', services: { sftp: !vnc, vnc, ssh: !vnc }, vncPort: vnc ? t.port : 5900, sshPort: vnc ? 22 : (t.port || 22), tunnel: false, quick: true,
     auth: 'password', keyPath: '', notes: '', jump: '' };
   quickPrompt(conn);
 }
@@ -1485,7 +1487,7 @@ function tabMenu(e, id) {
 }
 function saveQuick(id) {
   const conn = ui.sessions.find(x => x.id === id).conn;
-  openEditor(null, { name: conn.host, host: conn.host, user: conn.user, sshPort: conn.sshPort, vncPort: conn.vncPort, services: { ...conn.services }, tunnel: false, folder: '' }, id);
+  openEditor(null, { name: conn.host, host: conn.host, user: conn.user, sshPort: conn.sshPort, vncPort: conn.services.vnc ? conn.vncPort : 5900, services: { ...conn.services }, tunnel: false, folder: '', auth: conn.auth, keyPath: conn.keyPath }, id);
 }
 function sessionInfo(e) {
   const conn = current().conn, j = jumpTarget(conn);
@@ -1495,6 +1497,7 @@ function sessionInfo(e) {
     ${row('Portas', [usesSsh(conn) ? `SSH ${conn.sshPort}` : '', conn.services.vnc ? `VNC ${conn.vncPort}` : ''].filter(Boolean).join(' · '))}
     ${row('Usuário', esc(conn.user))}
     ${row('Autenticação', usesSsh(conn) ? { password: 'senha do cofre', key: `chave ${esc(conn.keyPath)}`, agent: 'ssh-agent' }[conn.auth || 'password'] : '')}
+ ${row('Credencial', conn.inherit ? `herdada de ${esc(groupCred(conn.folder)?.path || '')}` : '')}
     ${row('Salto', j ? `<span class="mono">${esc(j.label)}</span> (${esc(j.host)}:${j.port})` : '')}
     ${row('Grupo', esc(conn.folder))}
     ${row('Tags', conn.tags.map(t => '#' + esc(t)).join(' '))}
@@ -2390,6 +2393,7 @@ function folderMenu(e, path) {
     <div class="mh">${esc(path)}</div>
     <button data-new ${n ? '' : 'disabled'} onclick="openMany(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('layers', 's')} Abrir todas (${n})</button>
     <button data-new ${connections.some(x => x.services.ssh && inFolder(x, path)) ? '' : 'disabled'} onclick="openMulti({ source: '${esc(path)}' })">${icon('many', 's')} Executar em várias…</button>
+    <button data-new onclick="groupCredDialog('${esc(path)}')">${icon('key', 's')} Credenciais padrão do grupo…</button>
     <hr><button onclick="newFolder('${esc(path)}')">${icon('plus', 's')} Novo subgrupo</button>
     <button onclick="startRenameGroup('${esc(path)}')">${icon('edit', 's')} Renomear<span class="sp"></span><kbd>F2</kbd></button>
     <div class="mh" data-new>Cor</div>
@@ -2487,6 +2491,46 @@ function viaBadge(conn) {
   return j ? `<span class="via" data-new title="Passa pelo salto ${esc(j.label)} (${esc(j.host)}:${j.port})">${icon('route', 's')}via ${esc(j.label)}</span>` : '';
 }
 function usesSsh(conn) { return conn.services.ssh || conn.services.sftp || conn.tunnel; }
+/* Credenciais padrão do grupo: vale a do grupo mais próximo que tiver. A conexão que herda recebe uma cópia. */
+function groupCred(folder) {
+  for (let p = folder; p; p = p.split('/').slice(0, -1).join('/')) if (folders[p]?.cred) return { path: p, ...folders[p].cred };
+  return null;
+}
+function credText(c) {
+  return [c.user, { password: 'senha do cofre', key: `chave ${c.keyPath}`, agent: 'ssh-agent' }[c.auth], c.jump ? `via ${jumpLabel(c.jump)}` : ''].filter(Boolean).join(' · ');
+}
+function jumpLabel(jump) { const via = connections.find(x => x.id === jump); return via ? via.name : jump; }
+function syncInherited() {
+  connections.forEach(x => {
+    const g = x.inherit && groupCred(x.folder);
+    if (!g) { x.inherit = false; return; }
+    Object.assign(x, { user: g.user, auth: g.auth, keyPath: g.keyPath, jump: g.jump === x.id ? '' : g.jump });
+  });
+}
+function groupCredDialog(path) {
+  const c = folders[path].cred || { user: '', auth: 'password', keyPath: '', jump: '' };
+  const hops = connections.filter(x => (x.services.ssh || x.services.sftp) && !x.jump);
+  const n = connections.filter(x => inFolder(x, path) && x.inherit).length;
+  modal(`<form class="dialog" style="width:480px" data-new onsubmit="event.preventDefault();saveGroupCred(this,'${esc(path)}')">
+    <div class="dh">${icon('key')} Credenciais padrão de ${esc(path.split('/').pop())}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db"><div class="weak" style="font-size:12px">Valem para as conexões deste grupo e dos subgrupos que marcarem "herdar". Cada conexão pode sobrescrever. ${n ? `Hoje ${n} ${n === 1 ? 'conexão herda' : 'conexões herdam'}.` : ''}</div>
+      <div class="form">
+        <label>Usuário</label><input class="field" name="user" value="${esc(c.user)}" autofocus>
+        <label>Autenticação</label><div><input type="hidden" name="auth" value="${c.auth}"><div class="seg">${[['password', 'Senha'], ['key', 'Chave'], ['agent', 'Agent']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${c.auth === m ? 'on' : ''}" onclick="quickAuth(this.form,'${m}')">${l}</button>`).join('')}</div></div>
+        <label data-auth="password" ${c.auth === 'password' ? '' : 'hidden'}>Senha</label><input data-auth="password" ${c.auth === 'password' ? '' : 'hidden'} class="field" type="password" placeholder="fica no cofre do sistema">
+        <label data-auth="key" ${c.auth === 'key' ? '' : 'hidden'}>Arquivo da chave</label><input data-auth="key" ${c.auth === 'key' ? '' : 'hidden'} class="field mono" name="keyPath" value="${esc(c.keyPath)}" placeholder="~/.ssh/id_ed25519">
+        <span data-auth="agent" ${c.auth === 'agent' ? '' : 'hidden'}></span><div data-auth="agent" ${c.auth === 'agent' ? '' : 'hidden'} class="note-box">Usa as chaves do ssh-agent do sistema.</div>
+        <label>Via (jump host)</label><select class="field" name="jump"><option value="">Nenhum</option>${hops.map(x => `<option value="${x.id}" ${c.jump === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+      </div></div>
+    <div class="df">${folders[path].cred ? `<button type="button" class="btn danger" style="margin-right:auto" onclick="delete folders['${esc(path)}'].cred;syncInherited();closeModal();render();toast('Credenciais padrão removidas; as conexões passam a usar as próprias.','ok')">Remover</button>` : ''}<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div></form>`);
+}
+function saveGroupCred(f, path) {
+  folders[path].cred = { user: f.user.value.trim(), auth: f.auth.value, keyPath: f.keyPath.value.trim(), jump: f.jump.value };
+  syncInherited();
+  closeModal(); render();
+  const n = connections.filter(x => inFolder(x, path) && x.inherit).length;
+  toast(`Credenciais padrão salvas. ${n} ${n === 1 ? 'conexão herda' : 'conexões herdam'}.`, 'ok');
+}
 function unknownKeys(conn) {
   if (!usesSsh(conn)) return [];
   const list = [], j = jumpTarget(conn);
@@ -2528,11 +2572,11 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
     <option value="__other" ${conn.jump && !jumpIsId ? 'selected' : ''}>Outro: usuario@host:porta</option>`;
   const keep = id ? 'em branco mantém a do cofre' : '';
   const title = sessionId ? 'Salvar no catálogo' : isCopy ? 'Editar a cópia' : id ? 'Editar conexão' : 'Nova conexão';
-  modal(`<form class="dialog" style="width:560px" onsubmit="event.preventDefault();saveEditor(this,'${id || ''}',${sessionId})" onchange="editorSync(this)">
+  modal(`<form class="dialog" style="width:560px" onsubmit="event.preventDefault();saveEditor(this,'${id || ''}',${sessionId},event.submitter?.name==='go')" onchange="editorSync(this)">
     <div class="dh">${icon(id ? 'edit' : 'plus')} ${title}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db">
       <div class="form">
-        <label>Nome</label><input class="field" name="name" required placeholder="PDV 301" value="${esc(conn.name)}" autofocus>
+        <label>Nome</label><input class="field" name="name" data-new placeholder="Se ficar vazio, usa o host" value="${esc(conn.name)}" autofocus>
         <label>Host</label><input class="field mono" name="host" required placeholder="192.0.2.10 ou pdv301.loja" value="${esc(conn.host)}">
         <label>Grupo</label><select class="field" name="folder">${folderOpts}</select>
         <label>Tags</label><input class="field" name="tags" placeholder="separadas por vírgula" value="${esc(conn.tags.join(', '))}">
@@ -2546,10 +2590,11 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
       <fieldset class="fieldset" name="sshBlock"><div class="legend">${icon('terminal', 's')} SSH <span class="legend-note">· terminal e SFTP usam a mesma conexão</span><span class="legend-off">marque SFTP ou SSH para usar</span></div>
         <div class="form">
           <label>Porta</label><input class="field mono" name="sshPort" style="width:80px" value="${conn.sshPort}">
+          <label class="inh-row" data-new>Credencial</label><div class="note-box inh-row" data-new><div id="inh-text"></div><label class="check" style="margin-top:6px"><input type="checkbox" name="own" ${conn.inherit === false || (id && !conn.inherit) ? 'checked' : ''}> Sobrescrever nesta conexão</label></div>
           <label>Usuário</label><input class="field" name="user" value="${esc(conn.user)}">
           <label>Autenticação</label><div><input type="hidden" name="auth" value="${conn.auth}"><div class="seg">${[['password', 'Senha'], ['key', 'Chave'], ['agent', 'Agent']].map(([m, l]) => `<button type="button" data-mode="${m}" onclick="this.form.auth.value='${m}';editorSync(this.form)">${l}</button>`).join('')}</div></div>
           <label data-auth="password">Senha</label><input data-auth="password" class="field" type="password" placeholder="${keep}">
-          <label data-auth="key">Arquivo da chave</label><span data-auth="key" class="inline"><input class="field mono" name="keyPath" style="flex:1" placeholder="~/.ssh/id_ed25519" value="${esc(conn.keyPath)}"><button type="button" class="btn" onclick="toast('No app, abre o seletor de arquivos em ~/.ssh.','info')">Escolher…</button></span>
+          <label data-auth="key">Arquivo da chave</label><span data-auth="key" class="inline"><input class="field mono" name="keyPath" style="flex:1" placeholder="~/.ssh/id_ed25519" value="${esc(conn.keyPath)}"><button type="button" class="btn" name="pickKey" onclick="toast('No app, abre o seletor de arquivos em ~/.ssh.','info')">Escolher…</button></span>
           <label data-auth="key">Senha da chave</label><input data-auth="key" class="field" type="password" placeholder="${id ? keep : 'em branco se a chave não tiver senha'}">
           <span data-auth="agent"></span><div data-auth="agent" class="note-box">Usa as chaves carregadas no ssh-agent do sistema (SSH_AUTH_SOCK). Nenhuma senha ou chave fica guardada no shellview.</div>
           <label data-new>Via (jump host)</label><select class="field" name="jump" data-new>${jumpOpts}</select>
@@ -2566,8 +2611,9 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
         </div>
       </fieldset>
       <div class="weak" style="font-size:11px">${icon('lock', 's')} As senhas ficam no cofre do sistema, nunca no catálogo.</div>
+      <div id="test-res" hidden></div>
     </div>
-    <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>
+    <div class="df"><button type="button" class="btn" data-new style="margin-right:auto" onclick="testConnection(this.form)">${icon('zap', 's')} Testar conexão</button><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn" type="submit">Salvar</button><button class="btn primary" type="submit" name="go" value="1" data-new>Salvar e conectar</button></div>
   </form>`);
   const f = document.querySelector('#layer form');
   editorSync(f);
@@ -2582,21 +2628,27 @@ function editorSync(f) {
   const tunnelHint = document.getElementById('tunnel-hint');
   tunnelHint.textContent = sshOn ? (f.jump.value ? 'A tela passa cifrada dentro da conexão SSH, pelo salto.' : 'A tela passa cifrada dentro da conexão SSH.') : 'Indisponível: o túnel usa a conexão SSH. Marque SFTP ou SSH.';
   tunnelHint.classList.toggle('warn-text', !sshOn && f.vnc.checked);
-  f.querySelectorAll('[data-auth]').forEach(el => { el.hidden = el.dataset.auth !== f.auth.value; });
-  f.querySelectorAll('.seg [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === f.auth.value));
   const other = f.jump.value === '__other';
   f.querySelectorAll('.jump-other').forEach(el => { el.hidden = !other; });
+  const g = groupCred(f.folder.value), inherit = !!g && !f.own.checked;
+  f.querySelectorAll('.inh-row').forEach(el => { el.hidden = !g; });
+  if (g) document.getElementById('inh-text').innerHTML = inherit ? `Herdado de <b class="strong">${esc(g.path.split('/').pop())}</b>: <span class="mono">${esc(credText(g))}</span>` : `O grupo ${esc(g.path.split('/').pop())} tem credencial padrão; esta conexão usa a própria.`;
+  if (inherit) { f.user.value = g.user; f.auth.value = g.auth; f.keyPath.value = g.keyPath; f.jump.value = g.jump; }
+  [f.user, f.keyPath, f.pickKey, f.jump, f.jumpOther, ...f.querySelectorAll('.seg [data-mode], [data-auth] input, input[data-auth]')].forEach(el => { el.disabled = inherit; });
+  f.querySelectorAll('[data-auth]').forEach(el => { el.hidden = el.dataset.auth !== f.auth.value; });
+  f.querySelectorAll('.seg [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === f.auth.value));
   const via = connections.find(x => x.id === f.jump.value);
   document.getElementById('jump-hint').textContent = via ? `Credencial do salto: a de ${via.name}. SSH, SFTP e o túnel do VNC passam por ele.`
     : other ? 'A senha do salto é pedida à parte ao conectar e fica no cofre.' : '';
 }
-function saveEditor(f, id, sessionId) {
+function saveEditor(f, id, sessionId, go) {
   const services = { sftp: f.sftp.checked, vnc: f.vnc.checked, ssh: f.ssh.checked };
   if (!services.sftp && !services.vnc && !services.ssh) return toast('Marque ao menos um serviço.', 'warn');
   const sshOn = services.ssh || services.sftp;
   const jump = f.jump.value === '__other' ? f.jumpOther.value.trim() : f.jump.value;
   if (sshOn && f.jump.value === '__other' && !parseQuick(jump)) return toast('Salto: use usuario@host:porta.', 'warn');
-  const data = { name: f.name.value.trim(), host: f.host.value.trim(), folder: f.folder.value, tags: f.tags.value.split(',').map(t => t.trim()).filter(Boolean),
+  const inherit = !!groupCred(f.folder.value) && !f.own.checked;
+  const data = { name: f.name.value.trim() || f.host.value.trim(), host: f.host.value.trim(), inherit, folder: f.folder.value, tags: f.tags.value.split(',').map(t => t.trim()).filter(Boolean),
     notes: f.notes.value.trim(), services, sshPort: +f.sshPort.value, vncPort: +f.vncPort.value, user: f.user.value.trim(),
     auth: f.auth.value, keyPath: f.keyPath.value.trim(), jump: sshOn ? jump : '', tunnel: sshOn && services.vnc && f.tunnel.checked };
   if (sessionId) {
@@ -2606,13 +2658,35 @@ function saveEditor(f, id, sessionId) {
     closeModal(); render();
     return toast(`${data.name} salva no catálogo${data.folder ? ` em ${data.folder}` : ''}.`, 'ok');
   }
-  if (id) Object.assign(connections.find(x => x.id === id), data);
-  else {
-    const conn = { id: 'n' + Date.now(), fav: false, last: null, snap: null, ...data };
-    connections.push(conn);
-    return showSaved(conn);
-  }
+  let conn = id && connections.find(x => x.id === id);
+  if (conn) Object.assign(conn, data);
+  else { conn = { id: 'n' + Date.now(), fav: false, last: null, snap: null, ...data }; connections.push(conn); }
+  syncInherited();
+  if (go) { closeModal(); return openConnection(conn.id); }
+  if (!id) return showSaved(conn);
   closeModal(); render(); toast('Conexão salva.', 'ok');
+}
+
+/* Teste simulado: cada serviço marcado responde ou não; nada é salvo. */
+function testConnection(f) {
+  const host = f.host.value.trim();
+  if (!host) return toast('Informe o host para testar.', 'warn');
+  const box = document.getElementById('test-res');
+  const svcs = [f.ssh.checked || f.sftp.checked ? ['SSH', +f.sshPort.value] : null, f.vnc.checked ? ['VNC', +f.vncPort.value] : null].filter(Boolean);
+  const down = connections.find(x => x.host === host && MULTI_DOWN.has(x.id));
+  box.hidden = false;
+  setTimeout(() => box.scrollIntoView({ block: 'nearest' }));
+  box.innerHTML = `<div class="fieldset"><div class="legend">${icon('zap', 's')} Teste de ${esc(host)}</div>${svcs.map(([k, port]) => `<div class="check" id="t-${k}"><span class="dot warn pulse"></span> ${k} porta ${port}: testando…</div>`).join('')}</div>`;
+  svcs.forEach(([k, port], i) => setTimeout(() => {
+    const el = document.getElementById(`t-${k}`);
+    if (!el) return;
+    const tunnel = k === 'VNC' && f.tunnel.checked && !f.tunnel.disabled;
+    const ok = !down && !(k === 'VNC' && !tunnel && host.endsWith('.62'));
+    const msg = !ok ? (down ? 'sem resposta em 5 s' : 'porta fechada')
+      : k === 'SSH' ? `respondeu (OpenSSH 9.2), ${ui.knownHosts.has(host) ? 'chave conhecida' : 'chave nova: será pedida ao conectar'}, login de ${esc(f.user.value || 'root')} aceito`
+      : `respondeu (RFB 3.8)${tunnel ? ', pelo túnel SSH' : ''}`;
+    el.innerHTML = `<span class="dot ${ok ? 'ok' : 'err'}"></span> ${k} porta ${port}: ${msg}`;
+  }, 500 + i * 500));
 }
 
 /* Conexão nova fica selecionada e à vista, mesmo que o filtro ou a busca a escondessem. */
