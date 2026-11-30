@@ -1,6 +1,6 @@
 # Avaliação de UX e UI do shellview
 
-Auditoria de 29/11/2026 sobre `docs/mockup/shellview.html` (commit `95d559b`), com proposta de sistema de design, identidade e um mockup de redesign em `docs/mockup/shellview-redesign.html`.
+Auditoria de 29/11/2026 sobre `docs/mockup/shellview.html` (commit `95d559b`), com proposta de sistema de design e identidade. Em 29/11/2026 a proposta foi aplicada no próprio `docs/mockup/shellview.html`, com a direção A da marca escolhida pelo dono; os 54 achados estão resolvidos nele (última coluna das tabelas da seção 3; medição na seção 9).
 
 ## 1. Resumo executivo
 
@@ -17,12 +17,12 @@ Somam-se inconsistências de acabamento: 6 tamanhos de fonte entre 10 e 15 px (o
 
 Recomendação: manter a estrutura, trocar a camada visual pelo sistema da seção 5 e aplicar as dez mudanças da seção 7. O redesign proposto é um reestilo com reorganização da sessão, não uma arquitetura nova. Ele zera as falhas de contraste nos três temas (7 telas por tema medidas), dá à tela remota 739×554 px na mesma janela (3,0 vezes a área) e usa só retângulo, traço e texto.
 
-Identidade: três barras verticais de larguras X, 3X e 2X, que são a sessão SFTP, VNC e SSH, com o nome em minúsculas e paleta neutra com acento ciano-petróleo. Manual em `docs/marca/manual/index.html`; premissas e as duas direções alternativas em `docs/marca/premissas.md`. A escolha final é do dono.
+Identidade: três barras verticais de larguras X, 3X e 2X, que são a sessão SFTP, VNC e SSH, com o nome em minúsculas e paleta neutra com acento ciano-petróleo. Manual em `docs/marca/manual/index.html`; premissas e as duas direções alternativas em `docs/marca/premissas.md`. O dono escolheu a direção A em 29/11/2026.
 
 ## 2. Método e limites
 
 - Leitura do CSS inteiro (linhas 22 a 611), do HTML e das funções de desenho, teclado, janelas, avisos e configurações do mockup. As funções de SFTP, mural, encaminhamentos e catálogo da equipe foram lidas por assinatura e conferidas na tela, não linha a linha.
-- 20 capturas em 1440×900 com Chrome headless e 15 do redesign; as citadas estão em `docs/ux/capturas/` (`atual-*` e `novo-*`).
+- 20 capturas em 1440×900 com Chrome headless; as citadas estão em `docs/ux/capturas/`. `atual-*` mostram o mockup auditado (`95d559b`); `novo-*` mostram o mockup principal depois da unificação.
 - Contraste WCAG 2.x medido por script sobre o texto desenhado (cor calculada contra o fundo efetivo, com opacidade), nos três temas, em Grade, Lista e sessão. As telas simuladas do VNC ficaram de fora.
 - Censo de tamanho de fonte, peso, raio e altura de controle sobre os elementos visíveis.
 
@@ -34,92 +34,92 @@ Gravidade: **bloqueia** impede a tarefa ou causa perda de dado ou risco de segur
 
 ### 3.1 Global
 
-| # | Achado e evidência | Gravidade | Solução |
-| --- | --- | --- | --- |
-| G1 | Texto de apoio (`--text-weak`) abaixo de 4,5:1 fora do tema escuro. Claro: `#6b7482` sobre `--panel` 4,07, sobre `--bg` 4,37, sobre `--hover` 3,88. Nord: `#9aa4b8` sobre `--surface` 4,01, sobre `--raised` 3,44, sobre `--hover` 2,94. Atinge contadores, host, último acesso, títulos de coluna, barra de status. | atrapalha | `weak` novo: `#5c6161` (claro, 5,78 no painel), `#c0c8d5` (Nord, 4,65 no hover), `#a6acac` (escuro, 5,11 no hover). Tabela na seção 5.4. |
-| G2 | Cores de serviço e de terminal são fixas e não mudam com o tema (`--c-*`, linha 96). No claro: selo SSH `#3ecf8e` 1,85, SFTP `#22b8cf` 2,20, VNC `#6d7cff` 3,25; prompt do terminal 1,93; link de IP 2,30. Captura `atual-06-sessao-claro.png`. | bloqueia (tema claro) | Serviço deixa de ter cor: é identificado por posição, rótulo e ícone. O terminal usa a paleta ANSI do tema (seção 5.4). |
-| G3 | O acento `#6d7cff` é o mesmo valor de `--svc-vnc` e de `--c-indigo`. Seleção, coluna VNC ligada, selo VNC e o grupo "Lojas" têm a mesma cor com três significados. | atrapalha | Acento próprio (ciano-petróleo), serviços sem cor, cores de grupo só no quadrado de 10 px. |
-| G4 | Rótulo do botão principal com 3,51:1 no escuro (`#ffffff` sobre `#6d7cff`, "Nova conexão" e "Conectar"). | atrapalha | No escuro o botão principal é claro com texto escuro: `#131717` sobre `#88c8c9`, 9,59:1. |
-| G5 | Contorno de campo e de controle invisível como limite: `--border` contra `--bg` dá 1,43 (escuro), 1,25 (claro), 1,45 (Nord); `--border-strong` chega a 1,87. O mínimo para limite de controle é 3:1. | atrapalha | Divisória decorativa continua fraca; campo, caixa de seleção e botão contornado usam `border_strong` novo (3,05 a 4,29). |
-| G6 | Seis tamanhos de fonte em 5 px de faixa: 10, 11, 12, 13, 14 e 15. Na Lista, 103 trechos em 11 px e 59 em 10 px contra 32 em 13 px: a maior parte do texto está abaixo do tamanho base. | atrapalha | Quatro passos: 11 (rótulo de seção), 12 (apoio, mono), 13 (base), 16 (título de tela). 14 só para o nome da sessão. Nada em 10. |
-| G7 | Oito alturas de controle (13, 16, 18, 19, 22, 24, 26, 30) e sete raios (3, 4, 6, 8, 9, 11 px e 50%). | polimento | Duas alturas: 28 no app, 24 nas barras de coluna. Raio 4 em tudo, 6 em janela e menu, 2 no quadrado de grupo, círculo só no ponto de estado. |
-| G8 | Rótulos de botão sem padrão de caixa: "+ pasta", "enviar", "limpar", "cancelar", "repetir", "log" ao lado de "Comandos", "Teclas", "Ajustar", "Desconectar". "+ Grupo" usa o caractere "+" e "Nova conexão" usa ícone. | polimento | Só a primeira letra maiúscula em todo rótulo; "+" sempre como ícone. |
-| G9 | Um ícone, dois significados: os controles deslizantes servem a "Configurações" e a "Opções desta sessão"; o olho é "Mostrar arquivos ocultos" no SFTP e "Só ver" no VNC; o prompt é o logo, a coluna SSH e o bloco "Sem tela". | atrapalha | Engrenagem para configurações, deslizantes só para opções da sessão; "ocultos" vai para o menu "…" do SFTP; o logo deixa de ser o prompt. |
-| G10 | 111 atributos `title`. Informação necessária só aparece na dica: o que é o túnel, o que faz "Verificar estado", por que um botão está desligado. Dica não aparece no teclado nem em toque. | atrapalha | Dica só repete ou acrescenta atalho. O que explica risco ou estado vira texto visível (linha de apoio, aviso na própria tela). |
-| G11 | Avisos somem em 3,2 s (7 s com ação), no máximo 2, e nenhum é de erro: o tipo `err` existe em `toast` e nenhuma chamada o usa. Confirmações triviais ("Conectado a X", "Lista atualizada", "Pasta criada") usam o mesmo canal. | atrapalha | Aviso temporário só para o que tem "Desfazer". Sucesso óbvio não avisa. Erro nunca some sozinho: fica na tela onde aconteceu. |
-| G12 | Voz irregular: "Parei após 5 tentativas" em primeira pessoa; o resto é impessoal. "Via (jump host)" mistura idiomas; "Agent" sem tradução. | polimento | Impessoal sempre ("Parou após 5 tentativas"). "Salto (jump host)" na primeira ocorrência e "salto" depois; "Agente SSH". |
-| G13 | A barra de status mostra a mesma dica de atalhos o tempo todo e nada do contexto. | polimento | Esquerda: estado do que está em foco. Direita: dados da coluna ativa (resolução e codificação do VNC, tecla que libera o teclado). |
+| # | Achado e evidência | Gravidade | Solução | Resolvido no mockup principal |
+| --- | --- | --- | --- | --- |
+| G1 | Texto de apoio (`--text-weak`) abaixo de 4,5:1 fora do tema escuro. Claro: `#6b7482` sobre `--panel` 4,07, sobre `--bg` 4,37, sobre `--hover` 3,88. Nord: `#9aa4b8` sobre `--surface` 4,01, sobre `--raised` 3,44, sobre `--hover` 2,94. Atinge contadores, host, último acesso, títulos de coluna, barra de status. | atrapalha | `weak` novo: `#5c6161` (claro, 5,78 no painel), `#c0c8d5` (Nord, 4,65 no hover), `#a6acac` (escuro, 5,11 no hover). Tabela na seção 5.4.  Tokens `--text-weak` da seção 5.4 nos três temas; a medição da seção 9 não acha texto abaixo de 4,5:1. |
+| G2 | Cores de serviço e de terminal são fixas e não mudam com o tema (`--c-*`, linha 96). No claro: selo SSH `#3ecf8e` 1,85, SFTP `#22b8cf` 2,20, VNC `#6d7cff` 3,25; prompt do terminal 1,93; link de IP 2,30. Captura `atual-06-sessao-claro.png`. | bloqueia (tema claro) | Serviço deixa de ter cor: é identificado por posição, rótulo e ícone. O terminal usa a paleta ANSI do tema (seção 5.4).  Serviço sem cor (símbolo de três barras); o terminal usa as cores de estado do tema ou a paleta ANSI ajustada do claro. |
+| G3 | O acento `#6d7cff` é o mesmo valor de `--svc-vnc` e de `--c-indigo`. Seleção, coluna VNC ligada, selo VNC e o grupo "Lojas" têm a mesma cor com três significados. | atrapalha | Acento próprio (ciano-petróleo), serviços sem cor, cores de grupo só no quadrado de 10 px.  Acento ciano-petróleo só em seleção, foco e ação principal; cor de grupo só no quadrado de 10 px. |
+| G4 | Rótulo do botão principal com 3,51:1 no escuro (`#ffffff` sobre `#6d7cff`, "Nova conexão" e "Conectar"). | atrapalha | No escuro o botão principal é claro com texto escuro: `#131717` sobre `#88c8c9`, 9,59:1.  Botão principal em `--accent-fill` com `--on-accent`. |
+| G5 | Contorno de campo e de controle invisível como limite: `--border` contra `--bg` dá 1,43 (escuro), 1,25 (claro), 1,45 (Nord); `--border-strong` chega a 1,87. O mínimo para limite de controle é 3:1. | atrapalha | Divisória decorativa continua fraca; campo, caixa de seleção e botão contornado usam `border_strong` novo (3,05 a 4,29).  Campo, grupo segmentado e trio de colunas com `--border-strong`; campo desligado com o mesmo contorno, tracejado. |
+| G6 | Seis tamanhos de fonte em 5 px de faixa: 10, 11, 12, 13, 14 e 15. Na Lista, 103 trechos em 11 px e 59 em 10 px contra 32 em 13 px: a maior parte do texto está abaixo do tamanho base. | atrapalha | Quatro passos: 11 (rótulo de seção), 12 (apoio, mono), 13 (base), 16 (título de tela). 14 só para o nome da sessão. Nada em 10.  Texto em 11 (rótulo de seção e de menu), 12, 13, 14 e 16; nada em 10 nem 15. |
+| G7 | Oito alturas de controle (13, 16, 18, 19, 22, 24, 26, 30) e sete raios (3, 4, 6, 8, 9, 11 px e 50%). | polimento | Duas alturas: 28 no app, 24 nas barras de coluna. Raio 4 em tudo, 6 em janela e menu, 2 no quadrado de grupo, círculo só no ponto de estado.  Controles de 28 e 24, linha de 28, árvore de 24; raio 4, 6 em janela e menu, 2 no quadrado de grupo. |
+| G8 | Rótulos de botão sem padrão de caixa: "+ pasta", "enviar", "limpar", "cancelar", "repetir", "log" ao lado de "Comandos", "Teclas", "Ajustar", "Desconectar". "+ Grupo" usa o caractere "+" e "Nova conexão" usa ícone. | polimento | Só a primeira letra maiúscula em todo rótulo; "+" sempre como ícone.  Inicial maiúscula em todo rótulo (Limpar, Cancelar, Repetir, Log, Nova pasta); "+" só como ícone. |
+| G9 | Um ícone, dois significados: os controles deslizantes servem a "Configurações" e a "Opções desta sessão"; o olho é "Mostrar arquivos ocultos" no SFTP e "Só ver" no VNC; o prompt é o logo, a coluna SSH e o bloco "Sem tela". | atrapalha | Engrenagem para configurações, deslizantes só para opções da sessão; "ocultos" vai para o menu "…" do SFTP; o logo deixa de ser o prompt.  Engrenagem para Configurações, deslizantes para opções da sessão, ocultos no menu "…" do SFTP; ícones próprios para mural, tela cheia, maximizar, abrir, importar, exportar, permissões e teste. |
+| G10 | 111 atributos `title`. Informação necessária só aparece na dica: o que é o túnel, o que faz "Verificar estado", por que um botão está desligado. Dica não aparece no teclado nem em toque. | atrapalha | Dica só repete ou acrescenta atalho. O que explica risco ou estado vira texto visível (linha de apoio, aviso na própria tela).  Risco e estado em texto visível: "VNC pelo túnel SSH" ou "VNC direto, sem cifra", "via salto", "verificado há N min", "sem senha", "somente leitura"; dica repete o rótulo ou dá o atalho. |
+| G11 | Avisos somem em 3,2 s (7 s com ação), no máximo 2, e nenhum é de erro: o tipo `err` existe em `toast` e nenhuma chamada o usa. Confirmações triviais ("Conectado a X", "Lista atualizada", "Pasta criada") usam o mesmo canal. | atrapalha | Aviso temporário só para o que tem "Desfazer". Sucesso óbvio não avisa. Erro nunca some sozinho: fica na tela onde aconteceu.  Aviso temporário só com Desfazer ou informação de passagem; erro usa o tipo `err` e fica até ser fechado; sucesso óbvio não avisa. |
+| G12 | Voz irregular: "Parei após 5 tentativas" em primeira pessoa; o resto é impessoal. "Via (jump host)" mistura idiomas; "Agent" sem tradução. | polimento | Impessoal sempre ("Parou após 5 tentativas"). "Salto (jump host)" na primeira ocorrência e "salto" depois; "Agente SSH".  "Parou após 5 tentativas", "Salto (jump host)", "Agente SSH". |
+| G13 | A barra de status mostra a mesma dica de atalhos o tempo todo e nada do contexto. | polimento | Esquerda: estado do que está em foco. Direita: dados da coluna ativa (resolução e codificação do VNC, tecla que libera o teclado).  Esquerda: estado da sessão ou da seleção. Direita: resolução, codificação e tecla de liberar quando a coluna VNC aparece. |
 
 ### 3.2 Catálogo
 
-| # | Achado e evidência | Gravidade | Solução |
-| --- | --- | --- | --- |
-| C1 | A Grade não tem tamanho único: peça sem tela tem miniatura de 52 px de altura e as demais usam 4:3 (`.tile.noscreen .thumb`, linha 269). Na primeira fileira de `atual-01-catalogo-grade-escuro.png` há três alturas diferentes. | atrapalha | Toda peça com a mesma altura. Sem imagem, a área mostra `usuario@host` em mono e "Terminal e arquivos, sem tela". Captura `novo-grade-escuro.png`. |
-| C2 | Estado verificado e data da imagem ficam sobre a miniatura (`.state-chip`, `.snap-when`) e cobrem o canto da tela guardada, que é a informação da peça. | atrapalha | Estado e data vão para a segunda linha do rodapé da peça. Nada sobre a imagem. |
-| C3 | "Verificar estado" aparece em negrito em todo cabeçalho de grupo: 7 vezes na Lista, com o mesmo peso do nome do grupo (`atual-02-catalogo-lista-escuro.png`). | polimento | Botão discreto (sem fundo, peso normal), resumo da última verificação à esquerda dele. |
-| C4 | Resultado de verificação envelhecido some: "ligado há 25 min" a 2,46:1 (escuro), 2,05 (claro), 2,57 (Nord), com opacidade 0,55. | atrapalha | O texto fica legível e diz a idade: "verificado há 25 min". Envelhecer não é esmaecer. |
-| C5 | Selo de serviço ausente a 2,04:1 (escuro) e 1,77 (claro). Quem tem baixa visão não sabe se o selo existe. | polimento | Grade: desenho de três barras, cheia ou vazada. Lista: `SFTP VNC SSH` em mono, com pontos no lugar do que falta. |
-| C6 | Dois campos de texto na mesma barra: busca (340 px) e conexão rápida (210 px), cada um com botão próprio. Dois botões principais lado a lado ("Conectar" e "Nova conexão"). | atrapalha | Um campo só. Ao digitar `usuario@host` ou um IP, a primeira linha do resultado é "Conectar a … sem salvar" e Enter abre. Captura `novo-rapida.png`. Um botão principal por tela. |
-| C7 | Na Lista, a coluna "Tags" mistura o selo "via bastiao-loja117" com as tags, e o estado verificado entra na coluna "Nome" em cinza. | polimento | Coluna "Estado" própria; "via" ao lado do host, que é o que ele qualifica. |
-| C8 | Seleção em lote: cada linha selecionada mostra o próprio botão "Abrir" e a barra flutuante mostra outro. A barra tem 7 ações e cobre as duas últimas linhas visíveis (`atual-16-selecao-lote.png`). | atrapalha | Com mais de uma selecionada, some o "Abrir" da linha. A barra reserva a altura dela no fim da lista; ações raras (Tags, Favoritar) vão para "…". |
-| C9 | Catálogo vazio usa o texto de busca vazia ("Mude a busca ou escolha outro grupo"). Não existe primeira execução. | atrapalha | Estado próprio: "Nenhuma conexão aqui", com "Nova conexão" e "Importar do ~/.ssh/config…". |
-| C10 | O botão "+" ao lado das abas tem a dica "Nova sessão: volta ao catálogo". O sinal de mais leva para outra tela em vez de criar. | polimento | Remover. A aba "Catálogo" já faz isso e `Ctrl+K` leva à busca. |
-| C11 | Caixa de seleção nativa branca em cada linha da Lista, 16×13 px, mais alta em contraste que o nome da conexão. | polimento | Seleção por clique, `Ctrl+clique` e `Shift+clique` (já existem). Caixa só aparece ao passar o cursor ou com seleção ativa, desenhada com tokens. |
+| # | Achado e evidência | Gravidade | Solução | Resolvido no mockup principal |
+| --- | --- | --- | --- | --- |
+| C1 | A Grade não tem tamanho único: peça sem tela tem miniatura de 52 px de altura e as demais usam 4:3 (`.tile.noscreen .thumb`, linha 269). Na primeira fileira de `atual-01-catalogo-grade-escuro.png` há três alturas diferentes. | atrapalha | Toda peça com a mesma altura. Sem imagem, a área mostra `usuario@host` em mono e "Terminal e arquivos, sem tela". Captura `novo-grade-escuro.png`.  Peça de altura única; sem tela, a área mostra `usuario@host` e "Terminal e arquivos, sem tela". |
+| C2 | Estado verificado e data da imagem ficam sobre a miniatura (`.state-chip`, `.snap-when`) e cobrem o canto da tela guardada, que é a informação da peça. | atrapalha | Estado e data vão para a segunda linha do rodapé da peça. Nada sobre a imagem.  Estado ou data da imagem na segunda linha do rodapé; nada sobre a imagem. |
+| C3 | "Verificar estado" aparece em negrito em todo cabeçalho de grupo: 7 vezes na Lista, com o mesmo peso do nome do grupo (`atual-02-catalogo-lista-escuro.png`). | polimento | Botão discreto (sem fundo, peso normal), resumo da última verificação à esquerda dele.  Botão discreto de peso 500, com o resumo da última verificação à esquerda. |
+| C4 | Resultado de verificação envelhecido some: "ligado há 25 min" a 2,46:1 (escuro), 2,05 (claro), 2,57 (Nord), com opacidade 0,55. | atrapalha | O texto fica legível e diz a idade: "verificado há 25 min". Envelhecer não é esmaecer.  Resultado envelhecido com a mesma cor e "verificado há 25 min". |
+| C5 | Selo de serviço ausente a 2,04:1 (escuro) e 1,77 (claro). Quem tem baixa visão não sabe se o selo existe. | polimento | Grade: desenho de três barras, cheia ou vazada. Lista: `SFTP VNC SSH` em mono, com pontos no lugar do que falta.  Símbolo de três barras, cheia ou vazada, na Grade e na Lista, com dica e `aria-label` por extenso (decisão do dono no lugar do texto mono). |
+| C6 | Dois campos de texto na mesma barra: busca (340 px) e conexão rápida (210 px), cada um com botão próprio. Dois botões principais lado a lado ("Conectar" e "Nova conexão"). | atrapalha | Um campo só. Ao digitar `usuario@host` ou um IP, a primeira linha do resultado é "Conectar a … sem salvar" e Enter abre. Captura `novo-rapida.png`. Um botão principal por tela.  Um campo: `usuario@host`, `host` ou `host:porta` vira a primeira opção "Conectar a … sem salvar" e Enter abre; um botão principal. |
+| C7 | Na Lista, a coluna "Tags" mistura o selo "via bastiao-loja117" com as tags, e o estado verificado entra na coluna "Nome" em cinza. | polimento | Coluna "Estado" própria; "via" ao lado do host, que é o que ele qualifica.  Coluna Estado própria; "via" ao lado do host. |
+| C8 | Seleção em lote: cada linha selecionada mostra o próprio botão "Abrir" e a barra flutuante mostra outro. A barra tem 7 ações e cobre as duas últimas linhas visíveis (`atual-16-selecao-lote.png`). | atrapalha | Com mais de uma selecionada, some o "Abrir" da linha. A barra reserva a altura dela no fim da lista; ações raras (Tags, Favoritar) vão para "…".  Com mais de uma selecionada some o Abrir da linha e da peça; a barra reserva a altura dela; Tags e Favoritar no "…". |
+| C9 | Catálogo vazio usa o texto de busca vazia ("Mude a busca ou escolha outro grupo"). Não existe primeira execução. | atrapalha | Estado próprio: "Nenhuma conexão aqui", com "Nova conexão" e "Importar do ~/.ssh/config…".  "Nenhuma conexão aqui" com Nova conexão e Importar do ~/.ssh/config; busca sem resultado tem texto próprio. |
+| C10 | O botão "+" ao lado das abas tem a dica "Nova sessão: volta ao catálogo". O sinal de mais leva para outra tela em vez de criar. | polimento | Remover. A aba "Catálogo" já faz isso e `Ctrl+K` leva à busca.  Botão "+" das abas removido. |
+| C11 | Caixa de seleção nativa branca em cada linha da Lista, 16×13 px, mais alta em contraste que o nome da conexão. | polimento | Seleção por clique, `Ctrl+clique` e `Shift+clique` (já existem). Caixa só aparece ao passar o cursor ou com seleção ativa, desenhada com tokens.  Caixa desenhada com tokens, só ao passar o cursor, com foco ou com seleção ativa. |
 
 ### 3.3 Sessão
 
-| # | Achado e evidência | Gravidade | Solução |
-| --- | --- | --- | --- |
-| S1 | Quatro barras empilhadas antes do conteúdo: abas 38, cabeçalho 44, título da coluna 34, ferramentas 42 = 158 px. O SFTP ainda soma a linha do caminho (32). Captura `atual-05-sessao-escuro.png`. | atrapalha | Uma barra de 32 por coluna com título, ferramentas e minimizar. Total 108 px (36 + 40 + 32). |
-| S2 | A lateral do catálogo (248 px) fica aberta na sessão. Em 1440 px a coluna VNC tem 442 px e a tela de 800×600 cai para 426×320. | atrapalha | Na sessão a lateral fecha sozinha; `Ctrl+B` e um botão antes das abas trazem de volta. A tela passa a 739×554. Captura `novo-sessao-escuro.png`. |
-| S3 | Mostrar e esconder coluna tem dois controles: o trio SFTP, VNC, SSH no cabeçalho e o "–" de cada coluna, além da faixa minimizada. | polimento | Fica o trio no cabeçalho como estado (ligado, desligado) e a faixa para reabrir; o "–" continua por ser o gesto local. Os três com a mesma dica e o mesmo nome. |
-| S4 | Transferência com erro: barra vermelha sem texto do motivo visível; o painel tem 190 px fixos e corta o terceiro item. | atrapalha | Linha de estado por item ("Falhou: permissão negada em /var/log/tef.log") e resumo no título ("1 em andamento, 1 com erro"). Altura pelo conteúdo, até um terço da coluna. |
-| S5 | Abas de terminal em linha própria abaixo do título da coluna SSH. | polimento | As abas de terminal ficam na barra da coluna. |
-| S6 | "Desconectar" em vermelho, com ícone, à direita, sempre visível, ao lado do botão de opções. No Nord o rótulo tem 2,11:1. | atrapalha | Texto sem ícone, na cor de perigo com 4,71:1 ou mais, e confirmação só se houver transferência ou processo em andamento (o mockup já confirma). |
-| S7 | Queda de conexão tem faixa de aviso boa, mas a única saída é "Reconectar agora". | polimento | Acrescentar "Parar" para cancelar as tentativas. Texto em duas partes: o que houve em negrito, o que foi preservado depois. |
-| S8 | Falha ao abrir não tem tela. `connectingHtml` só mostra os passos enquanto conecta; não há caminho de erro de autenticação, tempo esgotado ou host inalcançável. | bloqueia | Tela de falha na própria aba: passos com o que deu certo e o que falhou, a mensagem do SSH copiável, uma frase de orientação e "Tentar de novo", "Editar conexão", "Copiar detalhes". Captura `novo-erro.png`. |
-| S9 | Divisor entre colunas tem 1 px visível com 1,43:1 de contraste; a área de arraste tem 5 px. | polimento | Linha de 1 px na cor `border`, área de arraste de 8 px, cursor de redimensionar e realce no acento ao passar. |
-| S10 | Dados do VNC ("800×600 · Tight · JPEG 6") ocupam o título da coluna, disputando espaço com os botões. | polimento | Vão para a barra de status quando a coluna VNC está visível. |
+| # | Achado e evidência | Gravidade | Solução | Resolvido no mockup principal |
+| --- | --- | --- | --- | --- |
+| S1 | Quatro barras empilhadas antes do conteúdo: abas 38, cabeçalho 44, título da coluna 34, ferramentas 42 = 158 px. O SFTP ainda soma a linha do caminho (32). Captura `atual-05-sessao-escuro.png`. | atrapalha | Uma barra de 32 por coluna com título, ferramentas e minimizar. Total 108 px (36 + 40 + 32).  Abas 36 + cabeçalho 40 + barra da coluna 32 = 108 px. |
+| S2 | A lateral do catálogo (248 px) fica aberta na sessão. Em 1440 px a coluna VNC tem 442 px e a tela de 800×600 cai para 426×320. | atrapalha | Na sessão a lateral fecha sozinha; `Ctrl+B` e um botão antes das abas trazem de volta. A tela passa a 739×554. Captura `novo-sessao-escuro.png`.  Lateral fechada na sessão; Ctrl+B e o botão antes das abas reabrem; 800×600 aparece em 738×554. |
+| S3 | Mostrar e esconder coluna tem dois controles: o trio SFTP, VNC, SSH no cabeçalho e o "–" de cada coluna, além da faixa minimizada. | polimento | Fica o trio no cabeçalho como estado (ligado, desligado) e a faixa para reabrir; o "–" continua por ser o gesto local. Os três com a mesma dica e o mesmo nome.  Trio no cabeçalho com `aria-pressed`; trio, faixa e "–" usam o nome "coluna SFTP/VNC/SSH". |
+| S4 | Transferência com erro: barra vermelha sem texto do motivo visível; o painel tem 190 px fixos e corta o terceiro item. | atrapalha | Linha de estado por item ("Falhou: permissão negada em /var/log/tef.log") e resumo no título ("1 em andamento, 1 com erro"). Altura pelo conteúdo, até um terço da coluna.  "Falhou: permissão negada em …" escrito na linha, resumo no título, altura pelo conteúdo até um terço da coluna. |
+| S5 | Abas de terminal em linha própria abaixo do título da coluna SSH. | polimento | As abas de terminal ficam na barra da coluna.  Abas de terminal na barra da coluna SSH. |
+| S6 | "Desconectar" em vermelho, com ícone, à direita, sempre visível, ao lado do botão de opções. No Nord o rótulo tem 2,11:1. | atrapalha | Texto sem ícone, na cor de perigo com 4,71:1 ou mais, e confirmação só se houver transferência ou processo em andamento (o mockup já confirma).  Texto sem ícone, contorno e texto `--danger`; pergunta só com processo ou transferência em andamento. |
+| S7 | Queda de conexão tem faixa de aviso boa, mas a única saída é "Reconectar agora". | polimento | Acrescentar "Parar" para cancelar as tentativas. Texto em duas partes: o que houve em negrito, o que foi preservado depois.  "Conexão perdida" em negrito, o que foi mantido depois, "Reconectar agora" e "Parar". |
+| S8 | Falha ao abrir não tem tela. `connectingHtml` só mostra os passos enquanto conecta; não há caminho de erro de autenticação, tempo esgotado ou host inalcançável. | bloqueia | Tela de falha na própria aba: passos com o que deu certo e o que falhou, a mensagem do SSH copiável, uma frase de orientação e "Tentar de novo", "Editar conexão", "Copiar detalhes". Captura `novo-erro.png`.  Tela de falha na aba com passos, mensagem do SSH copiável, orientação, "Tentar de novo", "Editar conexão" e "Copiar detalhes" (PDV 303 e PDV 501 simulam). |
+| S9 | Divisor entre colunas tem 1 px visível com 1,43:1 de contraste; a área de arraste tem 5 px. | polimento | Linha de 1 px na cor `border`, área de arraste de 8 px, cursor de redimensionar e realce no acento ao passar.  Linha de 1 px, área de arraste de 9 px, acento ao passar e no foco; setas mudam a largura. |
+| S10 | Dados do VNC ("800×600 · Tight · JPEG 6") ocupam o título da coluna, disputando espaço com os botões. | polimento | Vão para a barra de status quando a coluna VNC está visível.  Dados do VNC na barra de status. |
 
 ### 3.4 Editor de conexão
 
-| # | Achado e evidência | Gravidade | Solução |
-| --- | --- | --- | --- |
-| E1 | Clique fora da janela ou Esc fecha o editor sem perguntar (`modal`, linha 3006; tratador de teclado, linha 3521). Um formulário de 15 campos se perde num clique errado. | bloqueia | Com alteração pendente, fechar mostra "Há alterações não salvas" com "Descartar" no rodapé. Clique fora não fecha janela com formulário. |
-| E2 | Formulário único com rolagem: campos gerais, serviços, SSH, VNC e encaminhamentos. Em 900 px de altura a seção "Encaminhamentos" começa cortada pelo rodapé (`atual-09-editor.png`). | atrapalha | Mesma casca das configurações: seções à esquerda (Geral, SSH e SFTP, Portas, VNC), uma por vez, sem rolagem. Só aparecem as seções dos serviços marcados. Captura `novo-editor-ssh.png`. |
-| E3 | Duas grades de rótulo desalinhadas: a de fora começa em 455 px e os campos em 575; dentro do bloco SSH, 468 e 588. | polimento | Uma coluna de rótulo de 136 px em todo o editor. |
-| E4 | Credencial herdada do grupo: os campos Usuário e Arquivo da chave continuam editáveis na aparência, abaixo do aviso de herança. | atrapalha | Campos herdados ficam desligados até marcar "Usar outra credencial só nesta conexão". |
-| E5 | Validação só por aviso temporário ("Informe o host para testar"). O campo não é marcado. | atrapalha | Erro abaixo do campo, borda na cor de perigo, `aria-invalid`, e o foco vai para o primeiro campo com erro. |
-| E6 | Quatro botões no rodapé com pesos próximos: "Testar conexão", "Cancelar", "Salvar", "Salvar e conectar". | polimento | "Testar conexão" à esquerda, separado; à direita, Cancelar, Salvar e o principal. Já está assim; falta só o resultado do teste aparecer no rodapé, não em aviso. |
+| # | Achado e evidência | Gravidade | Solução | Resolvido no mockup principal |
+| --- | --- | --- | --- | --- |
+| E1 | Clique fora da janela ou Esc fecha o editor sem perguntar (`modal`, linha 3006; tratador de teclado, linha 3521). Um formulário de 15 campos se perde num clique errado. | bloqueia | Com alteração pendente, fechar mostra "Há alterações não salvas" com "Descartar" no rodapé. Clique fora não fecha janela com formulário.  Esc, × e Cancelar com alteração mostram "Há alterações não salvas" com Descartar em foco; clique fora não fecha janela com formulário. |
+| E2 | Formulário único com rolagem: campos gerais, serviços, SSH, VNC e encaminhamentos. Em 900 px de altura a seção "Encaminhamentos" começa cortada pelo rodapé (`atual-09-editor.png`). | atrapalha | Mesma casca das configurações: seções à esquerda (Geral, SSH e SFTP, Portas, VNC), uma por vez, sem rolagem. Só aparecem as seções dos serviços marcados. Captura `novo-editor-ssh.png`.  Seções Geral, SSH e SFTP, Portas e VNC, uma por vez, só as dos serviços marcados, em 760×540 sem rolagem. |
+| E3 | Duas grades de rótulo desalinhadas: a de fora começa em 455 px e os campos em 575; dentro do bloco SSH, 468 e 588. | polimento | Uma coluna de rótulo de 136 px em todo o editor.  Coluna de rótulo de 136 px em todo formulário. |
+| E4 | Credencial herdada do grupo: os campos Usuário e Arquivo da chave continuam editáveis na aparência, abaixo do aviso de herança. | atrapalha | Campos herdados ficam desligados até marcar "Usar outra credencial só nesta conexão".  Usuário, autenticação, chave e salto desligados até marcar "Usar outra credencial só nesta conexão". |
+| E5 | Validação só por aviso temporário ("Informe o host para testar"). O campo não é marcado. | atrapalha | Erro abaixo do campo, borda na cor de perigo, `aria-invalid`, e o foco vai para o primeiro campo com erro.  Erro abaixo do campo, borda `--danger`, `aria-invalid`, foco no campo e na seção dele; campo obrigatório nunca usa o balão do navegador. |
+| E6 | Quatro botões no rodapé com pesos próximos: "Testar conexão", "Cancelar", "Salvar", "Salvar e conectar". | polimento | "Testar conexão" à esquerda, separado; à direita, Cancelar, Salvar e o principal. Já está assim; falta só o resultado do teste aparecer no rodapé, não em aviso.  Resultado do teste por serviço no rodapé, ao lado de "Testar conexão". |
 
 ### 3.5 Configurações
 
-| # | Achado e evidência | Gravidade | Solução |
-| --- | --- | --- | --- |
-| K1 | A seção "Dados" junta arquivo do catálogo, catálogos da equipe, formulário de novo catálogo e importação: três rolagens de conteúdo (`atual-12-config-dados.png`). "Grade" tem duas opções. | polimento | "Equipe" vira seção própria; o formulário de novo catálogo abre por botão. "Grade" vira "Catálogo" e recebe "Reabrir as abas da última vez". |
-| K2 | Cartão "Sistema" entre os temas mostra uma mistura de claro e escuro que não é um tema. | polimento | Três cartões (Escuro, Claro, Nord) e uma caixa "Acompanhar o tema do sistema". |
-| K3 | Configurações sem atalho; `Ctrl+T` e `Ctrl+N` fazem a mesma coisa. | polimento | `Ctrl+,` abre as configurações. `Ctrl+N` nova conexão; `Ctrl+T` fica livre para novo terminal na coluna SSH. |
-| K4 | Dez larguras de janela (400 a 820 px) mais a de 760. `style.rs` já define quatro. | polimento | Três: 420 (confirmação), 480 (formulário curto), 760×540 (editor e configurações). |
+| # | Achado e evidência | Gravidade | Solução | Resolvido no mockup principal |
+| --- | --- | --- | --- | --- |
+| K1 | A seção "Dados" junta arquivo do catálogo, catálogos da equipe, formulário de novo catálogo e importação: três rolagens de conteúdo (`atual-12-config-dados.png`). "Grade" tem duas opções. | polimento | "Equipe" vira seção própria; o formulário de novo catálogo abre por botão. "Grade" vira "Catálogo" e recebe "Reabrir as abas da última vez".  Seção Equipe própria, formulário atrás de botão; "Grade" virou "Catálogo" com "Reabrir as abas da última vez". |
+| K2 | Cartão "Sistema" entre os temas mostra uma mistura de claro e escuro que não é um tema. | polimento | Três cartões (Escuro, Claro, Nord) e uma caixa "Acompanhar o tema do sistema".  Três cartões e "Acompanhar o tema do sistema". |
+| K3 | Configurações sem atalho; `Ctrl+T` e `Ctrl+N` fazem a mesma coisa. | polimento | `Ctrl+,` abre as configurações. `Ctrl+N` nova conexão; `Ctrl+T` fica livre para novo terminal na coluna SSH.  `Ctrl+,` configurações, `Ctrl+N` nova conexão, `Ctrl+T` novo terminal na coluna SSH. |
+| K4 | Dez larguras de janela (400 a 820 px) mais a de 760. `style.rs` já define quatro. | polimento | Três: 420 (confirmação), 480 (formulário curto), 760×540 (editor e configurações).  Três larguras: 420, 480 e 760 (760×540 no editor e nas configurações). |
 
 ### 3.6 Janelas e confirmações
 
-| # | Achado e evidência | Gravidade | Solução |
-| --- | --- | --- | --- |
-| D1 | "Chave de host desconhecida" abre com o foco em "Confiar e conectar" (linha 3117): um Enter aceita uma chave que ninguém leu. Captura `atual-17-conectando.png`. | bloqueia | Foco inicial em "Cancelar". "Confiar e conectar" não é o botão padrão do Enter. Mostrar tipo da chave e impressão digital em mono selecionável (já mostra). |
-| D2 | Nenhuma janela prende o Tab nem devolve o foco ao elemento que a abriu (`closeModal` só limpa a camada). | atrapalha | Tab circula dentro da janela; ao fechar, o foco volta ao botão ou à linha de origem. |
-| D3 | Ação destrutiva e ação principal usam o mesmo desenho de botão cheio em janelas diferentes. | polimento | Destrutiva: contorno e texto na cor de perigo, nunca cheio; o cheio fica para a ação segura. |
+| # | Achado e evidência | Gravidade | Solução | Resolvido no mockup principal |
+| --- | --- | --- | --- | --- |
+| D1 | "Chave de host desconhecida" abre com o foco em "Confiar e conectar" (linha 3117): um Enter aceita uma chave que ninguém leu. Captura `atual-17-conectando.png`. | bloqueia | Foco inicial em "Cancelar". "Confiar e conectar" não é o botão padrão do Enter. Mostrar tipo da chave e impressão digital em mono selecionável (já mostra).  Foco inicial em Cancelar; "Confiar e conectar" não é o botão principal; a conexão rápida passa pela mesma janela. |
+| D2 | Nenhuma janela prende o Tab nem devolve o foco ao elemento que a abriu (`closeModal` só limpa a camada). | atrapalha | Tab circula dentro da janela; ao fechar, o foco volta ao botão ou à linha de origem.  Tab circula dentro da janela; ao fechar janela ou menu, o foco volta a quem abriu. |
+| D3 | Ação destrutiva e ação principal usam o mesmo desenho de botão cheio em janelas diferentes. | polimento | Destrutiva: contorno e texto na cor de perigo, nunca cheio; o cheio fica para a ação segura.  Destrutiva com contorno e texto de perigo em toda janela e na barra de lote. |
 
 ### 3.7 Teclado e acessibilidade
 
-| # | Achado e evidência | Gravidade | Solução |
-| --- | --- | --- | --- |
-| A1 | Não há estilo de foco: 3 regras `:focus` no CSS, nenhuma `:focus-visible`. O campo troca a cor de 1 px de borda (3,77:1 entre os dois estados no escuro). `style.rs` já tem `STROKE_FOCUS = 2.0`. | bloqueia (teclado) | Anel de 2 px no acento, 1 px afastado, igual em todo controle. No `egui`: `visuals.selection.stroke` e traço de foco dos widgets. |
-| A2 | 38 elementos com clique e sem foco na tela inicial: abas de sessão, peças, linhas, grupos da lateral, cabeçalhos de grupo, faixas de coluna minimizada. O Tab pula todos. | bloqueia (teclado) | Cada um é um controle com foco. No `egui`, `Sense::click()` com `ui.interact` e `request_focus`. |
-| A3 | As setas movem a seleção do catálogo sem mover o foco: quem usa Tab e setas vê dois cursores. | atrapalha | Seleção segue o foco. Setas na grade em duas dimensões, Enter abre, F2 edita, Delete exclui. |
-| A4 | Ordem de tabulação na sessão começa pela lateral inteira (nav, grupos, equipes) antes de chegar às colunas. | atrapalha | Com a lateral fechada na sessão, a ordem é abas, cabeçalho, SFTP, VNC, SSH. `F6` alterna entre as três colunas. |
-| A5 | Estado só por cor no ponto das abas (verde, âmbar pulsando) e no ponto ao lado do nome. | atrapalha | Ponto mais palavra no cabeçalho ("Conectada", "Reconectando", "Não conectou"); na aba, a dica repete o estado. |
-| A6 | Botões só de ícone dependem de `title`; nenhum `aria-label` no arquivo. | polimento | Nome acessível em todo botão de ícone. No `egui`, `on_hover_text` mais `widget_info` com rótulo para o AccessKit. |
-| A7 | Alvos pequenos: fechar aba 18×18, fechar terminal 16×16, estrela 22×22, caixa de seleção 16×13. | polimento | Mínimo de 24×24 para todo alvo, com o desenho menor dentro. |
+| # | Achado e evidência | Gravidade | Solução | Resolvido no mockup principal |
+| --- | --- | --- | --- | --- |
+| A1 | Não há estilo de foco: 3 regras `:focus` no CSS, nenhuma `:focus-visible`. O campo troca a cor de 1 px de borda (3,77:1 entre os dois estados no escuro). `style.rs` já tem `STROKE_FOCUS = 2.0`. | bloqueia (teclado) | Anel de 2 px no acento, 1 px afastado, igual em todo controle. No `egui`: `visuals.selection.stroke` e traço de foco dos widgets.  `:focus-visible` com anel de 2 px no acento, afastado 1 px. |
+| A2 | 38 elementos com clique e sem foco na tela inicial: abas de sessão, peças, linhas, grupos da lateral, cabeçalhos de grupo, faixas de coluna minimizada. O Tab pula todos. | bloqueia (teclado) | Cada um é um controle com foco. No `egui`, `Sense::click()` com `ui.interact` e `request_focus`.  Abas, peças, linhas, grupos, cabeçalhos de seção, faixas, abas de terminal, árvore do SFTP e divisor recebem foco; Enter e espaço ativam. |
+| A3 | As setas movem a seleção do catálogo sem mover o foco: quem usa Tab e setas vê dois cursores. | atrapalha | Seleção segue o foco. Setas na grade em duas dimensões, Enter abre, F2 edita, Delete exclui.  Setas movem foco e seleção juntos, grade em 2D; um item por vez na ordem do Tab. |
+| A4 | Ordem de tabulação na sessão começa pela lateral inteira (nav, grupos, equipes) antes de chegar às colunas. | atrapalha | Com a lateral fechada na sessão, a ordem é abas, cabeçalho, SFTP, VNC, SSH. `F6` alterna entre as três colunas.  Com a lateral fechada a ordem é abas, cabeçalho, SFTP, VNC, SSH; F6 passa entre colunas. |
+| A5 | Estado só por cor no ponto das abas (verde, âmbar pulsando) e no ponto ao lado do nome. | atrapalha | Ponto mais palavra no cabeçalho ("Conectada", "Reconectando", "Não conectou"); na aba, a dica repete o estado.  Ponto e palavra no cabeçalho e no estado da conexão; na aba, dica e nome acessível dizem o estado. |
+| A6 | Botões só de ícone dependem de `title`; nenhum `aria-label` no arquivo. | polimento | Nome acessível em todo botão de ícone. No `egui`, `on_hover_text` mais `widget_info` com rótulo para o AccessKit.  Todo botão de ícone recebe `aria-label` da dica; serviços com `role="img"`. |
+| A7 | Alvos pequenos: fechar aba 18×18, fechar terminal 16×16, estrela 22×22, caixa de seleção 16×13. | polimento | Mínimo de 24×24 para todo alvo, com o desenho menor dentro.  Fechar aba e terminal, estrela, caixa e cor de grupo com 24×24. |
 
 ## 4. Identidade
 
@@ -138,7 +138,7 @@ Pranchas: `capturas/marca-direcoes.png` (três direções) e `capturas/marca-sim
 
 ## 5. Sistema de design proposto
 
-Tudo abaixo está aplicado em `docs/mockup/shellview-redesign.html` e mapeado para `crates/shellview/src/style.rs` e `theme.rs`. Nenhum código Rust foi alterado.
+Tudo abaixo está aplicado em `docs/mockup/shellview.html` e mapeado para `crates/shellview/src/style.rs` e `theme.rs`. Nenhum código Rust foi alterado.
 
 ### 5.1 Espaçamento
 
@@ -237,7 +237,7 @@ Contraste medido dos pares que a interface usa (mínimo 4,5 para texto, 3 para l
 | `danger` / fundo do terminal | 4,5 | 7,65 | 6,03 | 7,97 |
 | `text_strong` / `danger_bg` | 4,5 | 13,50 | 14,64 | 8,07 |
 
-Os 42 pares conferidos passam nos três temas. No redesign, a medição sobre o texto desenhado deu zero falha em 7 telas por tema (grade, lista, sessão, queda, falha, editor, configurações).
+Os pares desta tabela passam nos três temas. A medição sobre o que o mockup principal desenha está na seção 9.
 
 Cores fixas em `style.rs`, iguais nos três temas, usadas só no quadrado de 10 px do grupo (3:1 ou mais contra `background` e `panel`): índigo `#6d7cff`, ciano `#1295ab`, esmeralda `#22a06b`, âmbar `#b27d14`, rosa `#e0607a`, violeta `#9a78ea`. Menor valor medido: 3,06 (esmeralda no painel claro).
 
@@ -294,21 +294,21 @@ Motivos: os achados G1 a G7 pedem trocar todos os tokens de cor, tipo e forma de
 
 ### 6.3 Comparação medida (1440×900, PDV 301, três colunas)
 
-| Medida | Atual | Proposta |
+| Medida | Auditado (`95d559b`) | Mockup principal unificado |
 | --- | --- | --- |
 | Altura até o conteúdo da coluna VNC | 158 px | 108 px |
-| Área útil da coluna VNC | 442×715 | 739×768 |
-| Tela remota de 800×600 em "Ajustar" | 426×320 (53%) | 739×554 (92%) |
+| Área útil da coluna VNC | 442×715 | 738×768 |
+| Tela remota de 800×600 em "Ajustar" | 426×320 (53%) | 738×554 (92%) |
 | Largura do terminal | 440 px | 420 px |
 | Tamanhos de fonte na sessão | 5 | 4 |
 | Alturas de controle | 8 | 2, mais a linha de 28 |
 | Combinações abaixo de 4,5:1 no tema claro (grade, lista e sessão) | 47 | 0 |
 
-As medidas do atual saem de `atual-05-sessao-escuro.png`; as da proposta, de `novo-sessao-escuro.png`.
+As medidas do auditado saem de `atual-05-sessao-escuro.png`; as do mockup unificado, do DOM em Chrome headless (`novo-sessao-escuro.png`).
 
-### 6.4 O que o mockup novo não cobre
+### 6.4 Cobertura
 
-Mural, janela destacada, executar em várias, importação do `~/.ssh/config`, encaminhamento ao vivo, catálogos da equipe na lateral, menus de contexto, arrastar e soltar, renomear no lugar, seleção em lote e tela cheia do VNC. Esses fluxos continuam valendo como estão em `shellview.html` e recebem só os tokens e os componentes da seção 5. Os botões sem ação no mockup novo (opções da sessão, ferramentas do SFTP e do VNC, "Testar conexão", "Tentar de novo") são desenho, não comportamento.
+O redesign parcial foi unificado no mockup principal e apagado. Os fluxos que ele não cobria receberam os tokens e os componentes da seção 5 sem perder comportamento: mural, janela destacada, executar em várias (quatro passos), importação do `~/.ssh/config`, catálogos da equipe, encaminhamento de portas, verificação de estado por grupo, menus de contexto, arrastar e soltar, renomear no lugar, seleção em lote, tela cheia do VNC, comandos salvos, fila, permissões e download do SFTP, busca do terminal, folha de atalhos e configurações.
 
 ### 6.5 Restrições do egui conferidas no desenho
 
@@ -348,3 +348,27 @@ Em seguida, por ordem: editor em seções (E2), marca aplicada (seção 4), limp
 - O tom dos textos: frases curtas, em pt-BR, dizendo a consequência ("Se o salto cair, esta sessão cai junto").
 - A regra do cabeçalho do mockup: cor só por token, sem blur, sem gradiente, medidas em pontos.
 - Os temas de terminal Solarized e Gruvbox como estão.
+
+## 9. Aplicação no mockup principal
+
+Verificação de 29/11/2026 sobre `docs/mockup/shellview.html`, em Chrome headless 1440×900 dirigido por CDP.
+
+| Medida | Auditado (`95d559b`) | Unificado |
+| --- | --- | --- |
+| Altura até o conteúdo da coluna VNC | 158 px | 108 px |
+| Tela de 800×600 com a lateral fechada | 426×320 | 738×554 |
+| Falhas de contraste em Grade, Lista, sessão e queda, escuro | 59 | 0 |
+| Idem, claro | 315 | 0 |
+| Idem, Nord | 117 | 0 |
+| Falhas de contraste em 27 telas e janelas por tema (três temas) | não medido | 0 |
+
+- Contraste: texto a 4,5:1 (3:1 se grande); ícone, contorno de campo e de controle agrupado, barra do símbolo de serviço e ponto de estado a 3:1. Cor calculada contra o fundo efetivo, com opacidade. A tela remota simulada fica de fora. As 27 telas incluem catálogo, lote, conexão rápida, catálogo vazio, sessão, queda, falha, menus, editor com erro, configurações, executar em várias, chave de host, portas, permissões, importação, atalhos, mural, janela destacada e avisos.
+- Teclado: do topo da página, Tab até a busca, seta até a peça, Enter abre a janela de chave de host com foco em Cancelar, Tab fica preso nela, Enter em "Confiar e conectar" abre a sessão com o foco na aba; F6 passa por árvore do SFTP, tela VNC e terminal; o comando digitado roda; `Ctrl+,` abre as configurações e Esc devolve o foco ao terminal; `Ctrl+N`, uma letra e Esc mostram "Há alterações não salvas" com Descartar em foco.
+- Console sem erro em todos os percursos.
+
+Decisões tomadas na unificação, para o dono conferir:
+
+- A linha "Conectar a …" aparece quando o texto tem `@`, `:` ou `.` e o host não está no catálogo, ou quando um nome solto não casa com nenhuma conexão. Um nome que casa com o catálogo mostra só as conexões.
+- Na Grade o salto aparece como ícone com dica e nome acessível; o texto "via" fica na Lista e no cabeçalho da sessão.
+- No catálogo `Ctrl+B` recolhe a lateral num trilho de ícones; na sessão mostra ou esconde a lateral inteira.
+- `atual-*` ficaram como registro do mockup auditado; `novo-*` foram refeitas a partir do mockup unificado.
