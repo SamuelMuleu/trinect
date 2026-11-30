@@ -162,6 +162,8 @@ kbd { font: 12px var(--mono); padding: 0 5px; border-radius: var(--r); border: 1
 .svc i { display: block; height: 100%; border: 1px solid var(--border-strong); }
 .svc i:nth-child(1) { width: 3px; } .svc i:nth-child(2) { width: 9px; } .svc i:nth-child(3) { width: 6px; }
 .svc i.on { background: var(--text); border-color: var(--text); }
+.svc-legend { display: grid; grid-template-columns: auto 1fr; gap: 6px var(--s3); align-items: center; font-size: 12px; color: var(--text); padding: var(--s1) var(--s2) var(--s2); white-space: normal; max-width: 320px; }
+.svc-legend .weak { grid-column: 1 / -1; }
 .swatch { width: 10px; height: 10px; border-radius: var(--r-sw); flex: none; display: inline-block; }
 
 /* Lateral */
@@ -233,14 +235,22 @@ kbd { font: 12px var(--mono); padding: 0 5px; border-radius: var(--r); border: 1
 
 /* Lista: uma linha de 28 por máquina; colunas fixas para estado e hora não andarem. */
 .rows { display: flex; flex-direction: column; gap: 1px; padding-top: var(--s1); }
-.row, .rows-head { display: grid; grid-template-columns: 24px 24px minmax(140px, 1.3fr) minmax(170px, 1.3fr) minmax(120px, 1fr) minmax(90px, .8fr) 64px 92px 104px; align-items: center; gap: var(--s2); padding: 0 var(--s1); }
-.flat .row, .rows-head.flat { grid-template-columns: 24px 24px minmax(140px, 1.3fr) minmax(170px, 1.3fr) minmax(110px, 1fr) minmax(120px, 1fr) minmax(90px, .8fr) 64px 92px 104px; }
+/* As larguras vêm de listColumns(): Estado estreita quando ninguém tem estado e Tags sai em janela estreita. */
+.row, .rows-head { display: grid; grid-template-columns: var(--cols); align-items: center; gap: var(--s2); padding: 0 var(--s1); }
 .row { height: var(--row); border-radius: var(--r); cursor: default; }
 .row > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .row:hover { background: var(--hover); }
 .row.sel { background: var(--selection); }
 .row:focus-visible { outline-offset: -2px; }
 .rows-head { height: var(--row); font-size: 12px; font-weight: 500; color: var(--text-weak); border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 3; }
+.rows-head > span { min-width: 0; }
+/* Cabeçalho que ordena: clique alterna crescente e decrescente; a seta mostra o sentido. */
+.sort-h { display: inline-flex; align-items: center; gap: 4px; height: var(--h-sm); max-width: 100%; padding: 0 4px; margin-left: -4px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-weak); font: 500 12px var(--font); white-space: nowrap; overflow: hidden; }
+.sort-h:hover { background: var(--hover); color: var(--text-strong); }
+.sort-h.on { color: var(--text-strong); font-weight: 600; }
+.sort-h svg { width: 12px; height: 12px; }
+.rows-head .end { justify-self: end; }
+.rows-head .end .sort-h { margin: 0 -4px 0 0; }
 .pickbox { display: grid; place-items: center; width: 24px; height: 24px; }
 /* Caixa de seleção só aparece ao passar o cursor ou com seleção ativa (C11). */
 .row .pickbox input { visibility: hidden; }
@@ -258,9 +268,13 @@ kbd { font: 12px var(--mono); padding: 0 5px; border-radius: var(--r); border: 1
 .star:hover { color: var(--text-strong); background: var(--hover); }
 .star.on { color: var(--warn); }
 .star.on svg { fill: currentColor; }
-.row .open-btn, .tile .open-btn { visibility: hidden; }
-.row:hover .open-btn, .row.sel .open-btn, .row:focus-within .open-btn, .tile:hover .open-btn, .tile.sel .open-btn, .tile:focus-within .open-btn { visibility: visible; }
-.picking .row .open-btn, .picking .tile .open-btn { visibility: hidden !important; }
+.row .open-btn { visibility: hidden; }
+.row:hover .open-btn, .row.sel .open-btn, .row:focus-within .open-btn { visibility: visible; }
+/* Na peça, Abrir entra no fim da linha do nome e o nome encolhe com reticências: o botão nunca cobre texto. */
+.tile .open-btn { display: none; flex: none; }
+.tile:hover .open-btn, .tile.sel .open-btn, .tile:focus-within .open-btn { display: inline-flex; }
+.picking .row .open-btn { visibility: hidden !important; }
+.picking .tile .open-btn { display: none !important; }
 .batchbar { position: absolute; left: 50%; bottom: var(--s4); transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 var(--s2) 0 var(--s3); border-radius: var(--r-win); background: var(--surface); border: 1px solid var(--border-strong); white-space: nowrap; }
 .batchbar b { color: var(--text-strong); margin-right: var(--s1); }
 .terms { display: flex; gap: var(--s1); margin-left: var(--s2); flex-wrap: nowrap; overflow: hidden; }
@@ -291,8 +305,10 @@ kbd { font: 12px var(--mono); padding: 0 5px; border-radius: var(--r); border: 1
 .tile .l2 .age, .tile .l2 .state { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tile .l2 .state { color: var(--text-weak); }
 .tile .l2 .via-ico { display: grid; color: var(--text-weak); flex: none; }
-.tile .l1 { position: relative; }
-.tile .l1 .open-btn { position: absolute; right: var(--s2); }
+/* Sem tela (só SSH e SFTP): peça baixa, sem área de imagem, na mesma grade de colunas. */
+.tiles.compact { padding-top: 0; }
+.tile.compact .l1 { height: 32px; }
+.tile.compact .l2 .mono { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .via { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--text-weak); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .via svg { width: 12px; height: 12px; flex: none; }
 .miss-key { color: var(--warn); display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: 12px; }
@@ -694,6 +710,7 @@ const ICONS = {
   download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  'arrow-down': '<path d="M12 5v14M5 12l7 7 7-7"/>',
   keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
   full: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
@@ -981,7 +998,7 @@ function snapWhen(t) {
 }
 /* Nome cortado ganha dica com o nome inteiro. */
 function titleTruncated(root) {
-  root.querySelectorAll('.tile .l1 b, .row .c-name b').forEach(b => { b.title = b.scrollWidth > b.clientWidth ? b.textContent : ''; });
+  root.querySelectorAll('.tile .l1 b, .row .c-name b, .row .c-host .mono, .tile .l2 .mono').forEach(b => { b.title = b.scrollWidth > b.clientWidth ? b.textContent : ''; });
 }
 
 /* Sidebar */
@@ -1268,7 +1285,9 @@ function renderCatalogBody() {
   }
   const flat = groups.has(null);
   const all = list.length && list.every(x => ui.picked.has(x.id));
-  const listHead = ui.home === 'list' ? `<div class="rows-head ${flat ? 'flat' : ''}"><span class="pickbox"><input type="checkbox" data-new title="Selecionar todas as visíveis (Ctrl+A)" aria-label="Selecionar todas as visíveis" ${all ? 'checked' : ''} onclick="this.checked ? pickAll() : setSelected(null)"></span><span></span><span>Nome</span><span>Host</span>${flat ? '<span>Grupo</span>' : ''}<span>Estado</span><span>Tags</span><span>Serviços</span><span style="text-align:right">Último acesso</span><span></span></div>` : '';
+  const cols = listColumns(list, flat);
+  body.style.setProperty('--cols', cols.template);
+  const listHead = ui.home === 'list' ? `<div class="rows-head ${flat ? 'flat' : ''}" role="row"><span class="pickbox"><input type="checkbox" data-new title="Selecionar todas as visíveis (Ctrl+A)" aria-label="Selecionar todas as visíveis" ${all ? 'checked' : ''} onclick="this.checked ? pickAll() : setSelected(null)"></span><span></span>${sortHead('name', 'Nome')}${sortHead('host', 'Host')}${flat ? sortHead('group', 'Grupo') : ''}${sortHead('state', 'Estado')}${cols.tags ? '<span>Tags</span>' : ''}<span><button class="sort-h" data-new title="O que as três barras querem dizer" aria-haspopup="menu" onclick="svcLegendMenu(event)">Serviços ${icon('info', 's')}</button></span>${sortHead('last', 'Último acesso', 'end')}<span></span></div>` : '';
   body.innerHTML = quickRow + listHead + [...groups].map(([folder, items]) => {
     const label = folder === '' ? 'Sem grupo' : folderLabel(folder);
     const color = folder ? folderColor(folder) : 'transparent';
@@ -1277,8 +1296,12 @@ function renderCatalogBody() {
         ondragover="dragOver(event,'${esc(folder)}')" ondragleave="dragLeave(event)" ondrop="dropOn(event,'${esc(folder)}')">
       <button class="gt" aria-expanded="${!closed}" title="${closed ? 'Mostrar' : 'Recolher'} a seção" onclick="toggleSection('${esc(folder)}')"><span class="chev">${icon(closed ? 'right' : 'down', 's')}</span><span class="swatch" style="background:${color};${folder ? '' : 'border:1px dashed var(--border-strong)'}"></span>${esc(label)}<span class="n">${items.length}</span></button>${folder ? groupCheckHtml(folder) : ''}</div>`;
     if (closed) return head;
-    const inner = ui.home === 'grid' ? `<div class="tiles" role="listbox" aria-multiselectable="true" aria-label="${esc(label)}">${items.map(tileHtml).join('')}</div>` : `<div class="rows ${flat ? 'flat' : ''}" role="listbox" aria-multiselectable="true" aria-label="${esc(label)}">${items.map(x => rowHtml(x, flat)).join('')}</div>`;
-    return head + inner;
+    if (ui.home === 'grid') {
+      const screens = items.filter(x => x.services.vnc), plain = items.filter(x => !x.services.vnc);
+      return head + (screens.length ? `<div class="tiles" role="listbox" aria-multiselectable="true" aria-label="${esc(label)}${plain.length ? ', com tela' : ''}">${screens.map(tileHtml).join('')}</div>` : '')
+        + (plain.length ? `<div class="tiles compact" data-new role="listbox" aria-multiselectable="true" aria-label="${esc(label)}, sem tela">${plain.map(tileHtml).join('')}</div>` : '');
+    }
+    return head + `<div class="rows ${flat ? 'flat' : ''}" role="listbox" aria-multiselectable="true" aria-label="${esc(label)}">${sortConns(items).map(x => rowHtml(x, flat)).join('')}</div>`;
   }).join('');
   if (ui.home === 'grid') fitTiles();
   titleTruncated(body);
@@ -1288,10 +1311,50 @@ function renderCatalogBody() {
 }
 const tilesObserver = new ResizeObserver(() => {
   if (ui.view !== 'catalog') return;
+  if (ui.home === 'list' && document.querySelector('.rows-head') && listNarrow() !== ui.listNarrow) return renderCatalogBody();
   if (ui.home === 'grid') fitTiles();
   const body = document.getElementById('catalog-body');
   if (body) titleTruncated(body);
 });
+/* Colunas da lista: Host ganha o espaço; Estado só é largo se alguma conexão visível tem estado; Tags sai abaixo de 900 px. */
+function listNarrow() { return (document.getElementById('catalog-body')?.clientWidth || 1200) < 900; }
+function listColumns(list, flat) {
+  const hasState = list.some(x => openSessionOf(x) || x.check) || !!ui.checking;
+  ui.listNarrow = listNarrow();
+  const tags = !ui.listNarrow;
+  const template = ['24px', '24px', 'minmax(132px, 1.2fr)', 'minmax(160px, 1.6fr)', flat ? 'minmax(100px, 1fr)' : '', hasState ? 'minmax(112px, 1fr)' : '64px', tags ? 'minmax(80px, .7fr)' : '', '80px', '92px', '104px'].filter(Boolean).join(' ');
+  return { template, tags };
+}
+/* Ordenar a lista: dentro de cada grupo, que continua na ordem dos grupos; Grupo só ordena na lista sem seções. */
+function sortHead(key, label, cls = '') {
+  const on = ui.sort?.key === key, dir = on ? ui.sort.dir : null;
+  const state = on ? (dir === 'asc' ? 'crescente' : 'decrescente') : 'sem ordem';
+  return `<span class="${cls}" role="columnheader" ${on ? `aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"` : ''}><button class="sort-h ${on ? 'on' : ''}" data-new title="Ordenar por ${label.toLowerCase()}" aria-label="${label}, ${state}. Clique para ordenar" onclick="sortBy('${key}')">${label}${on ? icon(dir === 'asc' ? 'up' : 'arrow-down', 's') : ''}</button></span>`;
+}
+function sortBy(key) {
+  ui.sort = ui.sort?.key === key ? { key, dir: ui.sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'last' ? 'desc' : 'asc' };
+  renderCatalogBody();
+  document.querySelector(`.sort-h[onclick="sortBy('${key}')"]`)?.focus();
+}
+function stateRank(conn) {
+  const s = openSessionOf(conn);
+  if (s) return { ok: 0, warn: 1, 'warn pulse': 1, err: 2 }[sessionState(s)[0]] ?? 2;
+  return conn.check ? { up: 3, ssh: 4, down: 5 }[conn.check.state] : 9;
+}
+function sortConns(items) {
+  const srt = ui.sort;
+  if (!srt) return items;
+  const txt = (a, b) => a.localeCompare(b, 'pt-BR', { numeric: true, sensitivity: 'base' });
+  const by = { name: (a, b) => txt(a.name, b.name), host: (a, b) => txt(a.host, b.host), group: (a, b) => txt(folderLabel(a.folder), folderLabel(b.folder)),
+    state: (a, b) => stateRank(a) - stateRank(b), last: (a, b) => (a.last || 0) - (b.last || 0) }[srt.key];
+  return [...items].sort((a, b) => (srt.dir === 'asc' ? 1 : -1) * by(a, b) || txt(a.name, b.name));
+}
+function svcLegendMenu(e) { showMenu(e, `<div class="mh">Serviços</div><div class="svc-legend">${svcLegend()}</div>`); }
+function svcLegend() {
+  const ex = (sv, text) => `${svcGlyph({ services: sv })}<span>${text}</span>`;
+  return `<span class="weak">Três barras, sempre na ordem SFTP · VNC · SSH. Cheia: a conexão tem o serviço. Vazada: não tem.</span>
+    ${ex({ sftp: true, vnc: true, ssh: true }, 'SFTP, VNC e SSH')}${ex({ sftp: true, vnc: false, ssh: true }, 'SFTP e SSH, sem tela')}${ex({ sftp: false, vnc: true, ssh: false }, 'Só VNC (tela)')}`;
+}
 function toggleSection(folder) {
   prefs.collapsed = prefs.collapsed.includes(folder) ? prefs.collapsed.filter(x => x !== folder) : [...prefs.collapsed, folder];
   savePrefs();
@@ -1504,8 +1567,7 @@ function openShortcuts() {
 /* Serviços: o símbolo da marca, barra cheia para cadastrado e vazada para ausente, na ordem SFTP, VNC, SSH. */
 const SVC = [['sftp', 'SFTP'], ['vnc', 'VNC'], ['ssh', 'SSH']];
 function svcGlyph(conn) {
-  const has = SVC.filter(([k]) => conn.services[k]).map(x => x[1]), miss = SVC.filter(([k]) => !conn.services[k]).map(x => x[1]);
-  const text = `Serviços: ${has.join(', ') || 'nenhum'}${miss.length ? `; sem ${miss.join(' nem ')}` : ''}`;
+  const text = `Serviços, na ordem das barras: ${SVC.map(([k, l]) => `${l} ${conn.services[k] ? 'sim' : 'não'}`).join(', ')}`;
   return `<span class="svc" role="img" aria-label="${text}" title="${text}">${SVC.map(([k]) => `<i class="${conn.services[k] ? 'on' : ''}"></i>`).join('')}</span>`;
 }
 function userHost(conn) { return (conn.user ? conn.user + '@' : '') + conn.host; }
@@ -1590,17 +1652,17 @@ function toggleFav(id) {
 /* Grade: a última tela de cada conexão, guardada ao fechar a sessão VNC.
    A grade nunca abre conexão. */
 function tileHtml(conn) {
-  const open = openSessionOf(conn), on = ui.picked.has(conn.id);
+  const open = openSessionOf(conn), on = ui.picked.has(conn.id), compact = !conn.services.vnc;
   let thumb;
-  if (!conn.services.vnc) thumb = `<div class="no-snap"><span class="mono">${esc(userHost(conn))}</span><span>Terminal e arquivos, sem tela</span></div>`;
+  if (compact) thumb = '';
   else if (conn.snap) thumb = screenHtml(conn);
   else thumb = `<div class="no-snap"><span>Sem imagem guardada</span><span>A tela é guardada ao fechar a sessão</span></div>`;
   const when = conn.services.vnc && conn.snap ? snapWhen(conn.snap) : ago(conn.last);
-  return `<div class="tile ${on ? 'sel' : ''}" role="option" aria-selected="${on}" tabindex="-1" data-id="${conn.id}" draggable="${!readOnly(conn)}" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
-      onclick="pick(event,'${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" onfocus="focusItem(this)" title="${esc(conn.name)} · ${esc(conn.host)} · ${conn.services.vnc && conn.snap ? `${snapWhen(conn.snap)}, não é a tela de agora` : 'último acesso ' + ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
-    <div class="thumb">${thumb}</div>
+  return `<div class="tile ${compact ? 'compact' : ''} ${on ? 'sel' : ''}" role="option" aria-selected="${on}" tabindex="-1" data-id="${conn.id}" draggable="${!readOnly(conn)}" ondragstart="dragStart(event,'conn','${conn.id}')" ondragend="dragEnd()"
+      onclick="pick(event,'${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" onfocus="focusItem(this)" title="${esc(conn.name)} · ${esc(conn.host)} · ${compact ? 'terminal e arquivos, sem tela · ' : ''}${conn.services.vnc && conn.snap ? `${snapWhen(conn.snap)}, não é a tela de agora` : 'último acesso ' + ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
+    ${compact ? '' : `<div class="thumb">${thumb}</div>`}
     <div class="l1"><button class="star ${conn.fav ? 'on' : ''}" tabindex="-1" aria-pressed="${conn.fav}" title="${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}" aria-label="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button><b>${esc(conn.name)}</b>${missKey(conn)}${svcGlyph(conn)}<button class="btn sm open-btn" tabindex="-1" data-new onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></div>
-    <div class="l2"><span class="mono">${esc(conn.host)}</span>${jumpTarget(conn) ? `<span class="via-ico" role="img" aria-label="via ${esc(jumpTarget(conn).label)}" title="Passa pelo salto ${esc(jumpTarget(conn).label)}">${icon('route', 's')}</span>` : ''}${stateHtml(conn) || `<span class="age">${when}</span>`}</div>
+    <div class="l2"><span class="mono">${esc(compact ? userHost(conn) : conn.host)}</span>${jumpTarget(conn) ? `<span class="via-ico" role="img" aria-label="via ${esc(jumpTarget(conn).label)}" title="Passa pelo salto ${esc(jumpTarget(conn).label)}">${icon('route', 's')}</span>` : ''}${stateHtml(conn) || `<span class="age">${when}</span>`}</div>
   </div>`;
 }
 function fitTiles() {
@@ -3720,6 +3782,7 @@ const SHORTCUTS = [
 ];
 function shortcutTable() {
   return SHORTCUTS.map(([group, rows]) => `<div><h4>${group}</h4><div class="keys-table">${rows.map(([k, what]) => `<span>${k.split(' ou ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</span><span>${esc(what)}</span>`).join('')}</div></div>`).join('')
+    + `<div data-new><h4>Símbolo de serviços</h4><div class="svc-legend" style="padding:0;max-width:none">${svcLegend()}</div></div>`
     + `<div class="pane-note">No navegador, Ctrl+W, Ctrl+T e Ctrl+N ficam com o navegador; no app funcionam.</div>`;
 }
 const sel = (key, options, width = '') => `<select class="field" id="p-${key}" data-pref="${key}" ${width ? `style="width:${width}"` : ''}>${options.map(([v, l]) => `<option value="${v}" ${String(prefs[key]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
