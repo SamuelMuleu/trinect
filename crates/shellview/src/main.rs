@@ -1234,7 +1234,15 @@ impl ShellView {
                 })
             }
         };
-        let hint = on_catalog.then(|| self.catalog_view.hint());
+        let release_key = crate::prefs::release_key_label(self.prefs.release_key());
+        let hint = match self.sessions.active_mut() {
+            Some((_, Tab { state: TabState::Open(session), .. })) if session.vnc.is_some() => {
+                Some(t!("status-session-hint-vnc", key = release_key))
+            }
+            Some((_, Tab { state: TabState::Open(_), .. })) => Some(t!("status-session-hint")),
+            Some(_) => None,
+            None => on_catalog.then(|| self.catalog_view.hint()),
+        };
         let mut clicked = None;
         let frame = egui::Frame::NONE
             .fill(theme.panel.color32())

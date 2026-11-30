@@ -80,6 +80,8 @@ status-catalog = { $connections ->
     [1] 1 sessão aberta
    *[other] { $sessions } sessões abertas
 }
+status-session-hint = Ctrl+B lateral · F6 troca de coluna
+status-session-hint-vnc = { $key } libera o teclado · Ctrl+B lateral · F6 troca de coluna
 status-session = { $name }: { $state ->
     [connecting] conectando
     [reconnecting] reconectando
