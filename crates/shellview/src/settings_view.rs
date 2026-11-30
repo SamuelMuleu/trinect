@@ -45,7 +45,7 @@ impl SettingsView {
     pub fn show(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) -> bool {
         let mut back = false;
         egui::Panel::top("settings-toolbar").show(ui, |ui| {
-            ui.add_space(style::SPACE_S);
+            ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
                 if ui.button(t!("settings-back")).clicked()
                     || ui.input(|input| input.key_pressed(egui::Key::Escape))
@@ -54,7 +54,7 @@ impl SettingsView {
                 }
                 ui.heading(t!("settings-title"));
             });
-            ui.add_space(style::SPACE_S);
+            ui.add_space(style::SPACE_2);
         });
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -507,7 +507,7 @@ fn thumbnails_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(style::SPACE_SECTION);
+    ui.add_space(style::SPACE_4);
     ui.label(egui::RichText::new(title).strong().size(style::TEXT_SECTION));
     ui.separator();
 }

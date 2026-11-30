@@ -29,8 +29,9 @@ settings-theme-hint = Built-in themes do not change: copy one to edit it. Change
 theme-system = System default
 theme-light = Light
 theme-dark = Dark
-theme-shellview-dark = ShellView dark
-theme-shellview-light = ShellView light
+theme-high-contrast = High contrast
+theme-shellview-dark = shellview dark
+theme-shellview-light = shellview light
 
 settings-jpeg-quality = JPEG quality
 settings-lossless = lossless

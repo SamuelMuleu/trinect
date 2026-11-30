@@ -58,7 +58,10 @@ const EXPORT_FILE: &str = "shellview-catalogo.toml";
 fn main() -> eframe::Result {
     let runtime = Runtime::new().expect("failed to start the Tokio runtime");
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("ShellView").with_inner_size([1280.0, 860.0]),
+        viewport: egui::ViewportBuilder::default()
+            .with_title("shellview")
+            .with_inner_size([1280.0, 860.0])
+            .with_min_inner_size([style::WINDOW_MIN_WIDTH, 480.0]),
         ..Default::default()
     };
     // Argument errors and the usage text come before the window, in the
@@ -313,15 +316,16 @@ impl ShellView {
             Some(chosen) => {
                 ctx.set_visuals_of(chosen.egui_theme(), chosen.visuals());
                 ctx.set_theme(chosen.egui_theme());
+                theme::set_current(ctx, chosen.clone(), chosen.clone());
             }
             None => {
-                for builtin in theme::AppTheme::builtin()
-                    .iter()
-                    .filter(|builtin| builtin.name == theme::LIGHT || builtin.name == theme::DARK)
-                {
-                    ctx.set_visuals_of(builtin.egui_theme(), builtin.visuals());
-                }
+                let builtin = theme::AppTheme::builtin();
+                let pick = |name: &str| builtin.iter().find(|theme| theme.name == name).cloned().unwrap();
+                let (light, dark) = (pick(theme::LIGHT), pick(theme::DARK));
+                ctx.set_visuals_of(light.egui_theme(), light.visuals());
+                ctx.set_visuals_of(dark.egui_theme(), dark.visuals());
                 ctx.set_theme(egui::ThemePreference::System);
+                theme::set_current(ctx, light, dark);
             }
         }
         terminal::palette::set_current(wanted.1.colors());
@@ -588,7 +592,7 @@ impl ShellView {
             let modal = egui::Modal::new(egui::Id::unique("confirm-delete")).show(ctx, |ui| {
                 ui.heading(t!("app-delete-title"));
                 ui.label(t!("app-delete-question", name = name.as_str()));
-                ui.add_space(style::SPACE_M);
+                ui.add_space(style::SPACE_2);
                 ui.horizontal(|ui| {
                     if ui.button(t!("app-delete")).clicked() {
                         answer = Some(true);
@@ -639,7 +643,7 @@ impl ShellView {
         };
         let mut done = None;
         let modal = egui::Modal::new(egui::Id::unique("catalog-file")).show(ctx, |ui| {
-            ui.set_width(style::DIALOG_XL);
+            ui.set_width(style::DIALOG_M);
             ui.heading(title);
             ui.label(t!("app-catalog-file-hint"));
             let field = ui.add(egui::TextEdit::singleline(path).desired_width(f32::INFINITY));
@@ -647,7 +651,7 @@ impl ShellView {
                 field.request_focus();
             }
             let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            ui.add_space(style::SPACE_M);
+            ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
                 if ui.button(action).clicked() || enter {
                     done = Some(true);
@@ -696,9 +700,9 @@ impl ShellView {
         let modal = egui::Modal::new(egui::Id::unique("quick-connect")).show(ctx, |ui| {
             ui.heading(t!("app-quick-connect"));
             ui.weak(t!("app-quick-connect-hint"));
-            ui.add_space(style::SPACE_M);
+            ui.add_space(style::SPACE_2);
             connect = form.ui(ui);
-            ui.add_space(style::SPACE_M);
+            ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
                 connect |= ui.add_enabled(!connecting, egui::Button::new(t!("app-connect"))).clicked();
                 close = ui.button(t!("app-close")).clicked();
@@ -722,7 +726,7 @@ impl ShellView {
                 ui.spinner();
                 ui.label(t!("app-connecting", name = name.as_str()));
             });
-            ui.add_space(style::SPACE_M);
+            ui.add_space(style::SPACE_2);
             cancel = ui.button(t!("app-cancel")).clicked();
         });
         if cancel {
@@ -746,7 +750,7 @@ impl ShellView {
             ));
             ui.monospace(&question.fingerprint);
             ui.label(t!("app-host-key-check"));
-            ui.add_space(style::SPACE_M);
+            ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
                 if ui.button(t!("app-host-key-trust")).clicked() {
                     trust = Some(true);
@@ -1045,7 +1049,7 @@ fn minimized_strip(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
         if ui.small_button("+").on_hover_text(t!("app-show-column", column = title)).clicked() {
             *minimized = false;
         }
-        ui.add_space(style::SPACE_S);
+        ui.add_space(style::SPACE_2);
         for letter in title.chars() {
             ui.weak(letter.to_string());
         }
@@ -1066,7 +1070,7 @@ fn column_body(
         (2, Some(terminal), _) => *action = terminal.show(ui, settings, release_key).or(action.take()),
         (0, _, Some(sftp)) => sftp.show(ui),
         _ => {
-            ui.add_space(style::SPACE_XL);
+            ui.add_space(style::SPACE_3);
             ui.weak(t!("app-no-ssh-login"));
         }
     }

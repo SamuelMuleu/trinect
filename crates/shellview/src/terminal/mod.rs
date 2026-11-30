@@ -410,7 +410,7 @@ impl TerminalColumn {
             self.tabs[self.active].view.focus_next_frame();
         }
         let Some(tab) = self.tabs.get_mut(self.active) else {
-            ui.add_space(style::SPACE_XL);
+            ui.add_space(style::SPACE_3);
             ui.weak(t!("terminal-no-tabs"));
             return None;
         };

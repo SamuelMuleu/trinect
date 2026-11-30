@@ -42,10 +42,10 @@ impl CatalogView {
         let mut action = None;
         let mut search_id = None;
         egui::Panel::top("catalog-toolbar").show(ui, |ui| {
-            ui.add_space(style::SPACE_S);
+            ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
                 ui.heading("ShellView");
-                ui.add_space(style::SPACE_XL);
+                ui.add_space(style::SPACE_3);
                 let search = ui.add(
                     egui::TextEdit::singleline(&mut self.query)
                         .hint_text(t!("catalog-search-hint"))
@@ -80,13 +80,13 @@ impl CatalogView {
                     }
                 });
             });
-            ui.add_space(style::SPACE_S);
+            ui.add_space(style::SPACE_2);
         });
 
         egui::Panel::left("catalog-folders").resizable(true).default_size(style::FOLDERS_PANEL).show(
             ui,
             |ui| {
-                ui.add_space(style::SPACE_S);
+                ui.add_space(style::SPACE_2);
                 egui::ScrollArea::vertical().show(ui, |ui| self.folders_ui(ui, catalog, &mut action));
             },
         );
@@ -106,7 +106,7 @@ impl CatalogView {
                     total = catalog.connections.len()
                 ));
             });
-            ui.add_space(style::SPACE_XS);
+            ui.add_space(style::SPACE_1);
             if visible.is_empty() {
                 ui.add_space(style::SPACE_EMPTY);
                 ui.vertical_centered(|ui| {
@@ -183,7 +183,7 @@ impl CatalogView {
             let count = catalog.connections.iter().filter(|connection| connection.in_folder(folder)).count();
             let response = ui
                 .horizontal(|ui| {
-                    ui.add_space(style::SPACE_XL + style::TREE_INDENT * depth as f32);
+                    ui.add_space(style::SPACE_3 + style::TREE_INDENT * depth as f32);
                     ui.selectable_label(
                         self.folder == *folder,
                         t!("catalog-folder-row", name = name, count = count),
@@ -205,7 +205,7 @@ impl CatalogView {
                 }
             });
         }
-        ui.add_space(style::SPACE_M);
+        ui.add_space(style::SPACE_2);
         if let Some((parent, name)) = &mut self.new_folder {
             let label = if parent.is_empty() {
                 t!("catalog-new-folder")
@@ -264,7 +264,7 @@ impl CatalogView {
             egui::pos2(left, inner.top() + 8.0),
             Align2::LEFT_TOP,
             &connection.name,
-            style::proportional(style::TEXT_TITLE),
+            style::proportional(style::TEXT_EMPHASIS),
             text,
         );
         painter.text(
@@ -343,7 +343,7 @@ impl CatalogView {
 fn badge(painter: &egui::Painter, right: f32, center_y: f32, label: &str, visuals: &egui::Visuals) -> f32 {
     let galley = painter.layout_no_wrap(
         label.to_string(),
-        style::monospace(style::TEXT_SMALL),
+        style::monospace(style::TEXT_LABEL),
         visuals.strong_text_color(),
     );
     let size = galley.size() + 2.0 * style::BADGE_PADDING;

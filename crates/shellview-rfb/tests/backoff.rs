@@ -181,7 +181,10 @@ async fn backs_off_gives_up_and_resets_after_a_frame() {
         assert_backoff(pair[1] - pair[0], policy.attempt_timeout, failures, &policy);
     }
     let elapsed = *dials.last().unwrap() - dials[0];
-    assert!(elapsed > Duration::from_secs(120) && elapsed < Duration::from_secs(240), "gave up after {elapsed:?}");
+    assert!(
+        elapsed > Duration::from_secs(120) && elapsed < Duration::from_secs(240),
+        "gave up after {elapsed:?}"
+    );
 
     tokio::time::sleep(Duration::from_secs(3600)).await;
     assert_eq!(script.dials().len(), dials.len(), "dialed again after giving up");
@@ -202,8 +205,12 @@ async fn backs_off_gives_up_and_resets_after_a_frame() {
 #[tokio::test(start_paused = true)]
 async fn handshake_without_a_frame_counts_as_a_failure() {
     let policy = ReconnectPolicy { max_failures: 3, ..ReconnectPolicy::default() };
-    let script =
-        Script::new(&[Server::OneFrameThenClose, Server::HandshakeOnly, Server::HandshakeOnly, Server::HandshakeOnly]);
+    let script = Script::new(&[
+        Server::OneFrameThenClose,
+        Server::HandshakeOnly,
+        Server::HandshakeOnly,
+        Server::HandshakeOnly,
+    ]);
     let (_session, mut events) = start(&script, Config::default(), policy).await;
 
     let gave_up = next_matching(&mut events, |event| matches!(event, Event::GaveUp { .. })).await;

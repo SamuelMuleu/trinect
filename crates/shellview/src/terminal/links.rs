@@ -215,10 +215,7 @@ mod tests {
         );
         assert_eq!(
             targets("ssh suporte@loja117.example.com"),
-            vec![(
-                "suporte@loja117.example.com".into(),
-                host(Some("suporte"), "loja117.example.com", None)
-            )]
+            vec![("suporte@loja117.example.com".into(), host(Some("suporte"), "loja117.example.com", None))]
         );
         assert_eq!(targets("ping srv01.corp"), vec![("srv01.corp".into(), host(None, "srv01.corp", None))]);
     }

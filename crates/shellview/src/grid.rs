@@ -118,7 +118,7 @@ impl GridView {
     pub fn show(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) -> Option<GridAction> {
         let mut action = None;
         egui::Panel::top("grid-toolbar").show(ui, |ui| {
-            ui.add_space(style::SPACE_S);
+            ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
                 if ui.button(t!("grid-back")).clicked()
                     || ui.input(|input| input.key_pressed(egui::Key::Escape))
@@ -147,7 +147,7 @@ impl GridView {
                     });
                 ui.weak(t!("grid-click-hint"));
             });
-            ui.add_space(style::SPACE_S);
+            ui.add_space(style::SPACE_2);
         });
         if (prefs.thumbnail_rate, prefs.thumbnail_quality) != (self.rate, self.quality) {
             self.rate = prefs.thumbnail_rate;
@@ -218,7 +218,7 @@ fn tile_ui(ui: &mut egui::Ui, tile: &mut Tile, size: egui::Vec2, params: Thumbna
             status,
             style::proportional(style::TEXT_BODY),
             style::OVERLAY_TEXT,
-            picture.width() - 2.0 * style::SPACE_M,
+            picture.width() - 2.0 * style::SPACE_2,
         );
         let at = picture.center() - galley.size() / 2.0;
         painter.galley(at, galley, style::OVERLAY_TEXT);
@@ -437,8 +437,8 @@ mod tests {
 
     #[test]
     fn columns_and_fit() {
-        assert_eq!(column_count(1920.0, MIN_TILE_WIDTH, GAP), 7);
-        assert_eq!(column_count(1000.0, MIN_TILE_WIDTH, GAP), 3);
+        assert_eq!(column_count(1920.0, MIN_TILE_WIDTH, GAP), 8);
+        assert_eq!(column_count(1000.0, MIN_TILE_WIDTH, GAP), 4);
         assert_eq!(column_count(100.0, MIN_TILE_WIDTH, GAP), 1);
         let area = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
         let wide = fit(egui::vec2(1600.0, 900.0), area);

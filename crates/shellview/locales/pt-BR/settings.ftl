@@ -29,8 +29,9 @@ settings-theme-hint = Os temas prontos não mudam: copie um para editar. As muda
 theme-system = Do sistema
 theme-light = Claro
 theme-dark = Escuro
-theme-shellview-dark = ShellView escuro
-theme-shellview-light = ShellView claro
+theme-high-contrast = Alto contraste
+theme-shellview-dark = shellview escuro
+theme-shellview-light = shellview claro
 
 settings-jpeg-quality = Qualidade JPEG
 settings-lossless = sem perdas

@@ -4,39 +4,56 @@
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Margin, TextStyle, vec2};
 
-/// Gaps between blocks, smallest to largest.
-pub const SPACE_XS: f32 = 4.0;
-pub const SPACE_S: f32 = 6.0;
-pub const SPACE_M: f32 = 8.0;
-pub const SPACE_L: f32 = 10.0;
-pub const SPACE_XL: f32 = 12.0;
-/// Above a section title.
-pub const SPACE_SECTION: f32 = 14.0;
+/// Gaps on the grid of 4, smallest to largest.
+pub const SPACE_1: f32 = 4.0;
+pub const SPACE_2: f32 = 8.0;
+pub const SPACE_3: f32 = 12.0;
+pub const SPACE_4: f32 = 16.0;
+/// Inner margin of a window.
+pub const SPACE_6: f32 = 24.0;
 /// Above a message that fills an empty list.
-pub const SPACE_EMPTY: f32 = 40.0;
+pub const SPACE_EMPTY: f32 = 64.0;
 
 /// Column and row gaps of label/field grids.
-pub const GRID_FORM: [f32; 2] = [SPACE_L, SPACE_M];
-pub const GRID_COMPACT: [f32; 2] = [SPACE_M, SPACE_M];
-pub const GRID_SETTINGS: [f32; 2] = [16.0, SPACE_L];
-pub const GRID_TABLE: [f32; 2] = [16.0, SPACE_S];
+pub const GRID_FORM: [f32; 2] = [SPACE_3, SPACE_2];
+pub const GRID_COMPACT: [f32; 2] = [SPACE_2, SPACE_2];
+pub const GRID_SETTINGS: [f32; 2] = [SPACE_4, SPACE_3];
+pub const GRID_TABLE: [f32; 2] = [SPACE_4, SPACE_2];
 
+/// Group color swatch.
 pub const RADIUS_S: u8 = 2;
+/// Button, field, tile, menu item, notice.
 pub const RADIUS_M: u8 = 4;
+/// Window and menu.
 pub const RADIUS_L: u8 = 6;
 
 pub const STROKE_THIN: f32 = 1.0;
+/// Focus ring and selected tile.
 pub const STROKE_FOCUS: f32 = 2.0;
+/// Focus ring of the high contrast theme.
+pub const STROKE_FOCUS_STRONG: f32 = 3.0;
+/// Width of an icon stroke in its 24 point box.
+pub const ICON_STROKE: f32 = 1.5;
+pub const ICON_SIZE: f32 = 16.0;
+pub const ICON_SIZE_SMALL: f32 = 14.0;
+pub const ICON_SIZE_LARGE: f32 = 20.0;
 
-/// Type sizes in points.
-pub const TEXT_SMALL: f32 = 11.0;
+/// Type sizes in points: four steps on a base of 13.
+/// Sidebar section labels only, in small caps at weight 600.
+pub const TEXT_LABEL: f32 = 11.0;
+/// Support text, table headers, status bar and monospace.
 pub const TEXT_CAPTION: f32 = 12.0;
 pub const TEXT_BODY: f32 = 13.0;
+/// Session name and window title.
 pub const TEXT_EMPHASIS: f32 = 14.0;
-pub const TEXT_TITLE: f32 = 15.0;
+/// Screen title.
 pub const TEXT_SECTION: f32 = 16.0;
-pub const TEXT_HEADING: f32 = 18.0;
+/// Text over a remote screen.
 pub const TEXT_OVERLAY: f32 = 20.0;
+pub const TEXT_MONO: f32 = TEXT_CAPTION;
+
+/// Height of buttons and fields.
+pub const CONTROL_HEIGHT: f32 = 28.0;
 
 /// Widths of text fields.
 pub const FIELD_TINY: f32 = 60.0;
@@ -49,32 +66,32 @@ pub const FIELD_PATH: f32 = 420.0;
 pub const COMBO_WIDTH: f32 = 200.0;
 pub const COMBO_WIDE: f32 = 260.0;
 
-/// Dialog widths.
-pub const DIALOG_S: f32 = 380.0;
-pub const DIALOG_M: f32 = 420.0;
-pub const DIALOG_L: f32 = 460.0;
-pub const DIALOG_XL: f32 = 480.0;
+/// Dialog widths; the settings window is `SETTINGS_WIDTH`.
+pub const DIALOG_S: f32 = 420.0;
+pub const DIALOG_M: f32 = 480.0;
 
 /// Rows and trees.
 pub const TREE_INDENT: f32 = 14.0;
-pub const TREE_ROW_HEIGHT: f32 = 18.0;
+pub const TREE_ROW_HEIGHT: f32 = 24.0;
 pub const CATALOG_ROW_HEIGHT: f32 = 52.0;
 pub const BADGE_PADDING: egui::Vec2 = vec2(6.0, 3.0);
 pub const SEARCH_BAR_HEIGHT: f32 = 30.0;
 
 /// Thumbnail grid.
-pub const TILE_MIN_WIDTH: f32 = 260.0;
-pub const TILE_GAP: f32 = SPACE_L;
+pub const TILE_MIN_WIDTH: f32 = 208.0;
+pub const TILE_GAP: f32 = SPACE_3;
 pub const TILE_LABEL_HEIGHT: f32 = 22.0;
 
 /// Panels and session columns.
 pub const SETTINGS_WIDTH: f32 = 760.0;
 pub const SETTINGS_WINDOW_HEIGHT: f32 = 560.0;
-pub const FOLDERS_PANEL: f32 = 220.0;
+pub const FOLDERS_PANEL: f32 = 232.0;
 pub const TRANSFERS_PANEL: f32 = 190.0;
-pub const COLUMN_SIDE: f32 = 330.0;
+pub const COLUMN_SIDE: f32 = 280.0;
 pub const COLUMN_TERMINAL: f32 = 420.0;
-pub const COLUMN_MINIMIZED: f32 = 34.0;
+pub const COLUMN_MINIMIZED: f32 = 28.0;
+/// Narrowest window.
+pub const WINDOW_MIN_WIDTH: f32 = 720.0;
 pub const COLUMN_HEADER_MARGIN: Margin = Margin::symmetric(6, 2);
 
 /// Text and veil drawn over a remote screen or a thumbnail, whatever the
@@ -87,6 +104,19 @@ pub fn proportional(size: f32) -> FontId {
     FontId::proportional(size)
 }
 
+pub fn medium() -> FontFamily {
+    FontFamily::Name(crate::fonts::MEDIUM_FAMILY.into())
+}
+
+pub fn semibold() -> FontFamily {
+    FontFamily::Name(crate::fonts::SEMIBOLD_FAMILY.into())
+}
+
+/// Weight 600: names, row titles, window and screen titles.
+pub fn strong(size: f32) -> FontId {
+    FontId::new(size, semibold())
+}
+
 pub fn monospace(size: f32) -> FontId {
     FontId::monospace(size)
 }
@@ -95,16 +125,17 @@ pub fn monospace(size: f32) -> FontId {
 /// unless a token says otherwise.
 pub fn apply(ctx: &egui::Context) {
     ctx.all_styles_mut(|style| {
-        style.spacing.item_spacing = vec2(SPACE_M, 3.0);
-        style.spacing.button_padding = vec2(SPACE_M, 2.0);
-        style.spacing.window_margin = Margin::same(SPACE_S as i8);
-        style.spacing.menu_margin = Margin::same(SPACE_S as i8);
+        style.spacing.item_spacing = vec2(SPACE_2, SPACE_1);
+        style.spacing.button_padding = vec2(10.0, 5.0);
+        style.spacing.interact_size.y = CONTROL_HEIGHT;
+        style.spacing.window_margin = Margin::same(SPACE_4 as i8);
+        style.spacing.menu_margin = Margin::same(SPACE_1 as i8);
         style.text_styles = [
-            (TextStyle::Small, FontId::new(9.0, FontFamily::Proportional)),
+            (TextStyle::Small, FontId::new(TEXT_CAPTION, FontFamily::Proportional)),
             (TextStyle::Body, FontId::new(TEXT_BODY, FontFamily::Proportional)),
-            (TextStyle::Button, FontId::new(TEXT_BODY, FontFamily::Proportional)),
-            (TextStyle::Heading, FontId::new(TEXT_HEADING, FontFamily::Proportional)),
-            (TextStyle::Monospace, FontId::new(TEXT_BODY, FontFamily::Monospace)),
+            (TextStyle::Button, FontId::new(TEXT_BODY, medium())),
+            (TextStyle::Heading, FontId::new(TEXT_SECTION, semibold())),
+            (TextStyle::Monospace, FontId::new(TEXT_MONO, FontFamily::Monospace)),
         ]
         .into();
     });
@@ -121,6 +152,6 @@ pub fn round(visuals: &mut egui::Visuals) {
         &mut visuals.widgets.active,
         &mut visuals.widgets.open,
     ] {
-        widget.corner_radius = CornerRadius::same(RADIUS_L);
+        widget.corner_radius = CornerRadius::same(RADIUS_M);
     }
 }

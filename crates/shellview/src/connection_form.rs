@@ -85,11 +85,11 @@ impl ConnectionForm {
     pub fn show(&mut self, ctx: &egui::Context, folders: &[String]) -> FormResult {
         let mut result = FormResult::Open;
         let modal = egui::Modal::new(egui::Id::unique("connection-form")).show(ctx, |ui| {
-            ui.set_width(style::DIALOG_L);
+            ui.set_width(style::DIALOG_M);
             ui.heading(if self.is_new { t!("catalog-form-new") } else { t!("catalog-form-edit") });
-            ui.add_space(style::SPACE_M);
+            ui.add_space(style::SPACE_2);
             let enter = self.fields_ui(ui, folders);
-            ui.add_space(style::SPACE_L);
+            ui.add_space(style::SPACE_3);
             if let Some(error) = &self.error {
                 ui.colored_label(ui.visuals().error_fg_color, error);
             }
@@ -230,7 +230,7 @@ impl ConnectionForm {
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(style::SPACE_L);
+    ui.add_space(style::SPACE_3);
     ui.label(egui::RichText::new(title).strong());
     ui.separator();
 }

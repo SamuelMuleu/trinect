@@ -305,7 +305,7 @@ impl SftpColumn {
             ui.set_width(style::DIALOG_M);
             ui.heading(t!("sftp-conflict-title"));
             ui.label(t!("sftp-conflict-body", remote = remote.as_str()));
-            ui.add_space(style::SPACE_M);
+            ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
                 if ui.button(t!("sftp-conflict-send-mine")).clicked() {
                     answer = Some(true);
@@ -660,7 +660,7 @@ impl SftpColumn {
                     actions.push(Action::Toggle(entry.path.clone()));
                 }
             } else {
-                ui.add_space(style::SPACE_SECTION);
+                ui.add_space(style::SPACE_4);
             }
             let name = if entry.symlink { format!("{} →", entry.name) } else { entry.name.clone() };
             let selected = self.selected.as_ref() == Some(&entry.path);
@@ -801,7 +801,7 @@ impl SftpColumn {
                 column.center(),
                 egui::Align2::CENTER_CENTER,
                 t!("sftp-drop-to-upload", dir = dir.as_str()),
-                style::proportional(style::TEXT_TITLE),
+                style::proportional(style::TEXT_EMPHASIS),
                 style::OVERLAY_TEXT,
             );
         }
@@ -984,7 +984,7 @@ impl SftpColumn {
                     confirm |= text_field(ui, local);
                 }
             }
-            ui.add_space(style::SPACE_M);
+            ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
                 let label = match dialog {
                     Dialog::Delete { .. } => t!("sftp-delete"),
@@ -1129,10 +1129,9 @@ fn drag_label(ctx: &egui::Context, name: &str) {
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("sftp-drag")));
     let text =
         painter.layout_no_wrap(name.to_string(), style::proportional(style::TEXT_BODY), style::OVERLAY_TEXT);
-    let rect =
-        egui::Rect::from_min_size(pointer + egui::vec2(14.0, 6.0), text.size()).expand(style::SPACE_XS);
+    let rect = egui::Rect::from_min_size(pointer + egui::vec2(14.0, 6.0), text.size()).expand(style::SPACE_1);
     painter.rect_filled(rect, style::RADIUS_M, style::OVERLAY_SCRIM_STRONG);
-    painter.galley(rect.min + egui::Vec2::splat(style::SPACE_XS), text, style::OVERLAY_TEXT);
+    painter.galley(rect.min + egui::Vec2::splat(style::SPACE_1), text, style::OVERLAY_TEXT);
 }
 
 /// One request per file under `path`, keeping the folder structure below
