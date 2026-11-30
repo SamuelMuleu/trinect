@@ -214,12 +214,14 @@ enum TabClick {
 }
 
 /// The action of a notice of the status bar.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 enum NoticeAction {
     /// Opens the catalog connection again.
     Reopen(String),
     /// Undoes the last catalog change.
     Undo,
+    /// Puts back the preferences replaced by "Restore default settings".
+    RestorePrefs(Box<Preferences>),
 }
 
 /// Import or export of the catalog, with the file path being typed.
@@ -933,10 +935,21 @@ impl ShellView {
     }
 
     fn dialogs_ui(&mut self, ctx: &egui::Context) {
-        if let Some(settings) = &mut self.settings
-            && !settings.show(ctx, &mut self.prefs, self.fonts.as_deref())
-        {
-            self.settings = None;
+        if let Some(settings) = &mut self.settings {
+            let open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref());
+            if let Some(old) = settings.take_restored() {
+                let action =
+                    notices::Action { label: t!("app-undo"), run: NoticeAction::RestorePrefs(Box::new(old)) };
+                self.notices.push(
+                    NoticeKind::Info,
+                    t!("app-settings-restored"),
+                    Some(action),
+                    Instant::now(),
+                );
+            }
+            if !open {
+                self.settings = None;
+            }
         }
         self.save_prefs_if_changed();
         if let Some(editor) = &mut self.editor {
@@ -1554,6 +1567,12 @@ impl ShellView {
         match run {
             Some(NoticeAction::Reopen(id)) => self.open_connection(ui.ctx(), &id),
             Some(NoticeAction::Undo) => self.undo_catalog(ui.ctx()),
+            Some(NoticeAction::RestorePrefs(old)) => {
+                self.prefs = *old;
+                if let Some(settings) = &mut self.settings {
+                    *settings = SettingsView::new(&self.prefs);
+                }
+            }
             None => {}
         }
     }

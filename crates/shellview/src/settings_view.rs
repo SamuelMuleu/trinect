@@ -44,6 +44,10 @@ pub struct SettingsView {
     pane: Pane,
     /// The theme editor, drawn in place of the settings while open.
     editor: Option<ThemeEditor>,
+    /// "Restore default settings" waits for the second click.
+    confirm_restore: bool,
+    /// The preferences before a restore, for the app to offer Undo.
+    restored: Option<Preferences>,
 }
 
 impl SettingsView {
@@ -62,6 +66,8 @@ impl SettingsView {
             theme_message: None,
             pane: Pane::default(),
             editor: None,
+            confirm_restore: false,
+            restored: None,
         }
     }
 
@@ -117,6 +123,33 @@ impl SettingsView {
         open
     }
 
+    /// The preferences replaced by the last restore, once.
+    pub fn take_restored(&mut self) -> Option<Preferences> {
+        self.restored.take()
+    }
+
+    fn restore_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
+        section(ui, &t!("settings-restore-title"));
+        if !self.confirm_restore {
+            if ui.add(components::button(t!("settings-restore-button")).icon(Icon::Refresh)).clicked() {
+                self.confirm_restore = true;
+            }
+            return;
+        }
+        ui.label(t!("settings-restore-reset"));
+        ui.weak(t!("settings-restore-kept"));
+        ui.horizontal(|ui| {
+            if ui.add(components::button(t!("app-cancel"))).clicked() {
+                self.confirm_restore = false;
+            }
+            if ui.add(components::danger(t!("settings-restore-confirm"))).clicked() {
+                self.confirm_restore = false;
+                self.restored = Some(std::mem::replace(prefs, prefs.restored()));
+                *self = Self { restored: self.restored.take(), pane: self.pane, ..Self::new(prefs) };
+            }
+        });
+    }
+
     fn nav_ui(&mut self, ui: &mut egui::Ui) {
         let size = egui::vec2(style::SETTINGS_NAV_WIDTH, style::SETTINGS_WINDOW_HEIGHT);
         ui.allocate_ui_with_layout(size, egui::Layout::top_down_justified(egui::Align::Min), |ui| {
@@ -162,6 +195,7 @@ impl SettingsView {
             }
             Pane::Diagnostics => {
                 ui.weak(t!("settings-diagnostics-note"));
+                self.restore_ui(ui, prefs);
             }
             Pane::About => about_ui(ui),
         }

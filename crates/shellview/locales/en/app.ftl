@@ -176,3 +176,4 @@ login-refused = { $host } refused the user or the password{ $tries ->
     [1] {""}
    *[other] {" "}(attempt { $tries })
 }. Nothing was kept. Check and try again.
+app-settings-restored = Settings restored.

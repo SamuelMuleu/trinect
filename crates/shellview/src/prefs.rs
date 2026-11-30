@@ -212,6 +212,17 @@ impl Preferences {
     }
 
     /// Built-in app themes, then the user's.
+    /// The defaults, keeping the themes the user made, as "Restore
+    /// default settings" does; the catalog, the vault and the known hosts
+    /// live in other files.
+    pub fn restored(&self) -> Self {
+        Self {
+            app_themes: self.app_themes.clone(),
+            terminal_themes: self.terminal_themes.clone(),
+            ..Self::default()
+        }
+    }
+
     pub fn app_themes(&self) -> Vec<AppTheme> {
         AppTheme::builtin().into_iter().chain(self.app_themes.iter().cloned()).collect()
     }
@@ -361,5 +372,19 @@ mod tests {
         assert_eq!(prefs.resolve_key(Path::new("id_ed25519")), Path::new("/chaves/id_ed25519"));
         let absolute = std::env::temp_dir().join("id");
         assert_eq!(prefs.resolve_key(&absolute), absolute);
+    }
+
+    #[test]
+    fn restoring_keeps_only_the_custom_themes() {
+        let mut changed = Preferences {
+            theme: theme::DARK.into(),
+            jpeg_quality: Some(3),
+            app_themes: vec![AppTheme { name: "Meu".into(), ..AppTheme::builtin()[0].clone() }],
+            ..Preferences::default()
+        };
+        changed.shortcuts.insert("search".into(), "Ctrl+B".into());
+        let restored = changed.restored();
+        assert_eq!(restored.app_themes, changed.app_themes);
+        assert_eq!(Preferences { app_themes: Vec::new(), ..restored }, Preferences::default());
     }
 }
