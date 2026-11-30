@@ -1301,6 +1301,9 @@ impl CatalogView {
         let step = |index: usize| visible.get(index).map(|connection| connection.id.clone());
         if up || down || up_extend || down_extend {
             let next = match (self.quick_selected, index) {
+                // Leaving the search lands on the cursor, as `searchKey` in the mockup.
+                (true, _) if down && in_search => None,
+                (false, index) if down && in_search => Some(index.unwrap_or(0)),
                 (true, _) if down || down_extend => Some(0),
                 (true, _) => None,
                 (false, Some(0)) if (up || up_extend) && quick.is_some() => {
@@ -1737,5 +1740,43 @@ mod tests {
         });
         assert_eq!(renamed, Some((id, "PDV 302 b".into())));
         assert!(view.renaming.is_none());
+    }
+
+    #[test]
+    fn down_from_search_keeps_the_cursor() {
+        let ctx = egui::Context::default();
+        let connections: Vec<Connection> = ["PDV 301", "PDV 302"]
+            .into_iter()
+            .map(|name| Connection { name: name.into(), host: "192.0.2.31".into(), ..Connection::new() })
+            .collect();
+        let first = connections[0].id.clone();
+        let catalog = Catalog { connections, ..Catalog::default() };
+        let mut view = CatalogView::default();
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let frames = [
+            vec![],
+            vec![key(Key::K, Modifiers::COMMAND)],
+            vec![],
+            vec![key(Key::ArrowDown, Modifiers::NONE)],
+            vec![],
+        ];
+        for events in frames {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0))),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                view.show(ui, &catalog, &|_| RowState::Closed, true, |_| {});
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(view.selected, Some(first));
     }
 }
