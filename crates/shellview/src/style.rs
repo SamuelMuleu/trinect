@@ -9,8 +9,6 @@ pub const SPACE_1: f32 = 4.0;
 pub const SPACE_2: f32 = 8.0;
 pub const SPACE_3: f32 = 12.0;
 pub const SPACE_4: f32 = 16.0;
-/// Inner margin of a window.
-pub const SPACE_6: f32 = 24.0;
 /// Above a message that fills an empty list.
 pub const SPACE_EMPTY: f32 = 64.0;
 
@@ -35,8 +33,6 @@ pub const STROKE_FOCUS_STRONG: f32 = 3.0;
 /// Width of an icon stroke in its 24 point box.
 pub const ICON_STROKE: f32 = 1.5;
 pub const ICON_SIZE: f32 = 16.0;
-pub const ICON_SIZE_SMALL: f32 = 14.0;
-pub const ICON_SIZE_LARGE: f32 = 20.0;
 
 /// Type sizes in points: four steps on a base of 13.
 /// Sidebar section labels only, in small caps at weight 600.
@@ -54,6 +50,16 @@ pub const TEXT_MONO: f32 = TEXT_CAPTION;
 
 /// Height of buttons and fields.
 pub const CONTROL_HEIGHT: f32 = 28.0;
+/// Buttons in the bars of a column.
+pub const CONTROL_HEIGHT_SMALL: f32 = 24.0;
+/// Row of a list and of the sidebar.
+pub const ROW_HEIGHT: f32 = 28.0;
+pub const BUTTON_PADDING: f32 = 10.0;
+/// Between the icon and the label of a button.
+pub const BUTTON_GAP: f32 = 6.0;
+/// Gap between a widget and its focus ring.
+pub const FOCUS_OFFSET: f32 = 1.0;
+pub const FOCUS_OFFSET_STRONG: f32 = 2.0;
 
 /// Widths of text fields.
 pub const FIELD_TINY: f32 = 60.0;
@@ -126,7 +132,7 @@ pub fn monospace(size: f32) -> FontId {
 pub fn apply(ctx: &egui::Context) {
     ctx.all_styles_mut(|style| {
         style.spacing.item_spacing = vec2(SPACE_2, SPACE_1);
-        style.spacing.button_padding = vec2(10.0, 5.0);
+        style.spacing.button_padding = vec2(BUTTON_PADDING, 5.0);
         style.spacing.interact_size.y = CONTROL_HEIGHT;
         style.spacing.window_margin = Margin::same(SPACE_4 as i8);
         style.spacing.menu_margin = Margin::same(SPACE_1 as i8);
