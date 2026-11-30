@@ -1,8 +1,6 @@
 # Tela de configurações, opções das preferências e nomes dos temas.
 
-settings-back = ← Voltar
 settings-title = Configurações
-settings-general = Geral
 settings-language = Idioma
 language-system = Do sistema
 language-pt-br = Português (Brasil)
@@ -120,3 +118,20 @@ settings-theme-import-contrast = Tema recusado: { $count ->
     [one] um par fica
    *[other] { $count } pares ficam
 } abaixo do mínimo de contraste ({ $pairs }).
+settings-pane-catalog = Catálogo
+settings-pane-session = Sessão
+settings-pane-keyboard = Teclado
+settings-pane-team = Equipe
+settings-pane-updates = Atualizações
+settings-pane-privacy = Privacidade
+settings-pane-diagnostics = Diagnóstico
+settings-pane-about = Sobre
+settings-team-note = Catálogo da equipe: um arquivo TOML numa pasta compartilhada ou num repositório git, sincronizado só quando você pede. Senhas nunca vão nem vêm. Chega na fase F6.
+settings-version = Versão { $version }
+settings-updates-note = O shellview não consulta a rede para buscar atualizações. As versões novas ficam no GitHub Releases do projeto.
+settings-privacy-note = O shellview não envia dados de uso. Senhas ficam no cofre do sistema, nunca no catálogo nem nas preferências.
+settings-diagnostics-note = O log vai para a saída de erro; RUST_LOG=debug mostra cada passo das conexões.
+settings-about-description = Cliente de acesso remoto que junta VNC, SSH e SFTP para o mesmo host numa janela.
+settings-about-version = Versão
+settings-about-license = Licença
+settings-about-repository = Repositório

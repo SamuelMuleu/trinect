@@ -1,8 +1,6 @@
 # Settings screen, preference options and theme names.
 
-settings-back = ← Back
 settings-title = Settings
-settings-general = General
 settings-language = Language
 language-system = System default
 language-pt-br = Português (Brasil)
@@ -120,3 +118,20 @@ settings-theme-import-contrast = Theme refused: { $count ->
     [one] one pair falls
    *[other] { $count } pairs fall
 } below the minimum contrast ({ $pairs }).
+settings-pane-catalog = Catalog
+settings-pane-session = Session
+settings-pane-keyboard = Keyboard
+settings-pane-team = Team
+settings-pane-updates = Updates
+settings-pane-privacy = Privacy
+settings-pane-diagnostics = Diagnostics
+settings-pane-about = About
+settings-team-note = Team catalog: a TOML file in a shared folder or a git repository, synced only when you ask. Passwords never travel. Arrives in phase F6.
+settings-version = Version { $version }
+settings-updates-note = shellview does not go online to look for updates. New versions are on the project's GitHub Releases.
+settings-privacy-note = shellview sends no usage data. Passwords stay in the system keyring, never in the catalog or the preferences.
+settings-diagnostics-note = The log goes to standard error; RUST_LOG=debug shows every step of the connections.
+settings-about-description = Remote access client that brings VNC, SSH and SFTP to the same host in one window.
+settings-about-version = Version
+settings-about-license = License
+settings-about-repository = Repository

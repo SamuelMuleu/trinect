@@ -101,6 +101,8 @@ pub const TILE_GAP: f32 = SPACE_3;
 /// Panels and session columns.
 pub const SETTINGS_WIDTH: f32 = 760.0;
 pub const SETTINGS_WINDOW_HEIGHT: f32 = 560.0;
+/// The left column of the settings window, with its sections.
+pub const SETTINGS_NAV_WIDTH: f32 = 168.0;
 pub const FOLDERS_PANEL: f32 = 232.0;
 pub const TRANSFERS_PANEL: f32 = 190.0;
 pub const COLUMN_SIDE: f32 = 280.0;

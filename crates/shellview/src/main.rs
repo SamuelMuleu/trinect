@@ -221,11 +221,6 @@ enum NoticeAction {
     Undo,
 }
 
-enum Screen {
-    Catalog,
-    Settings(Box<SettingsView>),
-}
-
 /// Import or export of the catalog, with the file path being typed.
 enum FileDialog {
     Import(String),
@@ -248,7 +243,6 @@ struct ShellView {
     /// window title when it changes.
     shown: Option<Option<TabId>>,
     ctrl: CtrlHold,
-    screen: Screen,
     config_dir: Option<PathBuf>,
     catalog: Catalog,
     prefs: Preferences,
@@ -293,7 +287,7 @@ struct ShellView {
     /// The terminal font family installed in egui.
     installed_font: Option<String>,
     /// The settings window over an open session.
-    session_settings: Option<SettingsView>,
+    settings: Option<SettingsView>,
     /// The language the text is formatted in.
     language: Language,
     /// The app and terminal themes in use, to apply a change once.
@@ -329,13 +323,12 @@ impl ShellView {
             sessions: Tabs::default(),
             shown: None,
             ctrl: CtrlHold::default(),
-            screen: Screen::Catalog,
             config_dir,
             catalog,
             saved_prefs: prefs.clone(),
             language: prefs.language,
             themes: None,
-            session_settings: None,
+            settings: None,
             prefs,
             catalog_view: CatalogView::default(),
             session_side: false,
@@ -717,9 +710,6 @@ impl ShellView {
                 self.notices.push(NoticeKind::Info, text, reopen(tab.connection), Instant::now());
             }
         }
-        if self.sessions.len() == 0 {
-            self.session_settings = None;
-        }
     }
 
     /// Keeps the last picture of a closing VNC session for the catalog grid.
@@ -889,9 +879,7 @@ impl ShellView {
             }
             CatalogAction::Import => self.file_dialog = Some(FileDialog::Import(default_export_path())),
             CatalogAction::Export => self.file_dialog = Some(FileDialog::Export(default_export_path())),
-            CatalogAction::Settings => {
-                self.screen = Screen::Settings(Box::new(SettingsView::new(&self.prefs)))
-            }
+            CatalogAction::Settings => self.settings = Some(SettingsView::new(&self.prefs)),
         }
     }
 
@@ -944,6 +932,12 @@ impl ShellView {
     }
 
     fn dialogs_ui(&mut self, ctx: &egui::Context) {
+        if let Some(settings) = &mut self.settings
+            && !settings.show(ctx, &mut self.prefs, self.fonts.as_deref())
+        {
+            self.settings = None;
+        }
+        self.save_prefs_if_changed();
         if let Some(editor) = &mut self.editor {
             match editor.show(ctx, &self.catalog.folders) {
                 FormResult::Open => {}
@@ -1169,7 +1163,8 @@ impl ShellView {
     /// A refused login of a catalog connection without a key file asks the
     /// password; a tried password was wrong, so it is dropped.
     fn dialog_open(&self) -> bool {
-        self.editor.is_some()
+        self.settings.is_some()
+            || self.editor.is_some()
             || self.quick.is_some()
             || self.confirm_delete.is_some()
             || self.file_dialog.is_some()
@@ -1363,20 +1358,9 @@ impl ShellView {
         }
     }
 
-    /// The Catalog tab: the catalog, the settings or the grid, with the tab
-    /// bar on top.
+    /// The Catalog tab: the catalog or the grid.
     fn home_ui(&mut self, ui: &mut egui::Ui, click: &mut Option<TabClick>, numbers: bool) {
         let ctx = ui.ctx().clone();
-        if !matches!(self.screen, Screen::Catalog) {
-            tab_bar_panel(ui, &self.sessions, numbers, None, click);
-        }
-        if let Screen::Settings(settings) = &mut self.screen {
-            if settings.show(ui, &mut self.prefs, self.fonts.as_deref()) {
-                self.screen = Screen::Catalog;
-            }
-            self.save_prefs_if_changed();
-            return;
-        }
         let dialog_open = self.dialog_open();
         let sessions = &self.sessions;
         let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, numbers, None);
@@ -1405,7 +1389,7 @@ impl ShellView {
         // Ctrl+B stays with a terminal or remote screen that holds the keys,
         // where it means something to the remote side (tmux, for one).
         let keys_free = !ctx.egui_wants_keyboard_input()
-            && self.session_settings.is_none()
+            && self.settings.is_none()
             && !self.grab.as_ref().is_some_and(KeyboardGrab::is_active);
         let keys = shortcuts::current(&ctx);
         if keys_free && ctx.input_mut(|input| keys.pressed(input, shortcuts::Action::Sidebar)) {
@@ -1485,17 +1469,11 @@ impl ShellView {
             self.fail(id, failure::Stage::Lost, t!("failure-stopped"));
             return;
         }
-        if open_settings && self.session_settings.is_none() {
+        if open_settings && self.settings.is_none() {
             // The settings take the keyboard the remote screen holds.
             grab.set_active(false);
-            self.session_settings = Some(SettingsView::new(&self.prefs));
+            self.settings = Some(SettingsView::new(&self.prefs));
         }
-        if let Some(settings) = &mut self.session_settings
-            && !settings.show_window(&ctx, &mut self.prefs, self.fonts.as_deref())
-        {
-            self.session_settings = None;
-        }
-        self.save_prefs_if_changed();
         if let Some(terminal::Action::QuickConnect(target)) = action
             && let Err(error) = quick_connect_window(&target)
         {
@@ -1511,7 +1489,7 @@ impl ShellView {
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         let now = Instant::now();
         let theme = theme::current(ui.ctx());
-        let on_catalog = self.sessions.active_mut().is_none() && matches!(self.screen, Screen::Catalog);
+        let on_catalog = self.sessions.active_mut().is_none() && true;
         let summary = match self.sessions.active_mut() {
             Some((_, tab)) => t!("status-session", name = tab.name.as_str(), state = tab_state(tab)),
             None => {

@@ -9,6 +9,7 @@ use shellview_ssh::known_hosts;
 use crate::components;
 use crate::fonts::MonoFont;
 use crate::i18n::t;
+use crate::icons::Icon;
 use crate::prefs::{
     FONT_SIZES, Language, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, ThumbnailQuality, ThumbnailRate,
     release_key_label,
@@ -16,6 +17,11 @@ use crate::prefs::{
 use crate::shortcuts::{self, Action, Check, Shortcuts};
 use crate::style;
 use crate::theme::{self, AppTheme, Hex, TerminalTheme};
+
+const APP_NAME: &str = "shellview";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const LICENSE: &str = env!("CARGO_PKG_LICENSE");
+const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
 #[derive(Default)]
 pub struct SettingsView {
@@ -35,6 +41,7 @@ pub struct SettingsView {
     theme_import: String,
     /// Result of the last theme export or import: `true` when it worked.
     theme_message: Option<(bool, String)>,
+    pane: Pane,
 }
 
 impl SettingsView {
@@ -52,92 +59,192 @@ impl SettingsView {
             shortcut_check: None,
             theme_import: String::new(),
             theme_message: None,
+            pane: Pane::default(),
         }
     }
 
-    /// Returns `true` when the user goes back to the catalog.
-    /// `fonts` is `None` while the installed fonts are still being read.
-    pub fn show(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) -> bool {
-        let mut back = false;
-        egui::Panel::top("settings-toolbar").show(ui, |ui| {
-            ui.add_space(style::SPACE_2);
-            ui.horizontal(|ui| {
-                if ui.add(components::button(t!("settings-back"))).clicked()
-                    || ui.input(|input| input.key_pressed(egui::Key::Escape))
-                {
-                    back = true;
-                }
-                ui.heading(t!("settings-title"));
-            });
-            ui.add_space(style::SPACE_2);
-        });
-        egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                ui.set_max_width(style::SETTINGS_WIDTH);
-                self.sections(ui, prefs, fonts);
-            });
-        });
-        back
-    }
-
-    /// The settings over an open session, in a window of their own; returns
-    /// `false` once the user closes it.
-    pub fn show_window(
-        &mut self,
-        ctx: &egui::Context,
-        prefs: &mut Preferences,
-        fonts: Option<&[MonoFont]>,
-    ) -> bool {
+    /// The settings window, over the catalog or a session; returns `false`
+    /// once the user closes it. `fonts` is `None` while the installed fonts
+    /// are still being read.
+    pub fn show(&mut self, ctx: &egui::Context, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) -> bool {
+        // Esc while recording cancels the recording, not the window.
+        let recording = self.recording.is_some();
         let mut open = true;
-        egui::Window::new(t!("settings-title"))
-            .id(egui::Id::unique("session-settings"))
-            .open(&mut open)
-            .default_size([style::SETTINGS_WIDTH, style::SETTINGS_WINDOW_HEIGHT])
-            .vscroll(true)
-            .show(ctx, |ui| self.sections(ui, prefs, fonts));
+        let response = components::dialog(ctx, egui::Id::unique("settings"), style::SETTINGS_WIDTH, |ui| {
+            if components::dialog_header(ui, Icon::Settings, &t!("settings-title"), None, true) {
+                open = false;
+            }
+            ui.horizontal_top(|ui| {
+                self.nav_ui(ui);
+                let line = ui.cursor().left();
+                ui.painter().vline(
+                    line,
+                    ui.min_rect().y_range(),
+                    egui::Stroke::new(style::STROKE_THIN, theme::current(ui.ctx()).border.color32()),
+                );
+                let size = egui::vec2(ui.available_width(), style::SETTINGS_WINDOW_HEIGHT);
+                ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.set_min_size(size);
+                    egui::ScrollArea::vertical()
+                        .id_salt(("settings-pane", self.pane))
+                        .max_height(style::SETTINGS_WINDOW_HEIGHT)
+                        .auto_shrink(false)
+                        .show(ui, |ui| {
+                            components::dialog_body(ui, |ui| self.pane_ui(ui, prefs, fonts));
+                        });
+                });
+            });
+        });
+        if response.should_close() && !recording {
+            open = false;
+        }
         open
     }
 
-    fn sections(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
-        self.general_ui(ui, prefs);
-        self.appearance_ui(ui, prefs);
-        self.keyboard_ui(ui, prefs);
-        self.vnc_ui(ui, prefs);
-        thumbnails_ui(ui, prefs);
-        self.ssh_ui(ui, prefs);
-        terminal_ui(ui, prefs, fonts);
-        self.host_keys_ui(ui, prefs);
-    }
-
-    fn general_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
-        section(ui, &t!("settings-general"));
-        egui::Grid::new("general").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-            ui.label(t!("settings-language"));
-            egui::ComboBox::from_id_salt("language").selected_text(prefs.language.label()).show_ui(
-                ui,
-                |ui| {
-                    for language in Language::ALL {
-                        ui.selectable_value(&mut prefs.language, language, language.label());
+    fn nav_ui(&mut self, ui: &mut egui::Ui) {
+        let size = egui::vec2(style::SETTINGS_NAV_WIDTH, style::SETTINGS_WINDOW_HEIGHT);
+        ui.allocate_ui_with_layout(size, egui::Layout::top_down_justified(egui::Align::Min), |ui| {
+            ui.set_min_size(size);
+            egui::Frame::NONE.inner_margin(egui::Margin::same(style::SPACE_2 as i8)).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = style::SPACE_1;
+                for pane in Pane::ALL {
+                    if ui.selectable_label(self.pane == pane, pane.label()).clicked() {
+                        self.pane = pane;
+                        self.recording = None;
                     }
-                },
-            );
-            ui.end_row();
-            ui.label(t!("settings-release-key"));
-            let current = prefs.release_key();
-            egui::ComboBox::from_id_salt("release-key").selected_text(release_key_label(current)).show_ui(
-                ui,
-                |ui| {
-                    for key in RELEASE_KEYS {
-                        if ui.selectable_label(key == current, release_key_label(key)).clicked() {
-                            prefs.release_key = key.name().to_string();
-                        }
-                    }
-                },
-            );
-            ui.end_row();
+                }
+            });
         });
     }
 
+    fn pane_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
+        match self.pane {
+            Pane::Appearance => {
+                self.appearance_ui(ui, prefs);
+                language_ui(ui, prefs);
+            }
+            Pane::Catalog => thumbnails_ui(ui, prefs),
+            Pane::Session => {
+                self.vnc_ui(ui, prefs);
+                self.ssh_ui(ui, prefs);
+            }
+            Pane::Terminal => terminal_ui(ui, prefs, fonts),
+            Pane::Keyboard => {
+                release_key_ui(ui, prefs);
+                self.keyboard_ui(ui, prefs);
+            }
+            Pane::Team => {
+                ui.weak(t!("settings-team-note"));
+            }
+            Pane::Updates => {
+                ui.label(t!("settings-version", version = VERSION));
+                ui.weak(t!("settings-updates-note"));
+            }
+            Pane::Privacy => {
+                ui.weak(t!("settings-privacy-note"));
+                self.host_keys_ui(ui, prefs);
+            }
+            Pane::Diagnostics => {
+                ui.weak(t!("settings-diagnostics-note"));
+            }
+            Pane::About => about_ui(ui),
+        }
+    }
+}
+
+fn language_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
+    egui::Grid::new("language").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
+        ui.label(t!("settings-language"));
+        egui::ComboBox::from_id_salt("language").selected_text(prefs.language.label()).show_ui(ui, |ui| {
+            for language in Language::ALL {
+                ui.selectable_value(&mut prefs.language, language, language.label());
+            }
+        });
+        ui.end_row();
+    });
+}
+
+fn about_ui(ui: &mut egui::Ui) {
+    ui.strong(APP_NAME);
+    ui.label(t!("settings-about-description"));
+    egui::Grid::new("about").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
+        ui.weak(t!("settings-about-version"));
+        ui.label(VERSION);
+        ui.end_row();
+        ui.weak(t!("settings-about-license"));
+        ui.label(LICENSE);
+        ui.end_row();
+        ui.weak(t!("settings-about-repository"));
+        ui.monospace(REPOSITORY);
+        ui.end_row();
+    });
+}
+
+/// The sections of the settings window, in the order of its left column.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum Pane {
+    #[default]
+    Appearance,
+    Catalog,
+    Session,
+    Terminal,
+    Keyboard,
+    Team,
+    Updates,
+    Privacy,
+    Diagnostics,
+    About,
+}
+
+impl Pane {
+    pub const ALL: [Pane; 10] = [
+        Pane::Appearance,
+        Pane::Catalog,
+        Pane::Session,
+        Pane::Terminal,
+        Pane::Keyboard,
+        Pane::Team,
+        Pane::Updates,
+        Pane::Privacy,
+        Pane::Diagnostics,
+        Pane::About,
+    ];
+
+    fn label(self) -> String {
+        match self {
+            Pane::Appearance => t!("settings-appearance"),
+            Pane::Catalog => t!("settings-pane-catalog"),
+            Pane::Session => t!("settings-pane-session"),
+            Pane::Terminal => t!("settings-terminal"),
+            Pane::Keyboard => t!("settings-pane-keyboard"),
+            Pane::Team => t!("settings-pane-team"),
+            Pane::Updates => t!("settings-pane-updates"),
+            Pane::Privacy => t!("settings-pane-privacy"),
+            Pane::Diagnostics => t!("settings-pane-diagnostics"),
+            Pane::About => t!("settings-pane-about"),
+        }
+    }
+}
+
+fn release_key_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
+    egui::Grid::new("release-key").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
+        ui.label(t!("settings-release-key"));
+        let current = prefs.release_key();
+        egui::ComboBox::from_id_salt("release-key").selected_text(release_key_label(current)).show_ui(
+            ui,
+            |ui| {
+                for key in RELEASE_KEYS {
+                    if ui.selectable_label(key == current, release_key_label(key)).clicked() {
+                        prefs.release_key = key.name().to_string();
+                    }
+                }
+            },
+        );
+        ui.end_row();
+    });
+}
+
+impl SettingsView {
     fn keyboard_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         section(ui, &t!("settings-shortcuts"));
         let current = Shortcuts::from_prefs(&prefs.shortcuts);
