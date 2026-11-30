@@ -551,12 +551,12 @@ impl SftpColumn {
             });
         }
         let mut actions = Vec::new();
-        egui::Panel::bottom("sftp-transfers").resizable(true).default_size(style::TRANSFERS_PANEL).show(
-            ui,
-            |ui| {
-                self.transfers_ui(ui);
-            },
-        );
+        let transfers_max = transfers_max_height(ui.available_height());
+        egui::Panel::bottom("sftp-transfers")
+            .resizable(true)
+            .default_size(style::TRANSFERS_PANEL.min(transfers_max))
+            .size_range(style::CONTROL_HEIGHT_SMALL.min(transfers_max)..=transfers_max)
+            .show(ui, |ui| self.transfers_ui(ui));
         egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
             if let Some(root) = self.root.clone() {
                 self.rows(ui, &root, 0, &mut actions);
@@ -1197,6 +1197,12 @@ fn unique_local(dir: &Path, name: &str) -> PathBuf {
         .unwrap_or(first)
 }
 
+/// The transfer queue takes at most a third of the column below the path
+/// bar, as `.transfers { max-height: 33% }`, so a short column keeps the tree.
+fn transfers_max_height(below_path: f32) -> f32 {
+    (below_path / 3.0).max(0.0)
+}
+
 fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;
@@ -1233,6 +1239,13 @@ mod tests {
         assert_eq!(shell_quote("/tmp/a b"), "'/tmp/a b'");
         assert_eq!(shell_quote("/tmp/it's"), r"'/tmp/it'\''s'");
         assert_eq!(shell_quote("/tmp/$HOME;rm"), "'/tmp/$HOME;rm'");
+    }
+
+    #[test]
+    fn a_short_column_keeps_two_thirds_for_the_tree() {
+        assert_eq!(transfers_max_height(120.0), 40.0);
+        assert_eq!(transfers_max_height(900.0), 300.0);
+        assert_eq!(transfers_max_height(-8.0), 0.0);
     }
 
     #[test]
