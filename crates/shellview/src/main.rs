@@ -200,6 +200,8 @@ enum TabClick {
     Catalog,
     Activate(TabId),
     Close(TabId),
+    /// Show or hide the groups sidebar beside the session.
+    Sidebar,
 }
 
 /// The action of a notice of the status bar.
@@ -254,6 +256,9 @@ struct ShellView {
     rx: mpsc::Receiver<Message>,
     /// Created on the first frame, when the window handle exists.
     grab: Option<KeyboardGrab>,
+    /// The groups sidebar beside the sessions, off until Ctrl+B or the
+    /// button before the tabs.
+    session_side: bool,
     /// Installed monospace fonts, once read in the background.
     fonts: Option<Vec<MonoFont>>,
     /// The terminal font family installed in egui.
@@ -304,6 +309,7 @@ impl ShellView {
             session_settings: None,
             prefs,
             catalog_view: CatalogView::default(),
+            session_side: false,
             gallery: snapshot::Gallery::new(snapshot::default_dir()),
             editor: None,
             quick: None,
@@ -1069,7 +1075,7 @@ impl ShellView {
     fn home_ui(&mut self, ui: &mut egui::Ui, click: &mut Option<TabClick>, numbers: bool) {
         let ctx = ui.ctx().clone();
         if !matches!(self.screen, Screen::Catalog) {
-            tab_bar_panel(ui, &self.sessions, numbers, click);
+            tab_bar_panel(ui, &self.sessions, numbers, None, click);
         }
         if let Screen::Settings(settings) = &mut self.screen {
             if settings.show(ui, &mut self.prefs, self.fonts.as_deref()) {
@@ -1084,7 +1090,7 @@ impl ShellView {
             || self.file_dialog.is_some()
             || !self.host_key_questions.is_empty();
         let sessions = &self.sessions;
-        let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, numbers);
+        let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, numbers, None);
         let state = |id: &str| {
             sessions
                 .iter()
@@ -1107,7 +1113,25 @@ impl ShellView {
     /// The shown session tab under the tab bar.
     fn session_tab_ui(&mut self, ui: &mut egui::Ui, id: TabId, click: &mut Option<TabClick>, numbers: bool) {
         let ctx = ui.ctx().clone();
-        tab_bar_panel(ui, &self.sessions, numbers, click);
+        // Ctrl+B stays with a terminal or remote screen that holds the keys,
+        // where it means something to the remote side (tmux, for one).
+        let keys_free = !ctx.egui_wants_keyboard_input()
+            && self.session_settings.is_none()
+            && !self.grab.as_ref().is_some_and(KeyboardGrab::is_active);
+        if keys_free && ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::B)) {
+            self.session_side = !self.session_side;
+        }
+        if self.session_side {
+            let (action, hide, picked) = self.catalog_view.session_sidebar(ui, &self.catalog);
+            self.session_side = !hide;
+            if picked {
+                *click = Some(TabClick::Catalog);
+            }
+            if let Some(action) = action {
+                self.catalog_action(&ctx, action);
+            }
+        }
+        tab_bar_panel(ui, &self.sessions, numbers, Some(self.session_side), click);
         let Some(tab) = self.sessions.get_mut(id) else { return };
         let session = match &mut tab.state {
             TabState::Connecting(_) => {
@@ -1262,6 +1286,7 @@ impl ShellView {
             TabClick::Catalog => self.sessions.show_catalog(),
             TabClick::Activate(id) => self.sessions.activate(id),
             TabClick::Close(id) => self.close_tab(id),
+            TabClick::Sidebar => self.session_side = !self.session_side,
         }
     }
 }
@@ -1318,22 +1343,36 @@ fn tab_state(tab: &Tab) -> &'static str {
     }
 }
 
-fn tab_bar_panel(ui: &mut egui::Ui, sessions: &Tabs<Tab>, numbers: bool, click: &mut Option<TabClick>) {
+/// `side` is whether the groups sidebar shows beside a session, `None`
+/// where it has no button.
+fn tab_bar_panel(
+    ui: &mut egui::Ui,
+    sessions: &Tabs<Tab>,
+    numbers: bool,
+    side: Option<bool>,
+    click: &mut Option<TabClick>,
+) {
     egui::Panel::top("tab-bar")
         .exact_size(style::TAB_BAR_HEIGHT)
         .resizable(false)
         .frame(egui::Frame::NONE.fill(theme::current(ui.ctx()).panel.color32()))
-        .show(ui, |ui| *click = tab_bar(ui, sessions, numbers));
+        .show(ui, |ui| *click = tab_bar(ui, sessions, numbers, side));
 }
 
 /// The tabs: Catalog, fixed on the left, then one per session in the order
 /// they opened.
-fn tab_bar(ui: &mut egui::Ui, sessions: &Tabs<Tab>, numbers: bool) -> Option<TabClick> {
+fn tab_bar(ui: &mut egui::Ui, sessions: &Tabs<Tab>, numbers: bool, side: Option<bool>) -> Option<TabClick> {
     let theme = theme::current(ui.ctx());
     let mut click = None;
     egui::ScrollArea::horizontal().auto_shrink(false).show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.horizontal(|ui| {
+            if let Some(on) = side {
+                let hint = if on { t!("tabs-sidebar-hide") } else { t!("tabs-sidebar-show") };
+                if components::icon_toggle(ui, Icon::Sidebar, on, hint).clicked() {
+                    click = Some(TabClick::Sidebar);
+                }
+            }
             let catalog = t!("tabs-catalog");
             let home = components::bar_tab(
                 ui,

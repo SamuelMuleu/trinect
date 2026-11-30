@@ -219,14 +219,7 @@ impl CatalogView {
         tab_bar: impl FnOnce(&mut egui::Ui),
     ) -> Option<CatalogAction> {
         let theme = theme::current(ui.ctx());
-        let palette = theme.groups.map(|hex| {
-            let color = hex.color32();
-            [color.r(), color.g(), color.b()]
-        });
-        let color_of = |folder: &str| {
-            let [r, g, b] = catalog_list::group_color(catalog, folder, &palette);
-            Color32::from_rgb(r, g, b)
-        };
+        let color_of = group_colors(ui, catalog);
         let mut action = None;
         if let Filter::Group(folder) = &self.filter
             && !catalog.folders.contains(folder)
@@ -464,6 +457,29 @@ impl CatalogView {
             search.id
         })
         .inner
+    }
+
+    /// The groups sidebar beside a session (`sessionSide` of the mockup),
+    /// always open. Returns what was asked, whether the rail button hid it
+    /// and whether a group was picked, which shows the catalog.
+    pub fn session_sidebar(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: &Catalog,
+    ) -> (Option<CatalogAction>, bool, bool) {
+        let theme = theme::current(ui.ctx());
+        let color_of = group_colors(ui, catalog);
+        let mut action = None;
+        let rail = std::mem::replace(&mut self.rail, false);
+        let filter = self.filter.clone();
+        egui::Panel::left("catalog-groups")
+            .resizable(false)
+            .exact_size(style::FOLDERS_PANEL)
+            .frame(egui::Frame::NONE.fill(theme.panel.color32()).inner_margin(style::SPACE_2 as i8))
+            .show(ui, |ui| self.sidebar_ui(ui, catalog, &color_of, &mut action));
+        let hide = std::mem::replace(&mut self.rail, rail);
+        let picked = self.filter != filter;
+        (action, hide, picked)
     }
 
     fn sidebar_ui(
@@ -1852,6 +1868,18 @@ fn side_row(
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, &label));
     components::focus_ring(ui, &response, -style::STROKE_FOCUS);
     response
+}
+
+/// The color of each group, from the theme's group palette.
+fn group_colors<'a>(ui: &egui::Ui, catalog: &'a Catalog) -> impl Fn(&str) -> Color32 + 'a {
+    let palette = theme::current(ui.ctx()).groups.map(|hex| {
+        let color = hex.color32();
+        [color.r(), color.g(), color.b()]
+    });
+    move |folder: &str| {
+        let [r, g, b] = catalog_list::group_color(catalog, folder, &palette);
+        Color32::from_rgb(r, g, b)
+    }
 }
 
 #[cfg(test)]
