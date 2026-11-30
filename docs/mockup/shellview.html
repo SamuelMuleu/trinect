@@ -1152,22 +1152,22 @@ function isOpenChain(path) {
   return true;
 }
 function toggleFolder(path) { folders[path].open = !folders[path].open; renderTree(); }
-/* No catálogo Ctrl+B recolhe a lateral num trilho de ícones; na sessão, mostra ou esconde a lateral inteira. */
+/* No catálogo Ctrl+B recolhe a lateral num trilho de ícones; na sessão e no mural, mostra ou esconde a lateral inteira. */
 function toggleSidebar() {
-  if (ui.view === 'session') ui.sessionSide = !ui.sessionSide;
+  if (ui.view !== 'catalog') ui.sessionSide = !ui.sessionSide;
   else ui.sidebar = !ui.sidebar;
   applySidebar();
   renderTabs();
 }
 function showSidebar() {
   ui.sidebar = true;
-  if (ui.view === 'session') ui.sessionSide = true;
+  if (ui.view !== 'catalog') ui.sessionSide = true;
   applySidebar();
 }
 function applySidebar() {
   const app = document.getElementById('app'), btn = document.getElementById('sidebar-btn');
   app.classList.toggle('collapsed', !ui.sidebar);
-  app.classList.toggle('no-side', ui.view === 'session' && !ui.sessionSide);
+  app.classList.toggle('no-side', ui.view !== 'catalog' && !ui.sessionSide);
   btn.title = ui.sidebar ? 'Recolher a lateral (Ctrl+B)' : 'Expandir a lateral (Ctrl+B)';
   btn.setAttribute('aria-label', ui.sidebar ? 'Recolher a lateral' : 'Expandir a lateral');
   btn.setAttribute('aria-expanded', ui.sidebar);
@@ -1183,7 +1183,7 @@ function sessionState(s) {
 }
 /* Abas: todas focáveis; Enter ou espaço ativa; o estado vai na dica e no nome acessível, não só na cor. */
 function renderTabs() {
-  const inSession = ui.view === 'session';
+  const inSession = ui.view !== 'catalog';
   const side = inSession ? `<button class="btn ghost sm icon" data-new aria-pressed="${ui.sessionSide}" title="${ui.sessionSide ? 'Esconder' : 'Mostrar'} a lateral do catálogo (Ctrl+B)" aria-label="Lateral do catálogo" onclick="toggleSidebar()">${icon('sidebar')}</button>` : '';
   const tab = (on, attrs, inner) => `<div class="tab ${on ? 'on' : ''}" role="tab" aria-selected="${on}" tabindex="0" data-key-click ${attrs}>${inner}</div>`;
   const home = tab(ui.view === 'catalog', 'onclick="goHome()" title="Catálogo (Ctrl+K busca)"', `${icon('home', 's')}<span class="title">Catálogo</span>`);
@@ -1194,7 +1194,7 @@ function renderTabs() {
       `<span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span><span class="sr">, ${word.toLowerCase()}</span>${away ? `<span class="elsewhere" data-new>${icon('external', 's')}em outra janela</span>` : ''}
       <button class="close" tabindex="-1" title="Fechar a aba (Ctrl+W)" aria-label="Fechar a aba ${esc(s.conn.name)}" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button>`).replace('class="tab ', `class="tab ${away ? 'detached ' : ''}`);
   }).join('');
-  const wall = ui.wall ? tab(ui.view === 'wall', `data-new onclick="showWall()" title="Mural: ${ui.wall.ids.length} telas ao vivo, ${ui.wall.ids.length} conexões abertas"`, `${icon('wall', 's')}<span class="title">Mural · ${ui.wall.ids.length}</span>
+  const wall = ui.wall ? tab(ui.view === 'wall', `data-new onclick="showWall()" title="Mural: ${wallSummary()}"`, `${icon('wall', 's')}<span class="title">Mural · ${ui.wall.ids.length}</span>
       <button class="close" tabindex="-1" title="Fechar o mural e desconectar as ${ui.wall.ids.length} telas" aria-label="Fechar o mural" onclick="event.stopPropagation();closeWall()">${icon('x', 's')}</button>`) : '';
   document.getElementById('tabs').innerHTML = side + home + wall + tabs;
 }
@@ -1753,16 +1753,20 @@ function wallCell(id) {
       <button class="btn ghost sm icon" title="Tirar ${esc(conn.name)} do mural (desconecta esta tela)" onclick="wallRemove('${id}')">${icon('x', 's')}</button></div>
     <div class="wv" ondblclick="openConnection('${id}')" onclick="ui.wall.focus=ui.wall.focus==='${id}'?null:'${id}';renderWall()">${view}</div></div>`;
 }
+/* Contagem do mural: a mesma frase no cabeçalho, na aba e na barra de status. Cada tela é uma conexão aberta. */
+function wallSummary() {
+  const w = ui.wall, n = w.ids.length, by = st => w.ids.filter(id => w.state[id] === st).length;
+  return [`${n} ${n === 1 ? 'tela' : 'telas'}`, `${by('live')} ao vivo`, by('connecting') ? `${by('connecting')} conectando` : '', by('noreply') ? `${by('noreply')} sem resposta` : ''].filter(Boolean).join(' · ');
+}
 function renderWall() {
   const w = ui.wall, n = w.ids.length;
-  const live = w.ids.filter(id => w.state[id] === 'live').length;
   const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
   const f = focusKey();
   const grid = w.focus
     ? `<div class="wall-grid focus">${wallCell(w.focus)}<div class="wall-side">${w.ids.filter(id => id !== w.focus).map(wallCell).join('')}</div></div>`
     : `<div class="wall-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${w.ids.map(wallCell).join('')}</div>`;
   document.getElementById('view').innerHTML = `<div class="wall-head" data-new><b>Mural</b>
-      <span title="Cada tela é uma conexão VNC aberta só para olhar">${n} ${n === 1 ? 'conexão aberta' : 'conexões abertas'} · ${live} ao vivo · limite ${WALL_MAX}</span>
+      <span title="Cada tela é uma conexão VNC aberta só para olhar">${wallSummary()} · limite ${WALL_MAX}</span>
       <label style="display:flex;align-items:center;gap:6px">Taxa <select class="field" aria-label="Taxa de quadros" onchange="ui.wall.rate=+this.value;renderWall()">${WALL_RATES.map(r => `<option value="${r}" ${r === w.rate ? 'selected' : ''}>${String(r).replace('.', ',')} quadro/s</option>`).join('')}</select></label>
       <span class="weak" title="Estimativa com JPEG médio de ${FRAME_KB} KB por quadro">cerca de ${Math.round(n * w.rate * FRAME_KB)} KB/s</span>
       <span class="sp"></span>
@@ -1771,6 +1775,8 @@ function renderWall() {
   fitWall();
   wallObserver.disconnect();
   document.querySelectorAll('.wcell .wv').forEach(el => wallObserver.observe(el));
+  renderTabs();
+  updateStatus();
   restoreFocus(f);
 }
 const wallObserver = new ResizeObserver(() => fitWall());
@@ -3691,7 +3697,7 @@ let settingsPane = 'aparencia';
 const SHORTCUTS = [
   ['Geral', [['Ctrl+K', 'Buscar no catálogo ou conectar a um host'], ['Ctrl+N', 'Nova conexão'], ['Ctrl+,', 'Configurações'], ['Ctrl+B', 'Lateral: recolher no catálogo, mostrar ou esconder na sessão'], ['Ctrl+Z', 'Desfazer o último mover ou excluir'], ['F1', 'Esta folha de atalhos'], ['Esc', 'Fechar janela ou menu; no catálogo, limpar a seleção e depois a busca']]],
   ['Catálogo', [['Setas', 'Mover foco e seleção (grade em 2D, lista em 1D)'], ['Home ou End', 'Primeira ou última conexão'], ['Ctrl+clique', 'Somar ou tirar da seleção'], ['Shift+clique', 'Selecionar o intervalo'], ['Ctrl+A', 'Selecionar todas as visíveis'], ['Enter', 'Abrir a selecionada, ou conectar ao host digitado na busca'], ['F2', 'Editar a conexão ou renomear o grupo'], ['Delete', 'Excluir a selecionada'], ['Menu ou Shift+F10', 'Menu da conexão ou do grupo em foco']]],
-  ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a aba N'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba'], ['F6', 'Passar o foco para a próxima coluna'], ['Clique do meio', 'Fechar a aba']]],
+  ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a aba N'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba; no mural, fecha o mural e desconecta as telas'], ['F6', 'Passar o foco para a próxima coluna'], ['Clique do meio', 'Fechar a aba']]],
   ['Terminal', [['Ctrl+T', 'Novo terminal na coluna SSH'], ['Ctrl+Shift+F', 'Buscar no histórico'], ['Enter ou Shift+Enter', 'Próxima e anterior ocorrência'], ['Ctrl+clique num IP', 'Conexão rápida àquele host']]],
   ['Tela VNC', [['Enter', 'Capturar o teclado na tela em foco'], ['Ctrl+Shift+M', 'Maximizar a coluna VNC ou restaurar o layout'], ['F11', 'Tela cheia'], ['F8', 'Liberar o teclado capturado'], ['Esc', 'Sair da tela cheia']]],
 ];
@@ -3900,7 +3906,11 @@ addEventListener('keydown', e => {
     if (key === ',') { e.preventDefault(); return openSettings(); }
     if (key === 'n') { e.preventDefault(); return openEditor(); }
     if (key === 't') { if (ui.view === 'session' && current()?.conn.services.ssh && current().state === 'connected') { e.preventDefault(); current().min.ssh = false; renderSession(); newTerm(); } return; }
-    if (key === 'w') { if (ui.view === 'session' && current()) { e.preventDefault(); closeSession(ui.active); } return; }
+    if (key === 'w') {
+      if (ui.view === 'wall') { e.preventDefault(); return closeWall(); }
+      if (ui.view === 'session' && current()) { e.preventDefault(); closeSession(ui.active); }
+      return;
+    }
     if (/^[1-9]$/.test(k)) { e.preventDefault(); const s = ui.sessions[+k - 1]; if (s) activate(s.id); return; }
     if (key === 'z' && !typing) { e.preventDefault(); return undo(); }
     if (key === 'a' && !typing && ui.view === 'catalog') { e.preventDefault(); return pickAll(); }
@@ -3967,7 +3977,7 @@ function updateStatus() {
     left.textContent = `${s.conn.name}: ${word.toLowerCase()}`;
     right.textContent = [vnc ? `800×600 · Tight · JPEG ${QUALITY[s.quality][1]}` : '', vnc ? `${prefs.releaseKey} libera o teclado` : '', 'Ctrl+B lateral', 'F6 troca de coluna', 'F1 atalhos'].filter(Boolean).join(' · ');
   } else if (ui.view === 'wall' && ui.wall) {
-    left.textContent = `Mural: ${ui.wall.ids.length} conexões ao vivo`;
+    left.textContent = `Mural: ${wallSummary()}`;
     right.textContent = 'Clique amplia · duplo clique abre a sessão · F1 atalhos';
   } else {
     const sel = ui.picked.size === 1 && connections.find(x => x.id === ui.selected), n = ui.sessions.length;
