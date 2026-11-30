@@ -567,6 +567,10 @@ fieldset.fieldset { margin: 0; min-width: 0; }
 .settings .pane > p, .pane-note { margin: 0; font-size: 12px; color: var(--text-weak); }
 .unsaved { display: flex; align-items: center; gap: var(--s2); color: var(--text-strong); }
 .test-line { display: flex; align-items: center; gap: var(--s3); font-size: 12px; min-width: 0; overflow: hidden; white-space: nowrap; }
+/* Faixa de mensagem acima do rodapé: resultado do teste ou alterações não salvas. O rodapé não muda. */
+.dialog-msg { display: flex; align-items: center; gap: var(--s3); min-height: 36px; padding: var(--s1) var(--s4); border-top: 1px solid var(--border); background: var(--panel); flex: none; font-size: 12px; }
+.dialog-msg:not(:has(> :not([hidden]))) { display: none; }
+.dialog .df.fixed { flex-wrap: nowrap; }
 .test-line > span { display: inline-flex; align-items: center; gap: 6px; }
 .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
 .theme-opt { border: 1px solid var(--border); border-radius: var(--r); padding: var(--s2); cursor: pointer; background: transparent; text-align: left; font-size: 13px; color: var(--text-strong); display: flex; flex-direction: column; gap: var(--s2); }
@@ -3484,8 +3488,9 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
       </fieldset>
       </div>
     </div>
-    <div class="df"><button type="button" class="btn" data-new onclick="testConnection(this.form)">${icon('activity', 's')}Testar conexão</button><div class="test-line" id="test-res" role="status"></div>
-      <span class="unsaved" id="unsaved" data-new hidden>Há alterações não salvas.<button type="button" class="btn sm danger" id="discard" onclick="closeModal(true)">Descartar</button><button type="button" class="btn sm" onclick="document.getElementById('unsaved').hidden=true;document.getElementById('test-res').hidden=false;document.querySelector('#layer section:not([hidden]) input, #layer section:not([hidden]) select')?.focus()">Continuar editando</button></span>
+    <div class="dialog-msg" data-new><div class="test-line" id="test-res" role="status" hidden></div>
+      <span class="unsaved" id="unsaved" data-new hidden>Há alterações não salvas.<button type="button" class="btn sm danger" id="discard" onclick="closeModal(true)">Descartar</button><button type="button" class="btn sm" onclick="document.getElementById('unsaved').hidden=true;const t=document.getElementById('test-res');t.hidden=!t.innerHTML;document.querySelector('#layer section:not([hidden]) input, #layer section:not([hidden]) select')?.focus()">Continuar editando</button></span></div>
+    <div class="df fixed"><button type="button" class="btn" data-new onclick="testConnection(this.form)">${icon('activity', 's')}Testar conexão</button>
       <span class="sp"></span>${ro
       ? `<button type="button" class="btn" onclick="closeModal()">Fechar</button><button type="button" class="btn primary" data-new onclick="copyToMine('${id}')">${icon('copy', 's')}Copiar para o meu catálogo</button>`
       : `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn" type="submit">Salvar</button><button class="btn primary" type="submit" name="go" value="1" data-new>Salvar e conectar</button>`}</div>
