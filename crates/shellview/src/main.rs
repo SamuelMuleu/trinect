@@ -12,6 +12,7 @@ mod icons;
 mod keyboard;
 mod notices;
 mod prefs;
+mod session_layout;
 mod settings_view;
 mod sftp;
 mod snapshot;
@@ -147,6 +148,8 @@ struct Columns {
     sftp: bool,
     vnc: bool,
     ssh: bool,
+    /// Stacked in the last frame, for the slack of `session_layout`.
+    stacked: bool,
 }
 
 enum Message {
@@ -1355,7 +1358,7 @@ fn session_ui(
     .into_iter()
     .find_map(|(open, position)| open.then_some(position));
     let present = [services.sftp, services.vnc, services.ssh];
-    let mut minimized = [&mut columns.sftp, &mut columns.vnc, &mut columns.ssh];
+    let minimized = [&mut columns.sftp, &mut columns.vnc, &mut columns.ssh];
     // Panels added first sit outermost: left ones from the left edge in,
     // right ones from the right edge in.
     // With every column minimized, SSH keeps to the right.
@@ -1367,20 +1370,36 @@ fn session_ui(
         // The screen is not drawn, so it cannot release the grab itself.
         grab.set_active(false);
     }
+    let layout =
+        session_layout::Columns { present, minimized: [*minimized[0], *minimized[1], *minimized[2]] };
+    let width = ui.available_width();
+    let stacked = layout.stacked(width, columns.stacked);
+    columns.stacked = stacked;
+    let widths = layout.widths(width, [style::COLUMN_SIDE, 0.0, style::COLUMN_TERMINAL]);
     for (side_left, positions) in [(true, left), (false, right)] {
         for position in positions {
             let title = COLUMN_TITLES[position];
             let is_minimized = *minimized[position];
-            let id = egui::Id::unique(("column", tab, title, is_minimized));
-            let panel = if side_left { egui::Panel::left(id) } else { egui::Panel::right(id) };
+            let id = egui::Id::unique(("column", tab, title, is_minimized, stacked));
+            let panel = match (side_left, stacked) {
+                (true, false) => egui::Panel::left(id),
+                (false, false) => egui::Panel::right(id),
+                (true, true) => egui::Panel::top(id),
+                (false, true) => egui::Panel::bottom(id),
+            };
             let panel = if is_minimized {
                 panel.exact_size(style::COLUMN_MINIMIZED).resizable(false)
+            } else if stacked {
+                panel
+                    .resizable(true)
+                    .default_size(session_layout::ROW_DEFAULT[position])
+                    .size_range(session_layout::ROW_MIN..=session_layout::ROW_MAX)
             } else {
-                panel.resizable(true).default_size(if position == 2 {
-                    style::COLUMN_TERMINAL
-                } else {
-                    style::COLUMN_SIDE
-                })
+                // Each side column may take what the others leave above
+                // their minimums.
+                let spare = (width - layout.need()).max(0.0);
+                let min = session_layout::COLUMN_MIN[position];
+                panel.resizable(true).default_size(widths[position]).size_range(min..=min + spare)
             };
             panel.show(ui, |ui| {
                 if is_minimized {
