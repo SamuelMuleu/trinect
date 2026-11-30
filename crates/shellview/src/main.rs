@@ -169,6 +169,9 @@ struct Tab {
     /// The catalog connection it came from, to reopen it; `None` for a
     /// quick connection.
     connection: Option<String>,
+    /// The quick connection form a failed tab keeps for "Try again"; the
+    /// dialog closes when the connection fails.
+    form: Option<ConnectForm>,
     state: TabState,
 }
 
@@ -231,7 +234,7 @@ struct ShellView {
     /// Open while the quick connection dialog is shown.
     quick: Option<ConnectForm>,
     /// The tab the quick connection dialog waits on; the dialog stays open
-    /// until it connects, to try again after a failure.
+    /// until the tab connects or fails.
     quick_tab: Option<TabId>,
     confirm_delete: Option<Vec<String>>,
     undo: UndoStack,
@@ -449,11 +452,16 @@ impl ShellView {
         target: PendingTarget,
     ) -> TabId {
         let spawn = self.connect_task(ctx, target);
-        self.sessions.open_with(|tab| Tab { name, connection, state: TabState::Connecting(spawn(tab)) })
+        self.sessions.open_with(|tab| Tab {
+            name,
+            connection,
+            form: None,
+            state: TabState::Connecting(spawn(tab)),
+        })
     }
 
     /// Opens the session again in the failed tab: the catalog connection as
-    /// saved now, or the quick connection form if it is still open.
+    /// saved now, or the quick connection form the tab kept.
     fn retry_tab(&mut self, ctx: &egui::Context, id: TabId) {
         let Some(tab) = self.sessions.get_mut(id) else { return };
         let target = match &tab.connection.clone() {
@@ -461,10 +469,9 @@ impl ShellView {
                 Some(connection) => PendingTarget::FromVault(Box::new(connection.clone())),
                 None => return,
             },
-            None => match self.quick.as_ref().map(ConnectForm::target) {
+            None => match tab.form.as_ref().map(ConnectForm::target) {
                 Some(Ok(mut target)) => {
                     target.apply(&self.prefs);
-                    self.quick_tab = Some(id);
                     PendingTarget::Ready(Box::new(target))
                 }
                 Some(Err(message)) => return self.notices.error(message, Instant::now()),
@@ -569,8 +576,13 @@ impl ShellView {
                 Message::HostKey(question, reply) => self.host_key_questions.push_back((question, reply)),
                 Message::Failed(id, reason) => {
                     if self.quick_tab == Some(id) {
-                        // The dialog stays open to try again.
+                        // The failure screen replaces the dialog; the tab
+                        // keeps the form to try again.
                         self.quick_tab = None;
+                        let form = self.quick.take();
+                        if let Some(tab) = self.sessions.get_mut(id) {
+                            tab.form = form;
+                        }
                     }
                     self.fail(id, failure::Stage::Open, reason);
                 }
@@ -1831,5 +1843,34 @@ async fn open_vnc(
     match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
         Ok(result) => result.map_err(|error| format!("{described}: {error}")),
         Err(_) => Err(t!("app-connect-timeout", address = described)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog_list::QuickTarget;
+
+    #[test]
+    fn failed_quick_connection_closes_the_dialog_and_keeps_the_form() {
+        let runtime = Runtime::new().unwrap();
+        let task = runtime.spawn(async {});
+        let mut app = ShellView::new(runtime, None);
+        let target = QuickTarget { user: "pdv".into(), host: "127.0.0.1".into(), port: Some(2222) };
+        app.quick = Some(ConnectForm::quick(&target));
+        let tab = app.sessions.open_with(|_| Tab {
+            name: "127.0.0.1".into(),
+            connection: None,
+            form: None,
+            state: TabState::Connecting(task),
+        });
+        app.quick_tab = Some(tab);
+        app.tx.send(Message::Failed(tab, "connection refused".into())).unwrap();
+        app.handle_messages(&egui::Context::default());
+        assert!(app.quick.is_none());
+        assert!(app.quick_tab.is_none());
+        let tab = app.sessions.get_mut(tab).unwrap();
+        assert!(matches!(tab.state, TabState::Failed(_)));
+        assert_eq!(tab.form.as_ref().unwrap().target().unwrap().name, "127.0.0.1");
     }
 }
