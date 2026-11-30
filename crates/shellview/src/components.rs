@@ -57,6 +57,17 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, hint: impl Into<String>) -> Response
     response.on_hover_text(hint)
 }
 
+/// Square primary button with an icon alone, for the main action of a bar
+/// too narrow for its label; `hint` names it for the pointer and the screen reader.
+pub fn primary_icon_button(ui: &mut Ui, icon: Icon, hint: impl Into<String>) -> Response {
+    let hint = hint.into();
+    let button =
+        Button { kind: Kind::Primary, text: None, icon: Some(icon), on: false, small: false, height: None };
+    let response = ui.add(button);
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), &hint));
+    response.on_hover_text(hint)
+}
+
 impl Button {
     /// Draws `icon` before the text.
     pub fn icon(mut self, icon: Icon) -> Self {

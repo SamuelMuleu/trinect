@@ -444,7 +444,7 @@ impl CatalogView {
             }
             ui.add_space(style::SPACE_2);
             let new = if compact {
-                components::icon_button(ui, Icon::Plus, new_label.clone())
+                components::primary_icon_button(ui, Icon::Plus, new_label.clone())
             } else {
                 ui.add(components::primary(new_label.clone()).icon(Icon::Plus))
                     .on_hover_text(t!("catalog-new-hint"))
