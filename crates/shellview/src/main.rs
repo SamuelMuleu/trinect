@@ -1989,20 +1989,22 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                     }
                     click.settings = components::icon_button(ui, Icon::Sliders, t!("app-settings")).clicked();
                     if let Some((services, columns)) = &mut columns {
-                        ui.spacing_mut().item_spacing.x = 0.0;
                         let present = [services.sftp, services.vnc, services.ssh];
                         let shown = [&mut columns.sftp, &mut columns.vnc, &mut columns.ssh];
-                        for (position, minimized) in shown.into_iter().enumerate().rev() {
-                            let title = COLUMN_TITLES[position];
-                            let button =
-                                components::button(title).small().on(present[position] && !*minimized);
-                            let response = ui
-                                .add_enabled(present[position], button)
-                                .on_hover_text(t!("session-column-hint", column = title))
-                                .on_disabled_hover_text(t!("session-column-missing", column = title));
-                            if response.clicked() {
-                                *minimized = !*minimized;
-                            }
+                        let items: Vec<_> = COLUMN_TITLES
+                            .iter()
+                            .enumerate()
+                            .map(|(position, &title)| {
+                                let hint = if present[position] {
+                                    t!("session-column-hint", column = title)
+                                } else {
+                                    t!("session-column-missing", column = title)
+                                };
+                                (title, present[position], present[position] && !*shown[position], hint)
+                            })
+                            .collect();
+                        if let Some(position) = components::column_switch(ui, &items) {
+                            *shown[position] = !*shown[position];
                         }
                     }
                 });

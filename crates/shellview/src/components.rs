@@ -289,6 +289,80 @@ pub fn segmented(ui: &mut Ui, options: &[(Icon, String)], chosen: usize, hint: &
     clicked
 }
 
+/// The session's column switch, `.colsw` in the mockup: one frame of
+/// `border_strong` around toggles that are on or off on their own, each
+/// `(label, present, on, hint)`. One that is not present is struck out and
+/// cannot be clicked. Returns the index clicked.
+pub fn column_switch(ui: &mut Ui, items: &[(&str, bool, bool, String)]) -> Option<usize> {
+    let theme = theme::current(ui.ctx());
+    let c = |hex: theme::Hex| hex.color32();
+    let galleys: Vec<_> = items
+        .iter()
+        .map(|(label, _, on, _)| {
+            let font = if *on {
+                style::strong(style::TEXT_CAPTION)
+            } else {
+                FontId::new(style::TEXT_CAPTION, style::medium())
+            };
+            WidgetText::from(*label).into_galley(ui, Some(TextWrapMode::Extend), f32::INFINITY, font)
+        })
+        .collect();
+    let widths: Vec<f32> =
+        galleys.iter().map(|galley| galley.size().x + 2.0 * style::BUTTON_PADDING).collect();
+    let (outline, _) =
+        ui.allocate_exact_size(vec2(widths.iter().sum(), style::CONTROL_HEIGHT), Sense::hover());
+    let border = Stroke::new(style::STROKE_THIN, c(theme.border_strong));
+    let mut clicked = None;
+    let mut left = outline.left();
+    for (index, ((label, present, on, hint), galley)) in items.iter().zip(galleys).enumerate() {
+        let rect = Rect::from_x_y_ranges(left..=left + widths[index], outline.y_range());
+        left = rect.right();
+        let response = ui.interact(rect, ui.make_persistent_id(("column-switch", index)), Sense::click());
+        let response = if *present { response } else { response.on_disabled_hover_text(hint) };
+        response.widget_info(|| WidgetInfo::selected(Role::Button, *present, *on, *label));
+        let response = response.on_hover_text(hint);
+        let first = index == 0;
+        let last = index + 1 == items.len();
+        let outer = style::RADIUS_M;
+        let radius = CornerRadius {
+            nw: if first { outer } else { 0 },
+            sw: if first { outer } else { 0 },
+            ne: if last { outer } else { 0 },
+            se: if last { outer } else { 0 },
+        };
+        let painter = ui.painter();
+        let hovered = *present && response.hovered();
+        if *on || hovered {
+            painter.rect_filled(rect, radius, c(if *on { theme.selection } else { theme.hover }));
+        }
+        if *on {
+            let line = Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 2.0), rect.right_bottom());
+            painter.rect_filled(line, CornerRadius::ZERO, c(theme.accent));
+        }
+        let text = c(match (*present, *on || hovered) {
+            (false, _) => theme.text_weak,
+            (true, true) => theme.text_strong,
+            (true, false) => theme.text,
+        });
+        let at = rect.center() - galley.size() / 2.0;
+        let width = galley.size().x;
+        painter.galley(at, galley, text);
+        if !*present {
+            let y = rect.center().y;
+            painter.hline(at.x..=at.x + width, y, Stroke::new(style::STROKE_THIN, text));
+        }
+        if !first {
+            painter.vline(rect.left() + style::STROKE_THIN / 2.0, rect.y_range(), border);
+        }
+        focus_ring(ui, &response, -style::STROKE_FOCUS);
+        if *present && response.clicked() {
+            clicked = Some(index);
+        }
+    }
+    ui.painter().rect_stroke(outline, CornerRadius::same(style::RADIUS_M), border, StrokeKind::Inside);
+    clicked
+}
+
 /// One line text field with the outline of 5.6: `border_strong` at rest,
 /// `accent` while editing, `danger` when `error` is set, dashed when
 /// disabled. The error message goes under the field.
