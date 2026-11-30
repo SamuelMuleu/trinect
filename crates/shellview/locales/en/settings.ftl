@@ -104,3 +104,19 @@ settings-shortcut-fixed = { $combo } is fixed: it types, moves through lists or 
 settings-shortcut-system = { $combo } is reserved by the system: it may never reach shellview.
 settings-shortcut-ctrl-alt = With the VNC screen captured, { $combo } goes to the remote machine, not to shellview.
 settings-shortcut-fixed-note = Arrows, Enter, Esc, Delete and Ctrl+1 to 9 are fixed.
+settings-theme-text-weak = Weak text
+settings-theme-panel = Panel
+settings-theme-contrast = Contrast
+settings-theme-contrast-ok = Every pair is above its minimum.
+settings-theme-contrast-fail = { $pair }: { $ratio } (minimum { $minimum })
+settings-theme-export = Export TOML
+settings-theme-exported = Theme saved to { $path }.
+settings-theme-no-home = No home folder to save the theme in.
+settings-theme-import = Import theme
+settings-theme-import-hint = ~/theme.shellview-theme.toml
+settings-theme-import-button = Import
+settings-theme-imported = Theme { $name } imported and applied.
+settings-theme-import-contrast = Theme refused: { $count ->
+    [one] one pair falls
+   *[other] { $count } pairs fall
+} below the minimum contrast ({ $pairs }).

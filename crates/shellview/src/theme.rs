@@ -422,8 +422,7 @@ pub fn current(ctx: &egui::Context) -> std::sync::Arc<AppTheme> {
 }
 
 /// WCAG contrast ratio between two colors, from 1 to 21.
-#[cfg(test)]
-fn contrast(a: Hex, b: Hex) -> f32 {
+pub fn contrast(a: Hex, b: Hex) -> f32 {
     fn luminance(hex: Hex) -> f32 {
         let channel = |value: u8| {
             let value = f32::from(value) / 255.0;
@@ -438,7 +437,6 @@ fn contrast(a: Hex, b: Hex) -> f32 {
 
 /// Pairs the interface draws, with the minimum each must reach: 4.5 for
 /// text and 3 for outlines and icons, 7 and 4.5 in the high contrast theme.
-#[cfg(test)]
 fn contrast_pairs(theme: &AppTheme) -> Vec<(&'static str, Hex, Hex, f32)> {
     let (text, line) = if theme.is_high_contrast() { (7.0, 4.5) } else { (4.5, 3.0) };
     vec![
@@ -468,6 +466,61 @@ fn contrast_pairs(theme: &AppTheme) -> Vec<(&'static str, Hex, Hex, f32)> {
         ("border_strong/background", theme.border_strong, theme.background, line),
         ("border_strong/surface", theme.border_strong, theme.surface, line),
     ]
+}
+
+/// A pair of colors below its minimum contrast.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Failure {
+    pub pair: &'static str,
+    pub ratio: f32,
+    pub minimum: f32,
+}
+
+impl AppTheme {
+    /// The pairs the interface draws that fall below their minimum.
+    pub fn contrast_failures(&self) -> Vec<Failure> {
+        contrast_pairs(self)
+            .into_iter()
+            .map(|(pair, a, b, minimum)| Failure { pair, ratio: contrast(a, b), minimum })
+            .filter(|failure| failure.ratio < failure.minimum - 0.005)
+            .collect()
+    }
+
+    /// The theme as a file of its own, to share or keep.
+    pub fn to_toml(&self) -> String {
+        format!("# shellview theme\n{}", toml::to_string_pretty(self).expect("themes always serialize"))
+    }
+
+    /// Reads a theme file; one below the minimum contrast is refused with
+    /// the pairs that fail.
+    pub fn from_toml(text: &str) -> Result<Self, ImportError> {
+        let theme: Self =
+            toml::from_str(text).map_err(|error| ImportError::Invalid(error.message().into()))?;
+        let failures = theme.contrast_failures();
+        if failures.is_empty() { Ok(theme) } else { Err(ImportError::Contrast(failures)) }
+    }
+
+    /// File name offered on export: the name in lowercase letters and
+    /// digits.
+    pub fn file_name(&self) -> String {
+        let slug: String = self
+            .name
+            .to_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect::<String>()
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        format!("{}.shellview-theme.toml", if slug.is_empty() { "theme" } else { &slug })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ImportError {
+    Invalid(String),
+    Contrast(Vec<Failure>),
 }
 
 /// Colors of the terminal; programs may still change them by OSC 4, 10
@@ -621,6 +674,27 @@ mod tests {
             let ratio = contrast(*color, light.background);
             assert!(ratio >= 4.5, "color {index}: {ratio:.2}");
         }
+    }
+
+    #[test]
+    fn a_custom_theme_goes_to_toml_and_back() {
+        let builtin = AppTheme::builtin();
+        let theme = AppTheme { name: "Areia do PDV".into(), ..builtin[0].clone() };
+        let text = theme.to_toml();
+        assert!(text.starts_with("# shellview theme"), "{text}");
+        assert_eq!(AppTheme::from_toml(&text), Ok(theme.clone()));
+        assert_eq!(theme.file_name(), "areia-do-pdv.shellview-theme.toml");
+    }
+
+    #[test]
+    fn a_theme_below_the_minimum_contrast_is_refused() {
+        let mut theme = AppTheme { name: "Apagado".into(), ..AppTheme::builtin()[0].clone() };
+        theme.text = theme.background;
+        let Err(ImportError::Contrast(failures)) = AppTheme::from_toml(&theme.to_toml()) else {
+            panic!("a text the color of the background passes");
+        };
+        assert!(failures.iter().any(|failure| failure.pair == "text/background" && failure.ratio < 1.01));
+        assert!(matches!(AppTheme::from_toml("name = 3"), Err(ImportError::Invalid(_))));
     }
 
     #[test]

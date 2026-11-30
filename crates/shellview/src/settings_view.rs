@@ -31,6 +31,10 @@ pub struct SettingsView {
     recording: Option<Action>,
     /// What the last recorded combination ran into, under its row.
     shortcut_check: Option<(Action, KeyboardShortcut, Check)>,
+    /// Path typed to import a theme file.
+    theme_import: String,
+    /// Result of the last theme export or import: `true` when it worked.
+    theme_message: Option<(bool, String)>,
 }
 
 impl SettingsView {
@@ -46,6 +50,8 @@ impl SettingsView {
             terminal_theme_name: Default::default(),
             recording: None,
             shortcut_check: None,
+            theme_import: String::new(),
+            theme_message: None,
         }
     }
 
@@ -351,6 +357,35 @@ impl SettingsView {
                 color_row(ui, &t!("settings-theme-surface"), &mut edited.surface);
                 color_row(ui, &t!("settings-theme-text"), &mut edited.text);
                 color_row(ui, &t!("settings-theme-accent"), &mut edited.accent);
+                color_row(ui, &t!("settings-theme-text-weak"), &mut edited.text_weak);
+                color_row(ui, &t!("settings-theme-panel"), &mut edited.panel);
+                ui.label(t!("settings-theme-contrast"));
+                contrast_ui(ui, &edited.contrast_failures());
+                ui.end_row();
+                ui.label("");
+                if ui.add(components::button(t!("settings-theme-export"))).clicked() {
+                    self.theme_message = Some(export_theme(edited));
+                }
+                ui.end_row();
+            }
+            ui.label(t!("settings-theme-import"));
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.theme_import)
+                        .hint_text(t!("settings-theme-import-hint"))
+                        .desired_width(style::COMBO_WIDTH * 1.5),
+                );
+                if ui.add(components::button(t!("settings-theme-import-button"))).clicked() {
+                    self.theme_message = Some(import_theme(prefs, &self.theme_import));
+                }
+            });
+            ui.end_row();
+            if let Some((ok, message)) = &self.theme_message {
+                ui.label("");
+                let theme = theme::current(ui.ctx());
+                let color = if *ok { theme.ok } else { theme.danger };
+                ui.label(egui::RichText::new(message).color(color.color32()));
+                ui.end_row();
             }
             ui.label(t!("settings-terminal-theme"));
             self.terminal_theme_picker(ui, prefs);
@@ -619,6 +654,76 @@ fn thumbnails_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
         ));
         ui.end_row();
     });
+}
+
+/// Live contrast of the edited theme: the pairs below the minimum, or how
+/// many pass.
+fn contrast_ui(ui: &mut egui::Ui, failures: &[theme::Failure]) {
+    let current = theme::current(ui.ctx());
+    ui.vertical(|ui| {
+        if failures.is_empty() {
+            ui.label(egui::RichText::new(t!("settings-theme-contrast-ok")).color(current.ok.color32()));
+        }
+        for failure in failures {
+            ui.label(
+                egui::RichText::new(t!(
+                    "settings-theme-contrast-fail",
+                    pair = failure.pair,
+                    ratio = format!("{:.2}", failure.ratio),
+                    minimum = format!("{}", failure.minimum)
+                ))
+                .color(current.danger.color32()),
+            );
+        }
+    });
+}
+
+/// Writes the theme to the home folder, under `AppTheme::file_name`.
+fn export_theme(edited: &AppTheme) -> (bool, String) {
+    let Some(home) = std::env::home_dir() else {
+        return (false, t!("settings-theme-no-home"));
+    };
+    let path = home.join(edited.file_name());
+    match crate::catalog::write_atomically(&path, &edited.to_toml()) {
+        Ok(()) => (true, t!("settings-theme-exported", path = path.display().to_string())),
+        Err(error) => (false, error),
+    }
+}
+
+/// Adds the theme in the file at `path` and picks it; a taken name gets a
+/// copy name.
+fn import_theme(prefs: &mut Preferences, path: &str) -> (bool, String) {
+    let path = path.trim();
+    let path = match path.strip_prefix("~/") {
+        Some(rest) => std::env::home_dir().map(|home| home.join(rest)).unwrap_or_else(|| PathBuf::from(path)),
+        None => PathBuf::from(path),
+    };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) => return (false, format!("{}: {error}", path.display())),
+    };
+    match AppTheme::from_toml(&text) {
+        Ok(mut imported) => {
+            let taken = theme_names(prefs);
+            if taken.contains(&imported.name) {
+                imported.name =
+                    theme::copy_name(&imported.name, &taken.iter().map(String::as_str).collect::<Vec<_>>());
+            }
+            let message = t!("settings-theme-imported", name = imported.name.clone());
+            prefs.theme = imported.name.clone();
+            prefs.app_themes.push(imported);
+            (true, message)
+        }
+        Err(theme::ImportError::Invalid(error)) => (false, format!("{}: {error}", path.display())),
+        Err(theme::ImportError::Contrast(failures)) => (
+            false,
+            t!(
+                "settings-theme-import-contrast",
+                count = failures.len(),
+                pairs = failures.iter().map(|failure| failure.pair).collect::<Vec<_>>().join(", ")
+            ),
+        ),
+    }
 }
 
 /// The first key press while recording, taken from the frame's events so
