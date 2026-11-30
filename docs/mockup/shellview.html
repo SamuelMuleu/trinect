@@ -168,6 +168,8 @@ kbd { font: 12px var(--mono); padding: 0 5px; border-radius: var(--r); border: 1
 .svc i { display: block; height: 100%; border: 1px solid var(--border-strong); }
 .svc i:nth-child(1) { width: 3px; } .svc i:nth-child(2) { width: 9px; } .svc i:nth-child(3) { width: 6px; }
 .svc i.on { background: var(--text); border-color: var(--text); }
+/* Em linha selecionada ou sob o cursor o fundo clareia: a barra vazada sobe para o tom fraco e mantém 3:1. */
+.sel .svc i:not(.on), .row:hover .svc i:not(.on) { border-color: var(--text-weak); }
 .svc-legend { display: grid; grid-template-columns: auto 1fr; gap: 6px var(--s3); align-items: center; font-size: 12px; color: var(--text); padding: var(--s1) var(--s2) var(--s2); white-space: normal; max-width: 320px; }
 .svc-legend .weak { grid-column: 1 / -1; }
 .swatch { width: 10px; height: 10px; border-radius: var(--r-sw); flex: none; display: inline-block; }
@@ -2338,7 +2340,7 @@ function renderSession() {
       <span class="sp"></span>
       <div class="colsw" role="group" aria-label="Colunas visíveis">${colBtn('sftp', 'SFTP')}${colBtn('vnc', 'VNC')}${colBtn('ssh', 'SSH')}</div>
       <button class="btn icon" data-new title="Opções desta sessão: layout, VNC, portas e informações" onclick="sessionOptions(event)">${icon('sliders')}</button>
-      ${OV_BTN.replace('btn ghost sm icon ov-btn', 'btn ghost icon ov-btn').replace('Mais ações desta coluna', 'Mais dados desta sessão')}
+      ${ovBtn('head', 'Mais dados desta sessão').replace('btn ghost sm icon ov-btn', 'btn ghost icon ov-btn')}
       ${ended ? `<button class="btn" data-new title="Fechar a aba (Ctrl+W). Nada está conectado." onclick="closeSession(${s.id})">${icon('x', 's')}Fechar a aba</button>`
         : `<button class="btn danger" title="Desconectar e fechar a aba (Ctrl+W)" onclick="closeSession(${s.id})">Desconectar</button>`}
     </div>
@@ -2388,7 +2390,7 @@ function colHead(title, k, tools = '') {
   const s = current(), on = s.maxCol === k;
   const maxTip = on ? 'Restaurar o layout anterior (duplo clique na barra)' : `Maximizar a coluna ${title} (duplo clique na barra${k === 'vnc' ? ', Ctrl+Shift+M' : ''})`;
   return `<div class="col-head" data-bar ondblclick="if(!event.target.closest('button,select,input,[role=tab]'))toggleMax('${k}')"><span class="t">${title}</span>${tools}
-    ${OV_BTN}<button class="btn ghost sm icon" aria-pressed="${on}" data-new title="${maxTip}" onclick="toggleMax('${k}')">${icon(on ? 'minimize' : 'maximize', 's')}</button><button class="btn ghost sm icon" title="Minimizar a coluna ${title}" onclick="toggleCol('${k}')">${icon('minus', 's')}</button></div>`;
+    ${ovBtn(k)}<button class="btn ghost sm icon" aria-pressed="${on}" data-new title="${maxTip}" onclick="toggleMax('${k}')">${icon(on ? 'minimize' : 'maximize', 's')}</button><button class="btn ghost sm icon" title="Minimizar a coluna ${title}" onclick="toggleCol('${k}')">${icon('minus', 's')}</button></div>`;
 }
 /* Maximizar minimiza as outras colunas; restaurar volta exatamente ao que havia antes. */
 function toggleMax(k) {
@@ -2414,7 +2416,8 @@ function resetLayout() {
 }
 
 /* Transbordo: esconde os itens de maior data-ov primeiro e mostra o botão "…". */
-const OV_BTN = `<button class="btn ghost sm icon ov-btn" hidden title="Mais ações desta coluna" onclick="ovMenu(event,this)">${icon('more', 's')}</button>`;
+/* Um "…" por barra, com onclick próprio: o foco volta ao "…" certo depois de a barra ser redesenhada. */
+const ovBtn = (k, tip = 'Mais ações desta coluna') => `<button class="btn ghost sm icon ov-btn" hidden title="${tip}" onclick="ovMenu(event,this,'${k}')">${icon('more', 's')}</button>`;
 function fitBars(root = document) { root.querySelectorAll('[data-bar]').forEach(fitBar); }
 /* Ordem quando falta largura: primeiro as secundárias vão para o "…"; depois as fixas ([data-compact]) ficam só com o ícone;
    por último as abas do terminal encolhem. As fixas nunca vão para o "…". */
@@ -2422,7 +2425,7 @@ function fitBar(bar) {
   const items = [...bar.querySelectorAll(':scope > [data-ov]')].sort((a, b) => b.dataset.ov - a.dataset.ov);
   const btn = bar.querySelector(':scope > .ov-btn');
   if (!btn) return;
-  const over = () => bar.scrollWidth > bar.clientWidth + 0.5;
+  const over = () => bar.scrollWidth > bar.clientWidth + 0.5, hadFocus = document.activeElement === btn;
   bar.classList.add('measuring');
   bar.classList.remove('compact');
   items.forEach(el => { el.hidden = false; });
@@ -2433,6 +2436,8 @@ function fitBar(bar) {
   }
   if (over() && bar.querySelector(':scope > [data-compact]')) bar.classList.add('compact');
   bar.classList.remove('measuring');
+  /* Esconder o "…" para medir tira o foco dele; devolve se ele continua à vista. */
+  if (hadFocus && !btn.hidden) btn.focus({ preventScroll: true });
 }
 let ovItems = [];
 function ovMenu(e, btn) {
