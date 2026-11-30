@@ -1,5 +1,6 @@
 //! App preferences, in their own TOML file next to the catalog.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use eframe::egui;
@@ -40,6 +41,9 @@ pub struct Preferences {
     /// The user's themes; the built-in ones are not saved.
     pub app_themes: Vec<AppTheme>,
     pub terminal_themes: Vec<TerminalTheme>,
+    /// Shortcuts changed from their defaults, by action id
+    /// (`shortcuts::Action::id`), as "Ctrl+Shift+K".
+    pub shortcuts: BTreeMap<String, String>,
 }
 
 pub const FONT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=32.0;
@@ -64,6 +68,7 @@ impl Default for Preferences {
             terminal_scrollback: 10_000,
             app_themes: Vec::new(),
             terminal_themes: Vec::new(),
+            shortcuts: BTreeMap::new(),
         }
     }
 }
@@ -291,6 +296,7 @@ mod tests {
                 name: "Meu".into(),
                 ..TerminalTheme::builtin()[1].clone()
             }],
+            shortcuts: BTreeMap::from([("search".into(), "Ctrl+Shift+K".into())]),
         };
         let text = toml::to_string_pretty(&prefs).unwrap();
         assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), prefs);

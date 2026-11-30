@@ -14,6 +14,7 @@ use crate::catalog_list::{self, Filter, QuickTarget, Sort, SortKey};
 use crate::components;
 use crate::i18n::t;
 use crate::icons::{self, Icon};
+use crate::shortcuts::{self, Action};
 use crate::snapshot::Gallery;
 use crate::style;
 use crate::theme::{self, AppTheme};
@@ -1438,7 +1439,8 @@ impl CatalogView {
             return None;
         }
         // Ctrl+N edits no text, so it works from any focused widget.
-        if ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::N)) {
+        let keys = shortcuts::current(ctx);
+        if ctx.input_mut(|input| keys.pressed(input, Action::New)) {
             return Some(CatalogAction::New);
         }
         if focused.is_some() && !in_search && ctx.egui_wants_keyboard_input() {
@@ -1447,9 +1449,8 @@ impl CatalogView {
         let shift = Modifiers::SHIFT;
         let (find, rail) = ctx.input_mut(|input| {
             (
-                input.consume_key(Modifiers::COMMAND, Key::F)
-                    || input.consume_key(Modifiers::COMMAND, Key::K),
-                input.consume_key(Modifiers::COMMAND, Key::B),
+                input.consume_key(Modifiers::COMMAND, Key::F) || keys.pressed(input, Action::Search),
+                keys.pressed(input, Action::Sidebar),
             )
         });
         if find && let Some(id) = search_id {
@@ -1580,10 +1581,10 @@ impl CatalogView {
         }
         let (all, rename, delete, undo, space) = ctx.input_mut(|input| {
             (
-                input.consume_key(Modifiers::COMMAND, Key::A),
-                input.consume_key(Modifiers::NONE, Key::F2),
+                keys.pressed(input, Action::SelectAll),
+                keys.pressed(input, Action::Edit),
                 input.consume_key(Modifiers::NONE, Key::Delete),
-                input.consume_key(Modifiers::COMMAND, Key::Z),
+                keys.pressed(input, Action::Undo),
                 input.consume_key(Modifiers::NONE, Key::Space),
             )
         });

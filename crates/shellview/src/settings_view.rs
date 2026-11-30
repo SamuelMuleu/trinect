@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use eframe::egui;
+use eframe::egui::{self, KeyboardShortcut};
 use shellview_ssh::known_hosts;
 
 use crate::components;
@@ -13,6 +13,7 @@ use crate::prefs::{
     FONT_SIZES, Language, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, ThumbnailQuality, ThumbnailRate,
     release_key_label,
 };
+use crate::shortcuts::{self, Action, Check, Shortcuts};
 use crate::style;
 use crate::theme::{self, AppTheme, Hex, TerminalTheme};
 
@@ -26,6 +27,10 @@ pub struct SettingsView {
     /// the text typed, applied once it is a free name.
     app_theme_name: (String, String),
     terminal_theme_name: (String, String),
+    /// The action whose next key press becomes its shortcut.
+    recording: Option<Action>,
+    /// What the last recorded combination ran into, under its row.
+    shortcut_check: Option<(Action, KeyboardShortcut, Check)>,
 }
 
 impl SettingsView {
@@ -39,6 +44,8 @@ impl SettingsView {
             error: None,
             app_theme_name: Default::default(),
             terminal_theme_name: Default::default(),
+            recording: None,
+            shortcut_check: None,
         }
     }
 
@@ -88,6 +95,7 @@ impl SettingsView {
     fn sections(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
         self.general_ui(ui, prefs);
         self.appearance_ui(ui, prefs);
+        self.keyboard_ui(ui, prefs);
         self.vnc_ui(ui, prefs);
         thumbnails_ui(ui, prefs);
         self.ssh_ui(ui, prefs);
@@ -122,6 +130,100 @@ impl SettingsView {
             );
             ui.end_row();
         });
+    }
+
+    fn keyboard_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
+        section(ui, &t!("settings-shortcuts"));
+        let current = Shortcuts::from_prefs(&prefs.shortcuts);
+        if let Some(action) = self.recording
+            && let Some(combo) = recorded(ui)
+        {
+            self.recording = None;
+            self.shortcut_check = combo.map(|combo| {
+                let check = shortcuts::check(&current, action, combo, prefs.release_key());
+                if matches!(check, Check::Free | Check::System | Check::CtrlAlt) {
+                    shortcuts::assign(&mut prefs.shortcuts, action, combo);
+                }
+                (action, combo, check)
+            });
+        }
+        let current = Shortcuts::from_prefs(&prefs.shortcuts);
+        egui::Grid::new("shortcuts").num_columns(3).spacing(style::GRID_SETTINGS).show(ui, |ui| {
+            for action in Action::ALL {
+                ui.horizontal(|ui| {
+                    ui.label(action.label());
+                    ui.weak(format!("· {}", action.group()));
+                });
+                let combo = current.get(action);
+                let text = if self.recording == Some(action) {
+                    t!("settings-shortcut-record")
+                } else {
+                    shortcuts::format(combo)
+                };
+                let button = ui.add(components::button(text).small().on(self.recording == Some(action)));
+                if button.clicked() {
+                    self.recording = Some(action);
+                    self.shortcut_check = None;
+                }
+                if prefs.shortcuts.contains_key(action.id())
+                    && ui
+                        .add(components::ghost(t!("settings-shortcut-default")).small())
+                        .on_hover_text(shortcuts::format(action.default_combo()))
+                        .clicked()
+                {
+                    prefs.shortcuts.remove(action.id());
+                    self.shortcut_check = None;
+                }
+                ui.end_row();
+                if let Some((checked, combo, check)) = self.shortcut_check.clone()
+                    && checked == action
+                {
+                    self.check_row(ui, prefs, action, combo, &check);
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui.add(components::button(t!("settings-shortcut-reset-all"))).clicked() {
+                prefs.shortcuts.clear();
+                self.shortcut_check = None;
+            }
+            ui.weak(t!("settings-shortcut-fixed-note"));
+        });
+    }
+
+    /// The message under a recorded shortcut, with the swap of a conflict.
+    fn check_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        prefs: &mut Preferences,
+        action: Action,
+        combo: KeyboardShortcut,
+        check: &Check,
+    ) {
+        let combo_text = shortcuts::format(combo);
+        let message = match check {
+            Check::Free => return,
+            Check::Conflict(other) => {
+                t!("settings-shortcut-conflict", combo = combo_text.clone(), action = other.label())
+            }
+            Check::ReleaseKey => t!("settings-shortcut-release", combo = combo_text.clone()),
+            Check::Fixed => t!("settings-shortcut-fixed", combo = combo_text.clone()),
+            Check::System => t!("settings-shortcut-system", combo = combo_text.clone()),
+            Check::CtrlAlt => t!("settings-shortcut-ctrl-alt", combo = combo_text.clone()),
+        };
+        ui.label(egui::RichText::new(message).color(theme::current(ui.ctx()).warn.color32()));
+        ui.horizontal(|ui| {
+            if let Check::Conflict(_) = check {
+                if ui.add(components::button(t!("settings-shortcut-swap")).small()).clicked() {
+                    shortcuts::assign(&mut prefs.shortcuts, action, combo);
+                    self.shortcut_check = None;
+                }
+                if ui.add(components::ghost(t!("app-cancel")).small()).clicked() {
+                    self.shortcut_check = None;
+                }
+            }
+        });
+        ui.end_row();
     }
 
     fn vnc_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
@@ -517,6 +619,19 @@ fn thumbnails_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
         ));
         ui.end_row();
     });
+}
+
+/// The first key press while recording, taken from the frame's events so
+/// nothing else answers it: `Some(None)` for Esc, which cancels. Tab still
+/// moves the focus out.
+fn recorded(ui: &egui::Ui) -> Option<Option<KeyboardShortcut>> {
+    ui.input_mut(|input| {
+        let position = input.events.iter().position(|event| {
+            matches!(event, egui::Event::Key { key, pressed: true, repeat: false, .. } if *key != egui::Key::Tab)
+        })?;
+        let egui::Event::Key { key, modifiers, .. } = input.events.remove(position) else { unreachable!() };
+        Some((key != egui::Key::Escape).then(|| KeyboardShortcut::new(modifiers, key)))
+    })
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {

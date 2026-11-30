@@ -18,6 +18,7 @@ mod prefs;
 mod session_layout;
 mod settings_view;
 mod sftp;
+mod shortcuts;
 mod snapshot;
 mod style;
 mod tabs;
@@ -222,7 +223,7 @@ enum NoticeAction {
 
 enum Screen {
     Catalog,
-    Settings(SettingsView),
+    Settings(Box<SettingsView>),
 }
 
 /// Import or export of the catalog, with the file path being typed.
@@ -888,7 +889,9 @@ impl ShellView {
             }
             CatalogAction::Import => self.file_dialog = Some(FileDialog::Import(default_export_path())),
             CatalogAction::Export => self.file_dialog = Some(FileDialog::Export(default_export_path())),
-            CatalogAction::Settings => self.screen = Screen::Settings(SettingsView::new(&self.prefs)),
+            CatalogAction::Settings => {
+                self.screen = Screen::Settings(Box::new(SettingsView::new(&self.prefs)))
+            }
         }
     }
 
@@ -1404,7 +1407,8 @@ impl ShellView {
         let keys_free = !ctx.egui_wants_keyboard_input()
             && self.session_settings.is_none()
             && !self.grab.as_ref().is_some_and(KeyboardGrab::is_active);
-        if keys_free && ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::B)) {
+        let keys = shortcuts::current(&ctx);
+        if keys_free && ctx.input_mut(|input| keys.pressed(input, shortcuts::Action::Sidebar)) {
             self.session_side = !self.session_side;
         }
         if self.session_side {
@@ -1601,6 +1605,7 @@ impl eframe::App for ShellView {
         self.handle_messages(&ctx);
         self.sync_language();
         self.sync_theme(&ctx);
+        shortcuts::set_current(&ctx, shortcuts::Shortcuts::from_prefs(&self.prefs.shortcuts));
         self.sync_terminal_font(&ctx);
         self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
         let numbers = self.tab_shortcuts(&ctx);
@@ -1805,7 +1810,8 @@ fn session_ui(
     // F6 walks SFTP, VNC and SSH; a captured screen sends it to the server.
     let open = |position: usize| present[position] && !*minimized[position];
     let mut focus_now = None;
-    if !grab.is_active() && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F6)) {
+    let keys = shortcuts::current(ui.ctx());
+    if !grab.is_active() && ui.input_mut(|input| keys.pressed(input, shortcuts::Action::Cycle)) {
         focus_now = (1..=3).map(|step| (columns.focus + step) % 3).find(|&position| open(position));
         if let Some(position) = focus_now {
             columns.focus = position;
