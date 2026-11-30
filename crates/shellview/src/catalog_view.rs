@@ -120,6 +120,8 @@ pub struct CatalogView {
     /// Text of the new group being typed, with its parent.
     new_folder: Option<(String, String)>,
     collapsed: BTreeSet<String>,
+    /// Groups closed in the sidebar tree, which hides their subgroups.
+    tree_closed: BTreeSet<String>,
     scroll_to_cursor: bool,
     last_query: String,
 }
@@ -131,6 +133,12 @@ const SECTION_HEIGHT: f32 = 32.0;
 /// Size of the "GROUPS" title over the groups.
 const SECTION_TITLE: f32 = 11.0;
 const SWATCH: f32 = 10.0;
+/// Each tree level steps in by this, as `.folder-row` of the mockup.
+const TREE_STEP: f32 = 16.0;
+/// Room of the open and close arrow before a group's color square.
+const CHEVRON_SLOT: f32 = 20.0;
+/// Space between the parts of a tree row, the `gap` of `.folder-row`.
+const TREE_GAP: f32 = 6.0;
 /// Space between a column's edge and its text.
 const CELL_PADDING: f32 = 4.0;
 
@@ -509,14 +517,23 @@ impl CatalogView {
             .max_height(ui.available_height() - 40.0)
             .show(ui, |ui| {
                 for folder in &catalog.folders {
+                    let hidden = self.tree_closed.iter().any(|closed| {
+                        folder
+                            .strip_prefix(closed.as_str())
+                            .is_some_and(|rest| rest.starts_with(FOLDER_SEPARATOR))
+                    });
+                    if hidden {
+                        continue;
+                    }
                     self.group_row_ui(ui, catalog, &theme, folder, color_of, action);
                 }
                 let loose = count(Filter::Ungrouped);
                 if loose > 0 {
                     let label = t!("catalog-ungrouped");
                     let current = self.filter == Filter::Ungrouped;
-                    let response = side_row(ui, &theme, Lead::NoGroup, &label, Some(loose), current, 0.0)
-                        .on_hover_text(t!("catalog-ungrouped-hint"));
+                    let response =
+                        side_row(ui, &theme, Lead::NoGroup, &label, Some(loose), current, tree_indent(0.0))
+                            .on_hover_text(t!("catalog-ungrouped-hint"));
                     if response.clicked() {
                         self.filter = Filter::Ungrouped;
                     }
@@ -556,7 +573,7 @@ impl CatalogView {
             let path = path.clone();
             let mut finished = None;
             ui.horizontal(|ui| {
-                ui.add_space(style::TREE_INDENT * depth);
+                ui.add_space(TREE_STEP * depth + CHEVRON_SLOT);
                 let Some((_, text)) = &mut self.renaming else { return };
                 let field = components::field(ui, egui::TextEdit::singleline(text), None);
                 if ui.input(|input| input.key_pressed(Key::Escape)) {
@@ -591,9 +608,28 @@ impl CatalogView {
             name,
             Some(count),
             current,
-            style::TREE_INDENT * depth,
+            tree_indent(depth),
         );
-        if response.clicked() {
+        let prefix = format!("{folder}{FOLDER_SEPARATOR}");
+        let has_children = catalog.folders.iter().any(|other| other.starts_with(&prefix));
+        let closed = self.tree_closed.contains(folder);
+        let slot = Rect::from_min_size(
+            response.rect.left_top() + vec2(TREE_STEP * depth, 0.0),
+            vec2(CHEVRON_SLOT, response.rect.height()),
+        );
+        if has_children {
+            let chevron = Rect::from_center_size(slot.center(), vec2(12.0, 12.0));
+            let icon = if closed { Icon::Right } else { Icon::Down };
+            icons::paint(ui.painter(), chevron, icon, theme.text_weak.color32());
+        }
+        let on_chevron = response.interact_pointer_pos().is_some_and(|pos| slot.contains(pos));
+        if response.clicked() && has_children && on_chevron {
+            if closed {
+                self.tree_closed.remove(folder);
+            } else {
+                self.tree_closed.insert(folder.to_string());
+            }
+        } else if response.clicked() {
             self.filter = Filter::Group(folder.to_string());
         }
         response.dnd_set_drag_payload(Payload::Group(folder.to_string()));
@@ -1714,6 +1750,12 @@ enum Lead {
     NoGroup,
 }
 
+/// The `side_row` indent that puts a group's color square after the arrow
+/// slot of its tree level, `depth` levels in.
+fn tree_indent(depth: f32) -> f32 {
+    TREE_STEP * depth + CHEVRON_SLOT + TREE_GAP + SWATCH / 2.0 - style::SPACE_2 - style::ICON_SIZE / 2.0
+}
+
 /// A sidebar row: icon or color square, name and count, `indent` from the
 /// left. An empty `text` draws only the lead, centered, for the rail.
 fn side_row(
@@ -1751,6 +1793,10 @@ fn side_row(
         rect.left() + style::SPACE_2 + indent + style::ICON_SIZE / 2.0
     };
     let color = if current { theme.text_strong } else { theme.text };
+    let text_x = match lead {
+        Lead::Icon(_) => lead_x + style::ICON_SIZE / 2.0 + style::SPACE_2,
+        Lead::Swatch(_) | Lead::NoGroup => lead_x + SWATCH / 2.0 + TREE_GAP,
+    };
     match lead {
         Lead::Icon(icon) => {
             let area = Rect::from_center_size(Pos2::new(lead_x, y), vec2(style::ICON_SIZE, style::ICON_SIZE));
@@ -1771,13 +1817,7 @@ fn side_row(
         let count_width = 32.0;
         let clip = painter
             .with_clip_rect(Rect::from_x_y_ranges(rect.left()..=rect.right() - count_width, rect.y_range()));
-        clip.text(
-            Pos2::new(lead_x + style::ICON_SIZE / 2.0 + style::SPACE_2, y),
-            Align2::LEFT_CENTER,
-            text,
-            font,
-            color.color32(),
-        );
+        clip.text(Pos2::new(text_x, y), Align2::LEFT_CENTER, text, font, color.color32());
         if let Some(count) = count {
             painter.text(
                 Pos2::new(rect.right() - style::SPACE_2, y),
