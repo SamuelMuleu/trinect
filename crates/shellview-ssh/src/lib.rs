@@ -50,7 +50,7 @@ pub enum Error {
         "a chave do host {host} mudou: oferecida {offered}, registrada {}; conexão recusada",
         recorded.join(", ")
     )]
-    HostKeyChanged { host: String, offered: String, recorded: Vec<String> },
+    HostKeyChanged { host: String, algorithm: String, offered: String, recorded: Vec<String> },
     #[error("chave do host {0} recusada")]
     HostKeyRejected(String),
     #[error("certificado de host não suportado")]
@@ -143,6 +143,7 @@ impl client::Handler for ClientHandler {
             HostKeyStatus::Known => Ok(true),
             HostKeyStatus::Changed { recorded } => Err(Error::HostKeyChanged {
                 host: self.host.clone(),
+                algorithm: key.algorithm().to_string(),
                 offered: known_hosts::fingerprint(key),
                 recorded,
             }),
