@@ -4345,10 +4345,10 @@ function updateStatus() {
   if (s) {
     const [, word] = sessionState(s), vnc = s.conn.services.vnc && !s.min.vnc && s.state === 'connected' && !s.lost;
     left.textContent = `${s.conn.name}: ${word.toLowerCase()}`;
-    hints = [vnc ? `${prefs.releaseKey} libera o teclado` : '', 'F1 atalhos', 'F6 troca de coluna', 'Ctrl+B lateral'];
+    hints = [vnc ? `${prefs.releaseKey} libera o teclado` : '', '2Ctrl+B lateral', '1F6 troca de coluna', 'F1 atalhos'];
   } else if (ui.view === 'wall' && ui.wall) {
     left.textContent = `Mural: ${wallSummary()}`;
-    hints = ['Clique amplia', 'duplo clique abre a sessão', 'F1 atalhos'];
+    hints = ['Clique amplia', '1duplo clique abre a sessão', 'F1 atalhos'];
   } else {
     const sel = ui.picked.size === 1 && connections.find(x => x.id === ui.selected), n = ui.sessions.length;
     const shown = visibleConnections().length, q = ui.query.trim();
@@ -4356,15 +4356,15 @@ function updateStatus() {
     left.textContent = ui.picked.size > 1 ? `${ui.picked.size} selecionadas` : sel ? `${sel.name} · ${userHost(sel)} · último acesso ${ago(sel.last)}`
       : found || `${connections.length} conexões · ${n ? `${n} ${n === 1 ? 'sessão aberta' : 'sessões abertas'}` : 'nenhuma sessão aberta'}${ui.wall ? ` · mural com ${ui.wall.ids.length} telas` : ''}`;
     hints = ui.selected === QUICK ? ['Enter conecta sem salvar', 'Esc limpa a busca']
-      : ui.picked.size > 1 ? ['Esc limpa a seleção', 'F1 atalhos', 'Delete exclui']
+      : ui.picked.size > 1 ? ['Esc limpa a seleção', '1Delete exclui', 'F1 atalhos']
       : q ? [sel ? 'Enter abre' : '', 'Esc limpa a busca', 'F1 atalhos']
-      : [sel ? 'Enter abre' : '', 'F1 atalhos', sel ? 'F2 edita' : '', 'Ctrl+K busca ou conecta'];
+      : [sel ? 'Enter abre' : '', sel ? '1F2 edita' : '', '2Ctrl+K busca ou conecta', 'F1 atalhos'];
   }
-  /* Sem largura, as dicas saem da última para a primeira; o texto da esquerda ganha reticências e dica. */
-  hints = hints.filter(Boolean);
-  right.textContent = hints.join(' · ');
-  const bar = right.parentElement;
-  while (hints.length > 1 && bar.scrollWidth > bar.clientWidth) { hints.pop(); right.textContent = hints.join(' · '); }
+  /* Dica com dígito na frente sai primeiro quando falta largura (2 antes de 1); as outras ficam. A ordem na barra não muda. */
+  hints = hints.filter(Boolean).map(h => /^\d/.test(h) ? [h.slice(1), +h[0]] : [h, 9]);
+  const bar = right.parentElement, show = () => { right.textContent = hints.map(h => h[0]).join(' · '); };
+  show();
+  for (let p = 2; p >= 1; p--) while (bar.scrollWidth > bar.clientWidth && hints.some(h => h[1] === p)) { hints.splice(hints.findIndex(h => h[1] === p), 1); show(); }
   left.title = left.scrollWidth > left.clientWidth ? left.textContent : '';
 }
 function render() {
