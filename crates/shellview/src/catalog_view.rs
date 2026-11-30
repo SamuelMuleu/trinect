@@ -115,6 +115,8 @@ pub struct CatalogView {
 const ROW: f32 = 32.0;
 const RAIL: f32 = 44.0;
 const SWATCH: f32 = 10.0;
+/// Space between a column's edge and its text.
+const CELL_PADDING: f32 = 4.0;
 
 impl CatalogView {
     /// The group a new connection goes to.
@@ -914,7 +916,7 @@ impl CatalogView {
             let cell = Rect::from_min_size(Pos2::new(x, rect.top()), vec2(width, rect.height()));
             x += width;
             let clip = painter.with_clip_rect(cell.shrink2(vec2(0.0, 0.0)).intersect(rect));
-            let left = Pos2::new(cell.left() + 4.0, y);
+            let left = Pos2::new(cell.left() + CELL_PADDING, y);
             match column {
                 Column::Pick => {
                     pick_cell = cell;
@@ -943,18 +945,18 @@ impl CatalogView {
                     {
                         continue;
                     }
-                    clip.text(
-                        left,
-                        Align2::LEFT_CENTER,
+                    cell_text(
+                        &clip,
+                        cell,
                         &connection.name,
                         style::strong(style::TEXT_BODY),
                         theme.text_strong.color32(),
                     );
                 }
                 Column::Host => {
-                    clip.text(
-                        left,
-                        Align2::LEFT_CENTER,
+                    cell_text(
+                        &clip,
+                        cell,
                         &connection.host,
                         style::monospace(style::TEXT_CAPTION),
                         text_color,
@@ -966,21 +968,15 @@ impl CatalogView {
                     } else {
                         connection.folder.replace(FOLDER_SEPARATOR, " / ")
                     };
-                    clip.text(
-                        left,
-                        Align2::LEFT_CENTER,
-                        label,
-                        style::proportional(style::TEXT_CAPTION),
-                        text_color,
-                    );
+                    cell_text(&clip, cell, label, style::proportional(style::TEXT_CAPTION), text_color);
                 }
                 Column::State => state_cell(&clip, theme, left, state),
                 Column::Tags => {
                     let tags =
                         connection.tags.iter().map(|tag| format!("#{tag}")).collect::<Vec<_>>().join(" ");
-                    clip.text(
-                        left,
-                        Align2::LEFT_CENTER,
+                    cell_text(
+                        &clip,
+                        cell,
                         tags,
                         style::proportional(style::TEXT_CAPTION),
                         theme.accent.color32(),
@@ -988,9 +984,9 @@ impl CatalogView {
                 }
                 Column::Services => services_cell(&clip, theme, left, connection),
                 Column::LastUsed => {
-                    clip.text(
-                        left,
-                        Align2::LEFT_CENTER,
+                    cell_text(
+                        &clip,
+                        cell,
                         last_used(connection.last_used),
                         style::proportional(style::TEXT_CAPTION),
                         weak,
@@ -1410,6 +1406,31 @@ fn checkbox(ui: &egui::Ui, theme: &AppTheme, cell: Rect, on: bool, shown: bool) 
     }
 }
 
+/// Paints one line of a column, cut with an ellipsis where the cell ends.
+fn cell_text(
+    painter: &egui::Painter,
+    cell: Rect,
+    text: impl Into<String>,
+    font: egui::FontId,
+    color: Color32,
+) {
+    let galley = elided(painter, text.into(), font, color, cell.width() - 2.0 * CELL_PADDING);
+    let top = cell.center().y - galley.size().y / 2.0;
+    painter.galley(Pos2::new(cell.left() + CELL_PADDING, top), galley, color);
+}
+
+fn elided(
+    painter: &egui::Painter,
+    text: String,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text, font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+    painter.layout_job(job)
+}
+
 fn state_cell(painter: &egui::Painter, theme: &AppTheme, left: Pos2, state: RowState) {
     let (color, text) = match state {
         RowState::Closed => {
@@ -1564,4 +1585,31 @@ fn side_row(
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, &label));
     components::focus_ring(ui, &response, -style::STROKE_FOCUS);
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cut_text_ends_in_an_ellipsis() {
+        let ctx = egui::Context::default();
+        let mut texts = Vec::new();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let font = style::proportional(style::TEXT_CAPTION);
+            for width in [40.0, 1000.0] {
+                let galley = elided(
+                    ui.painter(),
+                    "caixa-301.loja-12.interno".into(),
+                    font.clone(),
+                    Color32::WHITE,
+                    width,
+                );
+                let last = galley.rows.last().and_then(|row| row.glyphs.last()).map(|glyph| glyph.chr);
+                texts.push((galley.elided, last, galley.size().x <= width));
+            }
+        });
+        output.textures_delta.clear();
+        assert_eq!(texts, [(true, Some('…'), true), (false, Some('o'), true)]);
+    }
 }
