@@ -20,7 +20,7 @@ use alacritty_terminal::vte::ansi::Processor;
 use eframe::egui;
 use shellview_ssh::{Link, PtySize};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, WeakUnboundedSender, unbounded_channel};
 
 use self::log::SessionLog;
 pub use self::view::Action;
@@ -72,15 +72,26 @@ enum Command {
 /// Answers the emulator's queries through the channel and keeps the window
 /// title a program sets.
 struct Proxy {
-    commands: UnboundedSender<Command>,
+    /// Weak because the proxy lives in the `Term` that the shell task
+    /// holds: a strong sender would keep the task waiting for commands, and
+    /// with it the SSH connection, after the tab is closed.
+    commands: WeakUnboundedSender<Command>,
     title: Arc<Mutex<Option<String>>>,
+}
+
+impl Proxy {
+    fn write(&self, bytes: Vec<u8>) {
+        if let Some(commands) = self.commands.upgrade() {
+            let _ = commands.send(Command::Write(bytes));
+        }
+    }
 }
 
 impl EventListener for Proxy {
     fn send_event(&self, event: TermEvent) {
         match event {
             TermEvent::PtyWrite(text) => {
-                let _ = self.commands.send(Command::Write(text.into_bytes()));
+                self.write(text.into_bytes());
             }
             TermEvent::Title(title) => *lock(&self.title) = Some(title),
             TermEvent::ResetTitle => *lock(&self.title) = None,
@@ -88,7 +99,7 @@ impl EventListener for Proxy {
                 // Programs such as vim ask for the background to pick a
                 // light or dark scheme.
                 let reply = format(palette::current().default_rgb(index));
-                let _ = self.commands.send(Command::Write(reply.into_bytes()));
+                self.write(reply.into_bytes());
             }
             _ => {}
         }
@@ -138,7 +149,7 @@ impl Tab {
     ) -> Self {
         let (commands, receiver) = unbounded_channel();
         let title = Arc::new(Mutex::new(None));
-        let proxy = Proxy { commands: commands.clone(), title: Arc::clone(&title) };
+        let proxy = Proxy { commands: commands.downgrade(), title: Arc::clone(&title) };
         let config = TermConfig { scrolling_history: settings.scrollback, ..TermConfig::default() };
         let shared = Arc::new(Shared {
             term: Mutex::new(Term::new(config, &size, proxy)),
@@ -462,4 +473,20 @@ fn sftp_drop(ui: &egui::Ui, area: egui::Rect) -> Option<Arc<RemotePath>> {
         egui::StrokeKind::Inside,
     );
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closing_the_tab_ends_the_command_channel_while_the_term_lives() {
+        let (commands, mut receiver) = unbounded_channel();
+        let proxy = Proxy { commands: commands.downgrade(), title: Arc::default() };
+        proxy.send_event(TermEvent::PtyWrite("\x1b[0n".into()));
+        assert!(matches!(receiver.try_recv(), Ok(Command::Write(bytes)) if bytes == b"\x1b[0n"));
+        drop(commands);
+        assert_eq!(receiver.try_recv().err(), Some(tokio::sync::mpsc::error::TryRecvError::Disconnected));
+        proxy.send_event(TermEvent::PtyWrite("ignored".into()));
+    }
 }
