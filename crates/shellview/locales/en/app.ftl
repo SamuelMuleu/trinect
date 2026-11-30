@@ -4,8 +4,8 @@ app-no-config-dir = no configuration folder: the catalog will not be saved
 app-font-missing = font { $font } not found; the terminal uses the default
 app-catalog-not-saved = catalog not saved: { $error }
 app-settings-not-saved = settings not saved: { $error }
-app-reconnecting = Connection lost ({ $error }). Reconnecting, attempt { $attempt }…
-app-gave-up = The server does not respond ({ $error }); { $failures } attempts without an answer.
+app-reconnecting = ({ $error }). Attempt { $attempt }. The terminal history and the transfer queue were kept.
+app-gave-up = ({ $error }). Stopped after { $failures } attempts. The terminal history and the transfer queue were kept.
 app-disconnected = Connection closed: { $error }
 app-disconnected-by-server = Connection closed by the server
 app-copy-of = { $name } (copy)
@@ -81,6 +81,7 @@ status-catalog = { $connections ->
 status-session = { $name }: { $state ->
     [connecting] connecting
     [reconnecting] reconnecting
+    [failed] not connected
     [lost] disconnected
    *[connected] connected
 }
@@ -100,3 +101,25 @@ app-deleted = { $count ->
 app-undo = Undo
 app-undone = Undone.
 app-nothing-to-undo = Nothing to undo.
+
+## Session failure (failure.rs, main.rs)
+failure-open-title = Could not connect to { $name }
+failure-lost-title = The connection to { $name } dropped
+failure-step = Connection to { $name }
+failure-at = at { $time }
+failure-guidance = { $cause ->
+    [timeout] The host did not answer in time. Check that the machine is on, the address, and that the network lets the port through.
+    [refused] The host refused the connection. Check the port and that the service is running.
+    [auth] The login was refused. Check user, password and key in the connection editor.
+    [address] The address was not found. Check the name or IP in the connection editor.
+   *[other] Check the connection details and the network, and try again.
+}
+failure-retry = Try again
+failure-edit = Edit connection
+failure-copy = Copy details
+failure-copied = Details copied: what failed, the message and the time.
+failure-stopped = tries stopped
+failure-ssh-closed = the SSH connection was closed
+lost-head = Connection lost
+lost-reconnect = Reconnect now
+lost-stop = Stop

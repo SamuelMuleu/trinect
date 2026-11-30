@@ -15,6 +15,5 @@ grid-gave-up = No response: { $error }
 grid-closed-error = Connection closed: { $error }
 grid-closed-by-server = Connection closed by the server
 grid-error-with-vault = { $error } ({ $vault })
-vnc-retry = Try again
 vnc-retrying = Trying again…
 vnc-font-not-read = font { $path } not read: { $error }

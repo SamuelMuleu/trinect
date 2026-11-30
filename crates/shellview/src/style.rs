@@ -43,8 +43,6 @@ pub const TEXT_BODY: f32 = 13.0;
 pub const TEXT_EMPHASIS: f32 = 14.0;
 /// Screen title.
 pub const TEXT_SECTION: f32 = 16.0;
-/// Text over a remote screen.
-pub const TEXT_OVERLAY: f32 = 20.0;
 pub const TEXT_MONO: f32 = TEXT_CAPTION;
 
 /// Height of buttons and fields.

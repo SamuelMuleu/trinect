@@ -381,6 +381,12 @@ impl Link {
 
     /// The live connection, opening a new one when there is none or the last
     /// one closed.
+    /// Whether the connection opened last has closed. A link in use by
+    /// another task counts as open.
+    pub fn is_closed(&self) -> bool {
+        self.current.try_lock().is_ok_and(|current| current.as_ref().is_some_and(Connection::is_closed))
+    }
+
     pub async fn connection(&self) -> Result<Connection, Error> {
         let mut current = self.current.lock().await;
         if let Some(connection) = current.as_ref().filter(|connection| !connection.is_closed()) {

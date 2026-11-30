@@ -4,6 +4,7 @@ mod catalog_list;
 mod catalog_view;
 mod components;
 mod connection_form;
+mod failure;
 mod fonts;
 mod form;
 mod grab;
@@ -174,6 +175,14 @@ struct Tab {
 enum TabState {
     Connecting(JoinHandle<()>),
     Open(Box<OpenSession>),
+    Failed(failure::Failure),
+}
+
+/// What a click on the failure screen asks for.
+enum FailureClick {
+    Retry,
+    Edit,
+    Copy,
 }
 
 /// What a click on the tab bar asks for.
@@ -439,6 +448,52 @@ impl ShellView {
         connection: Option<String>,
         target: PendingTarget,
     ) -> TabId {
+        let spawn = self.connect_task(ctx, target);
+        self.sessions.open_with(|tab| Tab { name, connection, state: TabState::Connecting(spawn(tab)) })
+    }
+
+    /// Opens the session again in the failed tab: the catalog connection as
+    /// saved now, or the quick connection form if it is still open.
+    fn retry_tab(&mut self, ctx: &egui::Context, id: TabId) {
+        let Some(tab) = self.sessions.get_mut(id) else { return };
+        let target = match &tab.connection.clone() {
+            Some(connection) => match self.catalog.get(connection) {
+                Some(connection) => PendingTarget::FromVault(Box::new(connection.clone())),
+                None => return,
+            },
+            None => match self.quick.as_ref().map(ConnectForm::target) {
+                Some(Ok(mut target)) => {
+                    target.apply(&self.prefs);
+                    self.quick_tab = Some(id);
+                    PendingTarget::Ready(Box::new(target))
+                }
+                Some(Err(message)) => return self.notices.error(message, Instant::now()),
+                None => return,
+            },
+        };
+        let spawn = self.connect_task(ctx, target);
+        if let Some(tab) = self.sessions.get_mut(id) {
+            tab.state = TabState::Connecting(spawn(id));
+        }
+    }
+
+    /// Turns the tab into its failure screen; the session it held closes.
+    fn fail(&mut self, id: TabId, stage: failure::Stage, reason: String) {
+        let Some(tab) = self.sessions.get_mut(id) else { return };
+        let state = std::mem::replace(&mut tab.state, TabState::Failed(failure::Failure::new(stage, reason)));
+        let (name, connection) = (tab.name.clone(), tab.connection.clone());
+        if let TabState::Connecting(task) = &state {
+            task.abort();
+        }
+        self.keep_snapshot(&name, connection.as_deref(), &state);
+    }
+
+    /// The task that opens the session of `target` for a tab.
+    fn connect_task(
+        &self,
+        ctx: &egui::Context,
+        target: PendingTarget,
+    ) -> impl FnOnce(TabId) -> JoinHandle<()> + use<> {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         let prompt = self.host_key_prompt(&ctx);
@@ -450,9 +505,9 @@ impl ShellView {
         };
         let release_key = self.prefs.release_key();
         let prefs = self.prefs.clone();
-        let runtime = &self.runtime;
-        self.sessions.open_with(|tab| {
-            let task = runtime.spawn(async move {
+        let runtime = self.runtime.handle().clone();
+        move |tab| {
+            runtime.spawn(async move {
                 let loaded = match target {
                     PendingTarget::Ready(target) => Ok((*target, None)),
                     // The vault error is kept for the failure message: a missing
@@ -482,9 +537,8 @@ impl ShellView {
                 };
                 let _ = tx.send(message);
                 ctx.request_repaint();
-            });
-            Tab { name, connection, state: TabState::Connecting(task) }
-        })
+            })
+        }
     }
 
     /// Hands the question to the UI thread and waits for the answer; closing
@@ -514,13 +568,11 @@ impl ShellView {
                 }
                 Message::HostKey(question, reply) => self.host_key_questions.push_back((question, reply)),
                 Message::Failed(id, reason) => {
-                    let Some(tab) = self.sessions.close(id) else { continue };
                     if self.quick_tab == Some(id) {
                         // The dialog stays open to try again.
                         self.quick_tab = None;
                     }
-                    self.notices
-                        .error(t!("app-session-error", name = tab.name, error = reason), Instant::now());
+                    self.fail(id, failure::Stage::Open, reason);
                 }
                 Message::Vault(result) => {
                     if let Err(error) = result {
@@ -534,6 +586,13 @@ impl ShellView {
     }
 
     fn session_event(&mut self, ctx: &egui::Context, id: TabId, event: Event) {
+        if let Event::Disconnected(error) = event {
+            let reason = match error {
+                Some(error) => t!("app-disconnected", error = error.to_string()),
+                None => t!("app-disconnected-by-server"),
+            };
+            return self.fail(id, failure::Stage::Lost, reason);
+        }
         let Some(Tab { state: TabState::Open(session), .. }) = self.sessions.get_mut(id) else { return };
         let Some((_, view)) = &mut session.vnc else { return };
         match event {
@@ -550,18 +609,7 @@ impl ShellView {
                 view.status = None;
                 view.gave_up = false;
             }
-            Event::Disconnected(error) => {
-                let reason = match error {
-                    Some(error) => t!("app-disconnected", error = error.to_string()),
-                    None => t!("app-disconnected-by-server"),
-                };
-                if let Some(tab) = self.sessions.close(id) {
-                    self.keep_snapshot(&tab);
-                    let text = t!("app-session-error", name = tab.name, error = reason);
-                    self.notices.push(NoticeKind::Error, text, reopen(tab.connection), Instant::now());
-                }
-            }
-            Event::FramebufferUpdated | Event::Bell => {}
+            Event::Disconnected(_) | Event::FramebufferUpdated | Event::Bell => {}
         }
     }
 
@@ -571,9 +619,10 @@ impl ShellView {
     /// reference to its link.
     fn close_tab(&mut self, id: TabId) {
         let Some(tab) = self.sessions.close(id) else { return };
-        self.keep_snapshot(&tab);
+        self.keep_snapshot(&tab.name, tab.connection.as_deref(), &tab.state);
         match tab.state {
             TabState::Connecting(task) => task.abort(),
+            TabState::Failed(_) => {}
             TabState::Open(_) => {
                 let text = t!("app-session-closed", name = tab.name);
                 self.notices.push(NoticeKind::Info, text, reopen(tab.connection), Instant::now());
@@ -585,8 +634,8 @@ impl ShellView {
     }
 
     /// Keeps the last picture of a closing VNC session for the catalog grid.
-    fn keep_snapshot(&mut self, tab: &Tab) {
-        let (Some(id), TabState::Open(session)) = (&tab.connection, &tab.state) else { return };
+    fn keep_snapshot(&mut self, name: &str, connection: Option<&str>, state: &TabState) {
+        let (Some(id), TabState::Open(session)) = (connection, state) else { return };
         let Some((vnc, _)) = &session.vnc else { return };
         let snapshot = {
             let fb = vnc.framebuffer.lock().expect("framebuffer lock poisoned");
@@ -594,7 +643,7 @@ impl ShellView {
             snapshot::Snapshot::from_framebuffer(fb.rgba(), width, height, snapshot::now())
         };
         if let Err(error) = self.gallery.save(id, &snapshot) {
-            let text = t!("app-snapshot-error", name = tab.name.clone(), error = error.to_string());
+            let text = t!("app-snapshot-error", name = name, error = error.to_string());
             self.notices.push(NoticeKind::Error, text, None, Instant::now());
         }
     }
@@ -1057,12 +1106,40 @@ impl ShellView {
                 });
                 return;
             }
+            TabState::Failed(failure) => {
+                let editable = tab.connection.as_ref().is_some_and(|id| self.catalog.get(id).is_some());
+                match failure_ui(ui, &tab.name, failure, editable) {
+                    Some(FailureClick::Retry) => self.retry_tab(&ctx, id),
+                    Some(FailureClick::Edit) => {
+                        if let Some(connection) = tab.connection.clone() {
+                            self.catalog_action(&ctx, CatalogAction::Edit(connection));
+                        }
+                    }
+                    Some(FailureClick::Copy) => {
+                        ctx.copy_text(failure.details(&tab.name));
+                        self.notices.push(NoticeKind::Ok, t!("failure-copied"), None, Instant::now());
+                    }
+                    None => {}
+                }
+                return;
+            }
             TabState::Open(session) => session,
         };
+        // An SSH-only session has no reconnect loop: a closed connection
+        // ends it.
+        let ssh_closed =
+            session.vnc.is_none() && session.ssh.as_ref().is_some_and(|ssh| ssh.link.is_closed());
+        if ssh_closed {
+            return self.fail(id, failure::Stage::Lost, t!("failure-ssh-closed"));
+        }
         let Some(grab) = &mut self.grab else { return };
         let terminal = self.prefs.terminal();
-        let (disconnect, open_settings, action) =
+        let (disconnect, open_settings, action, stop) =
             session_ui(ui, id, session, grab, self.prefs.release_key(), &terminal);
+        if stop {
+            self.fail(id, failure::Stage::Lost, t!("failure-stopped"));
+            return;
+        }
         if open_settings && self.session_settings.is_none() {
             // The settings take the keyboard the remote screen holds.
             grab.set_active(false);
@@ -1201,11 +1278,12 @@ fn reopen(connection: Option<String>) -> Option<notices::Action<NoticeAction>> {
 fn tab_state(tab: &Tab) -> &'static str {
     match &tab.state {
         TabState::Connecting(_) => "connecting",
-        TabState::Open(session) => match &session.vnc {
-            Some((_, view)) if view.gave_up => "lost",
-            Some((_, view)) if view.status.is_some() => "reconnecting",
-            _ => "connected",
-        },
+        TabState::Failed(_) => "failed",
+        TabState::Open(session) => failure::session_state(
+            false,
+            session.vnc.as_ref().map(|(_, view)| (view.gave_up, view.status.is_some())),
+            session.ssh.as_ref().is_some_and(|ssh| ssh.link.is_closed()),
+        ),
     }
 }
 
@@ -1244,7 +1322,7 @@ fn tab_bar(ui: &mut egui::Ui, sessions: &Tabs<Tab>, numbers: bool) -> Option<Tab
                 let state = tab_state(tab);
                 let dot = match state {
                     "connected" => theme.ok,
-                    "lost" => theme.danger,
+                    "lost" | "failed" => theme.danger,
                     _ => theme.warn,
                 };
                 let shown = components::bar_tab(
@@ -1305,7 +1383,13 @@ fn session_ui(
     grab: &mut KeyboardGrab,
     release_key: egui::Key,
     terminal: &TerminalSettings,
-) -> (bool, bool, Option<terminal::Action>) {
+) -> (bool, bool, Option<terminal::Action>, bool) {
+    let mut stop = false;
+    if let Some((vnc, view)) = &mut session.vnc
+        && let Some(status) = view.status.clone()
+    {
+        stop = lost_banner(ui, tab, vnc, view, &status);
+    }
     let mut disconnect = false;
     let mut open_settings = false;
     let mut action = None;
@@ -1449,7 +1533,119 @@ fn session_ui(
             ui.centered_and_justified(|ui| ui.weak(t!("app-all-minimized")));
         }
     });
-    (disconnect, open_settings, action)
+    (disconnect, open_settings, action, stop)
+}
+
+/// The strip under the session header while the VNC connection is lost:
+/// what happened in bold, the try and what was kept, and the ways out.
+/// Returns whether the user stopped the tries.
+fn lost_banner(ui: &mut egui::Ui, tab: TabId, vnc: &Session, view: &mut VncView, status: &str) -> bool {
+    let theme = theme::current(ui.ctx());
+    let (fill, accent) =
+        if view.gave_up { (theme.danger_bg, theme.danger) } else { (theme.warn_bg, theme.warn) };
+    let mut stop = false;
+    egui::Panel::top(egui::Id::unique(("lost-banner", tab)))
+        .frame(egui::Frame::NONE.fill(fill.color32()).inner_margin(egui::Margin::symmetric(12, 6)))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                icons::paint(ui.painter(), rect, Icon::Alert, accent.color32());
+                ui.label(egui::RichText::new(t!("lost-head")).strong().color(theme.text_strong.color32()));
+                ui.label(status);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !view.gave_up && ui.add(components::ghost(t!("lost-stop"))).clicked() {
+                        stop = true;
+                    }
+                    if ui.add(components::button(t!("lost-reconnect")).icon(Icon::Refresh)).clicked() {
+                        vnc.retry();
+                        view.gave_up = false;
+                        view.status = Some(t!("vnc-retrying"));
+                    }
+                });
+            });
+        });
+    stop
+}
+
+/// The failure screen in the tab: what failed, the message as it came,
+/// what to check and the three ways out.
+fn failure_ui(
+    ui: &mut egui::Ui,
+    name: &str,
+    failure: &failure::Failure,
+    editable: bool,
+) -> Option<FailureClick> {
+    let theme = theme::current(ui.ctx());
+    let mut click = None;
+    egui::CentralPanel::default().show(ui, |ui| {
+        let width = 520.0_f32.min(ui.available_width());
+        ui.add_space((ui.available_height() / 4.0).max(style::SPACE_4));
+        ui.horizontal(|ui| {
+            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                ui.spacing_mut().item_spacing.y = style::SPACE_3;
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                    icons::paint(ui.painter(), rect, Icon::Alert, theme.danger.color32());
+                    ui.label(
+                        egui::RichText::new(failure.title(name))
+                            .font(egui::FontId::new(style::TEXT_SECTION, style::medium()))
+                            .color(theme.text_strong.color32()),
+                    );
+                });
+                egui::Frame::NONE
+                    .fill(theme.danger_bg.color32())
+                    .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+                    .corner_radius(style::RADIUS_M)
+                    .inner_margin(egui::Margin::symmetric(12, 10))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            let (rect, _) =
+                                ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                            icons::paint(ui.painter(), rect, Icon::X, theme.danger.color32());
+                            ui.label(
+                                egui::RichText::new(t!("failure-step", name = name))
+                                    .color(theme.text_strong.color32()),
+                            );
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(t!("failure-at", time = failure.at.as_str()));
+                            });
+                        });
+                    });
+                egui::Frame::NONE
+                    .fill(theme.panel.color32())
+                    .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+                    .corner_radius(style::RADIUS_M)
+                    .inner_margin(egui::Margin::symmetric(12, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let mut reason = failure.reason.as_str();
+                        ui.add(
+                            egui::TextEdit::multiline(&mut reason)
+                                .font(style::monospace(style::TEXT_MONO))
+                                .frame(egui::Frame::NONE)
+                                .desired_rows(1)
+                                .desired_width(f32::INFINITY),
+                        );
+                    });
+                ui.label(failure.guidance());
+                ui.horizontal(|ui| {
+                    if ui.add(components::primary(t!("failure-retry")).icon(Icon::Refresh)).clicked() {
+                        click = Some(FailureClick::Retry);
+                    }
+                    if editable && ui.add(components::button(t!("failure-edit")).icon(Icon::Edit)).clicked() {
+                        click = Some(FailureClick::Edit);
+                    }
+                    if ui.add(components::ghost(t!("failure-copy")).icon(Icon::Copy)).clicked() {
+                        click = Some(FailureClick::Copy);
+                    }
+                });
+            });
+        });
+    });
+    click
 }
 
 /// Shows one remote monitor or all of them, when the server has several.

@@ -1,16 +1,13 @@
 use std::collections::BTreeSet;
 
 use eframe::egui::{
-    self, Align2, Color32, ColorImage, CursorIcon, EventFilter, Key, Modifiers, PointerButton, Pos2, Rect,
-    Sense, TextureHandle, TextureOptions, Vec2, ViewportCommand,
+    self, Color32, ColorImage, CursorIcon, EventFilter, Key, Modifiers, PointerButton, Pos2, Rect, Sense,
+    TextureHandle, TextureOptions, Vec2, ViewportCommand,
 };
 use shellview_rfb::{Changes, Input, Screen, Session, keysym};
 
-use crate::components;
 use crate::grab::KeyboardGrab;
-use crate::i18n::t;
 use crate::keyboard::{ReleaseTap, modifier_changes, shortcut_keysym, special_keysym};
-use crate::style;
 
 const WHEEL_UP: u8 = 1 << 3;
 const WHEEL_DOWN: u8 = 1 << 4;
@@ -137,25 +134,6 @@ impl VncView {
         }
         self.was_focused = focused;
         self.window_was_focused = window_focused;
-
-        if let Some(status) = &self.status {
-            let area = ui.clip_rect();
-            ui.painter().rect_filled(area, 0.0, style::OVERLAY_SCRIM);
-            ui.painter().text(
-                area.center(),
-                Align2::CENTER_CENTER,
-                status,
-                style::proportional(style::TEXT_OVERLAY),
-                style::OVERLAY_TEXT,
-            );
-            let button =
-                Rect::from_center_size(area.center() + egui::vec2(0.0, 44.0), egui::vec2(160.0, 32.0));
-            if self.gave_up && ui.put(button, components::button(t!("vnc-retry"))).clicked() {
-                session.retry();
-                self.gave_up = false;
-                self.status = Some(t!("vnc-retrying"));
-            }
-        }
     }
 
     fn sync_texture(&mut self, ctx: &egui::Context, session: &Session) {

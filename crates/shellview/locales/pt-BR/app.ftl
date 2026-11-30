@@ -4,8 +4,8 @@ app-no-config-dir = sem pasta de configuração: o catálogo não será salvo
 app-font-missing = fonte { $font } não encontrada; o terminal usa a padrão
 app-catalog-not-saved = catálogo não salvo: { $error }
 app-settings-not-saved = configurações não salvas: { $error }
-app-reconnecting = Conexão perdida ({ $error }). Reconectando, tentativa { $attempt }…
-app-gave-up = O servidor não responde ({ $error }); { $failures } tentativas sem resposta.
+app-reconnecting = ({ $error }). Tentativa { $attempt }. O histórico do terminal e a fila de transferências foram mantidos.
+app-gave-up = ({ $error }). Parou após { $failures } tentativas. O histórico do terminal e a fila de transferências foram mantidos.
 app-disconnected = Conexão encerrada: { $error }
 app-disconnected-by-server = Conexão encerrada pelo servidor
 app-copy-of = { $name } (cópia)
@@ -81,6 +81,7 @@ status-catalog = { $connections ->
 status-session = { $name }: { $state ->
     [connecting] conectando
     [reconnecting] reconectando
+    [failed] não conectou
     [lost] desconectada
    *[connected] conectada
 }
@@ -100,3 +101,25 @@ app-deleted = { $count ->
 app-undo = Desfazer
 app-undone = Desfeito.
 app-nothing-to-undo = Nada para desfazer.
+
+## Falha da sessão (failure.rs, main.rs)
+failure-open-title = Não foi possível conectar a { $name }
+failure-lost-title = A conexão com { $name } caiu
+failure-step = Conexão a { $name }
+failure-at = às { $time }
+failure-guidance = { $cause ->
+    [timeout] O host não respondeu a tempo. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta.
+    [refused] O host recusou a conexão. Confira a porta e se o serviço está no ar.
+    [auth] O login foi recusado. Confira usuário, senha e chave no editor da conexão.
+    [address] O endereço não foi encontrado. Confira o nome ou o IP no editor da conexão.
+   *[other] Confira os dados da conexão e a rede, e tente de novo.
+}
+failure-retry = Tentar de novo
+failure-edit = Editar conexão
+failure-copy = Copiar detalhes
+failure-copied = Detalhes copiados: o que falhou, a mensagem e o horário.
+failure-stopped = tentativas paradas
+failure-ssh-closed = a conexão SSH foi encerrada
+lost-head = Conexão perdida
+lost-reconnect = Reconectar agora
+lost-stop = Parar
