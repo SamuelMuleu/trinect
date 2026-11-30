@@ -1,6 +1,7 @@
 //! The connection catalog: folders, tags and services per host, stored as
 //! TOML without any secret. Passwords live in the system vault (`vault`).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -19,6 +20,10 @@ pub struct Catalog {
     /// by `normalize`.
     #[serde(default)]
     pub folders: Vec<String>,
+    /// Color picked for a group, as "#rrggbb"; groups without one take a
+    /// color of the theme.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub folder_colors: BTreeMap<String, String>,
     #[serde(default, rename = "connection")]
     pub connections: Vec<Connection>,
 }
@@ -40,6 +45,15 @@ pub struct Connection {
     pub vnc: VncSettings,
     #[serde(default)]
     pub ssh: SshSettings,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub favorite: bool,
+    /// Unix seconds of the last time it was opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used: Option<u64>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,6 +120,8 @@ impl Connection {
             services: Services::default(),
             vnc: VncSettings::default(),
             ssh: SshSettings::default(),
+            favorite: false,
+            last_used: None,
         }
     }
 
@@ -130,11 +146,18 @@ impl Connection {
     }
 
     /// Every word of the query must appear in the name, host, folder or a
-    /// tag, ignoring case: "117 301" finds "PDV 301" in "Loja 117".
+    /// tag, ignoring case: "117 301" finds "PDV 301" in "Loja 117"; "#pdv"
+    /// looks only at the tags.
     pub fn matches(&self, query: &str) -> bool {
         let haystack =
             format!("{}\n{}\n{}\n{}", self.name, self.host, self.folder, self.tags.join("\n")).to_lowercase();
-        query.split_whitespace().all(|word| haystack.contains(&word.to_lowercase()))
+        query.split_whitespace().all(|word| match word.strip_prefix('#') {
+            Some(tag) if !tag.is_empty() => {
+                let tag = tag.to_lowercase();
+                self.tags.iter().any(|known| known.to_lowercase().contains(&tag))
+            }
+            _ => haystack.contains(&word.to_lowercase()),
+        })
     }
 
     pub fn in_folder(&self, folder: &str) -> bool {
@@ -259,6 +282,27 @@ impl Catalog {
         self.normalize();
     }
 
+    /// Renames or moves a group with its subgroups, connections and colors.
+    pub fn rename_folder(&mut self, path: &str, destination: &str) {
+        let rename = |folder: &str| -> String {
+            match folder.strip_prefix(path) {
+                Some(rest) if rest.is_empty() || rest.starts_with(FOLDER_SEPARATOR) => {
+                    format!("{destination}{rest}")
+                }
+                _ => folder.to_string(),
+            }
+        };
+        self.folders = self.folders.iter().map(|folder| rename(folder)).collect();
+        for connection in &mut self.connections {
+            connection.folder = rename(&connection.folder);
+        }
+        self.folder_colors = std::mem::take(&mut self.folder_colors)
+            .into_iter()
+            .map(|(folder, color)| (rename(&folder), color))
+            .collect();
+        self.normalize();
+    }
+
     pub fn remove(&mut self, id: &str) {
         self.connections.retain(|connection| connection.id != id);
     }
@@ -270,6 +314,7 @@ impl Catalog {
             return false;
         }
         self.folders.retain(|current| !is_within(current, folder));
+        self.folder_colors.retain(|current, _| !is_within(current, folder));
         true
     }
 
@@ -321,8 +366,13 @@ mod tests {
     fn toml_round_trip_keeps_everything_and_no_secret() {
         let mut catalog = Catalog {
             folders: vec!["Vazia".into()],
+            folder_colors: BTreeMap::from([("Lojas".into(), "#3b82f6".into())]),
             connections: vec![
-                pdv("PDV 301", "Lojas/Loja 117", &["pdv", "self"]),
+                Connection {
+                    favorite: true,
+                    last_used: Some(1_764_500_000),
+                    ..pdv("PDV 301", "Lojas/Loja 117", &["pdv", "self"])
+                },
                 Connection { name: "Servidor".into(), host: "srv".into(), ..Connection::new() },
             ],
         };
@@ -331,6 +381,39 @@ mod tests {
         assert_eq!(Catalog::from_toml(&text).unwrap(), catalog);
         assert_eq!(catalog.folders, ["Lojas", "Lojas/Loja 117", "Vazia"]);
         assert!(!text.to_lowercase().contains("password") && !text.contains("senha"));
+        assert!(text.contains("favorite = true") && text.contains("[folder_colors]"));
+    }
+
+    #[test]
+    fn old_files_without_the_new_fields_still_load() {
+        let old = "folders = [\"Lojas\"]\n\n[[connection]]\nid = \"a\"\nname = \"x\"\nhost = \"h\"\nfolder = \"Lojas\"\n";
+        let catalog = Catalog::from_toml(old).unwrap();
+        assert!(catalog.folder_colors.is_empty());
+        assert!(!catalog.connections[0].favorite && catalog.connections[0].last_used.is_none());
+        let text = catalog.to_toml();
+        assert!(!text.contains("favorite") && !text.contains("last_used") && !text.contains("folder_colors"));
+    }
+
+    #[test]
+    fn renaming_a_group_carries_subgroups_connections_and_colors() {
+        let mut catalog = Catalog {
+            folders: vec!["Lojas/Loja 117".into(), "Lojas 2".into()],
+            folder_colors: BTreeMap::from([("Lojas/Loja 117".into(), "#ff0000".into())]),
+            connections: vec![pdv("A", "Lojas/Loja 117", &[]), pdv("B", "Lojas 2", &[])],
+        };
+        catalog.normalize();
+        catalog.rename_folder("Lojas", "Filiais/Lojas");
+        assert_eq!(catalog.folders, ["Filiais", "Filiais/Lojas", "Filiais/Lojas/Loja 117", "Lojas 2"]);
+        assert_eq!(catalog.connections[0].folder, "Filiais/Lojas/Loja 117");
+        assert_eq!(catalog.connections[1].folder, "Lojas 2");
+        assert!(catalog.folder_colors.contains_key("Filiais/Lojas/Loja 117"));
+    }
+
+    #[test]
+    fn hash_words_look_only_at_tags() {
+        let connection = pdv("PDV 301", "pdv", &["caixa"]);
+        assert!(connection.matches("#cai"));
+        assert!(!connection.matches("#pdv"));
     }
 
     #[test]
@@ -355,6 +438,7 @@ mod tests {
     fn folders_hold_their_subfolders() {
         let mut catalog = Catalog {
             folders: vec![],
+            folder_colors: BTreeMap::new(),
             connections: vec![pdv("A", "Lojas/Loja 117", &[]), pdv("B", "Lojas/Loja 2280", &[])],
         };
         catalog.normalize();
@@ -371,9 +455,14 @@ mod tests {
     #[test]
     fn import_replaces_by_id_and_adds_the_rest() {
         let first = pdv("PDV 301", "Loja 117", &[]);
-        let mut catalog = Catalog { folders: vec![], connections: vec![first.clone()] };
+        let mut catalog =
+            Catalog { folders: vec![], folder_colors: BTreeMap::new(), connections: vec![first.clone()] };
         let renamed = Connection { name: "PDV 301 novo".into(), ..first };
-        let other = Catalog { folders: vec![], connections: vec![renamed, pdv("PDV 302", "Loja 117", &[])] };
+        let other = Catalog {
+            folders: vec![],
+            folder_colors: BTreeMap::new(),
+            connections: vec![renamed, pdv("PDV 302", "Loja 117", &[])],
+        };
         assert_eq!(catalog.import(other), 2);
         let names: Vec<_> = catalog.connections.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["PDV 301 novo", "PDV 302"]);
@@ -395,7 +484,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("shellview-catalog-{}", std::process::id()));
         let path = dir.join("catalog.toml");
         assert_eq!(Catalog::load(&path).unwrap(), Catalog::default());
-        let mut catalog = Catalog { folders: vec![], connections: vec![pdv("PDV 301", "Loja 117", &[])] };
+        let mut catalog = Catalog {
+            folders: vec![],
+            folder_colors: BTreeMap::new(),
+            connections: vec![pdv("PDV 301", "Loja 117", &[])],
+        };
         catalog.normalize();
         catalog.save(&path).unwrap();
         assert_eq!(Catalog::load(&path).unwrap(), catalog);

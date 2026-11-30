@@ -1,5 +1,6 @@
 mod address;
 mod catalog;
+mod catalog_list;
 mod catalog_view;
 mod components;
 mod connection_form;
