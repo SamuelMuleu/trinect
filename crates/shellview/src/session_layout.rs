@@ -70,6 +70,38 @@ impl Columns {
         out[grow] = width - others - out.iter().sum::<f32>();
         out
     }
+
+    /// Stacked heights, by position. SFTP and SSH keep their stored height
+    /// (the default until dragged) within `ROW_MIN..=ROW_MAX`; VNC shows the
+    /// remote screen at the full width under its bar, no taller than the
+    /// view; the last column shown, unless it is VNC, fills what is left of
+    /// the view. The stack scrolls when it is taller than the view, as
+    /// `layoutColumns` of the mockup. `aspect` is height over width of the
+    /// remote screen. Zero for a column not shown.
+    pub fn heights(&self, width: f32, view: f32, aspect: f32, stored: [f32; 3]) -> [f32; 3] {
+        let visible: Vec<usize> = self.visible().collect();
+        let mut out = [0.0; 3];
+        for &position in &visible {
+            out[position] = if position == 1 {
+                (width * aspect + style::COLUMN_BAR_HEIGHT).round().min(view)
+            } else {
+                let size = if stored[position] > 0.0 { stored[position] } else { ROW_DEFAULT[position] };
+                size.clamp(ROW_MIN, ROW_MAX)
+            };
+        }
+        if let Some(&last) = visible.last()
+            && last != 1
+        {
+            let strips =
+                (0..3).filter(|&position| self.present[position] && self.minimized[position]).count();
+            let parts = visible.len() + strips;
+            let used = out.iter().sum::<f32>()
+                + strips as f32 * style::COLUMN_MINIMIZED
+                + parts.saturating_sub(1) as f32 * DIVIDER;
+            out[last] += (view - used).max(0.0);
+        }
+        out
+    }
 }
 
 #[cfg(test)]
@@ -133,5 +165,16 @@ mod tests {
         let hidden = Columns { present: [true; 3], minimized: [true; 3] };
         assert_eq!(hidden.grow(), None);
         assert_eq!(hidden.widths(1000.0, STORED), [0.0; 3]);
+    }
+
+    #[test]
+    fn stacked_the_screen_takes_the_view_and_the_stack_scrolls() {
+        // 1050x900 in the mockup: a view of 800 under the session header.
+        assert_eq!(THREE.heights(1050.0, 800.0, 0.75, [0.0; 3]), [340.0, 800.0, 320.0]);
+        assert_eq!(THREE.heights(600.0, 800.0, 0.75, [500.0, 0.0, 100.0]), [500.0, 482.0, 200.0]);
+        let no_vnc = Columns { present: [true, false, true], minimized: [false; 3] };
+        assert_eq!(no_vnc.heights(600.0, 900.0, 0.75, [0.0; 3]), [340.0, 0.0, 559.0]);
+        let sftp_strip = Columns { present: [true; 3], minimized: [true, false, false] };
+        assert_eq!(sftp_strip.heights(1050.0, 800.0, 0.75, [0.0; 3]), [0.0, 800.0, 320.0]);
     }
 }

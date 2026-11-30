@@ -1519,28 +1519,93 @@ fn session_ui(
     let stacked = layout.stacked(width, columns.stacked);
     columns.stacked = stacked;
     let widths = layout.widths(width, [style::COLUMN_SIDE, 0.0, style::COLUMN_TERMINAL]);
-    let mut sizes = if stacked { columns.heights } else { columns.widths };
+    if stacked {
+        let aspect = session.vnc.as_ref().and_then(|(_, view)| view.aspect()).unwrap_or(0.75);
+        let view = ui.available_rect_before_wrap();
+        let heights = layout.heights(view.width(), view.height(), aspect, columns.heights);
+        let mut sizes = columns.heights;
+        egui::ScrollArea::vertical().id_salt(("stack", tab)).auto_shrink(false).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            let width = ui.available_width();
+            // Each divider sizes the column of its pair that is not the
+            // screen and comes between the two in the focus order, as
+            // `renderSession` of the mockup.
+            let mut divider = |ui: &mut egui::Ui, position: usize, edge: f32, sign: f32| {
+                let stored = if sizes[position] > 0.0 {
+                    sizes[position]
+                } else {
+                    session_layout::ROW_DEFAULT[position]
+                };
+                let range = session_layout::ROW_MIN..=session_layout::ROW_MAX;
+                let size = stored.clamp(*range.start(), *range.end());
+                let id = egui::Id::unique(("divider", tab, position));
+                let span = egui::Rangef::new(ui.min_rect().left(), ui.min_rect().left() + width);
+                let title = COLUMN_TITLES[position];
+                sizes[position] =
+                    Divider { id, edge, span, stacked: true, sign, title }.show(ui, size, range);
+            };
+            let mut shown: Option<(usize, egui::Rect)> = None;
+            for position in (0..3).filter(|&position| present[position]) {
+                let is_minimized = layout.minimized[position];
+                if let Some((above, rect)) = shown
+                    && above != 1
+                    && !is_minimized
+                {
+                    divider(ui, above, rect.bottom(), 1.0);
+                }
+                if position > 0 && present[..position].contains(&true) {
+                    let (line, _) = ui.allocate_exact_size(egui::vec2(width, 1.0), egui::Sense::hover());
+                    ui.painter().rect_filled(line, 0.0, theme.border.color32());
+                }
+                let height = if is_minimized { style::COLUMN_MINIMIZED } else { heights[position] };
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+                let builder =
+                    egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min));
+                let mut child = ui.new_child(builder);
+                child.set_clip_rect(rect.intersect(ui.clip_rect()));
+                if is_minimized {
+                    minimized_strip(&mut child, COLUMN_TITLES[position], true, minimized[position]);
+                    continue;
+                }
+                if let Some((1, _)) = shown {
+                    divider(ui, position, rect.top(), -1.0);
+                }
+                shown = Some((position, rect));
+                if position == 1 {
+                    if let Some((vnc, view)) = &mut session.vnc {
+                        let focus = focus_now == Some(1);
+                        vnc_column(&mut child, vnc, view, grab, release_key, minimized[1], focus);
+                    }
+                } else {
+                    let column = SideColumn { position, focus: focus_now == Some(position) };
+                    column.show(
+                        &mut child,
+                        minimized[position],
+                        &mut session.terminal,
+                        &mut session.sftp,
+                        terminal,
+                        release_key,
+                        &mut action,
+                    );
+                }
+            }
+        });
+        columns.heights = sizes;
+        return (disconnect, open_settings, action, stop);
+    }
+    let mut sizes = columns.widths;
     for (side_left, positions) in [(true, left), (false, right)] {
         for position in positions {
             let title = COLUMN_TITLES[position];
             let is_minimized = *minimized[position];
-            let id = egui::Id::unique(("column", tab, title, is_minimized, stacked));
-            let panel = match (side_left, stacked) {
-                (true, false) => egui::Panel::left(id),
-                (false, false) => egui::Panel::right(id),
-                (true, true) => egui::Panel::top(id),
-                (false, true) => egui::Panel::bottom(id),
-            };
-            let range = if stacked {
-                session_layout::ROW_MIN..=session_layout::ROW_MAX
-            } else {
-                // Each side column may take what the others leave above
-                // their minimums.
-                let spare = (width - layout.need()).max(0.0);
-                let min = session_layout::COLUMN_MIN[position];
-                min..=min + spare
-            };
-            let default = if stacked { session_layout::ROW_DEFAULT[position] } else { widths[position] };
+            let id = egui::Id::unique(("column", tab, title, is_minimized));
+            let panel = if side_left { egui::Panel::left(id) } else { egui::Panel::right(id) };
+            // Each side column may take what the others leave above their
+            // minimums.
+            let spare = (width - layout.need()).max(0.0);
+            let min = session_layout::COLUMN_MIN[position];
+            let range = min..=min + spare;
+            let default = widths[position];
             let size = if sizes[position] > 0.0 { sizes[position] } else { default };
             let size = size.clamp(*range.start(), *range.end());
             let panel = panel.resizable(false);
@@ -1548,7 +1613,7 @@ fn session_ui(
                 if is_minimized { panel.exact_size(style::COLUMN_MINIMIZED) } else { panel.exact_size(size) };
             let shown = panel.show(ui, |ui| {
                 if is_minimized {
-                    minimized_strip(ui, title, stacked, minimized[position]);
+                    minimized_strip(ui, title, false, minimized[position]);
                 } else {
                     let column = SideColumn { position, focus: focus_now == Some(position) };
                     column.show(
@@ -1564,69 +1629,18 @@ fn session_ui(
             });
             if !is_minimized {
                 let rect = shown.response.rect;
-                let (edge, sign) = match (side_left, stacked) {
-                    (true, false) => (rect.right(), 1.0),
-                    (false, false) => (rect.left(), -1.0),
-                    (true, true) => (rect.bottom(), 1.0),
-                    (false, true) => (rect.top(), -1.0),
-                };
-                let span = if stacked { rect.x_range() } else { rect.y_range() };
+                let (edge, sign) = if side_left { (rect.right(), 1.0) } else { (rect.left(), -1.0) };
                 let id = egui::Id::unique(("divider", tab, position));
-                let divider = Divider { id, edge, span, stacked, sign, title };
+                let divider = Divider { id, edge, span: rect.y_range(), stacked: false, sign, title };
                 sizes[position] = divider.show(ui, size, range);
             }
         }
     }
-    if stacked {
-        columns.heights = sizes;
-    } else {
-        columns.widths = sizes;
-    }
+    columns.widths = sizes;
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match main {
         Some(1) => {
             if let Some((vnc, view)) = &mut session.vnc {
-                let theme = theme::current(ui.ctx());
-                let key = crate::prefs::release_key_label(release_key);
-                let bar = column_bar(ui, COLUMN_TITLES[1], minimized[1], |ui, right| {
-                    if right {
-                        let hint = if view.view_only {
-                            t!("session-view-only-on")
-                        } else {
-                            t!("session-view-only-off")
-                        };
-                        if components::icon_toggle(ui, Icon::Eye, view.view_only, hint).clicked() {
-                            view.view_only = !view.view_only;
-                        }
-                        let keys = ui.add_enabled_ui(!view.view_only, |ui| {
-                            components::icon_button(ui, Icon::Keyboard, "Ctrl+Alt+Del")
-                        });
-                        if keys.inner.clicked() {
-                            send_ctrl_alt_del(vnc);
-                        }
-                        return;
-                    }
-                    if grab.is_active() {
-                        let text = if grab.available() {
-                            t!("session-grab-chip", key = key.clone())
-                        } else {
-                            t!("session-grab-partial-chip", key = key.clone())
-                        };
-                        capture_chip(ui, &theme, Icon::Keyboard, &text);
-                    } else if view.view_only {
-                        capture_chip(ui, &theme, Icon::Eye, &t!("session-view-only-chip"))
-                            .on_hover_text(t!("session-view-only-chip-hint"));
-                    }
-                    let options = [(Icon::Ratio, t!("session-fit")), (Icon::Square, "1:1".to_owned())];
-                    let chosen = usize::from(view.actual_size);
-                    if let Some(choice) = components::segmented(ui, &options, chosen, &t!("session-scale")) {
-                        view.actual_size = choice == 1;
-                    }
-                    monitor_picker(ui, view);
-                });
-                if focus_now == Some(1) {
-                    bar.request_focus();
-                }
-                view.show(ui, vnc, grab);
+                vnc_column(ui, vnc, view, grab, release_key, minimized[1], focus_now == Some(1));
             }
         }
         Some(position) => {
@@ -1646,6 +1660,56 @@ fn session_ui(
         }
     });
     (disconnect, open_settings, action, stop)
+}
+
+/// The VNC column: its bar and the remote screen.
+fn vnc_column(
+    ui: &mut egui::Ui,
+    vnc: &Session,
+    view: &mut VncView,
+    grab: &mut KeyboardGrab,
+    release_key: egui::Key,
+    minimized: &mut bool,
+    focus: bool,
+) {
+    let theme = theme::current(ui.ctx());
+    let key = crate::prefs::release_key_label(release_key);
+    let bar = column_bar(ui, COLUMN_TITLES[1], minimized, |ui, right| {
+        if right {
+            let hint = if view.view_only { t!("session-view-only-on") } else { t!("session-view-only-off") };
+            if components::icon_toggle(ui, Icon::Eye, view.view_only, hint).clicked() {
+                view.view_only = !view.view_only;
+            }
+            let keys = ui.add_enabled_ui(!view.view_only, |ui| {
+                components::icon_button(ui, Icon::Keyboard, "Ctrl+Alt+Del")
+            });
+            if keys.inner.clicked() {
+                send_ctrl_alt_del(vnc);
+            }
+            return;
+        }
+        if grab.is_active() {
+            let text = if grab.available() {
+                t!("session-grab-chip", key = key.clone())
+            } else {
+                t!("session-grab-partial-chip", key = key.clone())
+            };
+            capture_chip(ui, &theme, Icon::Keyboard, &text);
+        } else if view.view_only {
+            capture_chip(ui, &theme, Icon::Eye, &t!("session-view-only-chip"))
+                .on_hover_text(t!("session-view-only-chip-hint"));
+        }
+        let options = [(Icon::Ratio, t!("session-fit")), (Icon::Square, "1:1".to_owned())];
+        let chosen = usize::from(view.actual_size);
+        if let Some(choice) = components::segmented(ui, &options, chosen, &t!("session-scale")) {
+            view.actual_size = choice == 1;
+        }
+        monitor_picker(ui, view);
+    });
+    if focus {
+        bar.request_focus();
+    }
+    view.show(ui, vnc, grab);
 }
 
 /// The divider of a session column (`.splitter` of the mockup): one point

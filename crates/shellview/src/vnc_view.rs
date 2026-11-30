@@ -96,6 +96,13 @@ impl VncView {
         }
     }
 
+    /// Height over width of the remote screen shown, once a frame arrived.
+    pub fn aspect(&self) -> Option<f32> {
+        let desktop = self.texture.as_ref()?.size_vec2();
+        let area = visible_area(&self.screens, self.monitor, desktop);
+        (area.width() >= 1.0).then(|| area.height() / area.width())
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui, session: &Session, grab: &mut KeyboardGrab) {
         self.sync_texture(ui.ctx(), session);
         self.sync_cursor(ui.ctx(), session);
