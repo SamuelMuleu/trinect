@@ -8,6 +8,7 @@ mod failure;
 mod fonts;
 mod form;
 mod grab;
+mod host_key;
 mod i18n;
 mod icons;
 mod keyboard;
@@ -164,6 +165,8 @@ enum Message {
     Connected(TabId, Box<OpenSession>),
     Failed(TabId, String),
     HostKey(UnknownHostKey, oneshot::Sender<bool>),
+    /// The SSH server of the tab offered another key; the tab fails too.
+    HostKeyChanged(TabId, Box<host_key::ChangedKey>),
     Session(TabId, Event),
     /// A vault operation in the background ended.
     Vault(Result<(), String>),
@@ -224,6 +227,15 @@ enum FileDialog {
     Export(String),
 }
 
+/// The changed host key dialog, and the host being typed once "Remove the
+/// old key" is asked.
+struct KeyChanged {
+    tab: TabId,
+    name: String,
+    key: host_key::ChangedKey,
+    forget: Option<String>,
+}
+
 struct ShellView {
     runtime: Runtime,
     sessions: Tabs<Tab>,
@@ -251,6 +263,8 @@ struct ShellView {
     /// Host keys waiting for the user, one dialog at a time; each SSH
     /// handshake waits on its reply.
     host_key_questions: VecDeque<(UnknownHostKey, oneshot::Sender<bool>)>,
+    /// The blocked connection of a changed host key.
+    key_changed: Option<KeyChanged>,
     notices: Notices<NoticeAction>,
     tx: mpsc::Sender<Message>,
     rx: mpsc::Receiver<Message>,
@@ -318,6 +332,7 @@ impl ShellView {
             undo: UndoStack::default(),
             file_dialog: None,
             host_key_questions: VecDeque::new(),
+            key_changed: None,
             notices,
             tx,
             rx,
@@ -587,6 +602,10 @@ impl ShellView {
                     }
                 }
                 Message::HostKey(question, reply) => self.host_key_questions.push_back((question, reply)),
+                Message::HostKeyChanged(tab, key) => {
+                    let name = self.sessions.get_mut(tab).map(|tab| tab.name.clone()).unwrap_or_default();
+                    self.key_changed = Some(KeyChanged { tab, name, key: *key, forget: None });
+                }
                 Message::Failed(id, reason) => {
                     if self.quick_tab == Some(id) {
                         // The failure screen replaces the dialog; the tab
@@ -1044,26 +1063,41 @@ impl ShellView {
             return;
         };
         let mut trust = None;
-        let modal = components::modal(ctx, egui::Id::unique("host-key")).show(ctx, |ui| {
-            ui.heading(t!("app-host-key-title"));
-            ui.label(t!(
-                "app-host-key-first",
-                host = question.host.as_str(),
-                port = question.port,
-                algorithm = question.algorithm.as_str()
-            ));
-            ui.monospace(&question.fingerprint);
-            ui.label(t!("app-host-key-check"));
-            ui.add_space(style::SPACE_2);
-            ui.horizontal(|ui| {
-                if ui.add(components::button(t!("app-host-key-trust"))).clicked() {
-                    trust = Some(true);
-                }
-                if ui.add(components::button(t!("app-cancel"))).clicked() {
-                    trust = Some(false);
-                }
+        let modal = components::dialog(ctx, egui::Id::unique("host-key"), style::DIALOG_M, |ui| {
+            components::dialog_header(ui, Icon::Key, &t!("app-host-key-title"), None, false);
+            components::dialog_body(ui, |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.label(t!("app-host-key-first"));
+                        mono_strong(ui, &format!("{}:{}", question.host, question.port));
+                        ui.label(t!("app-host-key-algorithm", algorithm = question.algorithm.as_str()));
+                    });
+                    components::fingerprint_box(ui, &question.fingerprint);
+                });
+                components::note(ui, &t!("app-host-key-check"));
             });
+            components::dialog_footer(
+                ui,
+                |_| {},
+                |ui| {
+                    let cancel = ui.add(components::button(t!("app-cancel")));
+                    // Cancel takes the focus first: Enter never trusts a key
+                    // nobody read, as `autofocus` in the mockup.
+                    if ui.is_visible() && ui.memory(|memory| memory.focused().is_none()) {
+                        cancel.request_focus();
+                    }
+                    let trust_button = ui.add(components::button(t!("app-host-key-trust")));
+                    (cancel.clicked(), trust_button.clicked())
+                },
+            )
         });
+        match modal.inner {
+            (true, _) => trust = Some(false),
+            (_, true) => trust = Some(true),
+            _ => {}
+        }
         if modal.should_close() && trust.is_none() {
             trust = Some(false);
         }
@@ -1071,6 +1105,124 @@ impl ShellView {
             && let Some((_, reply)) = self.host_key_questions.pop_front()
         {
             let _ = reply.send(trust);
+        }
+    }
+
+    fn key_changed_ui(&mut self, ctx: &egui::Context) {
+        let Some(dialog) = &mut self.key_changed else { return };
+        if dialog.forget.is_some() {
+            return self.forget_key_ui(ctx);
+        }
+        let theme = theme::current(ctx);
+        let mut copy = false;
+        let title = t!("app-key-changed-title", name = dialog.name.as_str());
+        let key = &dialog.key;
+        let modal = components::dialog(ctx, egui::Id::unique("key-changed"), style::DIALOG_M, |ui| {
+            components::dialog_header_colored(
+                ui,
+                Icon::Alert,
+                Some(theme.danger.color32()),
+                &title,
+                None,
+                false,
+            );
+            components::dialog_body(ui, |ui| {
+                components::danger_box(
+                    ui,
+                    &t!("app-key-changed-blocked"),
+                    &t!("app-key-changed-why", address = format!("{}:{}", key.host, key.port)),
+                );
+                for fingerprint in &key.recorded {
+                    fingerprint_block(ui, &t!("app-key-changed-recorded"), fingerprint);
+                }
+                fingerprint_block(
+                    ui,
+                    &t!("app-key-changed-offered", algorithm = key.algorithm.as_str()),
+                    &key.offered,
+                );
+                components::note(ui, &t!("app-key-changed-confirm", name = dialog.name.as_str()));
+            });
+            components::dialog_footer(
+                ui,
+                |ui| copy = ui.add(components::ghost(t!("app-key-changed-copy")).icon(Icon::Copy)).clicked(),
+                |ui| {
+                    let remove = ui.add(components::button(t!("app-key-changed-forget"))).clicked();
+                    let close_button = ui.add(components::button(t!("app-close")));
+                    if ui.is_visible() && ui.memory(|memory| memory.focused().is_none()) {
+                        close_button.request_focus();
+                    }
+                    (remove, close_button.clicked())
+                },
+            )
+        });
+        let (forget, close) = modal.inner;
+        if copy {
+            ctx.copy_text(key.details());
+            self.notices.push(notices::Kind::Ok, t!("app-key-changed-copied"), None, Instant::now());
+        }
+        if forget {
+            dialog.forget = Some(String::new());
+        } else if close || modal.should_close() {
+            self.key_changed = None;
+        }
+    }
+
+    /// "Remove the old key": the host typed in full arms the danger button.
+    fn forget_key_ui(&mut self, ctx: &egui::Context) {
+        let Some(dialog) = &mut self.key_changed else { return };
+        let Some(typed) = &mut dialog.forget else { return };
+        let host = dialog.key.host.clone();
+        let mut submit = false;
+        let mut cancel = false;
+        let modal = components::dialog(ctx, egui::Id::unique("forget-key"), style::DIALOG_S, |ui| {
+            components::dialog_header(ui, Icon::Key, &t!("app-forget-key-title"), None, false);
+            components::dialog_body(ui, |ui| {
+                ui.label(t!("app-forget-key-only", name = dialog.name.as_str()));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = style::SPACE_3;
+                    ui.label(t!("app-forget-key-type"));
+                    let field = components::field(
+                        ui,
+                        egui::TextEdit::singleline(typed)
+                            .hint_text(host.as_str())
+                            .font(egui::FontId::monospace(style::TEXT_BODY))
+                            .desired_width(ui.available_width()),
+                        None,
+                    );
+                    submit = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                });
+            });
+            let armed = host_key::typed_host_matches(typed, &host);
+            submit &= armed;
+            components::dialog_footer(
+                ui,
+                |_| {},
+                |ui| {
+                    let cancel_button = ui.add(components::button(t!("app-cancel")));
+                    if ui.is_visible() && ui.memory(|memory| memory.focused().is_none()) {
+                        cancel_button.request_focus();
+                    }
+                    cancel = cancel_button.clicked();
+                    submit |= ui.add_enabled(armed, components::danger(t!("app-forget-key-title"))).clicked();
+                },
+            );
+        });
+        if submit {
+            let Some(dialog) = self.key_changed.take() else { return };
+            match dialog.key.forget() {
+                Ok(_) => {
+                    self.notices.push(
+                        notices::Kind::Info,
+                        t!("app-forget-key-done", name = dialog.name.as_str()),
+                        None,
+                        Instant::now(),
+                    );
+                    self.retry_tab(ctx, dialog.tab);
+                }
+                Err(error) => self.notices.error(error, Instant::now()),
+            }
+        } else if cancel || modal.should_close() {
+            self.key_changed = None;
         }
     }
 
@@ -1092,7 +1244,8 @@ impl ShellView {
             || self.quick.is_some()
             || self.confirm_delete.is_some()
             || self.file_dialog.is_some()
-            || !self.host_key_questions.is_empty();
+            || !self.host_key_questions.is_empty()
+            || self.key_changed.is_some();
         let sessions = &self.sessions;
         let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, numbers, None);
         let state = |id: &str| {
@@ -1323,6 +1476,7 @@ impl eframe::App for ShellView {
         let numbers = self.tab_shortcuts(&ctx);
         self.follow_shown_tab(&ctx);
         self.host_key_ui(&ctx);
+        self.key_changed_ui(&ctx);
 
         self.status_bar(ui);
         let mut click = None;
@@ -2209,6 +2363,22 @@ struct VncOptions {
     update_interval: Option<Duration>,
 }
 
+/// A weak 12 px caption over a fingerprint box.
+fn fingerprint_block(ui: &mut egui::Ui, caption: &str, fingerprint: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = style::SPACE_1;
+        components::note(ui, caption);
+        components::fingerprint_box(ui, fingerprint);
+    });
+}
+
+/// A host and port inside a sentence: mono in the strong text color, as
+/// `.mono.strong` in the mockup.
+fn mono_strong(ui: &mut egui::Ui, text: &str) {
+    let color = theme::current(ui.ctx()).text_strong.color32();
+    ui.label(egui::RichText::new(text).font(egui::FontId::monospace(style::TEXT_BODY)).color(color));
+}
+
 /// Opens the SSH connection when the session has a login, then VNC when it
 /// is one of the services. A session without VNC only checks the login.
 async fn open_session(
@@ -2228,7 +2398,24 @@ async fn open_session(
     if let Some(ssh) = &ssh {
         // Outside the VNC timeout: it may wait for the user to accept the
         // host key.
-        ssh.link.connection().await.map_err(|error| format!("SSH {}: {error}", target.host))?;
+        ssh.link.connection().await.map_err(|error| {
+            if let (
+                shellview_ssh::Error::HostKeyChanged { host, algorithm, offered, recorded },
+                Some(config),
+            ) = (&error, &target.ssh)
+            {
+                let key = host_key::ChangedKey {
+                    host: host.clone(),
+                    port: config.port,
+                    algorithm: algorithm.clone(),
+                    offered: offered.clone(),
+                    recorded: recorded.clone(),
+                    known_hosts: config.known_hosts.clone(),
+                };
+                let _ = tx.send(Message::HostKeyChanged(tab, Box::new(key)));
+            }
+            format!("SSH {}: {error}", target.host)
+        })?;
     }
     let vnc = if target.services.vnc {
         let events_tx = tx.clone();

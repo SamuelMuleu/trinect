@@ -846,6 +846,131 @@ pub fn dialog_header_colored(
     icon_button(&mut child, Icon::X, crate::i18n::t!("editor-close")).clicked()
 }
 
+/// A `.dialog` of the mockup: `modal` with the surface, the strong border
+/// and the window radius, `width` wide and with no inner margin, so the
+/// header, `dialog_body` and `dialog_footer` reach the edges.
+pub fn dialog<R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    width: f32,
+    content: impl FnOnce(&mut Ui) -> R,
+) -> egui::ModalResponse<R> {
+    let theme = theme::current(ctx);
+    let frame = Frame::new()
+        .fill(theme.surface.color32())
+        .stroke(Stroke::new(style::STROKE_THIN, theme.border_strong.color32()))
+        .corner_radius(egui::CornerRadius::same(style::RADIUS_L));
+    modal(ctx, id).frame(frame).show(ctx, |ui| {
+        ui.set_width(width);
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        content(ui)
+    })
+}
+
+/// `.db`: 16 px above and below, 24 px at the sides, 12 px between blocks.
+pub fn dialog_body<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::NONE
+        .inner_margin(egui::Margin::symmetric(style::SPACE_6 as i8, style::SPACE_4 as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing = vec2(style::SPACE_2, style::SPACE_3);
+            content(ui)
+        })
+        .inner
+}
+
+/// `.df`: the 48 px button row under a line. `left` holds what sits on
+/// the left, as Copy details; `right` the buttons pushed to the right.
+/// Both are laid out left to right, so Tab follows the reading order
+/// (the right group is measured first in an invisible pass).
+pub fn dialog_footer<R>(ui: &mut Ui, left: impl FnOnce(&mut Ui), mut right: impl FnMut(&mut Ui) -> R) -> R {
+    let theme = theme::current(ui.ctx());
+    let width = ui.max_rect().width();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 48.0), Sense::hover());
+    ui.painter().hline(
+        rect.x_range(),
+        rect.top() + 0.5,
+        Stroke::new(style::STROKE_THIN, theme.border.color32()),
+    );
+    let inner = rect.shrink2(vec2(style::SPACE_4, style::SPACE_2));
+    let row = |ui: &mut Ui, rect: Rect| {
+        let mut child = ui.new_child(
+            egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        child.spacing_mut().item_spacing.x = style::SPACE_2;
+        child
+    };
+    left(&mut row(ui, inner));
+    let mut sizing = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inner)
+            .layout(egui::Layout::left_to_right(egui::Align::Center))
+            .sizing_pass()
+            .invisible(),
+    );
+    sizing.spacing_mut().item_spacing.x = style::SPACE_2;
+    right(&mut sizing);
+    let used = sizing.min_rect().width();
+    let start = Rect::from_min_max(Pos2::new(inner.right() - used, inner.top()), inner.max);
+    right(&mut row(ui, start))
+}
+
+/// `.fp`: a fingerprint in mono on the page color, wrapped anywhere.
+pub fn fingerprint_box(ui: &mut Ui, fingerprint: &str) {
+    let theme = theme::current(ui.ctx());
+    Frame::new()
+        .fill(theme.background.color32())
+        .stroke(Stroke::new(style::STROKE_THIN, theme.border.color32()))
+        .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
+        .inner_margin(egui::Margin::symmetric(style::SPACE_3 as i8, style::SPACE_2 as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let text = egui::RichText::new(fingerprint)
+                .font(FontId::monospace(style::TEXT_MONO))
+                .color(theme.text_strong.color32());
+            ui.add(egui::Label::new(text).wrap_mode(egui::TextWrapMode::Wrap));
+        });
+}
+
+/// `.pane-note`: a weak 12 px line.
+pub fn note(ui: &mut Ui, text: &str) {
+    ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).weak());
+}
+
+/// `.danger-box`: the alert icon and the text on `danger_bg` with a
+/// `danger` border; `bold` opens the text in strong weight.
+pub fn danger_box(ui: &mut Ui, bold: &str, text: &str) {
+    let theme = theme::current(ui.ctx());
+    Frame::new()
+        .fill(theme.danger_bg.color32())
+        .stroke(Stroke::new(style::STROKE_THIN, theme.danger.color32()))
+        .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
+        .inner_margin(egui::Margin::symmetric(style::SPACE_3 as i8, style::SPACE_2 as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = style::SPACE_2;
+                let (icon, _) = ui.allocate_exact_size(Vec2::splat(style::ICON_SIZE_SMALL), Sense::hover());
+                icons::paint(
+                    ui.painter(),
+                    icon.translate(vec2(0.0, 1.0)),
+                    Icon::Alert,
+                    theme.danger.color32(),
+                );
+                let mut job = egui::text::LayoutJob::default();
+                let color = theme.text_strong.color32();
+                job.append(bold, 0.0, egui::TextFormat::simple(style::strong(style::TEXT_CAPTION), color));
+                job.append(
+                    text,
+                    0.0,
+                    egui::TextFormat::simple(FontId::proportional(style::TEXT_CAPTION), color),
+                );
+                job.wrap.max_width = ui.available_width();
+                ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap));
+            });
+        });
+}
+
 pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
     egui::Modal::new(id).backdrop_color(theme::current(ctx).scrim_color())
 }

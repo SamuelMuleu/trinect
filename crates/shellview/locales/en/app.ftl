@@ -43,9 +43,28 @@ app-quick-connect-hint = Nothing typed here is saved.
 app-connect = Connect
 app-connecting = Connecting to { $name }…
 app-host-key-title = Unknown host key
-app-host-key-first = First SSH connection to { $host }:{ $port }. { $algorithm } key:
-app-host-key-check = Check the fingerprint with whoever runs the host before trusting it.
+app-host-key-first = {"First SSH connection to "}
+app-host-key-algorithm = . { $algorithm } key:
+app-host-key-check = Check the fingerprint with whoever runs the host before trusting it. When in doubt, cancel.
 app-host-key-trust = Trust and connect
+app-key-changed-title = The host key of { $name } changed
+app-key-changed-blocked = {"Connection blocked. "}
+app-key-changed-why = { $address } offered a key other than the recorded one. The server may have been reinstalled, or someone may be posing as it to read passwords and commands.
+app-key-changed-recorded = Recorded
+app-key-changed-offered = Offered now ({ $algorithm })
+app-key-changed-confirm = Confirm the new key with whoever runs { $name }. Only then remove the old key; the new one will be shown for checking.
+app-key-changed-copy = Copy details
+app-key-changed-copied = Details copied: host, the fingerprints and the known_hosts file.
+app-key-changed-details =
+    { $address }
+    Recorded: { $recorded }
+    Offered now: { $algorithm } { $offered }
+    { $file }
+app-key-changed-forget = Remove the old key…
+app-forget-key-title = Remove the old key
+app-forget-key-only = Remove it only if whoever runs { $name } confirmed the key changed.
+app-forget-key-type = Type the host
+app-forget-key-done = Old key of { $name } removed. On connecting, check the new one.
 app-new-window-failed = new window not opened: { $error }
 app-grab-full = full capture
 app-grab-none = no capture of system shortcuts

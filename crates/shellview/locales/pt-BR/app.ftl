@@ -43,9 +43,28 @@ app-quick-connect-hint = Nada do que for digitado aqui é salvo.
 app-connect = Conectar
 app-connecting = Conectando a { $name }…
 app-host-key-title = Chave de host desconhecida
-app-host-key-first = Primeira conexão SSH a { $host }:{ $port }. Chave { $algorithm }:
-app-host-key-check = Confira a impressão digital com quem administra o host antes de confiar.
+app-host-key-first = {"Primeira conexão SSH a "}
+app-host-key-algorithm = . Chave { $algorithm }:
+app-host-key-check = Confira a impressão digital com quem administra o host antes de confiar. Na dúvida, cancele.
 app-host-key-trust = Confiar e conectar
+app-key-changed-title = A chave de host de { $name } mudou
+app-key-changed-blocked = {"Conexão bloqueada. "}
+app-key-changed-why = { $address } apresentou uma chave diferente da gravada. Pode ser o servidor reinstalado ou alguém se passando por ele para ler senhas e comandos.
+app-key-changed-recorded = Gravada
+app-key-changed-offered = Apresentada agora ({ $algorithm })
+app-key-changed-confirm = Confirme a chave nova com quem administra { $name }. Só depois de confirmar, remova a chave antiga; a nova será pedida para conferência.
+app-key-changed-copy = Copiar detalhes
+app-key-changed-copied = Detalhes copiados: host, as impressões digitais e o arquivo known_hosts.
+app-key-changed-details =
+    { $address }
+    Gravada: { $recorded }
+    Apresentada agora: { $algorithm } { $offered }
+    { $file }
+app-key-changed-forget = Remover a chave antiga…
+app-forget-key-title = Remover a chave antiga
+app-forget-key-only = Remova só se quem administra { $name } confirmou que a chave mudou.
+app-forget-key-type = Digite o host
+app-forget-key-done = Chave antiga de { $name } removida. Ao conectar, confira a nova.
 app-new-window-failed = nova janela não aberta: { $error }
 app-grab-full = captura total
 app-grab-none = sem captura de atalhos do sistema
