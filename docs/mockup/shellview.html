@@ -74,7 +74,7 @@
 html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg); color: var(--text); font: 13px/1.4 var(--font);
-  overflow: hidden; min-width: 1024px;
+  overflow: hidden; min-width: 720px;
   user-select: none; -webkit-user-select: none;
 }
 /* Só o que o técnico copia é selecionável: hosts, caminhos, terminal e campos. */
@@ -218,6 +218,10 @@ kbd { font: 12px var(--mono); padding: 0 5px; border-radius: var(--r); border: 1
 .tab.on { background: var(--bg); border-top-color: var(--accent); color: var(--text-strong); font-weight: 600; }
 .tab:focus-visible { outline-offset: -2px; }
 .tab .title { overflow: hidden; text-overflow: ellipsis; }
+.tab.dragging { opacity: .45; }
+/* Onde a aba arrastada vai cair: traço de 2 px no acento, antes ou depois da aba sob o cursor. */
+.tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
+.tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
 /* Número do Ctrl+1 a 9: aparece enquanto Ctrl fica pressionado. */
 .tab-n { display: none; min-width: 16px; height: 16px; padding: 0 3px; place-items: center; border: 1px solid var(--border-strong); border-radius: var(--r-sw); font: 600 12px/1 var(--mono); color: var(--text-strong); }
 body.ctrl-held .tab-n { display: inline-grid; }
@@ -231,8 +235,8 @@ body.ctrl-held .tab-n { display: inline-grid; }
 .subbar { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4) var(--s1); flex: none; min-height: 40px; }
 .crumb { display: flex; align-items: center; gap: var(--s2); font-weight: 600; color: var(--text-strong); font-size: 16px; white-space: nowrap; }
 .crumb .weak { font-weight: 400; font-size: 12px; }
-.content { flex: 1; overflow-y: auto; padding: 0 var(--s4) var(--s6); min-height: 0; }
-.content.has-batch { padding-bottom: 72px; }
+/* O fim da lista sempre reserva a altura da barra de lote: ela nunca cobre a última linha, nem rolada até o fim. */
+.content { flex: 1; overflow-y: auto; padding: 0 var(--s4) 72px; min-height: 0; }
 /* Linha de conexão rápida: primeira opção do resultado quando o texto parece um host. */
 .quick-row { display: flex; align-items: center; gap: var(--s2); width: 100%; height: 36px; margin: var(--s2) 0 0; padding: 0 var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r); background: transparent; color: var(--text-strong); text-align: left; font-size: 13px; }
 .quick-row:hover { background: var(--hover); }
@@ -321,7 +325,10 @@ body.ctrl-held .tab-n { display: inline-grid; }
 /* Sem tela (só SSH e SFTP): peça baixa, sem área de imagem, na mesma grade de colunas. */
 .tiles.compact { padding-top: 0; }
 .tile.compact .l1 { height: 32px; }
-.tile.compact .l2 .mono { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Host é o dado mais importante: nunca encolhe. O "usuario@" e o estado encolhem antes, com dica. */
+.tile .l2 .uh { display: flex; min-width: 0; flex: 0 1 auto; }
+.tile .l2 .uh .u { color: var(--text-weak); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.tile .l2 .uh .h { flex: none; }
 .via { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--text-weak); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .via svg { width: 12px; height: 12px; flex: none; }
 .miss-key { color: var(--warn); display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: 12px; }
@@ -404,6 +411,16 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .banner.err { background: var(--danger-bg); }
 .banner.err > svg { color: var(--danger); flex: none; }
 .columns { flex: 1; display: flex; min-height: 0; }
+/* Empilhado: quando as colunas visíveis não cabem lado a lado com a largura mínima útil de cada uma,
+   SFTP, VNC e SSH descem um embaixo do outro, cada um com a largura toda, e a sessão rola. */
+.columns.stacked { flex-direction: column; overflow-y: auto; }
+.columns.stacked > .col { flex: none; width: auto !important; }
+.columns.stacked > .col.fill { flex: 1 0 auto; }
+.columns.stacked > * + * { border-left: 0; border-top: 1px solid var(--border); }
+.columns.stacked > .splitter + *, .columns.stacked > * + .splitter { border-top: 0; }
+.columns.stacked > .col.min { width: auto; height: 28px; flex-direction: row; justify-content: flex-start; padding: 0 var(--s3); }
+.columns.stacked > .col.min .vtitle { writing-mode: horizontal-tb; transform: none; }
+.columns.stacked > .col.min svg { transform: rotate(90deg); }
 .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
 .col.side { flex: none; }
 .col.grow { flex: 1; }
@@ -419,6 +436,8 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .splitter::before { content: ""; position: absolute; top: 0; bottom: 0; left: -4px; width: 9px; }
 .splitter:hover, .splitter.drag { background: var(--accent); }
 .splitter:focus-visible { background: var(--accent); outline-offset: 2px; }
+.splitter.h { width: auto; height: 1px; cursor: row-resize; }
+.splitter.h::before { left: 0; right: 0; top: -4px; bottom: auto; width: auto; height: 9px; }
 /* Uma barra de 32 por coluna: título, ferramentas, maximizar e minimizar na mesma linha. */
 .col-head { height: 32px; display: flex; align-items: center; gap: var(--s1); padding: 0 var(--s1) 0 var(--s3); border-bottom: 1px solid var(--border); background: var(--panel); flex: none; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
 .col-head .t { font-size: 12px; font-weight: 600; color: var(--text-strong); margin-right: var(--s2); display: flex; align-items: center; gap: 6px; }
@@ -428,6 +447,7 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .col-head .btn.ghost { color: var(--text); }
 .col-head > .ttabs { flex: 0 1 auto; }
 .measuring > .ttabs, .measuring .ttab { flex: none !important; }
+.ttab-more { flex: none; font-family: var(--mono); }
 .compact > [data-compact] { width: var(--h-sm); padding: 0; }
 .compact > [data-compact] .lbl { display: none; }
 
@@ -483,8 +503,10 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .viewport .frame > .screen { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .viewport.grab .frame { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* Captura e Só ver: faixa acima da imagem, nunca por cima dela. */
-.vnc-strip { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 var(--s3); font-size: 12px; color: var(--text-strong); background: var(--selection); border-bottom: 1px solid var(--border); flex: none; }
-.vnc-strip > svg { color: var(--accent); }
+/* Captura e Só ver: etiqueta na barra da coluna, nunca faixa sobre a imagem nem acima dela (a tela não perde altura). */
+.cap-chip { display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 var(--s2); border: 1px solid var(--accent); border-radius: var(--r); background: var(--selection); color: var(--text-strong); font-size: 12px; white-space: nowrap; }
+.cap-chip > svg { color: var(--accent); }
+.cap-chip kbd { line-height: 16px; }
 
 /* Tela cheia do VNC: só a imagem; a barra aparece ao encostar o mouse no topo ou com Tab. */
 .app.fs { grid-template-columns: 1fr; grid-template-rows: 1fr; }
@@ -529,13 +551,15 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 
 /* Terminal: as abas ficam na barra da coluna. */
 .ttabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
-.ttab { height: var(--h-sm); display: flex; align-items: center; gap: 4px; padding: 0 0 0 var(--s2); font: 12px var(--mono); border-radius: var(--r); color: var(--text); cursor: pointer; border: 1px solid transparent; flex: 0 1 auto; min-width: 56px; }
+/* Aba encolhe até mostrar "1 bash" inteiro (88 px); o nome completo fica na dica. */
+.ttab { height: var(--h-sm); display: flex; align-items: center; gap: 4px; padding: 0 0 0 var(--s2); font: 12px var(--mono); border-radius: var(--r); color: var(--text); cursor: pointer; border: 1px solid transparent; flex: 0 1 auto; min-width: 88px; }
 .ttab:hover { background: var(--hover); color: var(--text-strong); }
 .ttab.on { background: var(--selection); border-color: var(--accent); color: var(--text-strong); }
 .ttab .lbl { max-width: 96px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term, .term-preview { background: var(--term-bg); color: var(--term-fg); font: var(--term-size, 13px)/1.45 var(--term-font, ""), var(--mono); }
 .term-preview { padding: 6px 10px; border-radius: var(--r); border: 1px solid var(--border); white-space: pre; overflow: hidden; }
-.term { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s2) var(--s3); white-space: pre-wrap; word-break: break-all; cursor: text; }
+/* Quebra entre palavras; só parte uma palavra que sozinha não cabe na linha (IP e caminho ficam inteiros). */
+.term { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s2) var(--s3); white-space: pre-wrap; word-break: normal; overflow-wrap: break-word; cursor: text; }
 :is(.term, .term-preview) .p { color: var(--term-green); }
 :is(.term, .term-preview) .d { color: var(--term-blue); }
 :is(.term, .term-preview) .w { color: var(--term-yellow); }
@@ -565,6 +589,8 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .danger-box { display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s2) var(--s3); border-radius: var(--r); border: 1px solid var(--danger); background: var(--danger-bg); font-size: 12px; color: var(--text-strong); }
 .danger-box > svg { color: var(--danger); flex: none; margin-top: 1px; }
 textarea.field.danger { border-color: var(--danger); }
+/* Lugar fixo do aviso de comando perigoso: aparecer não empurra "Próximo: revisar". */
+#multi-danger { min-height: 52px; }
 .res-list { border: 1px solid var(--border); border-radius: var(--r); max-height: 300px; overflow-y: auto; }
 .res-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 120px 56px 24px; gap: var(--s2); align-items: center; min-height: 32px; padding: 0 var(--s3); font-size: 12px; border-bottom: 1px solid var(--border); }
 .res-row:last-child { border-bottom: 0; }
@@ -602,6 +628,8 @@ fieldset.fieldset { margin: 0; min-width: 0; }
 .fieldset > .legend { font-size: 13px; font-weight: 600; color: var(--text-strong); margin-bottom: var(--s2); display: flex; align-items: center; gap: 6px; }
 .fieldset .legend-note { font-weight: 400; font-size: 12px; color: var(--text-weak); }
 .form .inline, .inline { display: flex; gap: var(--s2); align-items: center; }
+.inh-row { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r); background: var(--panel); font-size: 12px; color: var(--text); }
+.inh-row > span { flex: 1; min-width: 0; }
 .note-box { font-size: 12px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); padding: var(--s2) var(--s3); }
 .hint.warn-text { color: var(--warn); }
 .imp-table { display: grid; grid-template-columns: 20px 1.2fr 1fr .7fr 50px 1.4fr 1.5fr; gap: 6px 10px; align-items: center; font-size: 12px; border: 1px solid var(--border); border-radius: var(--r); padding: var(--s2) var(--s3); }
@@ -628,8 +656,12 @@ fieldset.fieldset { margin: 0; min-width: 0; }
 .theme-opt .pv i { display: block; }
 .swatches { display: flex; gap: 6px; }
 .keys-table { display: grid; grid-template-columns: 180px 1fr; gap: 6px var(--s3); font-size: 13px; align-items: center; }
-.cmd-table { display: grid; grid-template-columns: 1fr 1.3fr 140px 76px 28px; gap: var(--s1) var(--s2); align-items: center; }
-.cmd-table .field { font-size: 12px; min-width: 0; }
+/* Um cartão por comando: nome e comando com a largura toda, nada cortado. */
+.cmd-list { display: flex; flex-direction: column; gap: var(--s2); }
+.cmd-card { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r); }
+.cmd-row { display: flex; align-items: center; gap: 6px; }
+.cmd-row > .field:first-child { flex: 1; min-width: 0; }
+.cmd-card .field { font-size: 12px; }
 .swatches button { width: 24px; height: 24px; border-radius: var(--r); border: 2px solid transparent; padding: 0; }
 .swatches button.on { border-color: var(--text-strong); }
 .menu { position: fixed; z-index: 60; min-width: 208px; max-height: calc(100vh - 16px); overflow-y: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-win); padding: var(--s1); }
@@ -642,12 +674,20 @@ fieldset.fieldset { margin: 0; min-width: 0; }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: var(--s1) 0; }
 .menu .mh { display: flex; align-items: center; gap: 6px; padding: var(--s2) var(--s2) var(--s1); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-weak); font-weight: 600; }
 .menu .swatches { padding: 2px 8px 6px; }
-/* Avisos no canto inferior esquerdo, longe do terminal e da tela remota. Erro fica até ser fechado. */
-.toasts { position: fixed; left: var(--s3); bottom: 36px; display: flex; flex-direction: column; gap: var(--s2); z-index: 70; }
-.toast { display: flex; align-items: center; gap: var(--s2); min-width: 280px; max-width: 420px; min-height: 40px; padding: var(--s1) var(--s1) var(--s1) var(--s3); border-radius: var(--r); background: var(--surface); border: 1px solid var(--border-strong); font-size: 13px; color: var(--text-strong); }
-.toast > svg { flex: none; }
+/* Avisos moram na barra de status: não cobrem lista, botão nem tela remota. Um por vez, o mais novo;
+   enquanto há aviso, ele toma o lugar do estado e das dicas da barra. Erro fica até ser fechado. */
+.toasts { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; }
+.toasts:empty { display: none; }
+.toasts > .toast:not(:last-child) { display: none; }
+.statusbar:has(.toast) > :not(.toasts) { display: none; }
+.toast { display: flex; align-items: center; gap: 6px; min-width: 0; height: 23px; padding: 0 2px 0 8px; border-left: 2px solid var(--info); background: var(--surface); font-size: 12px; color: var(--text-strong); }
+.toast > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast > svg { flex: none; width: 14px; height: 14px; }
+.toast.ok { border-left-color: var(--ok); } .toast.warn { border-left-color: var(--warn); }
+/* Na tela cheia a barra some; o aviso aparece sozinho, centrado no topo, e some no tempo normal. */
+.app.fs .statusbar:has(.toast) { display: flex; position: fixed; top: var(--s2); left: 50%; transform: translateX(-50%); max-width: 80vw; padding: 0; border: 1px solid var(--border-strong); z-index: 70; }
 .toast.ok > svg { color: var(--ok); } .toast.warn > svg { color: var(--warn); } .toast.info > svg { color: var(--info); }
-.toast.err { background: var(--danger-bg); border-color: var(--danger); }
+.toast.err { background: var(--danger-bg); border-left-color: var(--danger); }
 .toast.err > svg { color: var(--danger); }
 .toast .act { margin-left: auto; }
 .menu button:disabled { color: var(--text-weak); cursor: default; }
@@ -698,6 +738,7 @@ body.show-new [data-new]::after { content: "novo"; position: absolute; transform
   </div>
 
   <footer class="statusbar">
+    <div class="toasts" id="toasts" aria-live="polite"></div>
     <span id="sb-left" role="status"></span>
     <span class="sp"></span>
     <span id="sb-hint" data-new></span>
@@ -705,7 +746,6 @@ body.show-new [data-new]::after { content: "novo"; position: absolute; transform
   </footer>
 </div>
 <div id="floats"></div>
-<div class="toasts" id="toasts" aria-live="polite"></div>
 <div id="layer"></div>
 
 <script>
@@ -854,8 +894,14 @@ Object.assign(connections.find(x => x.id === 'mon01'), { user: '', pwSaved: fals
 const PREFS_KEY = 'shellview-mockup-prefs';
 const prefs = Object.assign({ theme: 'dark', termTheme: 'follow', uiScale: 100, lang: 'pt-BR', home: 'grid', collapsed: [],
   termFont: 'JetBrains Mono', termSize: 13, history: 10000, logDir: '~/.local/share/shellview/logs', snapOnClose: true,
-  capture: 'total', releaseKey: 'F8', timeout: 10, reconnect: true, reopenTabs: true, downloadDir: '~/Downloads', downloadAsk: false, followSystem: false, sftpCols: ['size'] }, loadPrefs());
+  capture: 'total', releaseKey: 'ControlRight', timeout: 10, reconnect: true, reopenTabs: true, downloadDir: '~/Downloads', downloadAsk: false, followSystem: false, sftpCols: ['size'],
+  layout: { widths: { sftp: 280, ssh: 420 }, heights: { sftp: 340, ssh: 320 } } }, loadPrefs());
 if (prefs.theme === 'system') Object.assign(prefs, { theme: 'dark', followSystem: true });
+/* F8 era o padrão antigo e é "F8 Cancelar" no app de caixa: quem não trocou passa para o Ctrl direito, como no Remmina e no VirtualBox. */
+if (prefs.releaseKey === 'F8') prefs.releaseKey = 'ControlRight';
+/* A tecla é guardada pelo código físico (KeyboardEvent.code); o nome mostrado é em português. */
+const KEY_NAMES = { ControlRight: 'Ctrl direito', ControlLeft: 'Ctrl esquerdo', AltRight: 'Alt direito', AltLeft: 'Alt esquerdo', ShiftRight: 'Shift direito', ShiftLeft: 'Shift esquerdo', MetaRight: 'Super direito', MetaLeft: 'Super esquerdo', ScrollLock: 'Scroll Lock', Pause: 'Pause' };
+function keyLabel(code) { return KEY_NAMES[code] || code.replace(/^(Key|Digit)/, ''); }
 function loadPrefs() {
   try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; }
   catch { return {}; } // página sem armazenamento: valem os padrões
@@ -893,7 +939,8 @@ let nextSession = 1;
 /* Desfazer: guarda grupos e conexões antes de mover, renomear ou excluir. */
 const undoStack = [];
 function remember(label) {
-  const entry = { label, folders: structuredClone(folders), list: [...connections], stateOf: new Map(connections.map(x => [x, { folder: x.folder, tags: [...x.tags], fav: x.fav }])), filter: ui.filter };
+  const entry = { label, folders: structuredClone(folders), list: [...connections], stateOf: new Map(connections.map(x => [x, { folder: x.folder, tags: [...x.tags], fav: x.fav }])), filter: ui.filter,
+    sel: ui.selected, picked: [...ui.picked], cmds: commands.map(x => ({ ...x })) };
   undoStack.push(entry);
   if (undoStack.length > 30) undoStack.shift();
   return entry;
@@ -903,10 +950,17 @@ function undo(entry) {
   const u = undoStack.pop();
   if (!u) return toast('Nada para desfazer.', 'info');
   u.toast?.remove();
-  folders = u.folders; connections = u.list;
+  folders = u.folders; connections = u.list; commands = u.cmds;
   u.stateOf.forEach((st, x) => { Object.assign(x, st, { tags: [...st.tags] }); });
   ui.filter = u.filter;
   render();
+  if (ui.view !== 'catalog' || !u.sel || u.sel === QUICK) return;
+  ui.picked = new Set(u.picked.filter(id => connections.some(x => x.id === id)));
+  ui.selected = u.sel;
+  paintPicked();
+  const el = document.querySelector(`#catalog-body [data-id="${CSS.escape(u.sel)}"]`);
+  el?.focus({ preventScroll: true });
+  el?.scrollIntoView({ block: 'nearest' });
 }
 function toastUndo(text, entry) { entry.toast = toast(text, 'ok', { label: 'Desfazer', run: () => undo(entry) }); }
 
@@ -917,8 +971,14 @@ function inFolder(conn, path) { return conn.folder === path || conn.folder.start
 function teamOf(pathOrConn) { const p = typeof pathOrConn === 'string' ? pathOrConn : pathOrConn.folder; return p.startsWith('@') ? teams.find(t => t.id === p.slice(1).split('/')[0]) : null; }
 function readOnly(conn) { return teamOf(conn)?.mode === 'ro'; }
 function ownFolders() { return Object.keys(folders).filter(p => !p.startsWith('@')).sort(); }
-/* "@n2/CD Norte" aparece como "Suporte N2 / CD Norte". */
-function folderLabel(path) { const t = teamOf(path); return t ? [t.name, ...path.split('/').slice(1)].join(' / ') : path; }
+/* "@n2/CD Norte" aparece como "Suporte N2 / CD Norte"; "Lojas/Loja 117", como "Lojas / Loja 117". */
+function folderLabel(path) {
+  if (!path) return path === '' ? 'Sem grupo' : '';
+  const t = teamOf(path), parts = path.split('/');
+  return (t ? [t.name, ...parts.slice(1)] : parts).join(' / ');
+}
+/* Contagem com o plural certo: pl(1, 'ativo', 'ativos') dá "1 ativo". */
+const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /* Credencial incompleta: sem usuário, ou senha como autenticação e nenhuma no cofre. Vale para toda conexão com SSH. */
 function hasPassword(conn) { return conn.sessionSecret || (conn.team ? !!conn.vaultOk : conn.pwSaved !== false); }
 function missingCred(conn) {
@@ -1001,7 +1061,7 @@ function stateHtml(conn) {
 }
 function checkGroup(path) {
   closeMenu();
-  if (ui.checking) return toast(`Espere terminar a verificação de ${ui.checking.path}.`, 'warn');
+  if (ui.checking) return toast(`Espere terminar a verificação de ${folderLabel(ui.checking.path)}.`, 'warn');
   const list = directConns(path);
   if (!list.length) return toast('Este grupo não tem conexões diretas; verifique um subgrupo.', 'warn');
   const queue = [...list];
@@ -1051,7 +1111,7 @@ function snapWhen(t) {
 }
 /* Nome cortado ganha dica com o nome inteiro. */
 function titleTruncated(root) {
-  root.querySelectorAll('.tile .l1 b, .row .c-name b, .row .c-host .mono, .tile .l2 .mono').forEach(b => { b.title = b.scrollWidth > b.clientWidth ? b.textContent : ''; });
+  root.querySelectorAll('.tile .l1 b, .row .c-name b, .row .c-host .mono, .tile .l2 .u').forEach(b => { b.title = b.scrollWidth > b.clientWidth ? b.textContent : ''; });
 }
 
 /* Sidebar */
@@ -1195,7 +1255,7 @@ function commitGroupEdit(value, fromBlur) {
   const dest = parent ? `${parent}/${name}` : name;
   const cancel = () => { ui.editGroup = null; renderTree(); };
   if (!name || (ed.mode === 'rename' && dest === ed.path)) return cancel();
-  const problem = name.includes('/') ? 'O nome do grupo não pode ter /.' : folders[dest] ? `Já existe o grupo ${dest}.` : '';
+  const problem = name.includes('/') ? 'O nome do grupo não pode ter /.' : folders[dest] ? `Já existe o grupo ${folderLabel(dest)}.` : '';
   if (problem) { toast(problem, 'err'); return fromBlur ? cancel() : undefined; }
   ui.editGroup = null;
   if (ed.mode === 'new') {
@@ -1265,7 +1325,7 @@ function renderTabs() {
   const tabs = ui.sessions.map((s, i) => {
     const [dot, word] = sessionState(s);
     const away = floatOf(s.id);
-    return tab(ui.view === 'session' && ui.active === s.id, `data-new draggable="true" ondragstart="tabDragStart(event,${s.id})" ondragend="tabDragEnd(event,${s.id})" onclick="${away ? `focusFloat(${s.id})` : `activate(${s.id})`}" onauxclick="if(event.button===1)closeSession(${s.id})" oncontextmenu="tabMenu(event,${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)} · ${word}${i < 9 ? ` · Ctrl+${i + 1}` : ''}"`,
+    return tab(ui.view === 'session' && ui.active === s.id, `data-new draggable="true" ondragstart="tabDragStart(event,${s.id})" ondragend="tabDragEnd(event,${s.id})" ondragover="tabDragOver(event,${s.id})" ondragleave="this.classList.remove('drop-before','drop-after')" ondrop="tabDrop(event,${s.id})" onclick="${away ? `focusFloat(${s.id})` : `activate(${s.id})`}" onauxclick="if(event.button===1)closeSession(${s.id})" oncontextmenu="tabMenu(event,${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)} · ${word}${i < 9 ? ` · Ctrl+${i + 1}` : ''}"`,
       `${i < 9 ? `<span class="tab-n" data-new aria-hidden="true">${i + 1}</span>` : ''}${stateMark(dot)}<span class="title">${esc(s.conn.name)}</span><span class="sr">, ${word.toLowerCase()}</span>${away ? `<span class="elsewhere" data-new>${icon('external', 's')}em outra janela</span>` : ''}
       <button class="close" tabindex="-1" title="Fechar a aba (Ctrl+W)" aria-label="Fechar a aba ${esc(s.conn.name)}" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button>`).replace('class="tab ', `class="tab ${away ? 'detached ' : ''}`);
   }).join('');
@@ -1497,11 +1557,9 @@ function editablePicked(what) {
   if (ok.length < all.length) toast(`${all.length - ok.length} da equipe (somente leitura) ficaram de fora de ${what}.`, 'warn');
   return ok;
 }
-/* Barra de lote: reserva a própria altura no fim da lista; ações raras ficam no "…". */
+/* Barra de lote: a lista já reserva a altura dela no fim; ações raras ficam no "…". */
 function renderBatch() {
   document.getElementById('batchbar')?.remove();
-  const body = document.getElementById('catalog-body');
-  body?.classList.remove('has-batch');
   const list = pickedConns();
   if (list.length < 2 || ui.view !== 'catalog') return;
   const bar = document.createElement('div');
@@ -1515,7 +1573,6 @@ function renderBatch() {
     <button class="btn sm icon" title="Tags e favoritas" aria-label="Mais ações nas selecionadas" onclick="batchMore(event)">${icon('more', 's')}</button>
     <button class="btn ghost sm icon" title="Limpar a seleção (Esc)" onclick="setSelected(null)">${icon('x', 's')}</button>`;
   document.getElementById('view').appendChild(bar);
-  body?.classList.add('has-batch');
 }
 function batchMore(e) {
   const allFav = pickedConns().every(x => x.fav);
@@ -1524,11 +1581,11 @@ function batchMore(e) {
 /* Outras ações em lote (mural, verificar estado) entram aqui. */
 const BATCH_EXTRA = [
   list => list.some(x => x.services.vnc) ? `<button class="btn sm" title="Acompanhar as telas ao vivo, até ${WALL_MAX}" onclick="askWall([...ui.picked])">${icon('wall', 's')}Abrir no mural</button>` : '',
-  list => { const g = list[0].folder; return g && list.every(x => x.folder === g) ? `<button class="btn sm" title="Verifica o grupo ${esc(g)} inteiro" ${ui.checking ? 'disabled' : ''} onclick="checkGroup('${esc(g)}')">${icon('refresh', 's')}Verificar estado</button>` : ''; },
+  list => { const g = list[0].folder; return g && list.every(x => x.folder === g) ? `<button class="btn sm" title="Verifica o grupo ${esc(folderLabel(g))} inteiro" ${ui.checking ? 'disabled' : ''} onclick="checkGroup('${esc(g)}')">${icon('refresh', 's')}Verificar estado</button>` : ''; },
 ];
 function batchMoveMenu(e) {
   const groups = ownFolders();
-  showMenu(e, `<div class="mh">Mover ${ui.picked.size} para</div>${groups.map(f => `<button onclick="moveMany([...ui.picked],'${esc(f)}')"><span class="swatch" style="background:${folderColor(f)}"></span> ${esc(f)}</button>`).join('')}
+  showMenu(e, `<div class="mh">Mover ${ui.picked.size} para</div>${groups.map(f => `<button onclick="moveMany([...ui.picked],'${esc(f)}')"><span class="swatch" style="background:${folderColor(f)}"></span> ${esc(folderLabel(f))}</button>`).join('')}
     <hr><button onclick="moveMany([...ui.picked],'')"><span class="swatch" style="border:1px dashed var(--border-strong)"></span> Sem grupo</button>`);
 }
 function moveMany(ids, folder) {
@@ -1540,7 +1597,7 @@ function moveMany(ids, folder) {
   list.forEach(x => { x.folder = folder; });
   if (folder) folder.split('/').reduce((acc, part) => { const p = acc ? `${acc}/${part}` : part; folders[p].open = true; return p; }, '');
   render();
-  toastUndo(`${list.length} ${list.length === 1 ? 'conexão movida' : 'conexões movidas'} para ${folder || 'Sem grupo'}.`, entry);
+  toastUndo(`${list.length} ${list.length === 1 ? 'conexão movida' : 'conexões movidas'} para ${folderLabel(folder)}.`, entry);
 }
 function batchFav(on) {
   const list = pickedConns();
@@ -1701,7 +1758,7 @@ function moveGroup(path, target) {
   renamePath(path, target ? `${target}/${base}` : base);
   if (target) folders[target].open = true;
   render();
-  toastUndo(target ? `Grupo ${base} movido para ${target}.` : `Grupo ${base} movido para o topo.`, entry);
+  toastUndo(target ? `Grupo ${base} movido para ${folderLabel(target)}.` : `Grupo ${base} movido para o topo.`, entry);
 }
 /* Renomear ou mover um grupo leva junto subgrupos, conexões e o que aponta para ele. */
 function renamePath(path, dest) {
@@ -1733,7 +1790,7 @@ function tileHtml(conn) {
       onclick="pick(event,'${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" onfocus="focusItem(this)" title="${esc(conn.name)} · ${esc(conn.host)} · ${compact ? 'terminal e arquivos, sem tela · ' : ''}${conn.services.vnc && conn.snap ? `${snapWhen(conn.snap)}, não é a tela de agora` : 'último acesso ' + ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
     ${compact ? '' : `<div class="thumb">${thumb}</div>`}
     <div class="l1"><button class="star ${conn.fav ? 'on' : ''}" tabindex="-1" aria-pressed="${conn.fav}" title="${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}" aria-label="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button><b>${esc(conn.name)}</b>${missKey(conn)}${svcGlyph(conn)}<button class="btn sm open-btn" tabindex="-1" data-new onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></div>
-    <div class="l2"><span class="mono">${esc(compact ? userHost(conn) : conn.host)}</span>${jumpTarget(conn) ? `<span class="via-ico" role="img" aria-label="via ${esc(jumpTarget(conn).label)}" title="Passa pelo salto ${esc(jumpTarget(conn).label)}">${icon('route', 's')}</span>` : ''}${stateHtml(conn) || `<span class="age">${when}</span>`}</div>
+    <div class="l2"><span class="uh" title="${esc(compact ? userHost(conn) : conn.host)}">${compact && conn.user ? `<span class="mono u">${esc(conn.user)}@</span>` : ''}<span class="mono h">${esc(conn.host)}</span></span>${jumpTarget(conn) ? `<span class="via-ico" role="img" aria-label="via ${esc(jumpTarget(conn).label)}" title="Passa pelo salto ${esc(jumpTarget(conn).label)}">${icon('route', 's')}</span>` : ''}${stateHtml(conn) || `<span class="age">${when}</span>`}</div>
   </div>`;
 }
 function fitTiles() {
@@ -1746,8 +1803,43 @@ function fitTiles() {
 /* Outra janela: menu da aba ou arrastar a aba para fora da barra. A aba fica com o marcador "em outra janela". */
 function floatOf(sid) { return ui.floats.find(f => f.sid === sid); }
 function dockedSessions() { return ui.sessions.filter(s => !floatOf(s.id)); }
-function tabDragStart(e, sid) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'tab'); }
+/* Arrastar a aba sobre outra reordena; soltar longe da barra de abas abre em outra janela. */
+let tabDrag = null, tabDropped = false;
+function tabDragStart(e, sid) { tabDrag = sid; tabDropped = false; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'tab'); e.currentTarget.classList.add('dragging'); }
+function tabSide(e) { const r = e.currentTarget.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; }
+function tabDragOver(e, sid) {
+  if (tabDrag == null || tabDrag === sid) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const after = tabSide(e);
+  e.currentTarget.classList.toggle('drop-before', !after);
+  e.currentTarget.classList.toggle('drop-after', after);
+}
+function tabDrop(e, sid) {
+  e.preventDefault();
+  const from = tabDrag, after = tabSide(e);
+  tabDrag = null; tabDropped = true;
+  moveTab(from, sid, after);
+}
+function moveTab(from, to, after) {
+  const s = ui.sessions.find(x => x.id === from);
+  if (!s || from === to) return renderTabs();
+  ui.sessions.splice(ui.sessions.indexOf(s), 1);
+  ui.sessions.splice(ui.sessions.findIndex(x => x.id === to) + (after ? 1 : 0), 0, s);
+  renderTabs();
+}
+/* Ctrl+Shift+PageUp e PageDown movem a aba ativa uma posição; o foco fica nela. */
+function shiftTab(d) {
+  const i = ui.sessions.findIndex(x => x.id === ui.active), j = i + d;
+  if (i < 0 || j < 0 || j >= ui.sessions.length) return;
+  [ui.sessions[i], ui.sessions[j]] = [ui.sessions[j], ui.sessions[i]];
+  renderTabs();
+  document.querySelector('.tab.on')?.focus();
+}
 function tabDragEnd(e, sid) {
+  tabDrag = null;
+  document.querySelectorAll('.tab.dragging, .tab.drop-before, .tab.drop-after').forEach(el => el.classList.remove('dragging', 'drop-before', 'drop-after'));
+  if (tabDropped) return;
   const bar = document.getElementById('tabs').getBoundingClientRect();
   if (e.clientY > bar.bottom + 30 && !floatOf(sid)) detach(sid, e.clientX - 120, e.clientY - 17);
 }
@@ -2023,6 +2115,7 @@ function quickGo(f) {
   const conn = ui.pendingQuick;
   if (!conn) return closeModal();
   if (f.user) Object.assign(conn, { user: f.user.value.trim(), auth: f.auth.value, keyPath: f.keyPath.value.trim(), pwTry: f.pw.value });
+  else conn.vncPwTry = f.pw.value;
   ui.pendingQuick = null;
   closeModal();
   if (usesSsh(conn) && !ui.knownHosts.has(conn.host)) {
@@ -2070,8 +2163,8 @@ function makeSession(conn, state = 'connecting') {
   return { id: nextSession++, conn, state, lost: null, jobs: [], clip: true, viewOnly: false, quality: 'auto',
     min: { sftp: !conn.services.sftp, vnc: !conn.services.vnc, ssh: !conn.services.ssh },
     ports: (conn.forwards || []).map(f => ({ ...f, state: f.auto ? 'active' : 'stopped', adhoc: false })),
-    widths: { sftp: 280, ssh: 420 }, maxCol: null, prevMin: null, scale: 'fit', monitor: 'all', grab: false,
-    term: { tabs: [{ n: 1, lines: initialTerm(conn), log: null }], active: 1, next: 2, find: false, findQ: '', findIdx: 0 },
+    widths: { ...prefs.layout.widths }, heights: { ...prefs.layout.heights }, maxCol: null, prevMin: null, scale: 'fit', monitor: 'all', grab: false,
+    term: { tabs: [{ n: 1, lines: initialTerm(conn), log: null, hist: histOf(initialTerm(conn)) }], active: 1, next: 2, find: false, findQ: '', findIdx: 0 },
     sftp: { path: home, root: '/', sel: null, picked: new Set(), sort: { key: 'name', dir: 'asc' }, hidden: false, follow: false, edit: null, drop: null,
       open: new Set(chainOf(home)) } };
 }
@@ -2079,7 +2172,7 @@ function makeSession(conn, state = 'connecting') {
 function startSession(conn, only) {
   const s = makeSession(conn);
   const saved = layouts[conn.id];
-  if (saved && !only) Object.assign(s, { min: { ...saved.min }, widths: { ...saved.widths }, maxCol: saved.maxCol, prevMin: saved.prevMin && { ...saved.prevMin } });
+  if (saved && !only) Object.assign(s, { min: { ...saved.min }, widths: { ...saved.widths }, heights: { ...saved.heights }, maxCol: saved.maxCol, prevMin: saved.prevMin && { ...saved.prevMin } });
   applyOnly(s, only);
   ui.sessions.push(s);
   conn.last = NOW;
@@ -2195,7 +2288,7 @@ function tabMenu(e, id) {
 }
 function saveQuick(id) {
   const conn = ui.sessions.find(x => x.id === id).conn;
-  openEditor(null, { name: conn.host, host: conn.host, user: conn.user, sshPort: conn.sshPort, vncPort: conn.services.vnc ? conn.vncPort : 5900, services: { ...conn.services }, tunnel: false, folder: '', auth: conn.auth, keyPath: conn.keyPath }, id);
+  openEditor(null, { name: conn.host, host: conn.host, user: conn.user, sshPort: conn.sshPort, vncPort: conn.services.vnc ? conn.vncPort : 5900, services: { ...conn.services }, tunnel: false, folder: '', auth: conn.auth, keyPath: conn.keyPath, pw: conn.pwTry || '', vncPw: conn.vncPwTry || '' }, id);
 }
 function sessionInfo(e) {
   const conn = current().conn, j = jumpTarget(conn);
@@ -2206,9 +2299,9 @@ function sessionInfo(e) {
     ${row('Usuário', esc(conn.user))}
     ${row('Autenticação', usesSsh(conn) ? { password: 'senha do cofre', key: `chave ${esc(conn.keyPath)}`, agent: 'ssh-agent' }[conn.auth || 'password'] : '')}
  ${row('Encaminhamentos', current().ports.map(fwText).map(esc).join('<br>'))}
-    ${row('Credencial', conn.inherit ? `herdada de ${esc(groupCred(conn.folder)?.path || '')}` : '')}
+    ${row('Credencial', conn.inherit ? `herdada de ${esc(folderLabel(groupCred(conn.folder)?.path || ''))}` : '')}
     ${row('Salto', j ? `<span class="mono">${esc(j.label)}</span> (${esc(j.host)}:${j.port})` : '')}
-    ${row('Grupo', esc(conn.folder))}
+    ${row('Grupo', esc(folderLabel(conn.folder)))}
     ${row('Tags', conn.tags.map(t => '#' + esc(t)).join(' '))}
     ${row('Último acesso', ago(conn.last))}
     ${conn.services.vnc && current().state === 'connected' && !current().lost ? row('Tela', `800×600 · Tight · JPEG ${QUALITY[current().quality][1]}`) : ''}
@@ -2261,20 +2354,14 @@ function addAdhocPort(f) {
   if (p.state !== 'active') toast(`Encaminhamento ${fwText(p)} não iniciou: ${p.err}.`, 'err');
 }
 
-/* Opções só desta sessão; as configurações gerais ficam na lateral. */
+/* Só o que não tem lugar próprio: maximizar, 1:1, só ver, área de transferência e portas já têm botão na barra. */
 function sessionOptions(e) {
-  const s = current(), conn = s.conn;
+  const s = current(), conn = s.conn, pinned = !!layouts[conn.id];
   showMenu(e, `<div class="mh">Layout</div>
-    ${conn.services.vnc ? `<button onclick="toggleMax('vnc')">${icon(s.maxCol === 'vnc' ? 'minimize' : 'maximize', 's')} ${s.maxCol === 'vnc' ? 'Restaurar o layout anterior' : 'Maximizar a tela VNC'}<span class="sp"></span><kbd>Ctrl+Shift+M</kbd></button>` : ''}
-    <button ${layouts[conn.id] ? '' : 'disabled'} onclick="resetLayout()">${icon('refresh', 's')} Voltar ao layout padrão</button>
-    <div class="hint" style="padding-left:8px">Larguras e colunas minimizadas ficam lembradas para ${esc(conn.name)}. As colunas se ligam nos botões SFTP, VNC e SSH.</div>
-    ${conn.services.vnc ? `<div class="mh">VNC</div>
-      <button onclick="setScale(current().scale==='fit'?'one':'fit')">${icon('ratio', 's')} ${s.scale === 'fit' ? 'Ver em 1:1' : 'Ajustar à coluna'}</button>
-      <button role="menuitemcheckbox" aria-checked="${s.viewOnly}" onclick="toggleViewOnly()">${icon(s.viewOnly ? 'check' : 'square', 's')} Só ver, sem mexer</button>
-      <button role="menuitemcheckbox" aria-checked="${s.clip}" onclick="toggleClip()">${icon(s.clip ? 'check' : 'square', 's')} Área de transferência sincronizada</button>` : ''}
-    ${usesSsh(conn) ? `<div class="mh">Portas</div><button onclick="portsDialog()">${icon('plug', 's')} Encaminhamentos de porta…<span class="sp"></span><span class="weak mono">${s.ports.filter(p => p.state === 'active').length} ativos</span></button>` : ''}
-    <hr><button onclick="sessionInfo(event)">${icon('info', 's')} Informações da conexão</button>
-    <hr><button onclick="openSettings()">${icon('settings', 's')} Configurações gerais…<span class="sp"></span><kbd>Ctrl+,</kbd></button>`);
+    <button title="Larguras das colunas desta sessão passam a valer para as próximas sessões" onclick="useAsDefault()">${icon('grid', 's')} Usar este layout como padrão</button>
+    ${conn.quick ? '' : `<button role="menuitemcheckbox" aria-checked="${pinned}" title="Esta conexão abre sempre com as colunas e larguras de agora" onclick="pinLayout()">${icon(pinned ? 'check' : 'square', 's')} Fixar layout desta conexão</button>`}
+    <button ${pinned || !sameAsDefault(s) ? '' : 'disabled'} onclick="resetLayout()">${icon('refresh', 's')} Voltar ao layout padrão</button>
+    <hr><button onclick="sessionInfo(event)">${icon('info', 's')} Informações da conexão</button>`);
 }
 
 /* Queda de conexão: tenta de novo a cada 5 s, até 5 vezes, e mantém o histórico do terminal e a fila. */
@@ -2339,7 +2426,7 @@ function renderSession() {
       ${usesSsh(conn) && s.state !== 'failed' ? portsChip(s) : ''}
       <span class="sp"></span>
       <div class="colsw" role="group" aria-label="Colunas visíveis">${colBtn('sftp', 'SFTP')}${colBtn('vnc', 'VNC')}${colBtn('ssh', 'SSH')}</div>
-      <button class="btn icon" data-new title="Opções desta sessão: layout, VNC, portas e informações" onclick="sessionOptions(event)">${icon('sliders')}</button>
+      <button class="btn icon" data-new title="Layout desta sessão e informações da conexão" onclick="sessionOptions(event)">${icon('sliders')}</button>
       ${ovBtn('head', 'Mais dados desta sessão').replace('btn ghost sm icon ov-btn', 'btn ghost icon ov-btn')}
       ${ended ? `<button class="btn" data-new title="Fechar a aba (Ctrl+W). Nada está conectado." onclick="closeSession(${s.id})">${icon('x', 's')}Fechar a aba</button>`
         : `<button class="btn danger" title="Desconectar e fechar a aba (Ctrl+W)" onclick="closeSession(${s.id})">Desconectar</button>`}
@@ -2351,6 +2438,9 @@ function renderSession() {
   fitBar(head);
   headObserver.disconnect();
   headObserver.observe(head);
+  viewObserver.disconnect();
+  lastViewW = view.clientWidth;
+  viewObserver.observe(view);
 }
 const headObserver = new ResizeObserver(() => { const h = document.getElementById('session-head'); if (h) fitBar(h); });
 function renderColumns() {
@@ -2358,17 +2448,21 @@ function renderColumns() {
   const cols = document.getElementById('columns');
   if (!s || !cols) return updateStatus();
   const f = focusKey();
-  const parts = [];
+  updateStack(s);
+  const stacked = ui.stacked, { order, visible, grow } = colPlan(s);
   const minStrip = (k, label) => `<button class="col min" title="Mostrar a coluna ${label}" aria-label="Mostrar a coluna ${label}" onclick="toggleCol('${k}')">${icon('right', 's')}<span class="vtitle">${label}</span></button>`;
-  const splitter = k => `<div class="splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Largura da coluna ${k.toUpperCase()}" aria-valuenow="${s.widths[k]}" aria-valuemin="220" aria-valuemax="720" title="Arraste ou use as setas para mudar a largura" onmousedown="drag(event,'${k}')" onkeydown="splitKey(event,'${k}')"></div>`;
-  const visible = ['sftp', 'vnc', 'ssh'].filter(k => s.conn.services[k] && !s.min[k]);
-  if (s.conn.services.sftp) parts.push(s.min.sftp ? minStrip('sftp', 'SFTP') : sftpCol(s, visible));
-  if (s.conn.services.sftp && !s.min.sftp && visible.length > 1) parts.push(splitter('sftp'));
-  if (s.conn.services.vnc) parts.push(s.min.vnc ? minStrip('vnc', 'VNC') : vncCol(s));
-  if (s.conn.services.ssh && !s.min.ssh && visible.length > 1) parts.push(splitter('ssh'));
-  if (s.conn.services.ssh) parts.push(s.min.ssh ? minStrip('ssh', 'SSH') : sshCol(s, visible));
+  const colOf = { sftp: sftpCol, vnc: vncCol, ssh: sshCol };
+  const parts = order.map(k => s.min[k] ? minStrip(k, k.toUpperCase()) : colOf[k](s, k === grow && !stacked));
+  /* Cada divisória muda a coluna de tamanho próprio do par: lado a lado, a que não cresce; empilhado, a que não é a tela.
+     Ela fica colada à coluna que controla, mesmo com uma faixa minimizada no meio. */
+  for (let i = visible.length - 2; i >= 0; i--) {
+    const a = visible[i], b = visible[i + 1], k = (stacked ? a === 'vnc' : a === grow) ? b : a, sign = k === a ? 1 : -1;
+    parts.splice(k === a ? order.indexOf(a) + 1 : order.indexOf(b), 0, splitterHtml(s, k, sign, stacked));
+  }
   if (!visible.length) parts.push(`<div class="col grow"><div class="empty"><b>Todas as colunas estão minimizadas</b><span>Clique numa faixa ou use os botões SFTP, VNC e SSH no cabeçalho.</span></div></div>`);
+  cols.classList.toggle('stacked', stacked);
   cols.innerHTML = parts.join('');
+  layoutColumns(s);
   viewportObserver.disconnect();
   const vp = document.getElementById('viewport');
   if (vp) viewportObserver.observe(vp);
@@ -2376,6 +2470,8 @@ function renderColumns() {
   if (term) term.scrollTop = term.scrollHeight;
   applyFind();
   fitBars(cols);
+  const ftree = document.getElementById('ftree');
+  if (ftree) titleFs(ftree);
   rovingFtree();
   document.querySelector('#ftree .fnode.sel')?.scrollIntoView({ block: 'nearest' });
   columnsObserver.disconnect();
@@ -2383,7 +2479,67 @@ function renderColumns() {
   updateStatus();
   restoreFocus(f);
 }
-const columnsObserver = new ResizeObserver(() => { const cols = document.getElementById('columns'); if (cols) fitBars(cols); });
+const columnsObserver = new ResizeObserver(() => { const cols = document.getElementById('columns'); if (!cols) return; fitBars(cols); if (ui.stacked) layoutColumns(current()); });
+/* Largura e altura mínimas úteis de cada coluna (seção 9.2 de docs/ux/avaliacao-ux-ui.md). */
+const COL_MIN = { sftp: 260, vnc: 480, ssh: 320 }, ROW_MIN = { sftp: 200, ssh: 200 }, STRIP = 28, STACK_HYST = 48;
+/* order: serviços da conexão; visible: os não minimizados; grow: a coluna que fica com a sobra (VNC, senão a última). */
+function colPlan(s) {
+  const order = ['sftp', 'vnc', 'ssh'].filter(k => s.conn.services[k]), visible = order.filter(k => !s.min[k]);
+  return { order, visible, grow: visible.includes('vnc') ? 'vnc' : visible.at(-1) };
+}
+function needWidth(s) {
+  const { order, visible } = colPlan(s);
+  return visible.reduce((a, k) => a + COL_MIN[k], 0) + Math.max(0, visible.length - 1) + (order.length - visible.length) * (STRIP + 1);
+}
+/* A troca é só pela largura e tem folga: empilha abaixo do mínimo e só volta lado a lado com 48 px de sobra, para não piscar. */
+function updateStack(s) {
+  const w = document.getElementById('view')?.clientWidth || innerWidth, need = needWidth(s), was = !!ui.stacked;
+  ui.stacked = was ? w < need + STACK_HYST : w < need;
+  return ui.stacked !== was;
+}
+function splitterHtml(s, k, sign, stacked) {
+  const lim = sizeLimits(s, k);
+  return `<div class="splitter ${stacked ? 'h' : ''}" role="separator" aria-orientation="${stacked ? 'horizontal' : 'vertical'}" tabindex="0" data-k="${k}" aria-label="${stacked ? 'Altura' : 'Largura'} da coluna ${k.toUpperCase()}" aria-valuenow="${stacked ? s.heights[k] : s.widths[k]}" aria-valuemin="${lim.min}" aria-valuemax="${lim.max}" title="Arraste ou use as setas para mudar a ${stacked ? 'altura' : 'largura'}" onmousedown="drag(event,'${k}',${sign})" onkeydown="splitKey(event,'${k}',${sign})"></div>`;
+}
+/* Lado a lado, a largura guardada vale se couber; senão a coluna encolhe até o mínimo e volta quando houver espaço. */
+function sizeLimits(s, k) {
+  if (ui.stacked) return { min: ROW_MIN[k] || 200, max: 1200 };
+  const { order, visible, grow } = colPlan(s), avail = document.getElementById('view')?.clientWidth || innerWidth;
+  const fixed = (order.length - visible.length) * (STRIP + 1) + Math.max(0, visible.length - 1) + COL_MIN[grow];
+  const others = visible.filter(x => x !== grow && x !== k).reduce((a, x) => a + COL_MIN[x], 0);
+  return { min: COL_MIN[k], max: Math.max(COL_MIN[k], avail - fixed - others) };
+}
+function effWidth(s, k) { const lim = sizeLimits(s, k); return Math.max(lim.min, Math.min(lim.max, s.widths[k])); }
+/* Aplica larguras (lado a lado) ou alturas (empilhado); a tela VNC empilhada fica na proporção da imagem remota, sem passar da área visível. */
+function layoutColumns(s) {
+  const cols = document.getElementById('columns');
+  if (!cols || !s) return;
+  const { visible, grow } = colPlan(s);
+  for (const k of visible) {
+    const el = cols.querySelector(`:scope > section[data-col="${k}"]`);
+    if (!el) continue;
+    el.classList.toggle('fill', !!ui.stacked && k === visible.at(-1) && k !== 'vnc');
+    if (ui.stacked) {
+      el.style.width = '';
+      const head = [...el.children].filter(c => !c.matches('.viewport')).reduce((a, c) => a + c.offsetHeight, 0);
+      el.style.height = (k === 'vnc' ? Math.min(Math.round(cols.clientWidth * 600 / 800) + head, cols.clientHeight) : s.heights[k]) + 'px';
+    } else {
+      el.style.height = '';
+      el.style.width = k === grow ? '' : effWidth(s, k) + 'px';
+    }
+  }
+  fitScreen();
+}
+/* Mudou a largura da área da sessão (janela, lateral): troca de modo se preciso, ou só reaplica as medidas. */
+let lastViewW = 0;
+const viewObserver = new ResizeObserver(() => {
+  const view = document.getElementById('view'), s = ui.view === 'session' && current();
+  if (!view || view.clientWidth === lastViewW) return;
+  lastViewW = view.clientWidth;
+  if (ui.view === 'wall' && ui.wall) return renderWall();
+  if (!s || !document.getElementById('columns')) return;
+  if (updateStack(s)) renderColumns(); else layoutColumns(s);
+});
 function toggleCol(k) { const s = current(); s.min[k] = !s.min[k]; s.maxCol = null; saveLayout(s); renderSession(); }
 /* Uma barra por coluna: título, ferramentas, "…" do que não cabe, maximizar e minimizar. */
 function colHead(title, k, tools = '') {
@@ -2405,13 +2561,29 @@ function toggleMax(k) {
   saveLayout(s);
   renderSession();
 }
-/* Layout lembrado por conexão: colunas minimizadas e larguras. No app vai para o estado da sessão. */
+/* Layout: um padrão global (Configurações, Sessão) e, só quando o técnico fixa, um próprio da conexão.
+   Mexer nas colunas muda a sessão; a conexão fixada guarda junto. No app, layouts vai para o estado do shellview. */
 const layouts = {};
-function saveLayout(s) { layouts[s.conn.id] = { min: { ...s.min }, widths: { ...s.widths }, maxCol: s.maxCol, prevMin: s.prevMin && { ...s.prevMin } }; }
+function layoutOf(s) { return { min: { ...s.min }, widths: { ...s.widths }, heights: { ...s.heights }, maxCol: s.maxCol, prevMin: s.prevMin && { ...s.prevMin } }; }
+function saveLayout(s) { if (layouts[s.conn.id]) layouts[s.conn.id] = layoutOf(s); }
+function sameAsDefault(s) { const d = prefs.layout; return s.widths.sftp === d.widths.sftp && s.widths.ssh === d.widths.ssh && s.heights.sftp === d.heights.sftp && s.heights.ssh === d.heights.ssh && !s.maxCol && Object.keys(s.min).every(k => s.min[k] === !s.conn.services[k]); }
+function pinLayout() {
+  const s = current(), conn = s.conn;
+  if (layouts[conn.id]) { delete layouts[conn.id]; toast(`${conn.name} volta a abrir com o layout padrão.`, 'info'); }
+  else { layouts[conn.id] = layoutOf(s); toast(`Layout fixado: ${conn.name} abre sempre com estas colunas e larguras.`, 'ok'); }
+  renderSession();
+}
+function useAsDefault() {
+  const s = current();
+  prefs.layout = { widths: { ...s.widths }, heights: { ...s.heights } };
+  savePrefs();
+  toast(`Layout padrão: SFTP com ${s.widths.sftp} px e SSH com ${s.widths.ssh} px nas próximas sessões.`, 'ok');
+  renderSession();
+}
 function resetLayout() {
   const s = current();
   delete layouts[s.conn.id];
-  Object.assign(s, { min: { sftp: !s.conn.services.sftp, vnc: !s.conn.services.vnc, ssh: !s.conn.services.ssh }, widths: { sftp: 280, ssh: 420 }, maxCol: null });
+  Object.assign(s, { min: { sftp: !s.conn.services.sftp, vnc: !s.conn.services.vnc, ssh: !s.conn.services.ssh }, widths: { ...prefs.layout.widths }, heights: { ...prefs.layout.heights }, maxCol: null });
   renderSession();
 }
 
@@ -2436,6 +2608,21 @@ function fitBar(bar) {
   }
   if (over() && bar.querySelector(':scope > [data-compact]')) bar.classList.add('compact');
   bar.classList.remove('measuring');
+  /* Por último as abas de terminal encolhem até o mínimo; as que ainda não cabem saem para "+N", da última para a primeira. A ativa fica. */
+  const tabs = bar.querySelector(':scope > .ttabs'), more = tabs?.querySelector(':scope > .ttab-more'), rest = [...bar.querySelectorAll(':scope > .ttabs > .ttab:not(.on)')];
+  rest.forEach(t => { t.hidden = false; });
+  if (more) {
+    more.hidden = true;
+    let n = 0;
+    for (const t of rest.reverse()) {
+      if (tabs.scrollWidth <= tabs.clientWidth + 0.5) break;
+      t.hidden = true; n++;
+      more.hidden = false;
+      more.textContent = `+${n}`;
+      more.title = `Mais ${pl(n, 'terminal', 'terminais')}`;
+      more.setAttribute('aria-label', more.title);
+    }
+  }
   /* Esconder o "…" para medir tira o foco dele; devolve se ele continua à vista. */
   if (hadFocus && !btn.hidden) btn.focus({ preventScroll: true });
 }
@@ -2474,7 +2661,8 @@ const FS = {
   '/var/log/caixa': ['app.log', 'fiscal.log'], '/var/tmp': [],
   '/root': [],
 };
-const SIZES = { 'relatorio-fechamento-caixa-301-2026-11-28-turno-noite.csv': '212 KB', 'app.log': '2,4 MB', 'app.log.1': '10 MB', 'tef.log': '640 KB', 'backup_2026-11-28.tar.gz': '1,2 GB', 'syslog': '18 MB', 'auth.log': '96 KB', 'Xorg.0.log': '41 KB', 'fiscal.log': '3,1 MB' };
+const SIZES = { 'caixa.ini': '2 KB', 'perifericos.ini': '4 KB', 'versao.txt': '1 KB', 'coleta.sh': '3 KB', 'certificado-nfce.pfx': '6 KB', 'atualizacao-caixa-4.2.1.tar.gz': '86 MB',
+  'relatorio-fechamento-caixa-301-2026-11-28-turno-noite.csv': '212 KB', 'app.log': '2,4 MB', 'app.log.1': '10 MB', 'tef.log': '640 KB', 'backup_2026-11-28.tar.gz': '1,2 GB', 'syslog': '18 MB', 'auth.log': '96 KB', 'Xorg.0.log': '41 KB', 'fiscal.log': '3,1 MB' };
 const PERMS = {};
 let nextJob = 1;
 function sampleJobs() {
@@ -2493,12 +2681,20 @@ function syncTree(s) {
   if (!s.sftp.sel || !(s.sftp.sel === s.sftp.path || parentOf(s.sftp.sel) === s.sftp.path)) s.sftp.sel = s.sftp.path;
 }
 const baseOf = path => path.split('/').pop();
+/* Tamanho escrito igual em todo lugar (árvore, envio, fila): KB inteiro, MB e GB com uma casa. Zero é "0 KB". */
+function fmtSize(mb) {
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1).replace('.', ',')} GB`;
+  if (mb >= 1) return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1).replace('.', ',').replace(/,0$/, '')} MB`;
+  return `${mb > 0 ? Math.max(1, Math.round(mb * 1000)) : 0} KB`;
+}
 function sizeMB(name) {
   const m = (SIZES[name] || '1 KB').match(/([\d,]+) (KB|MB|GB)/);
   return parseFloat(m[1].replace(',', '.')) * { KB: 0.001, MB: 1, GB: 1024 }[m[2]];
 }
 /* Metadados simulados e estáveis por caminho: data de modificação, permissões e dono. */
-const FS_COLS = [['size', 'Tamanho', 64], ['mtime', 'Modificado', 88], ['perms', 'Permissões', 84], ['owner', 'Dono', 64, 'l']];
+/* Largura de cada coluna: a do valor mais longo (em ch da fonte mono) ou a do cabeçalho com a seta de ordem, a maior. */
+const FS_COLS = [['size', 'Tamanho', 84, '', 8], ['mtime', 'Modificado', 104, '', 12], ['perms', 'Permissões', 100, '', 11], ['owner', 'Dono', 72, 'l', 8]];
+const fsColW = (px, ch) => `max(${px}px, ${ch}ch + 8px)`;
 function fsMeta(full, isDir) {
   const h = [...full].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 1e6, 7);
   const t = NOW - (h % (20 * 24 * 60)) * 60e3, d = new Date(t);
@@ -2513,7 +2709,7 @@ function fsCols() { return FS_COLS.filter(([k]) => prefs.sftpCols.includes(k)); 
 function fsHead(s) {
   const srt = s.sftp.sort;
   const head = (key, label, cls = '') => { const on = srt.key === key; return `<span class="${cls}" role="columnheader" ${on ? `aria-sort="${srt.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}><button class="sort-h ${on ? 'on' : ''}" title="Ordenar por ${label.toLowerCase()}" aria-label="${label}, ${on ? (srt.dir === 'asc' ? 'crescente' : 'decrescente') : 'sem ordem'}. Clique para ordenar" onclick="fsSort('${key}')">${label}${on ? icon(srt.dir === 'asc' ? 'up' : 'arrow-down', 's') : ''}</button></span>`; };
-  return `<div class="fhead" data-new role="row">${head('name', 'Nome', 'fn')}${fsCols().map(([k, l, w, a]) => head(k, l, `fc ${a || ''}" style="--w:${w}px`)).join('')}</div>`;
+  return `<div class="fhead" data-new role="row">${head('name', 'Nome', 'fn')}${fsCols().map(([k, l, w, a, ch]) => head(k, l, `fc ${a || ''}" style="--w:${fsColW(w, ch)}`)).join('')}</div>`;
 }
 function fsSort(key) {
   const s = current(), srt = s.sftp.sort;
@@ -2531,17 +2727,17 @@ function fsSorted(s, path, entries) {
 }
 /* Compactado ou grande demais não abre no editor local: só Baixar. */
 function isEditable(name) { return !/\.(gz|tgz|zip|xz|bz2|7z|tar|pfx)$/i.test(name) && sizeMB(name) <= 20; }
-function sftpCol(s, visible) {
-  const grow = visible.length === 1 || (s.min.vnc && s.min.ssh);
+function sftpCol(s, grow) {
   const tools = `<span class="sp"></span>
       <button class="btn ghost sm icon" title="Pasta acima" onclick="fsUp()">${icon('up', 's')}</button>
       <button class="btn ghost sm icon" title="Atualizar a lista" onclick="renderFtree()">${icon('refresh', 's')}</button>
       <button class="btn ghost sm icon" title="Enviar arquivos para ${esc(s.sftp.path)}" onclick="uploadDialog(current().sftp.path)">${icon('upload', 's')}</button>
       <button class="btn ghost sm icon" title="Nova pasta, arquivos ocultos e seguir o terminal" aria-label="Mais ações do SFTP" onclick="sftpMenu(event)">${icon('more', 's')}</button>`;
-  return `<section class="col ${grow ? 'grow' : 'side'}" aria-label="SFTP" data-col="sftp" style="${grow ? '' : `width:${s.widths.sftp}px`}">
+  return `<section class="col ${grow ? 'grow' : 'side'}" aria-label="SFTP" data-col="sftp">
     ${colHead('SFTP', 'sftp', tools)}
     <div class="path"><input class="field" aria-label="Pasta remota" value="${esc(s.sftp.path)}" spellcheck="false" title="Digite um caminho e tecle Enter" onkeydown="if(event.key==='Enter')fsGo(this.value)"></div>
     ${s.sftp.root !== '/' ? `<div class="root-bar" data-new>${icon('folder', 's')}<span>Raiz: <span class="mono">${esc(s.sftp.root)}</span></span><span class="sp"></span><button class="btn ghost sm" onclick="fsSetRoot('/')">Voltar a /</button></div>` : ''}
+    ${s.sftp.widen ? `<div class="root-bar" data-new role="status"><span>As colunas não cabem em ${document.querySelector('#columns > section[data-col="sftp"]')?.offsetWidth || s.widths.sftp} px.</span><span class="sp"></span><button class="btn sm" onclick="fsWiden()">Alargar para ${s.sftp.widen} px</button><button class="btn ghost sm icon" title="Deixar como está" onclick="current().sftp.widen=0;renderColumns()">${icon('x', 's')}</button></div>` : ''}
     ${s.sftp.follow ? `<div class="pane-note" style="padding:0 8px 8px;display:flex;align-items:center;gap:6px">${icon('link', 's')}Segue a pasta do terminal</div>` : ''}
     <div class="ftree" id="ftree" role="tree" aria-label="Arquivos remotos" aria-multiselectable="true" style="--fmin:${fsMinWidth()}" ondragover="fsDragOver(event)" ondragleave="fsDragLeave(event)" ondrop="fsDrop(event)">${ftreeHtml(s)}</div>
     <div id="fs-batch">${fsBatchHtml(s)}</div>
@@ -2552,16 +2748,21 @@ function sftpMenu(e) {
   const s = current();
   showMenu(e, `<button onclick="fsNewFolder(current().sftp.path)">${icon('plus', 's')} Nova pasta em ${esc(baseOf(s.sftp.path) || '/')}</button><hr>
     <button role="menuitemcheckbox" aria-checked="${s.sftp.hidden}" onclick="current().sftp.hidden=!current().sftp.hidden;renderColumns()">${icon(s.sftp.hidden ? 'check' : 'square', 's')} Mostrar arquivos ocultos</button>
-    <button role="menuitemcheckbox" aria-checked="${s.sftp.follow}" onclick="current().sftp.follow=!current().sftp.follow;renderColumns()">${icon(s.sftp.follow ? 'check' : 'square', 's')} Seguir a pasta do terminal</button>
-    <div class="hint">O terminal avisa a pasta atual (OSC 7) e a árvore acompanha.</div>
-    <div class="mh" data-new>Colunas</div>${FS_COLS.map(([k, l]) => `<button role="menuitemcheckbox" aria-checked="${prefs.sftpCols.includes(k)}" onclick="fsToggleCol('${k}')">${icon(prefs.sftpCols.includes(k) ? 'check' : 'square', 's')} ${l}</button>`).join('')}
-    <div class="hint">Vale para todas as sessões. Clique no cabeçalho para ordenar.</div>`);
+    <button role="menuitemcheckbox" aria-checked="${s.sftp.follow}" title="O terminal avisa a pasta atual (OSC 7) e a árvore acompanha; nem todo shell avisa" onclick="current().sftp.follow=!current().sftp.follow;renderColumns()">${icon(s.sftp.follow ? 'check' : 'square', 's')} Seguir a pasta do terminal</button>
+    <div class="mh" data-new title="Valem para todas as sessões; clique no cabeçalho para ordenar">Colunas</div>${FS_COLS.map(([k, l]) => `<button role="menuitemcheckbox" title="Vale para todas as sessões" aria-checked="${prefs.sftpCols.includes(k)}" onclick="fsToggleCol('${k}')">${icon(prefs.sftpCols.includes(k) ? 'check' : 'square', 's')} ${l}</button>`).join('')}`);
 }
+/* Ligar uma coluna que não cabe faz a coluna SFTP oferecer alargar: sem isso a árvore rola de lado e a coluna nova some. */
 function fsToggleCol(k) {
-  prefs.sftpCols = prefs.sftpCols.includes(k) ? prefs.sftpCols.filter(x => x !== k) : FS_COLS.map(([x]) => x).filter(x => x === k || prefs.sftpCols.includes(x));
+  const on = !prefs.sftpCols.includes(k);
+  prefs.sftpCols = on ? FS_COLS.map(([x]) => x).filter(x => x === k || prefs.sftpCols.includes(x)) : prefs.sftpCols.filter(x => x !== k);
   savePrefs();
-  renderFtree();
+  const s = current(), col = document.querySelector('#columns > section[data-col="sftp"]');
+  const need = parseInt(fsMinWidth()) + 24;
+  s.sftp.widen = on && col && !ui.stacked && col.offsetWidth < need ? Math.min(need, sizeLimits(s, 'sftp').max) : 0;
+  if (s.sftp.widen <= (col?.offsetWidth || 0)) s.sftp.widen = 0;
+  renderColumns();
 }
+function fsWiden() { const s = current(); s.widths.sftp = s.sftp.widen; s.sftp.widen = 0; saveLayout(s); renderColumns(); }
 /* Seleção na árvore: clique escolhe um; Ctrl+clique soma ou tira; Shift+clique pega o intervalo visível desde a âncora. */
 function fsIsPicked(s, full) { return s.sftp.picked.size > 1 ? s.sftp.picked.has(full) : s.sftp.sel === full; }
 function fsVisible() { return [...document.querySelectorAll('#ftree .fnode[data-path]')].map(n => n.dataset.path); }
@@ -2586,9 +2787,9 @@ function fsBatchHtml(s) {
   const list = s.sftp.picked.size > 1 ? [...s.sftp.picked] : [];
   if (!list.length) return '';
   const files = list.filter(p => !FS[p]), mb = files.reduce((a, p) => a + sizeMB(baseOf(p)), 0);
-  return `<div class="fs-batch" data-new role="toolbar" aria-label="Ações nos itens selecionados"><b>${list.length} selecionados${files.length ? ` · ${mb >= 1 ? Math.round(mb) + ' MB' : Math.max(1, Math.round(mb * 1000)) + ' KB'}` : ''}</b>
+  return `<div class="fs-batch" data-new role="toolbar" aria-label="Ações nos itens selecionados"><b>${list.length} selecionados${files.length ? ` · ${fmtSize(mb)}` : ''}</b>
     <button class="btn ghost sm icon" title="Limpar a seleção (Esc)" onclick="fsClearPick()">${icon('x', 's')}</button>
-    <span class="acts"><button class="btn sm" title="Baixar em ${esc(prefs.downloadDir)}" onclick="fsDownloadMany()">${icon('download', 's')}Baixar</button><button class="btn sm" onclick="permDialog(fsPickedList(current()))">${icon('shield', 's')}Permissões…</button><button class="btn sm danger" onclick="confirmFsDelete(fsPickedList(current()))">${icon('trash', 's')}Excluir…</button></span></div>`;
+    <span class="acts"><button class="btn sm" title="${prefs.downloadAsk ? 'Pergunta a pasta' : `Baixa direto em ${esc(prefs.downloadDir)}`}" onclick="fsDownloadMany()">${icon('download', 's')}${prefs.downloadAsk ? 'Baixar para…' : 'Baixar'}</button><button class="btn sm" onclick="permDialog(fsPickedList(current()))">${icon('shield', 's')}Permissões…</button><button class="btn sm danger" onclick="confirmFsDelete(fsPickedList(current()))">${icon('trash', 's')}Excluir…</button></span></div>`;
 }
 function renderFsBatch() { const el = document.getElementById('fs-batch'), s = current(); if (el && s) el.innerHTML = fsBatchHtml(s); }
 function fsClearPick() { const s = current(); s.sftp.picked = new Set(); renderFtree(); focusFs(s.sftp.sel); }
@@ -2598,11 +2799,13 @@ function ftreeHtml(s) {
   return fsHead(s) + top + renderFsNode(s, s.sftp.root, 0) + `<div class="drop-hint" id="drop-hint"></div>`;
 }
 function fsMinWidth() { return fsCols().reduce((a, [, , w]) => a + w + 6, 150) + 'px'; }
+function titleFs(root) { root.querySelectorAll('.fhead .sort-h, .fnode .fc, .fnode .mono-name').forEach(el => { if (el.scrollWidth > el.clientWidth) el.title = el.textContent.trim(); }); }
 function renderFtree() {
   const s = current(), el = document.getElementById('ftree');
   if (!s || !el) return;
   el.style.setProperty('--fmin', fsMinWidth());
   el.innerHTML = ftreeHtml(s);
+  titleFs(el);
   renderFsBatch();
   rovingFtree();
   const input = el.querySelector('input');
@@ -2624,7 +2827,7 @@ function renderFsNode(s, path, depth) {
     const renaming = s.sftp.edit?.mode === 'rename' && s.sftp.edit.path === full;
     const dbl = isDir ? '' : isEditable(clean) ? `toast('Abrindo ${esc(clean)} no editor local. Salvar reenvia ao servidor.','info')` : `fsDownload('${esc(full)}')`;
     const on = fsIsPicked(s, full), meta = fsMeta(full, isDir);
-    const cells = fsCols().map(([k, , w, a]) => `<span class="fc ${a || ''}" style="--w:${w}px" ${k === 'mtime' ? `title="${new Date(meta.t).toLocaleString('pt-BR')}"` : ''}>${esc(meta[k])}</span>`).join('');
+    const cells = fsCols().map(([k, , w, a, ch]) => `<span class="fc ${a || ''}" style="--w:${fsColW(w, ch)}" ${k === 'mtime' ? `title="${new Date(meta.t).toLocaleString('pt-BR')}"` : ''}>${esc(meta[k])}</span>`).join('');
     const row = `<div class="fnode ${isDir ? 'dir' : ''} ${on ? 'sel' : ''}" role="treeitem" aria-level="${depth + 1}" aria-selected="${on}" ${isDir ? `aria-expanded="${open}"` : ''} tabindex="-1" style="padding-left:${8 + depth * 14}px" data-path="${esc(full)}" data-dir="${isDir}"
         title="${esc(clean)}${isDir || isEditable(clean) ? '' : ' · compactado ou grande: duplo clique ou Enter baixa'}"
         onclick="fsPick(event,'${esc(full)}',${isDir})" ondblclick="${dbl}" onkeydown="fsKey(event)" oncontextmenu="fsMenu(event,'${esc(full)}',${isDir})">
@@ -2813,13 +3016,13 @@ function savePerms(f, paths) {
 }
 
 /* Envio: no app abre o seletor de arquivos do sistema; aqui, uma amostra de ~/Downloads. */
-const LOCAL_FILES = [['caixa.ini', 0.002], ['atualizacao-caixa-4.2.1.tar.gz', 86], ['coleta.sh', 0.003], ['certificado-nfce.pfx', 0.006]];
+const LOCAL_FILES = ['caixa.ini', 'atualizacao-caixa-4.2.1.tar.gz', 'coleta.sh', 'certificado-nfce.pfx'].map(n => [n, sizeMB(n)]);
 function uploadDialog(dir) {
   modal(`<form class="dialog" onsubmit="event.preventDefault();uploadPicked(this,'${esc(dir)}')">
     <div class="dh">${icon('upload')} Enviar para ${esc(dir)}<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db"><div class="pane-note">No app esta janela é o seletor de arquivos do sistema. Também dá para arrastar arquivos do computador para a árvore.</div>
       <div class="mono weak" style="font-size:12px">~/Downloads</div>
-      <div class="pick-list">${LOCAL_FILES.map(([n, mb], i) => `<label class="check"><input type="checkbox" name="f${i}" ${i === 0 ? 'checked' : ''}> ${icon('file', 's')} <span class="mono">${esc(n)}</span><span class="sp"></span><span class="weak mono">${mb >= 1 ? mb + ' MB' : Math.round(mb * 1000) + ' KB'}</span></label>`).join('')}</div></div>
+      <div class="pick-list">${LOCAL_FILES.map(([n, mb], i) => `<label class="check"><input type="checkbox" name="f${i}" ${i === 0 ? 'checked' : ''}> ${icon('file', 's')} <span class="mono">${esc(n)}</span><span class="sp"></span><span class="weak mono">${fmtSize(mb)}</span></label>`).join('')}</div></div>
     <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit" autofocus>Enviar</button></div></form>`);
 }
 function uploadPicked(f, dir) {
@@ -2833,11 +3036,11 @@ function queueUploads(files, dir) {
   files.forEach(({ name, mb }) => s.jobs.unshift({ id: nextJob++, dir: 'up', name, dest: dir, total: Math.max(mb, 0.001), done: 0, state: 'run' }));
   renderJobs();
 }
-/* Baixar vai direto para a pasta padrão. "Baixar para…" pergunta; a configuração "Perguntar a pasta" faz Baixar sempre perguntar. */
+/* "Baixar em <pasta>" baixa direto; "Baixar para…" pergunta. A configuração "Perguntar sempre" vale para o duplo clique e a barra de seleção. */
 const LOCAL_DIRS = ['~/Downloads', '~/Documentos/suporte', '~/Área de Trabalho'];
-function fsDownloadMany() {
+function fsDownloadMany(ask = prefs.downloadAsk) {
   const s = current(), list = fsPickedList(s);
-  if (prefs.downloadAsk) return fsDownload(list[0], true, list);
+  if (ask) return fsDownload(list[0], true, list);
   list.forEach(p => queueDownload(p, prefs.downloadDir));
 }
 function fsDownload(path, ask = prefs.downloadAsk, list = [path]) {
@@ -2846,11 +3049,11 @@ function fsDownload(path, ask = prefs.downloadAsk, list = [path]) {
   const dirs = [...new Set([prefs.downloadDir, ...LOCAL_DIRS])];
   modal(`<form class="dialog" data-new onsubmit="event.preventDefault();pickDownload(this,ui.dlPaths)">
     <div class="dh">${icon('download')} Baixar ${list.length > 1 ? `${list.length} itens` : esc(baseOf(path))}<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
-    <div class="db"><div class="pane-note">${list.length > 1 ? list.map(p => `<span class="mono">${esc(p)}</span>`).join('<br>') : `<span class="mono">${esc(path)}</span> · ${SIZES[baseOf(path)] || '1 KB'}`}</div>
+    <div class="db"><div class="pane-note">${list.length > 1 ? list.map(p => `<span class="mono">${esc(p)}</span>`).join('<br>') : `<span class="mono">${esc(path)}</span> · ${FS[path] ? 'pasta' : SIZES[baseOf(path)] || '1 KB'}`}</div>
       <div class="form"><label>Salvar em</label><span class="inline"><input class="field mono" name="dest" style="flex:1" value="${esc(prefs.downloadDir)}" list="dl-dirs" autofocus><datalist id="dl-dirs">${dirs.map(d => `<option value="${esc(d)}">`).join('')}</datalist><button type="button" class="btn" onclick="toast('No app, abre o seletor de pastas do sistema.','info')">Escolher…</button></span>
         <span></span><div style="display:flex;gap:4px;flex-wrap:wrap">${dirs.map(d => `<button type="button" class="btn sm" onclick="this.form.dest.value='${esc(d)}'">${esc(d)}</button>`).join('')}</div>
         <span></span><label class="check"><input type="checkbox" name="always" ${prefs.downloadAsk ? '' : 'checked'}> Usar esta pasta como padrão</label>
-        <span></span><div class="hint">Baixar vai direto para a pasta padrão. Para perguntar sempre, marque em Configurações, Conexão.</div></div></div>
+</div></div>
     <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Baixar</button></div></form>`);
 }
 function pickDownload(f, paths) {
@@ -2913,7 +3116,7 @@ function renderJobs() {
 }
 function jobHtml(j) {
   const pct = Math.min(100, Math.round(j.done / j.total * 100));
-  const mb = v => v >= 1 ? `${v.toFixed(0)} MB` : `${Math.max(1, Math.round(v * 1000))} KB`;
+  const mb = fmtSize;
   const where = j.dir === 'up' ? `para ${j.dest}` : `em ${j.dest}`;
   const l2 = j.state === 'done' ? `Concluído, ${mb(j.total)} ${where}` : j.state === 'fail' ? `Falhou: ${j.err}` : `${mb(j.done)} de ${mb(j.total)} · ${pct}%${j.from ? `, retomado de ${mb(j.from)}` : ''} ${where}`;
   const act = j.state === 'run' ? `<button class="btn ghost sm" aria-label="Cancelar ${esc(j.name)}" onclick="jobAct(${j.id},'cancel')">Cancelar</button>` : j.state === 'fail' ? `<button class="btn ghost sm" aria-label="Repetir ${esc(j.name)}" onclick="jobAct(${j.id},'retry')">Repetir</button>`
@@ -2931,14 +3134,16 @@ function runningJobs(s) { return s.jobs.filter(j => j.state === 'run'); }
 
 /* Coluna VNC */
 const QUALITY = { auto: ['Qualidade auto', 6], high: ['Qualidade alta', 9], low: ['Qualidade baixa', 3] };
-function vncCol(s) {
+function vncCol(s, grow) {
   const monitors = s.conn.id === 'mon01'
     ? `<select class="field" data-ov="5" data-ov-label="Monitor" aria-label="Monitor" onchange="current().monitor=this.value;fitScreen()"><option value="all">Todos os 2 monitores</option><option value="1">Monitor 1 (1600×900)</option><option value="2">Monitor 2 (1600×900)</option></select>` : '';
   const clipTip = s.clip
     ? 'Área de transferência sincronizada: ligada. O que você copia aqui chega ao servidor e vice-versa.'
     : 'Área de transferência: desligada. Nada é trocado com o servidor.';
   const viewTip = s.viewOnly ? 'Só ver: ligado. Mouse e teclado não chegam ao servidor.' : 'Só ver: desligado. Ligue para olhar sem mexer.';
-  const tools = `<div class="seg" role="group" aria-label="Escala" data-ov="1" data-ov-label="Escala"><button class="${s.scale === 'fit' ? 'on' : ''}" aria-pressed="${s.scale === 'fit'}" onclick="setScale('fit')">Ajustar</button><button class="${s.scale === 'one' ? 'on' : ''}" aria-pressed="${s.scale === 'one'}" onclick="setScale('one')">1:1</button></div>
+  const chip = s.grab ? `<span class="cap-chip" data-new role="status" title="Teclado e mouse vão para ${esc(s.conn.name)}, até os atalhos do sistema">${icon('keyboard', 's')}Captura total · <kbd>${esc(keyLabel(prefs.releaseKey))}</kbd> libera</span>`
+    : s.viewOnly ? `<span class="cap-chip" data-new role="status" title="Mouse e teclado não chegam ao servidor">${icon('eye', 's')}Só ver</span>` : '';
+  const tools = `${chip}<div class="seg" role="group" aria-label="Escala" data-ov="1" data-ov-label="Escala"><button class="${s.scale === 'fit' ? 'on' : ''}" aria-pressed="${s.scale === 'fit'}" onclick="setScale('fit')">Ajustar</button><button class="${s.scale === 'one' ? 'on' : ''}" aria-pressed="${s.scale === 'one'}" onclick="setScale('one')">1:1</button></div>
       ${monitors}
       <select class="field" data-new data-ov="4" data-ov-label="Qualidade" aria-label="Qualidade da imagem" title="Qualidade da imagem: automática ajusta conforme a rede" onchange="current().quality=this.value;renderColumns()">${Object.entries(QUALITY).map(([k, [l]]) => `<option value="${k}" ${s.quality === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <span class="sp"></span>
@@ -2947,13 +3152,11 @@ function vncCol(s) {
       <button class="btn ghost sm icon" data-new data-ov="7" data-ov-label="Área de transferência sincronizada" aria-pressed="${s.clip}" title="${clipTip}" onclick="toggleClip()">${icon('clipboard', 's')}</button>
       <button class="btn ghost sm icon" data-new data-ov="8" data-ov-label="Guardar uma imagem da tela (PNG)" title="Guardar uma imagem da tela (PNG)" onclick="snapshotVnc()">${icon('camera', 's')}</button>
       <button class="btn ghost sm icon" data-new data-ov="2" data-ov-label="Tela cheia (F11)" title="Tela cheia (F11)" onclick="toggleFull()">${icon('full', 's')}</button>`;
-  return `<section class="col grow vnc-col" aria-label="VNC" data-col="vnc">
+  return `<section class="col ${grow ? 'grow' : 'side'} vnc-col" aria-label="VNC" data-col="vnc">
     ${colHead('VNC', 'vnc', tools)}
-    ${s.grab ? `<div class="vnc-strip" data-new role="status">${icon('keyboard', 's')}Captura total · <kbd>${esc(prefs.releaseKey)}</kbd> libera o teclado</div>` : ''}
-    ${s.viewOnly ? `<div class="vnc-strip" data-new role="status">${icon('eye', 's')} Só ver: mouse e teclado não chegam ao servidor</div>` : ''}
-    <div class="viewport ${s.scale === 'one' ? 'one' : ''} ${s.grab ? 'grab' : ''}" id="viewport" tabindex="0" aria-label="Tela remota de ${esc(s.conn.name)}. Enter captura o teclado; ${esc(prefs.releaseKey)} libera." onclick="grab(true)" onkeydown="if(event.key==='Enter'&&!current().grab){event.preventDefault();grab(true)}">
+    <div class="viewport ${s.scale === 'one' ? 'one' : ''} ${s.grab ? 'grab' : ''}" id="viewport" tabindex="0" aria-label="Tela remota de ${esc(s.conn.name)}. Enter captura o teclado; ${esc(keyLabel(prefs.releaseKey))} libera." onclick="grab(true)" onkeydown="if(event.key==='Enter'&&!current().grab){event.preventDefault();grab(true)}">
       <div class="frame" id="frame">${screenHtml(s.conn)}</div>
-      ${ui.fullscreen ? `<div class="fs-zone" onclick="event.stopPropagation()"><div class="fsbar"><b>${esc(s.conn.name)}</b><span class="weak mono">${esc(s.conn.host)}</span>
+      ${ui.fullscreen ? `<div class="fs-zone" onclick="event.stopPropagation()"><div class="fsbar"><b>${esc(s.conn.name)}</b><span class="weak mono">${esc(s.conn.host)}</span>${s.grab ? `<span>Captura total · <kbd>${esc(keyLabel(prefs.releaseKey))}</kbd> libera</span>` : ''}
         <button class="btn sm" onclick="keysMenu(event)">${icon('keyboard', 's')}Teclas</button>
         <button class="btn sm icon" aria-pressed="${s.viewOnly}" title="${viewTip}" onclick="toggleViewOnly()">${icon('eye', 's')}</button>
         <button class="btn sm" onclick="toggleFull()">${icon('full-exit', 's')}Sair da tela cheia <kbd>F11</kbd></button></div></div>` : ''}
@@ -3067,37 +3270,89 @@ function runCommand(cmd) {
   renderColumns();
   document.querySelector('.term input')?.focus();
 }
-function sshCol(s, visible) {
-  const isGrow = !s.conn.services.vnc || s.min.vnc;
+function sshCol(s, isGrow) {
   const t = activeTermTab(s);
   const logBtn = t?.log
     ? `<button class="btn ghost sm rec" data-new data-ov="2" data-ov-label="Parar a gravação do log" title="Gravando em ${esc(t.log)}. Clique para parar." onclick="toggleLog()"><span class="dot err"></span>Gravando</button>`
     : `<button class="btn ghost sm" data-ov="2" data-ov-label="Gravar log" title="Gravar a saída deste terminal em arquivo de texto" ${t ? '' : 'disabled'} onclick="toggleLog()">${icon('log', 's')}Log</button>`;
-  const tools = `<div class="ttabs" role="tablist" aria-label="Terminais">${s.term.tabs.map(x => `<div class="ttab ${x.n === s.term.active ? 'on' : ''}" role="tab" aria-selected="${x.n === s.term.active}" tabindex="0" data-key-click title="Terminal ${x.n}${x.proc ? `: ${esc(x.proc)}` : ''}" onclick="current().term.active=${x.n};renderColumns()">${x.log ? '<span class="dot err" title="Gravando log"></span>' : ''}<span class="lbl">${x.n} ${esc(x.proc || 'bash')}</span><button class="close" title="Fechar o terminal ${x.n}" onclick="event.stopPropagation();closeTerm(${x.n})">${icon('x', 's')}</button></div>`).join('')}</div>
+  const tools = `<div class="ttabs" role="tablist" aria-label="Terminais">${s.term.tabs.map(x => `<div class="ttab ${x.n === s.term.active ? 'on' : ''}" role="tab" aria-selected="${x.n === s.term.active}" tabindex="0" data-key-click title="Terminal ${x.n}${x.proc ? `: ${esc(x.proc)}` : ''}" onclick="current().term.active=${x.n};renderColumns()">${x.log ? '<span class="dot err" title="Gravando log"></span>' : ''}<span class="lbl">${x.n} ${esc(x.proc || 'bash')}</span><button class="close" title="Fechar o terminal ${x.n}" onclick="event.stopPropagation();closeTerm(${x.n})">${icon('x', 's')}</button></div>`).join('')}<button class="btn ghost sm ttab-more" data-new hidden onclick="termListMenu(event)"></button></div>
       <button class="btn ghost sm icon" title="Novo terminal na mesma conexão (Ctrl+T)" onclick="newTerm()">${icon('plus', 's')}</button>
       <span class="sp"></span>
       <button class="btn ghost sm" data-new data-compact title="Comandos salvos" aria-label="Comandos salvos" onclick="commandsMenu(event)">${icon('command', 's')}<span class="lbl">Comandos</span></button>
       <button class="btn ghost sm" data-new data-compact title="Executar um comando em várias máquinas, com revisão antes de enviar" aria-label="Executar em várias" onclick="openMulti({ source: 'sessions', ids: [current().conn.id] })">${icon('many', 's')}<span class="lbl">Em várias…</span></button>
       ${logBtn}
       <button class="btn ghost sm icon" aria-pressed="${s.term.find}" data-ov="1" data-ov-label="Buscar no histórico" title="Buscar no histórico (Ctrl+Shift+F)" onclick="openFind()">${icon('search', 's')}</button>`;
-  return `<section class="col ${isGrow ? 'grow' : 'side'}" aria-label="SSH" data-col="ssh" style="${isGrow ? '' : `width:${s.widths.ssh}px`}">
+  return `<section class="col ${isGrow ? 'grow' : 'side'}" aria-label="SSH" data-col="ssh">
     ${colHead('SSH', 'ssh', tools)}
     ${s.term.find ? `<div class="findbar" role="search"><input class="field" id="find-q" aria-label="Buscar no histórico deste terminal" placeholder="Buscar no histórico deste terminal" value="${esc(s.term.findQ)}" spellcheck="false" oninput="findInput(this.value)" onkeydown="findKey(event)">
       <span class="weak mono find-count" id="find-count" role="status"></span>
       <button class="btn ghost sm icon" title="Anterior (Shift+Enter)" onclick="findStep(-1)">${icon('up', 's')}</button><button class="btn ghost sm icon" title="Próxima (Enter)" onclick="findStep(1)">${icon('down', 's')}</button>
       <button class="btn ghost sm icon" title="Fechar a busca (Esc)" onclick="closeFind()">${icon('x', 's')}</button></div>` : ''}
-    ${t ? `<div class="term" onclick="termClick(event)" oncontextmenu="termMenu(event)">${t.lines.join('\n')}\n${t.proc ? `<span class="running">rodando: ${esc(t.proc)} · Ctrl+C para parar</span><input spellcheck="false" autocomplete="off" aria-label="Entrada do processo no terminal ${t.n}" onkeydown="termKey(event)">` : `${promptOf(s.conn)}<input spellcheck="false" autocomplete="off" aria-label="Comando no terminal ${t.n} de ${esc(s.conn.name)}" onkeydown="termKey(event)">`}</div>`
+    ${t ? `<div class="term" onclick="termClick(event)" oncontextmenu="termMenu(event)">${t.lines.join('\n')}\n${t.proc ? `<span class="running">rodando: ${esc(t.proc)} · Ctrl+C para parar</span><input spellcheck="false" autocomplete="off" aria-label="Entrada do processo no terminal ${t.n}" onkeydown="termKey(event)">` : `${promptOf(s.conn)}<input spellcheck="false" autocomplete="off" aria-label="Comando no terminal ${t.n} de ${esc(s.conn.name)}" value="${esc(t.draft || '')}" oninput="activeTermTab(current()).draft=this.value" onkeydown="termKey(event)">`}</div>`
         : `<div class="empty"><b>Nenhum terminal aberto</b><span>Use + na barra ou Ctrl+T.</span></div>`}
   </section>`;
 }
-function newTerm() { const s = current(); const n = s.term.next++; s.term.tabs.push({ n, lines: [], log: null }); s.term.active = n; renderColumns(); document.querySelector('.term input')?.focus(); }
-function closeTerm(n) { const s = current(); s.term.tabs = s.term.tabs.filter(x => x.n !== n); s.term.active = s.term.tabs[0]?.n; renderColumns(); }
-function termKey(e) {
-  const t = activeTermTab(current());
-  if (e.key === 'c' && e.ctrlKey && t.proc) { e.preventDefault(); t.lines.push('^C'); t.proc = null; return renderColumns(); }
-  if (e.key !== 'Enter' || t.proc) return;
-  runCommand(e.target.value);
+function termListMenu(e) {
+  const s = current();
+  showMenu(e, `<div class="mh">Terminais</div>${s.term.tabs.map(x => `<button role="menuitemradio" aria-checked="${x.n === s.term.active}" onclick="current().term.active=${x.n};renderColumns()">${icon(x.n === s.term.active ? 'check' : 'terminal', 's')} ${x.n} ${esc(x.proc || 'bash')}</button>`).join('')}
+    <hr><button onclick="newTerm()">${icon('plus', 's')} Novo terminal<span class="sp"></span><kbd>Ctrl+T</kbd></button>`);
 }
+function newTerm() { const s = current(); const n = s.term.next++; s.term.tabs.push({ n, lines: [], log: null, hist: [] }); s.term.active = n; renderColumns(); document.querySelector('.term input')?.focus(); }
+function closeTerm(n) { const s = current(); s.term.tabs = s.term.tabs.filter(x => x.n !== n); s.term.active = s.term.tabs[0]?.n; renderColumns(); }
+/* Cada aba guarda os próprios comandos: setas andam neles; Tab completa comando ou caminho; Ctrl+C interrompe e o foco fica no prompt. */
+function termKey(e) {
+  const s = current(), t = activeTermTab(s), input = e.target;
+  t.hist ||= [];
+  if (e.key.toLowerCase() === 'c' && e.ctrlKey && !e.shiftKey) {
+    e.preventDefault();
+    t.lines.push(t.proc ? '^C' : `${promptOf(s.conn)}${esc(input.value)}^C`);
+    Object.assign(t, { proc: null, draft: '', hi: null });
+    return termRefocus();
+  }
+  if (t.proc) return;
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (!t.hist.length) return;
+    if (t.hi == null) { t.hi = t.hist.length; t.saved = input.value; }
+    t.hi = Math.max(0, Math.min(t.hist.length, t.hi + (e.key === 'ArrowUp' ? -1 : 1)));
+    input.value = t.draft = t.hi === t.hist.length ? t.saved : t.hist[t.hi];
+    return input.setSelectionRange(input.value.length, input.value.length);
+  }
+  if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.shiftKey) { e.preventDefault(); return termComplete(s, t, input); }
+  if (e.key !== 'Enter') return;
+  const cmd = input.value.trim();
+  if (cmd && t.hist.at(-1) !== cmd) t.hist.push(cmd);
+  Object.assign(t, { draft: '', hi: null });
+  runCommand(input.value);
+}
+function termRefocus() { renderColumns(); const input = document.querySelector('.term input'); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }
+/* Completar simulado: primeira palavra entre comandos conhecidos; com "/", entre os itens da pasta; senão, na pasta do usuário.
+   Uma opção completa; várias com começo comum completam até onde dá; sem avanço, lista as opções como o bash. */
+const TERM_ARGS = { systemctl: ['is-active', 'restart', 'start', 'status', 'stop'], journalctl: ['-f', '-n', '-u'], sudo: ['reboot', 'systemctl'] };
+const TERM_WORDS = ['cat', 'cd', 'df', 'free', 'grep', 'journalctl', 'less', 'ls', 'ping', 'sudo', 'systemctl', 'tail', 'top', 'uptime', 'whoami'];
+function termComplete(s, t, input) {
+  const v = input.value, at = v.lastIndexOf(' ') + 1, word = v.slice(at), cut = word.lastIndexOf('/');
+  let opts;
+  if (cut >= 0) {
+    const dir = word.slice(0, cut) || '/', base = word.slice(cut + 1);
+    opts = (FS[dir] || []).filter(n => n.startsWith(base)).map(n => word.slice(0, cut + 1) + n);
+  } else if (!at) opts = [...new Set([...TERM_WORDS, ...t.hist.map(h => h.split(' ')[0])])].filter(w => w.startsWith(word)).sort();
+  else if (TERM_ARGS[v.split(' ')[0]] && v.split(' ').length === 2) opts = TERM_ARGS[v.split(' ')[0]].filter(w => w.startsWith(word));
+  else opts = (FS[s.conn.user && s.conn.user !== 'root' ? `/home/${s.conn.user}` : '/root'] || []).filter(n => n.startsWith(word));
+  if (!opts.length) return;
+  const common = opts.reduce((a, b) => { let k = 0; while (k < a.length && a[k] === b[k]) k++; return a.slice(0, k); });
+  if (opts.length === 1) input.value = v.slice(0, at) + opts[0] + (opts[0].endsWith('/') ? '' : ' ');
+  else if (common.length > word.length) input.value = v.slice(0, at) + common;
+  else {
+    t.lines.push(promptOf(s.conn) + esc(v), opts.map(o => esc(o.slice(o.slice(0, -1).lastIndexOf('/') + 1))).join('  '));
+    t.draft = v;
+    return termRefocus();
+  }
+  t.draft = input.value;
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+/* Comandos que já estão no histórico inicial da aba entram nas setas. */
+function histOf(lines) { return lines.map(l => l.replace(/<[^>]+>/g, '').match(/^\S+@\S+:~\$ (.+)$/)?.[1]).filter(Boolean); }
 function termClick(e) {
   const link = e.target.closest('.lnk');
   if (link && (e.ctrlKey || e.metaKey)) return ipMenu(e, link.textContent);
@@ -3156,7 +3411,7 @@ function commandsMenu(e) {
   const conn = current().conn;
   const list = commandsFor(conn);
   const scopes = [...new Set(list.map(x => x.scope))];
-  showMenu(e, `${scopes.map(sc => `<div class="mh">${sc ? esc(sc) : 'Todas as conexões'}</div>${list.filter(x => x.scope === sc).map(x => `<button class="two" title="${esc(x.cmd)}" onclick="runSaved(${x.id})">${icon(needsConfirm(x) ? 'alert' : 'terminal', 's')}<span>${esc(x.name)}<span class="cmd-line">${esc(x.cmd)}</span></span></button>`).join('')}`).join('')}
+  showMenu(e, `${scopes.map(sc => `<div class="mh">${sc ? esc(folderLabel(sc)) : 'Todas as conexões'}</div>${list.filter(x => x.scope === sc).map(x => `<button class="two" title="${x.mode === 'paste' ? 'Cola no prompt sem executar: ' : ''}${esc(x.cmd)}" onclick="runSaved(${x.id})">${icon(x.mode === 'paste' ? 'clipboard' : needsConfirm(x) ? 'alert' : 'terminal', 's')}<span>${esc(x.name)}<span class="cmd-line">${x.mode === 'paste' ? 'cola: ' : ''}${esc(x.cmd)}</span></span></button>`).join('')}`).join('')}
     ${list.length ? '' : '<div class="hint" style="padding-left:8px">Nenhum comando para esta conexão.</div>'}
     <hr><button onclick="openSettings('comandos')">${icon('edit', 's')} Editar comandos…</button>`);
 }
@@ -3166,6 +3421,12 @@ function dangerWords(cmd) { return [...new Set([...String(cmd).matchAll(DANGER)]
 function needsConfirm(x) { return x.confirm || dangerWords(x.cmd).length > 0; }
 function runSaved(id) {
   const x = commands.find(c => c.id === id), s = current();
+  if (x.mode === 'paste') {
+    const t = activeTermTab(s);
+    if (!t || t.proc) return toast('O terminal está rodando um comando: espere ou tecle Ctrl+C.', 'warn');
+    t.draft = x.cmd;
+    return termRefocus();
+  }
   if (!needsConfirm(x)) return runCommand(x.cmd);
   const words = dangerWords(x.cmd);
   modal(`<div class="dialog" role="alertdialog" aria-label="Confirmar o comando"><div class="dh">${icon('alert')} Confirmar o comando</div>
@@ -3201,20 +3462,27 @@ function renderMulti() {
   const n = m.picked.size, danger = dangerWords(m.cmd).length > 0;
   const next = m.step === 1 ? `<button class="btn primary" ${n ? '' : 'disabled'} onclick="multi.step=2;renderMulti()">Próximo: comando</button>`
     : m.step === 2 ? `<button class="btn primary" id="multi-next" ${m.cmd.trim() ? '' : 'disabled'} onclick="multi.step=3;renderMulti()">Próximo: revisar</button>`
-    : m.step === 3 ? `<button class="btn ${danger ? 'danger' : 'primary'}" id="multi-go" ${danger && m.typed !== String(n) ? 'disabled' : ''} onclick="runMulti()">Executar em ${n} ${n === 1 ? 'máquina' : 'máquinas'}</button>`
+    : m.step === 3 ? `<button class="btn ${danger ? 'danger' : 'primary'}" id="multi-go" ${multiBlocked() ? 'disabled' : ''} onclick="runMulti()">Executar em ${n} ${n === 1 ? 'máquina' : 'máquinas'}</button>`
     : `<button class="btn" onclick="multi.step=2;multi.results=[];renderMulti()">Outro comando</button><button class="btn primary" onclick="closeModal()">Fechar</button>`;
   modal(`<div class="dialog l" data-new><div class="dh">${icon('many')} Executar em várias máquinas<button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db">${stepper}${body}</div>
     <div class="df">${m.step === 4 ? '' : `<button type="button" class="btn" onclick="closeModal()" style="margin-right:auto">Cancelar</button>`}${back}${next}</div></div>`);
   if (m.step === 2) { const t = document.getElementById('multi-cmd'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
-  if (m.step === 3) document.getElementById('multi-typed')?.focus();
+  if (m.step === 3) { const pw = document.getElementById('multi-sudo'); if (pw) pw.value = m.sudoPw || ''; (document.getElementById('multi-typed') || pw)?.focus(); }
 }
+/* sudo no comando: a senha é pedida na revisão, respondida a cada máquina só quando o sudo perguntar e esquecida ao fechar. */
+const hasSudo = cmd => /(^|[\s;&|(])sudo\s/.test(cmd);
+function multiBlocked() {
+  const m = multi, n = sshConns([...m.picked]).length;
+  return (dangerWords(m.cmd).length > 0 && m.typed !== String(n)) || (hasSudo(m.cmd) && !m.noPw && !m.sudoPw);
+}
+function multiReady() { const go = document.getElementById('multi-go'); if (go) go.disabled = multiBlocked(); }
 function multiStep1() {
   const m = multi, ids = multiSource(m.source, true), rows = sshConns(ids);
   const groups = Object.keys(folders).sort().filter(g => connections.some(x => x.services.ssh && inFolder(x, g)));
   const extra = [...m.picked].filter(id => !ids.includes(id));
   return `<div class="pick-head"><label for="multi-src">Escolher em</label>
-      <select class="field" id="multi-src" onchange="multi.source=this.value;renderMulti()"><option value="sessions" ${m.source === 'sessions' ? 'selected' : ''}>Sessões abertas</option>${groups.map(g => `<option value="${esc(g)}" ${m.source === g ? 'selected' : ''}>Grupo ${esc(g)}</option>`).join('')}</select>
+      <select class="field" id="multi-src" onchange="multi.source=this.value;renderMulti()"><option value="sessions" ${m.source === 'sessions' ? 'selected' : ''}>Sessões abertas</option>${groups.map(g => `<option value="${esc(g)}" ${m.source === g ? 'selected' : ''}>Grupo ${esc(folderLabel(g))}</option>`).join('')}</select>
       <span style="flex:1"></span>
       <button class="btn sm" onclick="multiSource(multi.source).forEach(id=>multi.picked.add(id));renderMulti()">${m.source === 'sessions' ? 'Todas as abertas' : 'Todas do grupo'}</button>
       <button class="btn sm" onclick="multi.picked.clear();renderMulti()">Nenhuma</button></div>
@@ -3232,7 +3500,8 @@ function multiStep2() {
 }
 function multiDanger(review) {
   const w = dangerWords(multi.cmd);
-  return w.length ? `<div class="danger-box">${icon('alert', 's')}<span>Comando perigoso: contém ${w.map(x => `<span class="code">${esc(x)}</span>`).join(', ')}. ${review ? 'Pode parar serviços, apagar dados ou reiniciar as máquinas.' : 'Na revisão, você vai digitar o número de máquinas para confirmar.'}</span></div>` : '';
+  return w.length ? `<div class="danger-box">${icon('alert', 's')}<span>Comando perigoso: contém ${w.map(x => `<span class="code">${esc(x)}</span>`).join(', ')}. ${review ? 'Pode parar serviços, apagar dados ou reiniciar as máquinas.' : 'Na revisão, você vai digitar o número de máquinas para confirmar.'}</span></div>`
+    : review ? '' : '<div class="pane-note">sudo, rm, reboot e afins pedem confirmação na revisão.</div>';
 }
 function multiCmd(v) {
   multi.cmd = v;
@@ -3252,13 +3521,18 @@ function multiStep3() {
     <div class="form"><label>Ordem</label><div><div class="seg"><button type="button" class="${m.mode === 'serial' ? 'on' : ''}" onclick="multi.mode='serial';renderMulti()">Em série</button><button type="button" class="${m.mode === 'parallel' ? 'on' : ''}" onclick="multi.mode='parallel';renderMulti()">Em paralelo</button></div></div>
       <span></span><label class="check"><input type="checkbox" ${m.stopOnFail ? 'checked' : ''} ${m.mode === 'parallel' ? 'disabled' : ''} onchange="multi.stopOnFail=this.checked"> Parar na primeira falha</label>
       <span></span><div class="hint">${m.mode === 'serial' ? 'Uma máquina por vez, na ordem da lista.' : 'Todas ao mesmo tempo; uma falha não interrompe as outras.'}</div></div>
-    ${danger ? `${multiDanger(true)}<div class="form"><label for="multi-typed">Confirmar</label><input class="field mono" id="multi-typed" style="width:120px" placeholder="Digite ${n}" value="${esc(m.typed)}" oninput="multi.typed=this.value.trim();document.getElementById('multi-go').disabled=multi.typed!=='${n}'"><span></span><div class="hint">Digite ${n}, o número de máquinas, para liberar o botão.</div></div>` : ''}`;
+    ${danger ? `${multiDanger(true)}<div class="form"><label for="multi-typed">Confirmar</label><input class="field mono" id="multi-typed" style="width:120px" placeholder="Digite ${n}" value="${esc(m.typed)}" oninput="multi.typed=this.value.trim();multiReady()"><span></span><div class="hint">Digite ${n}, o número de máquinas, para liberar o botão.</div></div>` : ''}
+    ${hasSudo(m.cmd) ? `<fieldset class="fieldset" data-new><div class="legend">${icon('key', 's')} Senha do sudo</div>
+      <div class="form"><label for="multi-sudo">Senha</label><input class="field" type="password" id="multi-sudo" autocomplete="off" ${m.noPw ? 'disabled' : ''} oninput="multi.sudoPw=this.value;multiReady()">
+        <span></span><label class="check"><input type="checkbox" id="multi-nopw" ${m.noPw ? 'checked' : ''} onchange="multi.noPw=this.checked;document.getElementById('multi-sudo').disabled=this.checked;multiReady()"> As máquinas não pedem senha (NOPASSWD)</label>
+        <span></span><div class="hint">Respondida em cada máquina só quando o sudo pedir, como ${multiUsers(conns)}. Nunca é guardada.</div></div></fieldset>` : ''}`;
 }
 /* Simulado: máquinas sem SSH no ar respondem com falha de conexão. */
 const MULTI_DOWN = new Set(['pdv501', 'pdv303']);
 function runMulti() {
   const m = multi, conns = sshConns([...m.picked]);
   m.step = 4;
+  m.sudoPw = m.sudoPw ? '•' : '';
   m.results = conns.map(c => ({ id: c.id, state: 'wait', code: null, ms: 0, out: '', open: false }));
   renderMulti();
   runMultiBatch(m.results);
@@ -3270,7 +3544,7 @@ function runMultiBatch(items) {
     setTimeout(() => {
       const down = MULTI_DOWN.has(r.id), fake = { conn: c };
       Object.assign(r, down ? { state: 'fail', code: 255, out: `ssh: connect to host ${c.host} port ${c.sshPort}: Connection timed out` }
-        : { state: 'ok', code: 0, out: (OUTPUTS[m.cmd.trim()]?.(fake) ?? `(saída de ${m.cmd.trim()} em ${c.name})`).replace(/<[^>]+>/g, '') }, { ms });
+        : { state: 'ok', code: 0, out: (hasSudo(m.cmd) && !m.noPw ? `[sudo] senha para ${c.user || 'root'}: (respondida pelo shellview)\n` : '') + (OUTPUTS[m.cmd.trim()]?.(fake) ?? `(saída de ${m.cmd.trim()} em ${c.name})`).replace(/<[^>]+>/g, '') }, { ms });
       renderMultiResults(); done(r);
     }, ms);
   });
@@ -3347,32 +3621,31 @@ function applyFind() {
   count.textContent = `${s.term.findIdx + 1} de ${hits.length}`;
 }
 
-/* Redimensionar colunas */
-function drag(e, k) {
-  const s = current(), start = e.clientX, w0 = s.widths[k], sp = e.currentTarget;
+/* Redimensionar colunas: sign diz se a coluna controlada fica antes (1) ou depois (-1) da divisória. */
+function setSize(s, k, v) {
+  const lim = sizeLimits(s, k), val = Math.round(Math.max(lim.min, Math.min(lim.max, v)));
+  if (ui.stacked) s.heights[k] = val; else s.widths[k] = val;
+  layoutColumns(s);
+  fitBars(document.getElementById('columns'));
+  document.querySelector(`#columns .splitter[data-k="${k}"]`)?.setAttribute('aria-valuenow', val);
+}
+function drag(e, k, sign) {
+  const s = current(), sp = e.currentTarget, z = prefs.uiScale / 100, stacked = ui.stacked;
+  const pos = ev => (stacked ? ev.clientY : ev.clientX) / z, start = pos(e);
+  const v0 = stacked ? s.heights[k] : effWidth(s, k);
   sp.classList.add('drag');
-  const move = ev => {
-    const dx = ev.clientX - start;
-    s.widths[k] = Math.max(220, Math.min(720, k === 'sftp' ? w0 + dx : w0 - dx));
-    const col = k === 'sftp' ? sp.previousElementSibling : sp.nextElementSibling;
-    col.style.width = s.widths[k] + 'px';
-    fitScreen();
-    fitBars(document.getElementById('columns'));
-  };
+  const move = ev => setSize(s, k, v0 + sign * (pos(ev) - start));
   const up = () => { sp.classList.remove('drag'); saveLayout(s); removeEventListener('mousemove', move); removeEventListener('mouseup', up); };
   addEventListener('mousemove', move); addEventListener('mouseup', up);
   e.preventDefault();
 }
-
-function splitKey(e, k) {
-  const d = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+function splitKey(e, k, sign) {
+  const d = (ui.stacked ? { ArrowUp: -16, ArrowDown: 16 } : { ArrowLeft: -16, ArrowRight: 16 })[e.key];
   if (!d) return;
   e.preventDefault();
   const s = current();
-  s.widths[k] = Math.max(220, Math.min(720, s.widths[k] + (k === 'sftp' ? d : -d)));
+  setSize(s, k, (ui.stacked ? s.heights[k] : effWidth(s, k)) + sign * d);
   saveLayout(s);
-  renderColumns();
-  document.querySelector(`.splitter[onkeydown*="'${k}'"]`)?.focus();
 }
 
 /* Menus: o de contexto abre no ponteiro; o de botão abre colado ao botão, sem cobrir o próprio botão nem os vizinhos.
@@ -3438,7 +3711,7 @@ function rowMenu(e, id) {
     <button onclick="openEditor('${id}')">${icon('info', 's')} Ver os dados…</button>
     <button onclick="toggleFav('${id}')">${icon('star', 's')} ${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}</button>
     <hr><button data-new onclick="copyToMine('${id}')">${icon('copy', 's')} Copiar para o meu catálogo</button>
-    <div class="hint">Para mudar, copie para o seu catálogo ou peça a quem cuida do catálogo da equipe.</div>`);
+    <div class="hint">Para mudar, copie para o seu catálogo.</div>`);
   showMenu(e, `
     <button onclick="openConnection('${id}')">${icon('open', 's')} Abrir<span class="sp"></span><kbd>Enter</kbd></button>
     ${conn.services.vnc && hasSsh ? `<button data-new onclick="openConnection('${id}','vnc')">${icon('monitor', 's')} Abrir só a tela</button>` : ''}
@@ -3449,7 +3722,7 @@ function rowMenu(e, id) {
     <button onclick="duplicate('${id}')">${icon('copy', 's')} Duplicar</button>
     <button onclick="toggleFav('${id}')">${icon('star', 's')} ${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}</button>
     <hr><div class="mh">Mover para grupo</div>
-    ${others.map(f => `<button onclick="moveTo('${id}','${esc(f)}')"><span class="swatch" style="background:${folderColor(f)}"></span> ${esc(f)}</button>`).join('')}
+    ${others.map(f => `<button onclick="moveTo('${id}','${esc(f)}')"><span class="swatch" style="background:${folderColor(f)}"></span> ${esc(folderLabel(f))}</button>`).join('')}
     ${conn.folder ? `<button data-new onclick="moveTo('${id}','')"><span class="swatch" style="border:1px dashed var(--border-strong)"></span> Sem grupo</button>` : ''}
     <hr><button class="danger" onclick="confirmDelete('${id}')">${icon('trash', 's')} Excluir…<span class="sp"></span><kbd>Delete</kbd></button>`);
 }
@@ -3459,7 +3732,7 @@ function folderMenu(e, path) {
   const subs = Object.keys(folders).filter(p => p.startsWith(path + '/')).length;
   const why = [n ? `${n} ${n === 1 ? 'conexão' : 'conexões'}` : '', subs ? `${subs} ${subs === 1 ? 'subgrupo' : 'subgrupos'}` : ''].filter(Boolean).join(' e ');
   showMenu(e, `
-    <div class="mh">${esc(path)}</div>
+    <div class="mh">${esc(folderLabel(path))}</div>
     <button data-new ${n ? '' : 'disabled'} onclick="openMany(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('open', 's')} Abrir todas (${n})</button>
     <button data-new ${connections.some(x => x.services.ssh && inFolder(x, path)) ? '' : 'disabled'} onclick="openMulti({ source: '${esc(path)}' })">${icon('many', 's')} Executar em várias…</button>
     <button data-new ${connections.some(x => x.services.vnc && inFolder(x, path)) ? '' : 'disabled'} onclick="askWall(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('wall', 's')} Abrir mural do grupo</button>
@@ -3470,8 +3743,7 @@ function folderMenu(e, path) {
     <button onclick="startRenameGroup('${esc(path)}')">${icon('edit', 's')} Renomear<span class="sp"></span><kbd>F2</kbd></button>
     <div class="mh" data-new>Cor</div>
     <div class="swatches" role="group" aria-label="Cor do grupo">${FOLDER_COLORS.map(cl => `<button class="${folders[path].color === cl ? 'on' : ''}" aria-pressed="${folders[path].color === cl}" style="background:var(--c-${cl})" title="${COLOR_NAMES[cl]}" onclick="folders['${esc(path)}'].color='${cl}';render()"></button>`).join('')}</div>
-    <hr><button class="danger" ${why ? 'disabled' : `onclick="confirmDeleteGroup('${esc(path)}')"`}>${icon('trash', 's')} Excluir grupo…</button>
-    ${why ? `<div class="hint">Esvazie o grupo antes: ele tem ${why}.</div>` : ''}`);
+    <hr><button class="danger" ${why ? `title="Tem ${why}: elas vão para o grupo que você escolher"` : ''} onclick="confirmDeleteGroup('${esc(path)}')">${icon('trash', 's')} Excluir grupo…</button>`);
 }
 function teamFolderMenu(e, path) {
   const t = teamOf(path), n = connections.filter(x => inFolder(x, path)).length;
@@ -3481,12 +3753,13 @@ function teamFolderMenu(e, path) {
     <button ${connections.some(x => x.services.ssh && inFolder(x, path)) ? '' : 'disabled'} onclick="openMulti({ source: '${esc(path)}' })">${icon('many', 's')} Executar em várias…</button>
     <button ${connections.some(x => x.services.vnc && inFolder(x, path)) ? '' : 'disabled'} onclick="askWall(connections.filter(x=>inFolder(x,'${esc(path)}')).map(x=>x.id))">${icon('wall', 's')} Abrir mural do grupo</button>
     <hr><button onclick="syncTeam('${t.id}')">${icon('refresh', 's')} Sincronizar ${esc(t.name)} agora</button>
-    <div class="hint">${t.mode === 'ro' ? 'Somente leitura. Renomear, mover e excluir ficam com quem cuida do catálogo.' : 'Pode editar: as mudanças vão para a equipe na próxima sincronização.'}</div>`);
+    <div class="hint" title="${t.mode === 'ro' ? 'Renomear, mover e excluir ficam com quem cuida do catálogo' : 'As mudanças vão para a equipe na próxima sincronização'}">${t.mode === 'ro' ? 'Somente leitura.' : 'Pode editar.'}</div>`);
 }
 function fsMenu(e, path, isDir) {
   const p = esc(path), name = baseOf(path), s = current();
   if (s.sftp.picked.size > 1 && s.sftp.picked.has(path)) return showMenu(e, `<div class="mh">${s.sftp.picked.size} selecionados</div>
-    <button onclick="fsDownloadMany()">${icon('download', 's')} Baixar<span class="sp"></span><span class="weak mono">${esc(prefs.downloadDir)}</span></button>
+    <button onclick="fsDownloadMany(false)">${icon('download', 's')} Baixar em ${esc(prefs.downloadDir)}</button>
+    <button onclick="fsDownloadMany(true)">${icon('download', 's')} Baixar para…</button>
     <button onclick="permDialog(fsPickedList(current()))">${icon('shield', 's')} Permissões e dono…</button>
     <hr><button class="danger" onclick="confirmFsDelete(fsPickedList(current()))">${icon('trash', 's')} Excluir…<span class="sp"></span><kbd>Delete</kbd></button>`);
   s.sftp.picked = new Set();
@@ -3494,7 +3767,7 @@ function fsMenu(e, path, isDir) {
   showMenu(e, `<div class="mh">${esc(name)}</div>
     ${isDir ? `<button onclick="fsSetRoot('${p}')">${icon('folder', 's')} Abrir como raiz</button><button onclick="uploadDialog('${p}')">${icon('upload', 's')} Enviar para esta pasta…</button><button onclick="fsNewFolder('${p}')">${icon('plus', 's')} Nova pasta…</button>`
             : `${isEditable(name) ? `<button onclick="toast('Abrindo ${esc(name)} no editor local. Salvar reenvia ao servidor.','info')">${icon('edit', 's')} Abrir no editor local</button>` : ''}`}
-    <button onclick="fsDownload('${p}')">${icon('download', 's')} Baixar<span class="sp"></span><span class="weak mono">${esc(prefs.downloadDir)}</span></button>
+    <button onclick="fsDownload('${p}',false)">${icon('download', 's')} Baixar em ${esc(prefs.downloadDir)}</button>
     <button data-new onclick="fsDownload('${p}',true)">${icon('download', 's')} Baixar para…</button>
     <button onclick="fsRename('${p}')">${icon('edit', 's')} Renomear<span class="sp"></span><kbd>F2</kbd></button>
     <button onclick="permDialog('${p}')">${icon('shield', 's')} Permissões e dono…</button>
@@ -3514,7 +3787,7 @@ function moveTo(id, folder) {
   const entry = remember(`mover ${conn.name}`);
   conn.folder = folder;
   render();
-  toastUndo(folder ? `${conn.name} movida para ${folder}.` : `${conn.name} ficou sem grupo.`, entry);
+  toastUndo(folder ? `${conn.name} movida para ${folderLabel(folder)}.` : `${conn.name} ficou sem grupo.`, entry);
 }
 function duplicate(id) {
   const src = connections.find(x => x.id === id);
@@ -3530,18 +3803,29 @@ function newFolder(parent = '') {
   ui.editGroup = { mode: 'new', parent };
   renderTree();
 }
+/* Grupo com conexões não exige esvaziar: as conexões dele e dos subgrupos vão para o destino escolhido. */
 function confirmDeleteGroup(path) {
-  const name = path.split('/').pop();
-  modal(`<div class="dialog s" role="alertdialog"><div class="dh">${icon('trash')} Excluir grupo</div>
+  const name = path.split('/').pop(), n = connections.filter(x => inFolder(x, path)).length, subs = Object.keys(folders).filter(p => p.startsWith(path + '/')).length;
+  if (!n && !subs) return modal(`<div class="dialog s" role="alertdialog"><div class="dh">${icon('trash')} Excluir grupo</div>
     <div class="db">Excluir o grupo “${esc(name)}”? Ele está vazio.</div>
-    <div class="df"><button class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn danger" onclick="deleteGroup('${esc(path)}')">Excluir</button></div></div>`);
+    <div class="df"><button class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn danger" onclick="deleteGroup('${esc(path)}','')">Excluir</button></div></div>`);
+  const dests = ownFolders().filter(f => f !== path && !f.startsWith(path + '/'));
+  modal(`<form class="dialog s" role="alertdialog" data-new aria-label="Excluir o grupo ${esc(folderLabel(path))}" onsubmit="event.preventDefault();deleteGroup('${esc(path)}',this.dest.value)">
+    <div class="dh">${icon('trash')} Excluir ${esc(folderLabel(path))}</div>
+    <div class="db"><div>O grupo tem ${pl(n, 'conexão', 'conexões')}${subs ? ` e ${pl(subs, 'subgrupo', 'subgrupos')}, que saem junto` : ''}.</div>
+      <div class="form"><label for="dg-dest">Mover para</label><select class="field" id="dg-dest" name="dest"><option value="">Sem grupo</option>${dests.map(f => `<option value="${esc(f)}" ${f === path.split('/').slice(0, -1).join('/') ? 'selected' : ''}>${esc(folderLabel(f))}</option>`).join('')}</select></div>
+      <div class="pane-note">Dá para desfazer logo depois, pelo aviso ou com Ctrl+Z.</div></div>
+    <div class="df"><button type="button" class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn danger" type="submit">Excluir e mover ${n}</button></div></form>`);
 }
-function deleteGroup(path) {
-  const entry = remember(`excluir o grupo ${path.split('/').pop()}`);
-  delete folders[path];
-  if (ui.filter === path) ui.filter = 'all';
+function deleteGroup(path, dest) {
+  const name = path.split('/').pop(), inside = p => p === path || p.startsWith(path + '/'), moved = connections.filter(x => inFolder(x, path));
+  const entry = remember(`excluir o grupo ${name}`);
+  moved.forEach(x => { x.folder = dest; });
+  Object.keys(folders).filter(inside).forEach(p => delete folders[p]);
+  commands.forEach(x => { if (inside(x.scope)) x.scope = dest; });
+  if (inside(ui.filter)) ui.filter = dest || (moved.length ? 'none' : 'all');
   closeModal(); render();
-  toastUndo(`Grupo ${path.split('/').pop()} excluído.`, entry);
+  toastUndo(moved.length ? `Grupo ${name} excluído; ${pl(moved.length, 'conexão foi', 'conexões foram')} para ${folderLabel(dest)}.` : `Grupo ${name} excluído.`, entry);
 }
 
 /* Janelas: o foco entra no campo ou na ação segura, Tab fica preso dentro e, ao fechar, volta a quem abriu (D2).
@@ -3665,7 +3949,7 @@ function groupCredDialog(path) {
   const hops = connections.filter(x => (x.services.ssh || x.services.sftp) && !x.jump);
   const n = connections.filter(x => inFolder(x, path) && x.inherit).length;
   modal(`<form class="dialog" data-new onsubmit="event.preventDefault();saveGroupCred(this,'${esc(path)}')">
-    <div class="dh">${icon('key')} Credenciais padrão de ${esc(path.split('/').pop())}<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="dh">${icon('key')} Credenciais padrão de ${esc(folderLabel(path))}<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db"><div class="pane-note">Valem para as conexões deste grupo e dos subgrupos que marcarem "herdar". Cada conexão pode sobrescrever. ${n ? `Hoje ${n} ${n === 1 ? 'conexão herda' : 'conexões herdam'}.` : ''}</div>
       <div class="form">
         <label for="gc-user">Usuário</label><input class="field" id="gc-user" name="user" value="${esc(c.user)}" autofocus>
@@ -3765,7 +4049,7 @@ function hostKeyPrompt(keys) {
   const title = keys.length > 1 ? 'Chaves de host desconhecidas' : 'Chave de host desconhecida';
   modal(`<div class="dialog" role="alertdialog" aria-label="${title}"><div class="dh">${icon('key')} ${title}</div>
     <div class="db">
-      ${keys.map(k => `<div><div>${k.role ? `<b class="strong">${k.role}:</b> ` : 'Primeira conexão SSH a '}${esc(k.name)} <span class="mono strong">${esc(k.host)}:${k.port}</span>. Chave ssh-ed25519:</div><div class="fp" style="margin-top:6px">${fingerprint(k.host)}</div></div>`).join('')}
+      ${keys.map(k => `<div><div>${k.role ? `<b class="strong">${k.role}:</b> ` : 'Primeira conexão SSH a '}${k.name === k.host ? '' : `${esc(k.name)} `}<span class="mono strong">${esc(k.host)}:${k.port}</span>. Chave ssh-ed25519:</div><div class="fp" style="margin-top:6px">${fingerprint(k.host)}</div></div>`).join('')}
       <div class="pane-note">Confira a impressão digital com quem administra o host antes de confiar. Na dúvida, cancele.</div>
     </div>
     <div class="df"><button class="btn" autofocus onclick="ui.pendingOpen=null;closeModal()">Cancelar</button><button class="btn" onclick="trustAndOpen()">Confiar e conectar</button></div></div>`);
@@ -3815,12 +4099,13 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
           <p class="pane-note" style="margin-top:8px">Cada serviço marcado vira uma coluna da sessão e uma seção à esquerda. SFTP e terminal usam a mesma conexão SSH. As senhas ficam no cofre do sistema, nunca no catálogo.</p></div>
       </section>
       <section data-pane="ssh" hidden><fieldset class="plain" name="sshBlock">
-        <div class="note-box inh-row" data-new><div id="inh-text"></div><label class="check" style="margin-top:8px"><input type="checkbox" name="own" ${conn.inherit === false || (id && !conn.inherit) ? 'checked' : ''}> Usar outra credencial só nesta conexão</label></div>
+        <div class="inh-row" data-new><input type="hidden" name="own" value="${id && !conn.inherit ? '1' : ''}"><span id="inh-text"></span><button type="button" class="btn sm" id="inh-btn" onclick="toggleOwn(this.form)"></button></div>
         <div class="form">
           <label for="e-sshPort">Porta</label><input class="field mono" id="e-sshPort" name="sshPort" style="width:80px" value="${conn.sshPort}">
           <label for="e-user">Usuário</label><input class="field" id="e-user" name="user" value="${esc(conn.user)}">
           <label>Autenticação</label><div><input type="hidden" name="auth" value="${conn.auth}"><div class="seg" role="group" aria-label="Autenticação">${[['password', 'Senha'], ['key', 'Chave'], ['agent', 'Agente SSH']].map(([m, l]) => `<button type="button" data-mode="${m}" onclick="this.form.auth.value='${m}';editorSync(this.form)">${l}</button>`).join('')}</div></div>
-          <label data-auth="password" for="e-pw">Senha</label><input data-auth="password" id="e-pw" name="pw" class="field" type="password" placeholder="${editing && !hasPassword(editing) ? 'nenhuma no cofre: pedida ao conectar' : keep}">
+          <label data-auth="password" for="e-pw">Senha</label><input data-auth="password" id="e-pw" name="pw" class="field" type="password" value="${esc(conn.pw || '')}" placeholder="${editing && !hasPassword(editing) ? 'nenhuma no cofre: pedida ao conectar' : keep}">
+          ${conn.pw ? '<span data-auth="password"></span><div data-auth="password" class="hint" data-new>A senha da conexão rápida; vai para o cofre ao salvar.</div>' : ''}
           <label data-auth="key" for="e-key">Arquivo da chave</label><span data-auth="key" class="inline"><input class="field mono" id="e-key" name="keyPath" style="flex:1" placeholder="~/.ssh/id_ed25519" value="${esc(conn.keyPath)}"><button type="button" class="btn" name="pickKey" onclick="toast('No app, abre o seletor de arquivos em ~/.ssh.','info')">Escolher…</button></span>
           <label data-auth="key" for="e-keypw">Senha da chave</label><input data-auth="key" id="e-keypw" class="field" type="password" placeholder="${id ? keep : 'em branco se a chave não tiver senha'}">
           <span data-auth="agent"></span><div data-auth="agent" class="note-box">Usa as chaves carregadas no agente SSH do sistema (SSH_AUTH_SOCK). Nenhuma senha ou chave fica guardada no shellview.</div>
@@ -3838,7 +4123,7 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
       <section data-pane="vnc" hidden><fieldset class="plain" name="vncBlock">
         <div class="form">
           <label for="e-vncPort">Porta</label><input class="field mono" id="e-vncPort" name="vncPort" style="width:80px" value="${conn.vncPort}">
-          <label for="e-vncpw">Senha</label><input class="field" id="e-vncpw" type="password" placeholder="${keep}">
+          <label for="e-vncpw">Senha</label><input class="field" id="e-vncpw" type="password" value="${esc(conn.vncPw || '')}" placeholder="${keep}">
           <label>Túnel</label><label class="check"><input type="checkbox" name="tunnel" ${conn.tunnel ? 'checked' : ''}> Passar a tela pelo SSH (recomendado)</label>
           <span></span><div class="hint" id="tunnel-hint"></div>
         </div>
@@ -3851,9 +4136,11 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
     <div class="df fixed"><button type="button" class="btn" data-new onclick="testConnection(this.form)">${icon('activity', 's')}Testar conexão</button>
       <span class="sp"></span>${ro
       ? `<button type="button" class="btn" onclick="closeModal()">Fechar</button><button type="button" class="btn primary" data-new onclick="copyToMine('${id}')">${icon('copy', 's')}Copiar para o meu catálogo</button>`
+      : sessionId ? `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Salvar</button>`
       : `<button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn" type="submit">Salvar</button><button class="btn primary" type="submit" name="go" value="1" data-new>Salvar e conectar</button>`}</div>
   </form>`);
   const f = document.querySelector('#layer form');
+  editOwn = conn.inherit ? { user: '', auth: 'password', keyPath: '', jump: '' } : { user: conn.user, auth: conn.auth, keyPath: conn.keyPath, jump: jumpIsId || !conn.jump ? conn.jump : '__other' };
   editFw = (conn.forwards || []).map(x => ({ ...x }));
   renderFwRows();
   editorSync(f);
@@ -3898,10 +4185,15 @@ function editorSync(f) {
   tunnelHint.classList.toggle('warn-text', !sshOn && f.vnc.checked);
   const other = f.jump.value === '__other';
   f.querySelectorAll('.jump-other').forEach(el => { el.hidden = !other; });
-  const g = groupCred(f.folder.value), inherit = !!g && !f.own.checked;
+  /* Herdar preenche e trava os campos; trocar para um grupo sem credencial devolve o que a conexão tinha (ou vazio). */
+  const g = groupCred(f.folder.value), inherit = !!g && !f.own.value;
   f.querySelectorAll('.inh-row').forEach(el => { el.hidden = !g; });
-  if (g) document.getElementById('inh-text').innerHTML = inherit ? `Credencial herdada do grupo <b class="strong">${esc(g.path.split('/').pop())}</b>: <span class="mono">${esc(credText(g))}</span>. Os campos abaixo ficam travados.` : `O grupo ${esc(g.path.split('/').pop())} tem credencial padrão; esta conexão usa a própria.`;
-  if (inherit) { f.user.value = g.user; f.auth.value = g.auth; f.keyPath.value = g.keyPath; f.jump.value = g.jump; }
+  if (g) {
+    document.getElementById('inh-text').innerHTML = inherit ? `Herdado de <b class="strong">${esc(folderLabel(g.path))}</b>: <span class="mono">${esc(credText(g))}</span>` : `Credencial própria. ${esc(folderLabel(g.path))} tem uma padrão.`;
+    document.getElementById('inh-btn').textContent = inherit ? 'Sobrescrever' : 'Voltar a herdar';
+  }
+  if (inherit) { f.user.value = g.user; f.auth.value = g.auth; f.keyPath.value = g.keyPath; f.jump.value = g.jump; f.dataset.inh = '1'; }
+  else if (f.dataset.inh) { Object.entries(editOwn).forEach(([k, v]) => { f[k].value = v; }); delete f.dataset.inh; }
   [f.user, f.keyPath, f.pickKey, f.jump, f.jumpOther, ...f.querySelectorAll('.seg [data-mode], [data-auth] input, input[data-auth]')].forEach(el => { el.disabled = inherit; });
   f.querySelectorAll('[data-auth]').forEach(el => { el.hidden = el.dataset.auth !== f.auth.value; });
   f.querySelectorAll('.seg [data-mode]').forEach(b => { b.classList.toggle('on', b.dataset.mode === f.auth.value); b.setAttribute('aria-pressed', b.dataset.mode === f.auth.value); });
@@ -3909,6 +4201,15 @@ function editorSync(f) {
   document.getElementById('jump-hint').textContent = via ? `Credencial do salto: a de ${via.name}. SSH, SFTP e o túnel do VNC passam por ele; se ele cair, a sessão cai junto.`
     : other ? 'A senha do salto é pedida à parte ao conectar e fica no cofre.' : '';
 }
+/* Sobrescrever começa dos valores herdados, já destravados; voltar a herdar preenche de novo. */
+function toggleOwn(f) {
+  f.own.value = f.own.value ? '' : '1';
+  delete f.dataset.inh;
+  f.dataset.dirty = '1';
+  editorSync(f);
+  if (f.own.value) f.user.focus(); else document.getElementById('inh-btn').focus();
+}
+let editOwn = {};
 function editorError(f, el, msg) {
   editorPane(el.closest('section[data-pane]').dataset.pane);
   if (el.classList.contains('err-text')) { el.textContent = msg; el.hidden = false; }
@@ -3922,7 +4223,7 @@ function saveEditor(f, id, sessionId, go) {
   const sshOn = services.ssh || services.sftp;
   const jump = f.jump.value === '__other' ? f.jumpOther.value.trim() : f.jump.value;
   if (sshOn && f.jump.value === '__other' && !parseQuick(jump)) return editorError(f, f.jumpOther, 'Use usuario@host:porta.');
-  const inherit = !!groupCred(f.folder.value) && !f.own.checked;
+  const inherit = !!groupCred(f.folder.value) && !f.own.value;
   const forwards = editFw.filter(x => x.listen && x.port && x.host);
   if (sshOn && forwards.length < editFw.length) {
     editorError(f, document.getElementById('fw-err'), 'Encaminhamento incompleto: preencha escuta, destino e porta, ou tire a linha.');
@@ -4019,7 +4320,7 @@ function openSshImport() {
             ${why ? `<span></span><span class="skip">${esc(why)}</span>` : ''}`;
         }).join('')}
       </div>
-      <div class="form"><label for="imp-group">Grupo de destino</label><input class="field" id="imp-group" name="group" list="group-list" value="Importadas do SSH"><datalist id="group-list">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
+      <div class="form"><label for="imp-group">Grupo de destino</label><input class="field" id="imp-group" name="group" list="group-list" value="Importadas do SSH"><datalist id="group-list">${groups.map(g => `<option value="${esc(g)}">${esc(folderLabel(g))}</option>`).join('')}</datalist></div>
     </div>
     <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit" id="imp-go">Importar</button></div></form>`);
   sshImportCount(document.querySelector('#layer form'));
@@ -4047,18 +4348,18 @@ function importSsh(f) {
   ui.filter = group || 'none';
   ui.view = 'catalog'; ui.active = null;
   render();
-  toastUndo(`${picked.length} ${picked.length === 1 ? 'conexão importada' : 'conexões importadas'} para ${group || 'Sem grupo'}.`, entry);
+  toastUndo(`${picked.length} ${picked.length === 1 ? 'conexão importada' : 'conexões importadas'} para ${folderLabel(group)}.`, entry);
 }
 let settingsPane = 'aparencia';
 const SHORTCUTS = [
   ['Geral', [['Ctrl+K', 'Buscar no catálogo ou conectar a um host'], ['Ctrl+N', 'Nova conexão'], ['Ctrl+,', 'Configurações'], ['Ctrl+B', 'Lateral: recolher no catálogo, mostrar ou esconder na sessão'], ['Ctrl+Z', 'Desfazer o último mover ou excluir'], ['F1', 'Esta folha de atalhos'], ['Esc', 'Fechar janela ou menu; no catálogo, limpar a seleção e depois a busca']]],
   ['Catálogo', [['Setas', 'Mover foco e seleção (grade em 2D, lista em 1D)'], ['Home ou End', 'Primeira ou última conexão'], ['Ctrl+clique', 'Somar ou tirar da seleção'], ['Shift+clique', 'Selecionar o intervalo'], ['Ctrl+A', 'Selecionar todas as visíveis'], ['Enter', 'Abrir a selecionada, ou conectar ao host digitado na busca'], ['F2', 'Editar a conexão ou renomear o grupo'], ['Delete', 'Excluir a selecionada'], ['Menu ou Shift+F10', 'Menu da conexão ou do grupo em foco']]],
-  ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a sessão N: conta só as abas de sessão, sem Catálogo e Mural. Segure Ctrl para ver o número em cada aba'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba; no mural, fecha o mural e desconecta as telas'], ['F6', 'Passar o foco para a próxima coluna'], ['Clique do meio', 'Fechar a aba']]],
-  ['Terminal', [['Ctrl+T', 'Novo terminal na coluna SSH'], ['Ctrl+Shift+F', 'Buscar no histórico'], ['Enter ou Shift+Enter', 'Próxima e anterior ocorrência'], ['Ctrl+clique num IP', 'Conexão rápida àquele host']]],
-  ['Tela VNC', [['Enter', 'Capturar o teclado na tela em foco'], ['Ctrl+Shift+M', 'Maximizar a coluna VNC ou restaurar o layout'], ['F11', 'Tela cheia'], ['F8', 'Liberar o teclado capturado'], ['Esc', 'Sair da tela cheia']]],
+  ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a sessão N: conta só as abas de sessão, sem Catálogo e Mural. Segure Ctrl para ver o número em cada aba'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba; no mural, fecha o mural e desconecta as telas'], ['Ctrl+Shift+PageUp ou Ctrl+Shift+PageDown', 'Mover a aba para a esquerda ou a direita (arrastar a aba também)'], ['F6', 'Passar o foco para a próxima coluna'], ['Clique do meio', 'Fechar a aba']]],
+  ['Terminal', [['Ctrl+T', 'Novo terminal na coluna SSH'], ['Seta para cima ou Seta para baixo', 'Comandos anteriores desta aba'], ['Tab', 'Completar comando ou caminho'], ['Ctrl+C', 'Interromper o comando'], ['Ctrl+Shift+F', 'Buscar no histórico'], ['Enter ou Shift+Enter', 'Próxima e anterior ocorrência'], ['Ctrl+clique num IP', 'Conexão rápida àquele host']]],
+  ['Tela VNC', [['Enter', 'Capturar o teclado na tela em foco'], ['Ctrl+Shift+M', 'Maximizar a coluna VNC ou restaurar o layout'], ['F11', 'Tela cheia'], ['$release', 'Liberar o teclado capturado (troca em Teclado)'], ['Esc', 'Sair da tela cheia']]],
 ];
 function shortcutTable() {
-  return SHORTCUTS.map(([group, rows]) => `<div><h4>${group}</h4><div class="keys-table">${rows.map(([k, what]) => `<span>${k.split(' ou ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</span><span>${esc(what)}</span>`).join('')}</div></div>`).join('')
+  return SHORTCUTS.map(([group, rows]) => `<div><h4>${group}</h4><div class="keys-table">${rows.map(([k, what]) => `<span>${(k === '$release' ? keyLabel(prefs.releaseKey) : k).split(' ou ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</span><span>${esc(what)}</span>`).join('')}</div></div>`).join('')
     + `<div data-new><h4>Símbolo de serviços</h4><div class="svc-legend" style="padding:0;max-width:none">${svcLegend()}</div></div>`
     + `<div class="pane-note">No navegador, Ctrl+W, Ctrl+T e Ctrl+N ficam com o navegador; no app funcionam.</div>`;
 }
@@ -4067,7 +4368,7 @@ const chk = (key, label) => `<label class="check"><input type="checkbox" data-pr
 const inp = (key, width, cls = '') => `<input class="field ${cls}" id="p-${key}" data-pref="${key}" style="width:${width}" value="${esc(prefs[key])}">`;
 function openSettings(pane) {
   if (pane) settingsPane = pane;
-  const panes = [['aparencia', 'Aparência'], ['catalogo', 'Catálogo'], ['terminal', 'Terminal'], ['teclado', 'Teclado'], ['comandos', 'Comandos'], ['conexao', 'Conexão'], ['equipe', 'Equipe'], ['dados', 'Dados']];
+  const panes = [['aparencia', 'Aparência'], ['catalogo', 'Catálogo'], ['sessao', 'Sessão'], ['terminal', 'Terminal'], ['teclado', 'Teclado'], ['comandos', 'Comandos'], ['conexao', 'Conexão'], ['equipe', 'Equipe'], ['dados', 'Dados']];
   const themes = [['dark', 'Escuro', '#191d1d', '#131717', '#52aaab'], ['light', 'Claro', '#f2f6f6', '#ffffff', '#007071'], ['nord', 'Nord', '#292e39', '#2e3440', '#88c0d0']];
   const body = {
     aparencia: `<div><h4>Tema do app</h4><div class="themes" role="group" aria-label="Tema do app">${themes.map(([id, label, a, b, acc]) => `<button class="theme-opt ${prefs.theme === id ? 'on' : ''}" aria-pressed="${prefs.theme === id}" onclick="setPref('theme','${id}')"><span class="pv"><i style="background:${a}"></i><i style="background:${b};border-top:4px solid ${acc}"></i></span>${label}</button>`).join('')}</div>
@@ -4076,15 +4377,25 @@ function openSettings(pane) {
       <span></span><div class="term-preview"><span class="p">pdv@pdv301</span>:<span class="d">~</span>$ tail app.log  <span class="w">WARN</span> <span class="e">ERROR</span> <span class="lnk">192.0.2.10</span></div>
       <label for="p-uiScale">Tamanho da interface</label><span data-new>${sel('uiScale', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%']], '120px')}</span>
       <label for="p-lang">Idioma</label>${sel('lang', [['pt-BR', 'Português (Brasil)'], ['en', 'English']], '220px')}
-      <span></span><div class="hint" style="margin:0">${prefs.lang !== 'pt-BR' ? 'Escolha guardada. Este mockup só tem textos em pt-BR; no app a troca vale ao reabrir.' : 'A troca de idioma vale ao reabrir o shellview.'}</div></div>`,
+      <span></span><div class="hint" style="margin:0" ${prefs.lang !== 'pt-BR' ? 'title="Este mockup só tem textos em pt-BR"' : ''}>A troca de idioma vale ao reabrir o shellview.</div></div>`,
     catalogo: `<div class="form"><label for="p-home">Ao abrir</label>${sel('home', [['grid', 'Grade'], ['list', 'Lista']], '160px')}
         <label>Imagem da grade</label>${chk('snapOnClose', 'Guardar a tela ao fechar cada sessão VNC')}<span></span><div class="hint">A grade mostra a última imagem guardada e nunca abre conexão.</div>
         <label>Ao iniciar</label><span data-new>${chk('reopenTabs', 'Reabrir as abas da última vez')}</span></div>`,
+    sessao: `<div data-new><h4>Layout padrão</h4><div class="form">
+        <label for="p-lw-sftp">Largura do SFTP</label><span class="inline">${layInp('widths', 'sftp')} px</span>
+        <label for="p-lw-ssh">Largura do SSH</label><span class="inline">${layInp('widths', 'ssh')} px</span>
+        <span></span><div class="hint" title="No menu da sessão, &quot;Usar este layout como padrão&quot; grava aqui as larguras da sessão aberta">A tela VNC fica com o resto da largura.</div></div></div>
+      <div data-new><h4>Janela estreita</h4><div class="form">
+        <label for="p-lh-sftp">Altura do SFTP</label><span class="inline">${layInp('heights', 'sftp')} px</span>
+        <label for="p-lh-ssh">Altura do SSH</label><span class="inline">${layInp('heights', 'ssh')} px</span>
+        <span></span><div class="hint" title="Mínimos lado a lado: SFTP ${COL_MIN.sftp} px, VNC ${COL_MIN.vnc} px e SSH ${COL_MIN.ssh} px">Sem largura para as colunas lado a lado, elas ficam uma embaixo da outra.</div></div></div>
+      <div data-new><h4>Conexões com layout fixo</h4>${Object.keys(layouts).length ? `<div class="srcs">${Object.keys(layouts).map(id => { const x = connections.find(c => c.id === id); return x ? `<div class="team-src"><span>${esc(x.name)} <span class="weak">· ${esc(folderLabel(x.folder))}</span></span><button class="btn sm" onclick="delete layouts['${id}'];openSettings('sessao')">Usar o padrão</button></div>` : ''; }).join('')}</div>` : '<p class="pane-note">Nenhuma: todas abrem com o layout padrão.</p>'}</div>`,
     terminal: `<div class="form"><label for="p-termFont">Fonte</label>${sel('termFont', [['JetBrains Mono', 'JetBrains Mono'], ['DejaVu Sans Mono', 'DejaVu Sans Mono']], '220px')}<label for="p-termSize">Tamanho</label>${sel('termSize', [[12, '12'], [13, '13'], [14, '14'], [16, '16']], '80px')}<label for="p-history">Histórico</label><span class="inline">${inp('history', '100px', 'mono')} linhas</span><label for="p-logDir">Pasta de logs</label>${inp('logDir', '100%', 'mono')}</div>`,
-    teclado: `<div class="form"><label for="p-capture">Captura na tela VNC</label>${sel('capture', [['total', 'Captura total'], ['partial', 'Sem atalhos do sistema']], '220px')}<label for="p-releaseKey">Tecla que libera</label>${inp('releaseKey', '80px', 'mono')}</div>${shortcutTable()}`,
+    teclado: `<div class="form"><label for="p-capture">Captura na tela VNC</label>${sel('capture', [['total', 'Captura total'], ['partial', 'Sem atalhos do sistema']], '220px')}<label>Tecla que libera</label><span class="inline" data-new><kbd>${esc(keyLabel(prefs.releaseKey))}</kbd><button class="btn" id="rk-btn" onclick="ui.keyCapture=true;this.textContent='Aperte a tecla… (Esc cancela)'">Trocar…</button>${prefs.releaseKey === 'ControlRight' ? '' : `<button class="btn ghost" onclick="setPref('releaseKey','ControlRight')">Voltar ao Ctrl direito</button>`}</span>
+      <span></span><div class="hint">Evite F8: o app de caixa usa "F8 Cancelar".</div></div>${shortcutTable()}`,
     comandos: commandsPane(),
     conexao: `<div class="form"><label for="p-timeout">Tempo limite</label><span class="inline">${inp('timeout', '64px', 'mono')} segundos</span><label>Ao perder a conexão</label>${chk('reconnect', 'Tentar de novo, até 5 vezes')}
-      <label data-new for="p-downloadDir">Pasta de downloads</label>${inp('downloadDir', '100%', 'mono')}<span></span>${chk('downloadAsk', 'Perguntar sempre a pasta ao baixar')}<span></span><div class="hint">Desligado, Baixar vai direto para a pasta acima; "Baixar para…" no menu do arquivo sempre pergunta.</div></div>`,
+      <label data-new for="p-downloadDir">Pasta de downloads</label>${inp('downloadDir', '100%', 'mono')}<span></span>${chk('downloadAsk', 'Perguntar a pasta no duplo clique e em Baixar da seleção')}<span></span><div class="hint">O menu do arquivo tem as duas opções: "Baixar em ${esc(prefs.downloadDir)}" e "Baixar para…".</div></div>`,
     equipe: `<p class="pane-note" data-new>Um arquivo TOML numa pasta compartilhada ou num repositório git. Aparece na lateral em seção própria. Senhas nunca vão nem vêm: cada pessoa guarda a sua no cofre do sistema. Só sincroniza quando você pede.</p>
         <div class="srcs">${teams.map(t => `<div class="team-src"><div><b class="strong">${esc(t.name)}</b> <span class="weak">· ${t.kind === 'git' ? 'repositório git' : 'pasta compartilhada'} · ${t.mode === 'ro' ? 'somente leitura' : 'pode editar'}</span>
             <div class="mono weak sel-ok" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.src)}</div>
@@ -4105,6 +4416,14 @@ function openSettings(pane) {
   }[settingsPane];
   modal(`<div class="dialog wide" aria-label="Configurações"><div class="dh">${icon('settings')} Configurações<button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="settings"><nav aria-label="Seções das configurações">${panes.map(([id, l]) => `<button class="nav-item ${settingsPane === id ? 'on' : ''}" ${settingsPane === id ? 'aria-current="true"' : ''} ${['comandos', 'equipe'].includes(id) ? 'data-new' : ''} onclick="openSettings('${id}')">${l}</button>`).join('')}</nav><div class="pane" onchange="prefInput(event)">${body}</div></div></div>`);
+}
+function layInp(kind, k) { return `<input class="field mono" id="p-l${kind[0]}-${k}" style="width:80px" value="${prefs.layout[kind][k]}" onchange="setLayoutPref('${kind}','${k}',this.value)">`; }
+function setLayoutPref(kind, k, v) {
+  const min = kind === 'widths' ? COL_MIN[k] : ROW_MIN[k];
+  prefs.layout = structuredClone(prefs.layout);
+  prefs.layout[kind][k] = Math.max(min, Math.min(900, Math.round(+v) || min));
+  savePrefs();
+  openSettings('sessao');
 }
 function prefInput(e) {
   const el = e.target, key = el.dataset.pref;
@@ -4133,33 +4452,36 @@ let commands = [
   { id: 3, name: 'Reiniciar o serviço do caixa', cmd: 'sudo systemctl restart caixa', scope: 'Lojas', confirm: true },
   { id: 4, name: 'Últimas linhas do log do caixa', cmd: 'tail -n 50 /var/log/caixa/app.log', scope: 'Lojas' },
   { id: 5, name: 'Status do nginx', cmd: 'systemctl status nginx', scope: 'Servidores' },
+  { id: 6, name: 'Reiniciar a balança (confira a porta antes)', cmd: 'sudo systemctl restart balanca@ttyS1', scope: 'Lojas', mode: 'paste' },
 ];
-let nextCommand = 6;
+let nextCommand = 7;
 function commandsFor(conn) { return commands.filter(x => !x.scope || inFolder(conn, x.scope)); }
 function commandsPane() {
   const scopes = ['', ...ownFolders()];
   return `<p class="pane-note">Aparecem no botão Comandos do terminal. Os de um grupo valem para as conexões dele e dos subgrupos.</p>
-    <div class="cmd-table"><span class="th">Nome</span><span class="th">Comando</span><span class="th">Vale para</span><span class="th" data-new title="Pede confirmação mostrando o comando e a máquina antes de rodar">Confirmar</span><span></span>
-    ${commands.map(x => `<input class="field" aria-label="Nome do comando" value="${esc(x.name)}" onchange="editCommand(${x.id},'name',this.value)">
+    <div class="cmd-list">${commands.map(x => { const paste = x.mode === 'paste'; return `<fieldset class="cmd-card" data-new aria-label="Comando ${esc(x.name)}">
+      <div class="cmd-row"><input class="field" aria-label="Nome do comando" value="${esc(x.name)}" onchange="editCommand(${x.id},'name',this.value)">
+        <select class="field" style="width:184px" aria-label="Onde ${esc(x.name)} vale" onchange="editCommand(${x.id},'scope',this.value)">${scopes.map(f => `<option value="${esc(f)}" ${f === x.scope ? 'selected' : ''}>${f ? esc(folderLabel(f)) : 'Todas as conexões'}</option>`).join('')}</select>
+        <button class="btn ghost sm icon" title="Excluir o comando ${esc(x.name)}" onclick="deleteCommand(${x.id})">${icon('trash', 's')}</button></div>
       <input class="field mono" aria-label="Comando de ${esc(x.name)}" value="${esc(x.cmd)}" spellcheck="false" onchange="editCommand(${x.id},'cmd',this.value)">
-      <select class="field" aria-label="Onde ${esc(x.name)} vale" onchange="editCommand(${x.id},'scope',this.value)">${scopes.map(f => `<option value="${esc(f)}" ${f === x.scope ? 'selected' : ''}>${f ? esc(f) : 'Todas as conexões'}</option>`).join('')}</select>
-      <label class="check" title="${dangerWords(x.cmd).length ? 'Sempre pede: o comando tem ' + esc(dangerWords(x.cmd).join(', ')) : 'Pedir confirmação antes de rodar'}"><input type="checkbox" ${needsConfirm(x) ? 'checked' : ''} ${dangerWords(x.cmd).length ? 'disabled' : ''} onchange="editCommand(${x.id},'confirm',this.checked)"> Pedir</label>
-      <button class="btn ghost sm icon" title="Excluir o comando ${esc(x.name)}" onclick="deleteCommand(${x.id})">${icon('trash', 's')}</button>`).join('')}</div>
-    <p class="pane-note">Comandos com sudo, rm, reboot, shutdown, mkfs, dd ou systemctl restart sempre pedem confirmação.</p>
+      <div class="cmd-row"><div class="seg sm" role="group" aria-label="Ao escolher ${esc(x.name)}"><button class="${paste ? '' : 'on'}" aria-pressed="${!paste}" onclick="editCommand(${x.id},'mode','run')">Executar</button><button class="${paste ? 'on' : ''}" aria-pressed="${paste}" title="Escreve no prompt sem teclar Enter: você confere e executa" onclick="editCommand(${x.id},'mode','paste')">Só colar no prompt</button></div>
+        <label class="check" title="${paste ? 'Colar não executa: você confere antes do Enter' : dangerWords(x.cmd).length ? 'Sempre pede: o comando tem ' + esc(dangerWords(x.cmd).join(', ')) : 'Pedir confirmação antes de rodar'}"><input type="checkbox" ${!paste && needsConfirm(x) ? 'checked' : ''} ${paste || dangerWords(x.cmd).length ? 'disabled' : ''} onchange="editCommand(${x.id},'confirm',this.checked)"> Pedir confirmação</label></div>
+    </fieldset>`; }).join('')}</div>
+    <p class="pane-note">Ao executar, comandos com sudo, rm, reboot, shutdown, mkfs, dd ou systemctl restart sempre pedem confirmação.</p>
     <div><button class="btn" onclick="addCommand()">${icon('plus', 's')}Comando</button></div>`;
 }
-function editCommand(id, key, value) { commands.find(x => x.id === id)[key] = value; if (key === 'cmd') openSettings('comandos'); }
+function editCommand(id, key, value) { commands.find(x => x.id === id)[key] = value; if (key === 'cmd' || key === 'mode') openSettings('comandos'); }
 function addCommand() {
   commands.push({ id: nextCommand++, name: 'Novo comando', cmd: '', scope: '' });
   openSettings('comandos');
-  const names = document.querySelectorAll('.cmd-table input:not(.mono)');
+  const names = document.querySelectorAll('.cmd-card input:not(.mono)');
   names[names.length - 1]?.select();
 }
 function deleteCommand(id) {
   const gone = commands.find(x => x.id === id);
   commands = commands.filter(x => x !== gone);
   openSettings('comandos');
-  toast(`Comando ${gone.name} excluído.`, 'ok', { label: 'Desfazer', run: () => { commands.push(gone); commands.sort((a, b) => a.id - b.id); if (document.querySelector('.cmd-table')) openSettings('comandos'); } });
+  toast(`Comando ${gone.name} excluído.`, 'ok', { label: 'Desfazer', run: () => { commands.push(gone); commands.sort((a, b) => a.id - b.id); if (document.querySelector('.cmd-list')) openSettings('comandos'); } });
 }
 function addTeam(f) {
   const id = 't' + Date.now();
@@ -4192,7 +4514,7 @@ function toast(text, kind = 'info', action) {
   const t = document.createElement('div');
   t.className = `toast ${kind}`;
   t.setAttribute('role', kind === 'err' ? 'alert' : 'status');
-  t.innerHTML = `${icon({ ok: 'check', warn: 'alert', err: 'alert', info: 'info' }[kind])}<span>${esc(text)}</span>`;
+  t.innerHTML = `${icon({ ok: 'check', warn: 'alert', err: 'alert', info: 'info' }[kind])}<span title="${esc(text)}">${esc(text)}</span>`;
   if (action) {
     const b = document.createElement('button');
     b.className = 'btn ghost sm act';
@@ -4209,13 +4531,12 @@ function toast(text, kind = 'info', action) {
     t.appendChild(x);
   }
   const box = document.getElementById('toasts');
+  /* O mais novo aparece; o anterior que não é erro sai. Erro fica embaixo e volta quando o novo some. */
+  [...box.children].filter(x => !x.classList.contains('err')).forEach(x => x.remove());
   box.appendChild(t);
-  const temp = [...box.children].filter(x => !x.classList.contains('err'));
-  while (temp.length > TOAST_MAX) temp.shift().remove();
-  if (kind !== 'err') setTimeout(() => t.remove(), action ? 7000 : 4000);
+  if (kind !== 'err') setTimeout(() => { t.remove(); updateStatus(); }, action ? 6000 : 3000);
   return t;
 }
-const TOAST_MAX = 2;
 
 /* Teclado */
 /* F6 passa o foco entre as colunas da sessão, na ordem SFTP, VNC, SSH (A4). */
@@ -4228,6 +4549,13 @@ function cycleColumns(back) {
   (next.querySelector(target) || next.querySelector('button, input'))?.focus();
 }
 addEventListener('keydown', e => {
+  if (ui.keyCapture) {
+    if (['Tab'].includes(e.key)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    ui.keyCapture = false;
+    if (e.key === 'Escape') return openSettings('teclado');
+    return setPref('releaseKey', e.code);
+  }
   const k = e.key, ctrl = e.ctrlKey || e.metaKey;
   const typing = !!e.target.closest?.('input, textarea, select');
   const layer = document.querySelector('#layer .veil-modal'), menu = document.getElementById('menu');
@@ -4248,9 +4576,10 @@ addEventListener('keydown', e => {
   if (k === 'F1') { e.preventDefault(); return openShortcuts(); }
   if (k === 'F6' && ui.view === 'session') { e.preventDefault(); return cycleColumns(e.shiftKey); }
   if (k === 'F11') { e.preventDefault(); return toggleFull(); }
-  if (k === prefs.releaseKey) { e.preventDefault(); return grab(false); }
+  if (e.code === prefs.releaseKey && current()?.grab) { e.preventDefault(); return grab(false); }
   if (ctrl && e.shiftKey && k.toLowerCase() === 'm') { if (ui.view === 'session') { e.preventDefault(); toggleMax('vnc'); } return; }
   if (ctrl && e.shiftKey && k.toLowerCase() === 'f') { if (ui.view === 'session') { e.preventDefault(); openFind(); } return; }
+  if (ctrl && e.shiftKey && (k === 'PageUp' || k === 'PageDown')) { if (ui.view === 'session') { e.preventDefault(); shiftTab(k === 'PageUp' ? -1 : 1); } return; }
   if (ctrl && k === 'Tab' && ui.sessions.length) {
     e.preventDefault();
     const i = ui.sessions.findIndex(s => s.id === ui.active);
@@ -4310,7 +4639,10 @@ setInterval(() => {
       j.done = Math.min(j.total, j.done + Math.max(9, j.total / 4));
       if (j.done < j.total) continue;
       j.state = 'done';
-      if (j.dir === 'down' && j.notify) toast(`${j.name} baixado em ${j.dest}.`, 'ok', { label: 'Abrir pasta', run: () => openLocalDir(j.dest) });
+      /* A fila de transferências já mostra o fim com "Abrir pasta": só avisa quando ela não está à vista. */
+      const shown = ui.view === 'session' && s === current() && !s.min.sftp;
+      if (j.dir === 'down' && j.notify && !shown) toast(`${j.name} baixado em ${j.dest}.`, 'ok', { label: 'Abrir pasta', run: () => openLocalDir(j.dest) });
+      if (j.dir === 'up') SIZES[j.name] = fmtSize(j.total);
       if (j.dir === 'up' && FS[j.dest] && !FS[j.dest].includes(j.name)) {
         FS[j.dest].push(j.name);
         if (s === current() && !s.sftp.edit) renderFtree();
@@ -4345,7 +4677,7 @@ function updateStatus() {
   if (s) {
     const [, word] = sessionState(s), vnc = s.conn.services.vnc && !s.min.vnc && s.state === 'connected' && !s.lost;
     left.textContent = `${s.conn.name}: ${word.toLowerCase()}`;
-    hints = [vnc ? `${prefs.releaseKey} libera o teclado` : '', '2Ctrl+B lateral', '1F6 troca de coluna', 'F1 atalhos'];
+    hints = [vnc ? `${keyLabel(prefs.releaseKey)} libera o teclado` : '', '2Ctrl+B lateral', '1F6 troca de coluna', 'F1 atalhos'];
   } else if (ui.view === 'wall' && ui.wall) {
     left.textContent = `Mural: ${wallSummary()}`;
     hints = ['Clique amplia', '1duplo clique abre a sessão', 'F1 atalhos'];
@@ -4368,13 +4700,18 @@ function updateStatus() {
   left.title = left.scrollWidth > left.clientWidth ? left.textContent : '';
 }
 function render() {
-  const f = focusKey();
+  const f = focusKey(), body = document.getElementById('catalog-body');
+  /* Redesenhar o mesmo filtro (salvar edição, favoritar) mantém a rolagem; trocar de filtro volta ao topo. */
+  const keep = ui.view === 'catalog' && body ? { key: ui.filter + '|' + ui.home, top: body.scrollTop } : null;
   if (ui.view === 'session' && !current()) ui.view = 'catalog';
   if (ui.view === 'wall' && !ui.wall) ui.view = 'catalog';
   renderNav(); renderTree(); applySidebar(); renderTabs();
   if (ui.view === 'session') renderSession();
   else if (ui.view === 'wall') renderWall();
-  else renderCatalog();
+  else {
+    renderCatalog();
+    if (keep?.key === ui.filter + '|' + ui.home) document.getElementById('catalog-body').scrollTop = keep.top;
+  }
   renderFloats();
   updateStatus();
   document.querySelectorAll('[data-icon]').forEach(b => { b.innerHTML = icon(b.dataset.icon) + (b.dataset.label ? `<span class="label">${b.dataset.label}</span>` : '') + (b.dataset.kbd ? `<kbd>${b.dataset.kbd}</kbd>` : ''); });
@@ -4392,7 +4729,7 @@ for (const id of ['pdv301', 'fs01', 'pdv303']) {
   const s = makeSession(connections.find(x => x.id === id), id === 'pdv303' ? 'failed' : 'connected');
   if (id === 'pdv301') {
     s.jobs = sampleJobs();
-    s.term.tabs.push({ n: 2, lines: [`${promptOf(s.conn)}tail -f /var/log/caixa/app.log`, '2026-11-29 08:14:05 INFO  balança reconectada'], log: null, proc: 'tail -f /var/log/caixa/app.log' });
+    s.term.tabs.push({ n: 2, lines: [`${promptOf(s.conn)}tail -f /var/log/caixa/app.log`, '2026-11-29 08:14:05 INFO  balança reconectada'], log: null, proc: 'tail -f /var/log/caixa/app.log', hist: ['tail -f /var/log/caixa/app.log'] });
     s.term.next = 3;
   }
   if (id === 'fs01') s.lost = { attempt: 2, wait: 5, reason: 'conexão recusada' };
