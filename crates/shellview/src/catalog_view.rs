@@ -370,7 +370,9 @@ impl CatalogView {
         let buttons = new_width + 2.0 * style::CONTROL_HEIGHT + 3.0 * style::SPACE_2;
         let has_query = !self.query.is_empty();
         ui.horizontal(|ui| {
-            let width = (ui.available_width() - buttons).max(120.0);
+            // As the mockup's `.toolbar .search`: grows up to 560 points and
+            // leaves the rest of the line to the left of the buttons.
+            let width = (ui.available_width() - buttons).clamp(120.0, 560.0);
             let (search, cleared) = components::search_field(
                 ui,
                 egui::TextEdit::singleline(&mut self.query)
@@ -385,7 +387,7 @@ impl CatalogView {
                 self.query.clear();
                 search.request_focus();
             }
-            ui.add_space(style::SPACE_2);
+            ui.add_space(style::SPACE_2 + (ui.available_width() - buttons).max(0.0));
             let new = if compact {
                 components::icon_button(ui, Icon::Plus, new_label.clone())
             } else {
