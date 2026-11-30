@@ -11,9 +11,10 @@ use crate::fonts::MonoFont;
 use crate::i18n::t;
 use crate::icons::Icon;
 use crate::prefs::{
-    FONT_SIZES, Language, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, ThumbnailQuality, ThumbnailRate,
-    release_key_label,
+    FONT_SIZES, LAYOUT_WIDTH_MAX, Language, Layout, Preferences, RELEASE_KEYS, SCROLLBACK_LINES,
+    ThumbnailQuality, ThumbnailRate, release_key_label,
 };
+use crate::session_layout;
 use crate::shortcuts::{self, Action, Check, Shortcuts};
 use crate::style;
 use crate::theme::{self, AppTheme, Hex, TerminalTheme};
@@ -48,6 +49,10 @@ pub struct SettingsView {
     confirm_restore: bool,
     /// The preferences before a restore, for the app to offer Undo.
     restored: Option<Preferences>,
+    /// "Restore the default layout" waits for the second click.
+    confirm_layout: bool,
+    /// The layout before its restore, for the app to offer Undo.
+    layout_restored: Option<Layout>,
 }
 
 impl SettingsView {
@@ -68,6 +73,8 @@ impl SettingsView {
             editor: None,
             confirm_restore: false,
             restored: None,
+            confirm_layout: false,
+            layout_restored: None,
         }
     }
 
@@ -128,6 +135,65 @@ impl SettingsView {
         self.restored.take()
     }
 
+    /// The layout replaced by the last layout restore, once.
+    pub fn take_layout_restored(&mut self) -> Option<Layout> {
+        self.layout_restored.take()
+    }
+
+    fn layout_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
+        let width = |ui: &mut egui::Ui, value: &mut f32, position: usize| {
+            let range = session_layout::COLUMN_MIN[position]..=LAYOUT_WIDTH_MAX;
+            ui.add(egui::DragValue::new(value).range(range).speed(1).suffix(" px"));
+        };
+        let height = |ui: &mut egui::Ui, value: &mut f32| {
+            let range = session_layout::ROW_MIN..=session_layout::ROW_MAX;
+            ui.add(egui::DragValue::new(value).range(range).speed(1).suffix(" px"));
+        };
+        let layout = &mut prefs.layout;
+        section(ui, &t!("settings-layout-title"));
+        egui::Grid::new("layout").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
+            ui.label(t!("settings-layout-sftp-width"));
+            width(ui, &mut layout.sftp_width, 0);
+            ui.end_row();
+            ui.label(t!("settings-layout-ssh-width"));
+            width(ui, &mut layout.ssh_width, 2);
+            ui.end_row();
+        });
+        ui.weak(t!("settings-layout-hint"));
+        section(ui, &t!("settings-narrow-title"));
+        egui::Grid::new("narrow").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
+            ui.label(t!("settings-layout-sftp-height"));
+            height(ui, &mut layout.sftp_height);
+            ui.end_row();
+            ui.label(t!("settings-layout-ssh-height"));
+            height(ui, &mut layout.ssh_height);
+            ui.end_row();
+        });
+        ui.weak(t!("settings-narrow-hint"));
+        ui.add_space(style::SPACE_2);
+        if !self.confirm_layout {
+            if ui.add(components::button(t!("settings-layout-restore")).icon(Icon::Refresh)).clicked() {
+                self.confirm_layout = true;
+            }
+            return;
+        }
+        let default = Layout::default();
+        ui.label(t!(
+            "settings-layout-restore-text",
+            sftp = default.sftp_width as u32,
+            ssh = default.ssh_width as u32
+        ));
+        ui.horizontal(|ui| {
+            if ui.add(components::button(t!("app-cancel"))).clicked() {
+                self.confirm_layout = false;
+            }
+            if ui.add(components::danger(t!("settings-restore-confirm"))).clicked() {
+                self.confirm_layout = false;
+                self.layout_restored = Some(std::mem::take(&mut prefs.layout));
+            }
+        });
+    }
+
     fn restore_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         section(ui, &t!("settings-restore-title"));
         if !self.confirm_restore {
@@ -174,6 +240,7 @@ impl SettingsView {
             }
             Pane::Catalog => thumbnails_ui(ui, prefs),
             Pane::Session => {
+                self.layout_ui(ui, prefs);
                 self.vnc_ui(ui, prefs);
                 self.ssh_ui(ui, prefs);
             }

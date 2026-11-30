@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::catalog::write_atomically;
 use crate::i18n::t;
 use crate::theme::{self, AppTheme, TerminalTheme};
+use crate::{session_layout, style};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -44,6 +45,48 @@ pub struct Preferences {
     /// Shortcuts changed from their defaults, by action id
     /// (`shortcuts::Action::id`), as "Ctrl+Shift+K".
     pub shortcuts: BTreeMap<String, String>,
+    pub layout: Layout,
+}
+
+/// The columns every new session opens with: SFTP and SSH widths side by
+/// side and their heights stacked; VNC takes the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Layout {
+    pub sftp_width: f32,
+    pub ssh_width: f32,
+    pub sftp_height: f32,
+    pub ssh_height: f32,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self {
+            sftp_width: style::COLUMN_SIDE,
+            ssh_width: style::COLUMN_TERMINAL,
+            sftp_height: session_layout::ROW_DEFAULT[0],
+            ssh_height: session_layout::ROW_DEFAULT[2],
+        }
+    }
+}
+
+/// Widest a side column may be set, which the window may still narrow.
+pub const LAYOUT_WIDTH_MAX: f32 = 1200.0;
+
+impl Layout {
+    /// The widths, by position SFTP, VNC, SSH, within their useful minimum
+    /// and `LAYOUT_WIDTH_MAX`; VNC is 0, the rest of the window.
+    pub fn widths(&self) -> [f32; 3] {
+        let width =
+            |value: f32, position: usize| value.clamp(session_layout::COLUMN_MIN[position], LAYOUT_WIDTH_MAX);
+        [width(self.sftp_width, 0), 0.0, width(self.ssh_width, 2)]
+    }
+
+    /// The stacked heights, by position, within `ROW_MIN..=ROW_MAX`.
+    pub fn heights(&self) -> [f32; 3] {
+        let height = |value: f32| value.clamp(session_layout::ROW_MIN, session_layout::ROW_MAX);
+        [height(self.sftp_height), 0.0, height(self.ssh_height)]
+    }
 }
 
 pub const FONT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=32.0;
@@ -69,6 +112,7 @@ impl Default for Preferences {
             app_themes: Vec::new(),
             terminal_themes: Vec::new(),
             shortcuts: BTreeMap::new(),
+            layout: Layout::default(),
         }
     }
 }
@@ -308,6 +352,7 @@ mod tests {
                 ..TerminalTheme::builtin()[1].clone()
             }],
             shortcuts: BTreeMap::from([("search".into(), "Ctrl+Shift+K".into())]),
+            layout: Layout { sftp_width: 300.0, ssh_width: 500.0, sftp_height: 250.0, ssh_height: 400.0 },
         };
         let text = toml::to_string_pretty(&prefs).unwrap();
         assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), prefs);
@@ -331,6 +376,22 @@ mod tests {
         let wild = Preferences { terminal_font_size: 400.0, terminal_scrollback: usize::MAX, ..defaults };
         assert_eq!(wild.terminal().font_size, 32.0);
         assert_eq!(wild.terminal().scrollback, 100_000);
+    }
+
+    #[test]
+    fn layout_reads_its_section_and_keeps_widths_in_range() {
+        assert_eq!(Layout::default().widths(), [280.0, 0.0, 420.0]);
+        assert_eq!(Layout::default().heights(), [340.0, 0.0, 320.0]);
+        let prefs: Preferences =
+            toml::from_str("[layout]\nsftp_width = 300.0\nssh_height = 500.0\n").unwrap();
+        assert_eq!(prefs.layout, Layout { sftp_width: 300.0, ssh_height: 500.0, ..Layout::default() });
+        let text = toml::to_string_pretty(&prefs).unwrap();
+        assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), prefs);
+        let wild = Layout { sftp_width: 10.0, ssh_width: 9000.0, sftp_height: 0.0, ssh_height: 9000.0 };
+        assert_eq!(wild.widths(), [260.0, 0.0, LAYOUT_WIDTH_MAX]);
+        assert_eq!(wild.heights(), [200.0, 0.0, 1200.0]);
+        let restored = Preferences { layout: wild, ..Preferences::default() }.restored();
+        assert_eq!(restored.layout, Layout::default());
     }
 
     #[test]

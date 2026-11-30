@@ -162,6 +162,14 @@ struct Columns {
     /// one is moved.
     widths: [f32; 3],
     heights: [f32; 3],
+    /// The default layout of the preferences when the session opened,
+    /// for the dividers not moved yet.
+    defaults: prefs::Layout,
+}
+
+/// The stored size of each position, or its default where none is stored.
+fn stored_or(stored: [f32; 3], defaults: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|position| if stored[position] > 0.0 { stored[position] } else { defaults[position] })
 }
 
 enum Message {
@@ -222,6 +230,7 @@ enum NoticeAction {
     Undo,
     /// Puts back the preferences replaced by "Restore default settings".
     RestorePrefs(Box<Preferences>),
+    RestoreLayout(prefs::Layout),
 }
 
 /// Import or export of the catalog, with the file path being typed.
@@ -626,6 +635,8 @@ impl ShellView {
                 Message::Connected(id, session) => {
                     // A tab closed while connecting drops the session here.
                     let Some(tab) = self.sessions.get_mut(id) else { continue };
+                    let mut session = session;
+                    session.columns.defaults = self.prefs.layout;
                     tab.state = TabState::Open(session);
                     let connection = tab.connection.clone();
                     if let Some(attempt) = self.logins.remove(&id)
@@ -948,6 +959,11 @@ impl ShellView {
                     Some(action),
                     Instant::now(),
                 );
+            }
+            // The window stays open on the layout, as in the mockup.
+            if let Some(old) = settings.take_layout_restored() {
+                let action = notices::Action { label: t!("app-undo"), run: NoticeAction::RestoreLayout(old) };
+                self.notices.push(NoticeKind::Info, t!("app-layout-restored"), Some(action), Instant::now());
             }
             if !open {
                 self.settings = None;
@@ -1575,6 +1591,7 @@ impl ShellView {
                     *settings = SettingsView::new(&self.prefs);
                 }
             }
+            Some(NoticeAction::RestoreLayout(old)) => self.prefs.layout = old,
             None => {}
         }
     }
@@ -1822,12 +1839,12 @@ fn session_ui(
     let width = ui.available_width();
     let stacked = layout.stacked(width, columns.stacked);
     columns.stacked = stacked;
-    let widths = layout.widths(width, [style::COLUMN_SIDE, 0.0, style::COLUMN_TERMINAL]);
+    let widths = layout.widths(width, columns.defaults.widths());
     if stacked {
         let aspect = session.vnc.as_ref().and_then(|(_, view)| view.aspect()).unwrap_or(0.75);
         let view = ui.available_rect_before_wrap();
-        let heights = layout.heights(view.width(), view.height(), aspect, columns.heights);
-        let mut sizes = columns.heights;
+        let mut sizes = stored_or(columns.heights, columns.defaults.heights());
+        let heights = layout.heights(view.width(), view.height(), aspect, sizes);
         egui::ScrollArea::vertical().id_salt(("stack", tab)).auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
             let width = ui.available_width();
@@ -1835,13 +1852,8 @@ fn session_ui(
             // screen and comes between the two in the focus order, as
             // `renderSession` of the mockup.
             let mut divider = |ui: &mut egui::Ui, position: usize, edge: f32, sign: f32| {
-                let stored = if sizes[position] > 0.0 {
-                    sizes[position]
-                } else {
-                    session_layout::ROW_DEFAULT[position]
-                };
                 let range = session_layout::ROW_MIN..=session_layout::ROW_MAX;
-                let size = stored.clamp(*range.start(), *range.end());
+                let size = sizes[position].clamp(*range.start(), *range.end());
                 let id = egui::Id::unique(("divider", tab, position));
                 let span = egui::Rangef::new(ui.min_rect().left(), ui.min_rect().left() + width);
                 let title = COLUMN_TITLES[position];
@@ -2653,6 +2665,11 @@ async fn open_vnc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_divider_not_moved_keeps_the_default_layout() {
+        assert_eq!(stored_or([0.0, 0.0, 512.0], [280.0, 0.0, 420.0]), [280.0, 0.0, 512.0]);
+    }
 
     /// Runs one frame with a side-by-side divider of a left column that has
     /// the focus and returns the column width after `events`.
