@@ -1728,8 +1728,10 @@ mod tests {
             Connection { name: "PDV 302".into(), host: "192.0.2.32".into(), ..Connection::new() };
         let id = connection.id.clone();
         let catalog = Catalog { connections: vec![connection], ..Catalog::default() };
-        let mut view = CatalogView::default();
-        view.renaming = Some((Renaming::Connection(id.clone()), "PDV 302".into()));
+        let mut view = CatalogView {
+            renaming: Some((Renaming::Connection(id.clone()), "PDV 302".into())),
+            ..CatalogView::default()
+        };
         let key = |key| egui::Event::Key {
             key,
             physical_key: None,
