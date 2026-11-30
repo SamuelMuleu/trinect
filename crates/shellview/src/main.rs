@@ -154,6 +154,10 @@ struct Columns {
     stacked: bool,
     /// The column F6 moved to last, 0 to 2 as in `COLUMN_TITLES`.
     focus: usize,
+    /// Width side by side and height stacked each divider set, 0 until
+    /// one is moved.
+    widths: [f32; 3],
+    heights: [f32; 3],
 }
 
 enum Message {
@@ -1476,6 +1480,7 @@ fn session_ui(
     let stacked = layout.stacked(width, columns.stacked);
     columns.stacked = stacked;
     let widths = layout.widths(width, [style::COLUMN_SIDE, 0.0, style::COLUMN_TERMINAL]);
+    let mut sizes = if stacked { columns.heights } else { columns.widths };
     for (side_left, positions) in [(true, left), (false, right)] {
         for position in positions {
             let title = COLUMN_TITLES[position];
@@ -1487,21 +1492,22 @@ fn session_ui(
                 (true, true) => egui::Panel::top(id),
                 (false, true) => egui::Panel::bottom(id),
             };
-            let panel = if is_minimized {
-                panel.exact_size(style::COLUMN_MINIMIZED).resizable(false)
-            } else if stacked {
-                panel
-                    .resizable(true)
-                    .default_size(session_layout::ROW_DEFAULT[position])
-                    .size_range(session_layout::ROW_MIN..=session_layout::ROW_MAX)
+            let range = if stacked {
+                session_layout::ROW_MIN..=session_layout::ROW_MAX
             } else {
                 // Each side column may take what the others leave above
                 // their minimums.
                 let spare = (width - layout.need()).max(0.0);
                 let min = session_layout::COLUMN_MIN[position];
-                panel.resizable(true).default_size(widths[position]).size_range(min..=min + spare)
+                min..=min + spare
             };
-            panel.show(ui, |ui| {
+            let default = if stacked { session_layout::ROW_DEFAULT[position] } else { widths[position] };
+            let size = if sizes[position] > 0.0 { sizes[position] } else { default };
+            let size = size.clamp(*range.start(), *range.end());
+            let panel = panel.resizable(false);
+            let panel =
+                if is_minimized { panel.exact_size(style::COLUMN_MINIMIZED) } else { panel.exact_size(size) };
+            let shown = panel.show(ui, |ui| {
                 if is_minimized {
                     minimized_strip(ui, title, stacked, minimized[position]);
                 } else {
@@ -1517,7 +1523,25 @@ fn session_ui(
                     );
                 }
             });
+            if !is_minimized {
+                let rect = shown.response.rect;
+                let (edge, sign) = match (side_left, stacked) {
+                    (true, false) => (rect.right(), 1.0),
+                    (false, false) => (rect.left(), -1.0),
+                    (true, true) => (rect.bottom(), 1.0),
+                    (false, true) => (rect.top(), -1.0),
+                };
+                let span = if stacked { rect.x_range() } else { rect.y_range() };
+                let id = egui::Id::unique(("divider", tab, position));
+                let divider = Divider { id, edge, span, stacked, sign, title };
+                sizes[position] = divider.show(ui, size, range);
+            }
         }
+    }
+    if stacked {
+        columns.heights = sizes;
+    } else {
+        columns.widths = sizes;
     }
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match main {
         Some(1) => {
@@ -1583,6 +1607,83 @@ fn session_ui(
         }
     });
     (disconnect, open_settings, action, stop)
+}
+
+/// The divider of a session column (`.splitter` of the mockup): one point
+/// drawn, nine to grab, focusable; the arrows move it 16 points.
+struct Divider<'a> {
+    id: egui::Id,
+    /// Where it sits across its length: x side by side, y stacked.
+    edge: f32,
+    span: egui::Rangef,
+    stacked: bool,
+    /// 1 when the column it sizes comes before it, -1 after.
+    sign: f32,
+    title: &'a str,
+}
+
+impl Divider<'_> {
+    const GRIP: f32 = 4.5;
+    const STEP: f32 = 16.0;
+
+    /// Returns the column size after the drag or the arrows.
+    fn show(self, ui: &egui::Ui, size: f32, range: std::ops::RangeInclusive<f32>) -> f32 {
+        let theme = theme::current(ui.ctx());
+        let across = egui::Rangef::new(self.edge - Self::GRIP, self.edge + Self::GRIP);
+        let rect = if self.stacked {
+            egui::Rect::from_x_y_ranges(self.span, across)
+        } else {
+            egui::Rect::from_x_y_ranges(across, self.span)
+        };
+        let response = ui.interact(rect, self.id, egui::Sense::drag());
+        let label = if self.stacked {
+            t!("session-divider-height", column = self.title)
+        } else {
+            t!("session-divider-width", column = self.title)
+        };
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Splitter, true, &label));
+        let mut size = size;
+        if response.dragged() {
+            let delta = response.drag_delta();
+            size += self.sign * if self.stacked { delta.y } else { delta.x };
+        }
+        if response.has_focus() {
+            let filter = egui::EventFilter {
+                horizontal_arrows: !self.stacked,
+                vertical_arrows: self.stacked,
+                ..Default::default()
+            };
+            ui.memory_mut(|memory| memory.set_focus_lock_filter(self.id, filter));
+            let (less, more) = if self.stacked {
+                (egui::Key::ArrowUp, egui::Key::ArrowDown)
+            } else {
+                (egui::Key::ArrowLeft, egui::Key::ArrowRight)
+            };
+            ui.input_mut(|input| {
+                if input.consume_key(egui::Modifiers::NONE, less) {
+                    size -= self.sign * Self::STEP;
+                }
+                if input.consume_key(egui::Modifiers::NONE, more) {
+                    size += self.sign * Self::STEP;
+                }
+            });
+        }
+        if response.hovered() || response.dragged() {
+            let cursor =
+                if self.stacked { egui::CursorIcon::ResizeRow } else { egui::CursorIcon::ResizeColumn };
+            ui.ctx().set_cursor_icon(cursor);
+        }
+        if response.hovered() || response.dragged() || response.has_focus() {
+            let width = if response.has_focus() { style::STROKE_FOCUS } else { style::STROKE_THIN };
+            let stroke = egui::Stroke::new(width, theme.accent.color32());
+            if self.stacked {
+                ui.painter().hline(self.span, self.edge, stroke);
+            } else {
+                ui.painter().vline(self.edge, self.span, stroke);
+            }
+        }
+        size.clamp(*range.start(), *range.end())
+    }
 }
 
 /// The strip under the session header while the VNC connection is lost:
@@ -2101,6 +2202,48 @@ async fn open_vnc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs one frame with a side-by-side divider of a left column that has
+    /// the focus and returns the column width after `events`.
+    fn divider_frame(ctx: &egui::Context, events: Vec<egui::Event>) -> f32 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))),
+            events,
+            ..Default::default()
+        };
+        let mut size = 0.0;
+        let mut output = ctx.run_ui(input, |ui| {
+            let divider = Divider {
+                id: egui::Id::unique("divider-test"),
+                edge: 300.0,
+                span: egui::Rangef::new(0.0, 600.0),
+                stacked: false,
+                sign: 1.0,
+                title: "SFTP",
+            };
+            size = divider.show(ui, 300.0, 260.0..=400.0);
+        });
+        output.textures_delta.clear();
+        size
+    }
+
+    #[test]
+    fn arrows_move_a_focused_divider_within_its_range() {
+        let ctx = egui::Context::default();
+        divider_frame(&ctx, vec![]);
+        ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("divider-test")));
+        divider_frame(&ctx, vec![]);
+        let arrow = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert_eq!(divider_frame(&ctx, vec![arrow(egui::Key::ArrowRight)]), 316.0);
+        assert_eq!(divider_frame(&ctx, vec![arrow(egui::Key::ArrowLeft)]), 284.0);
+        assert_eq!(divider_frame(&ctx, vec![]), 300.0);
+    }
     use crate::catalog_list::QuickTarget;
 
     #[test]
