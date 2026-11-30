@@ -2114,11 +2114,10 @@ function addAdhocPort(f) {
 /* Opções só desta sessão; as configurações gerais ficam na lateral. */
 function sessionOptions(e) {
   const s = current(), conn = s.conn;
-  const colItem = (k, label) => conn.services[k] ? `<button role="menuitemcheckbox" aria-checked="${!s.min[k]}" onclick="toggleCol('${k}')">${icon(s.min[k] ? 'square' : 'check', 's')} Coluna ${label}</button>` : '';
-  showMenu(e, `<div class="mh">Layout</div>${colItem('sftp', 'SFTP')}${colItem('vnc', 'VNC')}${colItem('ssh', 'SSH')}
+  showMenu(e, `<div class="mh">Layout</div>
     ${conn.services.vnc ? `<button onclick="toggleMax('vnc')">${icon(s.maxCol === 'vnc' ? 'minimize' : 'maximize', 's')} ${s.maxCol === 'vnc' ? 'Restaurar o layout anterior' : 'Maximizar a tela VNC'}<span class="sp"></span><kbd>Ctrl+Shift+M</kbd></button>` : ''}
     <button ${layouts[conn.id] ? '' : 'disabled'} onclick="resetLayout()">${icon('refresh', 's')} Voltar ao layout padrão</button>
-    <div class="hint" style="padding-left:8px">Larguras e colunas minimizadas ficam lembradas para ${esc(conn.name)}.</div>
+    <div class="hint" style="padding-left:8px">Larguras e colunas minimizadas ficam lembradas para ${esc(conn.name)}. As colunas se ligam nos botões SFTP, VNC e SSH.</div>
     ${conn.services.vnc ? `<div class="mh">VNC</div>
       <button onclick="setScale(current().scale==='fit'?'one':'fit')">${icon('ratio', 's')} ${s.scale === 'fit' ? 'Ver em 1:1' : 'Ajustar à coluna'}</button>
       <button role="menuitemcheckbox" aria-checked="${s.viewOnly}" onclick="toggleViewOnly()">${icon(s.viewOnly ? 'check' : 'square', 's')} Só ver, sem mexer</button>
@@ -2278,12 +2277,14 @@ function ovMenu(e, btn) {
     const label = el.dataset.ovLabel || el.title.split(/[.:(]/)[0] || el.textContent.trim();
     if (el.tagName === 'SELECT') return `<div class="mh">${esc(label)}</div>${[...el.options].map(o => `<button onclick="ovSelect(${i},'${esc(o.value)}')">${icon(o.selected ? 'check' : 'square', 's')} ${esc(o.text)}</button>`).join('')}`;
     if (el.classList.contains('seg')) return `<div class="mh">${esc(label)}</div>${[...el.querySelectorAll('button')].map((b, j) => `<button onclick="ovItems[${i}].querySelectorAll('button')[${j}].click()">${icon(b.classList.contains('on') ? 'check' : 'square', 's')} ${esc(b.textContent.trim())}</button>`).join('')}`;
-    if (el.getAttribute('aria-pressed')) return `<button role="menuitemcheckbox" aria-checked="${el.getAttribute('aria-pressed')}" onclick="ovItems[${i}].click()">${icon(el.getAttribute('aria-pressed') === 'true' ? 'check' : 'square', 's')} ${esc(label)}</button>`;
+    if (el.getAttribute('aria-pressed')) return `<button role="menuitemcheckbox" aria-checked="${el.getAttribute('aria-pressed')}" onclick="ovRun(${i})">${icon(el.getAttribute('aria-pressed') === 'true' ? 'check' : 'square', 's')} ${esc(label)}</button>`;
     if (el.tagName !== 'BUTTON') return `<div class="hint" style="padding-left:8px">${esc(el.textContent.trim())}</div>`;
-    return `<button ${el.disabled ? 'disabled' : ''} onclick="ovItems[${i}].click()">${el.querySelector('svg')?.outerHTML || ''} ${esc(label)}</button>`;
+    return `<button ${el.disabled ? 'disabled' : ''} onclick="ovRun(${i})">${el.querySelector('svg')?.outerHTML || ''} ${esc(label)}</button>`;
   }).join('');
   showMenu(e, html);
 }
+/* Roda a ação depois que o clique no "…" termina: uma ação que abre outro menu não é fechada por ele. */
+function ovRun(i) { const el = ovItems[i]; closeMenu(true); setTimeout(() => el.click()); }
 function ovSelect(i, value) { const el = ovItems[i]; el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); }
 
 /* Coluna SFTP */
@@ -3091,7 +3092,8 @@ function splitKey(e, k) {
   document.querySelector(`.splitter[onkeydown*="'${k}'"]`)?.focus();
 }
 
-/* Menus de contexto: abrem no ponteiro ou, pelo teclado (tecla Menu, Shift+F10 ou botão), sob o elemento em foco.
+/* Menus: o de contexto abre no ponteiro; o de botão abre colado ao botão, sem cobrir o próprio botão nem os vizinhos.
+   Sempre dentro da janela e acima da barra de status: sem espaço embaixo, abre para cima.
    O foco vai para o primeiro item; setas andam; Esc e Tab fecham e devolvem o foco a quem abriu. */
 let menuOpener = null;
 function showMenu(e, html) {
@@ -3099,17 +3101,30 @@ function showMenu(e, html) {
   const keep = document.getElementById('menu') && menuOpener;
   closeMenu();
   menuOpener = keep || focusKey();
-  const anchor = e.currentTarget instanceof Element ? e.currentTarget : document.activeElement;
+  let anchor = e.currentTarget instanceof Element ? e.currentTarget : document.activeElement;
+  /* Ação que estava escondida no "…" abre o menu dela a partir do "…". */
+  if (anchor && !anchor.getClientRects().length) anchor = anchor.parentElement?.querySelector(':scope > .ov-btn') || null;
   const m = document.createElement('div');
   m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu'); m.innerHTML = html;
   m.querySelectorAll('button').forEach(b => { if (!b.getAttribute('role')) b.setAttribute('role', 'menuitem'); });
   document.body.appendChild(m);
   /* Coordenadas do mouse vêm sem o zoom da interface; o menu é posicionado já com zoom. */
-  const r = m.getBoundingClientRect(), z = prefs.uiScale / 100;
-  let x = e.clientX, y = e.clientY;
-  if (!x && !y && anchor?.getBoundingClientRect) { const a = anchor.getBoundingClientRect(); x = a.left; y = a.bottom + 4; }
+  const z = prefs.uiScale / 100, bar = document.querySelector('.statusbar');
+  const limit = Math.min(innerHeight, bar && bar.offsetParent ? bar.getBoundingClientRect().top : innerHeight) - 4;
+  m.style.maxHeight = (limit - 8) / z + 'px';
+  const r = m.getBoundingClientRect();
+  const pointer = e.type === 'contextmenu' && (e.clientX || e.clientY);
+  let x, y;
+  if (!pointer && anchor?.getClientRects().length) {
+    const a = anchor.getBoundingClientRect();
+    x = a.left + r.width > innerWidth - 8 ? a.right - r.width : a.left;
+    y = a.bottom + 4 + r.height <= limit ? a.bottom + 4 : a.top - 4 - r.height;
+  } else {
+    x = e.clientX; y = e.clientY;
+    if (y + r.height > limit) y -= r.height;
+  }
   m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) / z + 'px';
-  m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) / z + 'px';
+  m.style.top = Math.max(8, Math.min(y, limit - r.height)) / z + 'px';
   m.querySelector('button:not(:disabled)')?.focus();
 }
 function closeMenu(restore) {
