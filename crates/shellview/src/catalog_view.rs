@@ -122,6 +122,10 @@ pub struct CatalogView {
     collapsed: BTreeSet<String>,
     /// Groups closed in the sidebar tree, which hides their subgroups.
     tree_closed: BTreeSet<String>,
+    /// The groups the tree shows this frame, in order, for the arrow keys.
+    tree_visible: Vec<String>,
+    /// The group row the arrow keys moved to, focused when drawn.
+    tree_focus: Option<String>,
     scroll_to_cursor: bool,
     last_query: String,
 }
@@ -532,15 +536,19 @@ impl CatalogView {
             .auto_shrink([false, true])
             .max_height(ui.available_height() - 40.0)
             .show(ui, |ui| {
-                for folder in &catalog.folders {
-                    let hidden = self.tree_closed.iter().any(|closed| {
-                        folder
-                            .strip_prefix(closed.as_str())
-                            .is_some_and(|rest| rest.starts_with(FOLDER_SEPARATOR))
-                    });
-                    if hidden {
-                        continue;
-                    }
+                self.tree_visible = catalog
+                    .folders
+                    .iter()
+                    .filter(|folder| {
+                        !self.tree_closed.iter().any(|closed| {
+                            folder
+                                .strip_prefix(closed.as_str())
+                                .is_some_and(|rest| rest.starts_with(FOLDER_SEPARATOR))
+                        })
+                    })
+                    .cloned()
+                    .collect();
+                for folder in &self.tree_visible.clone() {
                     self.group_row_ui(ui, catalog, &theme, folder, color_of, action);
                 }
                 let loose = count(Filter::Ungrouped);
@@ -637,6 +645,33 @@ impl CatalogView {
             let chevron = Rect::from_center_size(slot.center(), vec2(12.0, 12.0));
             let icon = if closed { Icon::Right } else { Icon::Down };
             icons::paint(ui.painter(), chevron, icon, theme.text_weak.color32());
+        }
+        // A click focuses the row, as in the mockup, so the arrows go on from it.
+        if self.tree_focus.as_deref() == Some(folder) || response.clicked() {
+            self.tree_focus = None;
+            response.request_focus();
+        }
+        if response.has_focus() {
+            // The arrows belong to the tree, not to the move by direction of egui.
+            let filter =
+                egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
+            ui.memory_mut(|memory| memory.set_focus_lock_filter(response.id, filter));
+            let pressed =
+                [Key::ArrowUp, Key::ArrowDown, Key::ArrowLeft, Key::ArrowRight, Key::Home, Key::End]
+                    .into_iter()
+                    .find(|key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, *key)));
+            match pressed.and_then(|key| {
+                tree_move(&self.tree_visible, &catalog.folders, &self.tree_closed, folder, key)
+            }) {
+                Some(TreeMove::Focus(path)) => self.tree_focus = Some(path),
+                Some(TreeMove::Open(path)) => {
+                    self.tree_closed.remove(&path);
+                }
+                Some(TreeMove::Close(path)) => {
+                    self.tree_closed.insert(path);
+                }
+                None => {}
+            }
         }
         let on_chevron = response.interact_pointer_pos().is_some_and(|pos| slot.contains(pos));
         if response.clicked() && has_children && on_chevron {
@@ -1788,6 +1823,43 @@ enum Lead {
 
 /// The `side_row` indent that puts a group's color square after the arrow
 /// slot of its tree level, `depth` levels in.
+/// What an arrow key does on a group row of the sidebar tree, as the
+/// tree of the mockup: up and down walk the shown rows, Home and End jump
+/// to the ends, right opens a closed group, left closes an open one or
+/// goes to the parent.
+#[derive(Debug, PartialEq, Eq)]
+enum TreeMove {
+    Focus(String),
+    Open(String),
+    Close(String),
+}
+
+fn tree_move(
+    visible: &[String],
+    folders: &[String],
+    closed: &BTreeSet<String>,
+    current: &str,
+    key: Key,
+) -> Option<TreeMove> {
+    let index = visible.iter().position(|folder| folder == current)?;
+    let prefix = format!("{current}{FOLDER_SEPARATOR}");
+    let has_children = folders.iter().any(|folder| folder.starts_with(&prefix));
+    let is_closed = closed.contains(current);
+    let focus = |folder: Option<&String>| folder.map(|folder| TreeMove::Focus(folder.clone()));
+    match key {
+        Key::ArrowDown => focus(visible.get(index + 1)),
+        Key::ArrowUp => focus(index.checked_sub(1).and_then(|index| visible.get(index))),
+        Key::Home => focus(visible.first()),
+        Key::End => focus(visible.last()),
+        Key::ArrowRight if has_children && is_closed => Some(TreeMove::Open(current.to_string())),
+        Key::ArrowLeft if has_children && !is_closed => Some(TreeMove::Close(current.to_string())),
+        Key::ArrowLeft => {
+            current.rsplit_once(FOLDER_SEPARATOR).map(|(parent, _)| TreeMove::Focus(parent.to_string()))
+        }
+        _ => None,
+    }
+}
+
 fn tree_indent(depth: f32) -> f32 {
     TREE_STEP * depth + CHEVRON_SLOT + TREE_GAP + SWATCH / 2.0 - style::SPACE_2 - style::ICON_SIZE / 2.0
 }
@@ -1884,6 +1956,32 @@ fn group_colors<'a>(ui: &egui::Ui, catalog: &'a Catalog) -> impl Fn(&str) -> Col
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn arrow_keys_walk_and_fold_the_sidebar_tree() {
+        use super::{Key, TreeMove, tree_move};
+        let folders: Vec<String> = ["Lojas", "Lojas/117", "Lojas/118", "Servidores"].map(String::from).into();
+        let open = std::collections::BTreeSet::new();
+        let walk = |current, key| tree_move(&folders, &folders, &open, current, key);
+        assert_eq!(walk("Lojas", Key::ArrowDown), Some(TreeMove::Focus("Lojas/117".into())));
+        assert_eq!(walk("Lojas", Key::ArrowUp), None);
+        assert_eq!(walk("Lojas/118", Key::End), Some(TreeMove::Focus("Servidores".into())));
+        assert_eq!(walk("Servidores", Key::Home), Some(TreeMove::Focus("Lojas".into())));
+        assert_eq!(walk("Lojas", Key::ArrowLeft), Some(TreeMove::Close("Lojas".into())));
+        assert_eq!(walk("Lojas", Key::ArrowRight), None);
+        assert_eq!(walk("Lojas/118", Key::ArrowLeft), Some(TreeMove::Focus("Lojas".into())));
+        assert_eq!(walk("Servidores", Key::ArrowLeft), None);
+        let closed = std::collections::BTreeSet::from(["Lojas".to_string()]);
+        let shown: Vec<String> = ["Lojas", "Servidores"].map(String::from).into();
+        assert_eq!(
+            tree_move(&shown, &folders, &closed, "Lojas", Key::ArrowRight),
+            Some(TreeMove::Open("Lojas".into()))
+        );
+        assert_eq!(
+            tree_move(&shown, &folders, &closed, "Lojas", Key::ArrowDown),
+            Some(TreeMove::Focus("Servidores".into()))
+        );
+    }
+
     use super::*;
 
     #[test]
