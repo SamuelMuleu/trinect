@@ -28,3 +28,7 @@ terminal-search-close = Close search (Esc)
 terminal-search-not-found = no matches
 terminal-quick-connect = Quick connect to { $host } (new window)
 terminal-copy = Copy
+terminal-more-tabs = { $count ->
+    [one] 1 more terminal
+   *[other] { $count } more terminals
+}

@@ -20,6 +20,8 @@ enum Kind {
     Primary,
     /// Without fill until the pointer is over it.
     Ghost,
+    /// Text and outline in `danger`, for the action that ends a session.
+    Danger,
 }
 
 /// A push button; `on` marks a pressed toggle.
@@ -40,6 +42,10 @@ pub fn button(text: impl Into<WidgetText>) -> Button {
 
 pub fn primary(text: impl Into<WidgetText>) -> Button {
     Button { kind: Kind::Primary, ..button(text) }
+}
+
+pub fn danger(text: impl Into<WidgetText>) -> Button {
+    Button { kind: Kind::Danger, ..button(text) }
 }
 
 pub fn ghost(text: impl Into<WidgetText>) -> Button {
@@ -105,7 +111,7 @@ impl Widget for Button {
         let height = self.height.unwrap_or(height);
         let font = match self.kind {
             Kind::Primary => style::strong(size),
-            Kind::Normal | Kind::Ghost => FontId::new(size, style::medium()),
+            Kind::Normal | Kind::Ghost | Kind::Danger => FontId::new(size, style::medium()),
         };
         let galley = self.text.map(|text| {
             let label = text.text().to_string();
@@ -146,6 +152,10 @@ impl Widget for Button {
                 Kind::Primary => {
                     let border = if hovered { theme.text_strong } else { theme.accent_fill };
                     (c(theme.accent_fill), c(border), c(theme.on_accent))
+                }
+                Kind::Danger => {
+                    let fill = if hovered { c(theme.danger_bg) } else { Color32::TRANSPARENT };
+                    (fill, c(theme.danger), c(theme.danger))
                 }
                 Kind::Ghost => {
                     let fill = if self.on {
@@ -404,42 +414,6 @@ fn field_box(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool, margin: Margin) -> 
     } else {
         ui.painter().rect_stroke(rect, radius, outline, StrokeKind::Inside);
     }
-    response
-}
-
-/// A tab of a bar: weak text, the active one on `background` with a 2
-/// point `accent` line on top and weight 600.
-pub fn tab(ui: &mut Ui, text: impl Into<WidgetText>, active: bool) -> Response {
-    let theme = theme::current(ui.ctx());
-    let font = if active { style::strong(style::TEXT_BODY) } else { style::proportional(style::TEXT_BODY) };
-    let text = text.into();
-    let label = text.text().to_string();
-    let galley = text.into_galley(ui, Some(TextWrapMode::Extend), f32::INFINITY, font);
-    let size = vec2(galley.size().x + 2.0 * style::SPACE_3, style::CONTROL_HEIGHT);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    response.widget_info(|| WidgetInfo::selected(Role::Tab, ui.is_enabled(), active, &label));
-    let hovered = response.hovered();
-    let c = |hex: theme::Hex| hex.color32();
-    let painter = ui.painter();
-    let fill = if active {
-        c(theme.background)
-    } else if hovered {
-        c(theme.hover)
-    } else {
-        Color32::TRANSPARENT
-    };
-    painter.rect_filled(rect, CornerRadius::ZERO, fill);
-    let border = Stroke::new(style::STROKE_THIN, c(theme.border));
-    painter.vline(rect.right() - 0.5, rect.y_range(), border);
-    if active {
-        let top = Rect::from_min_size(rect.min, vec2(rect.width(), style::STROKE_FOCUS));
-        painter.rect_filled(top, CornerRadius::ZERO, c(theme.accent));
-    }
-    high_contrast_outline(ui, &theme, rect, active);
-    let color = if active || hovered { theme.text_strong } else { theme.text_weak };
-    let top = rect.center().y - galley.size().y / 2.0;
-    painter.galley(Pos2::new(rect.left() + style::SPACE_3, top), galley, c(color));
-    focus_ring(ui, &response, -style::STROKE_FOCUS);
     response
 }
 

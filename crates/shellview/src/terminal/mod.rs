@@ -310,6 +310,86 @@ pub struct TerminalColumn {
     next_number: usize,
     settings: Option<TerminalSettings>,
     error: Option<String>,
+    /// "+" was clicked in the bar; the tab opens with the size of the body.
+    new_tab: bool,
+}
+
+/// Narrowest terminal tab: "1 bash" whole, with its close button.
+const TAB_MIN: f32 = 88.0;
+const TAB_MAX: f32 = 136.0;
+/// Room kept for the "+N" button when some tabs do not fit.
+const MORE_WIDTH: f32 = 36.0;
+
+/// The tabs shown in `width`, at `TAB_MIN` each: the ones that do not fit
+/// leave from the last to the first and go to "+N"; the active one stays.
+fn shown_tabs(count: usize, active: usize, width: f32) -> Vec<usize> {
+    let fit = |width: f32| ((width + style::SPACE_1) / (TAB_MIN + style::SPACE_1)).floor().max(1.0) as usize;
+    if count <= fit(width) {
+        return (0..count).collect();
+    }
+    let slots = fit(width - MORE_WIDTH);
+    let mut shown: Vec<usize> = (0..count).filter(|&index| index != active).take(slots - 1).collect();
+    if active < count {
+        shown.push(active);
+    }
+    shown.sort_unstable();
+    shown
+}
+
+/// A terminal tab of the SSH bar (`.ttab` of the mockup): mono 12, the
+/// active one on `selection` with an `accent` outline. Returns the tab and
+/// whether its close button was clicked.
+fn terminal_tab(ui: &mut egui::Ui, label: &str, active: bool, width: f32) -> (egui::Response, bool) {
+    let theme = crate::theme::current(ui.ctx());
+    let height = style::CONTROL_HEIGHT_SMALL;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    let hovered = response.hovered();
+    let fill = if active {
+        theme.selection.color32()
+    } else if hovered {
+        theme.hover.color32()
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    let border = if active { theme.accent.color32() } else { egui::Color32::TRANSPARENT };
+    let painter = ui.painter();
+    let radius = egui::CornerRadius::same(style::RADIUS_M);
+    painter.rect_filled(rect, radius, fill);
+    painter.rect_stroke(
+        rect,
+        radius,
+        egui::Stroke::new(style::STROKE_THIN, border),
+        egui::StrokeKind::Inside,
+    );
+    let close_rect = egui::Rect::from_center_size(
+        egui::pos2(rect.right() - height / 2.0, rect.center().y),
+        egui::Vec2::splat(height - 4.0),
+    );
+    let text_rect = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + style::SPACE_2, rect.top()),
+        egui::pos2(close_rect.left() - style::SPACE_1, rect.bottom()),
+    );
+    let color = if active || hovered { theme.text_strong } else { theme.text };
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        label.to_owned(),
+        egui::FontId::monospace(style::TEXT_CAPTION),
+        color.color32(),
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(text_rect.width());
+    let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+    painter.galley(
+        egui::pos2(text_rect.left(), rect.center().y - galley.size().y / 2.0),
+        galley,
+        color.color32(),
+    );
+    let close = ui.interact(close_rect, response.id.with("close"), egui::Sense::click());
+    if close.hovered() {
+        ui.painter().rect_filled(close_rect, radius, theme.hover.color32());
+    }
+    crate::icons::paint(ui.painter(), close_rect.shrink(4.0), Icon::X, theme.text_weak.color32());
+    let close = close.on_hover_text(t!("terminal-close-tab"));
+    components::focus_ring(ui, &response, -style::STROKE_FOCUS);
+    (response, close.clicked())
 }
 
 impl TerminalColumn {
@@ -323,6 +403,7 @@ impl TerminalColumn {
             next_number: 1,
             settings: None,
             error: None,
+            new_tab: false,
         }
     }
 
@@ -331,7 +412,79 @@ impl TerminalColumn {
         self.tabs.get(self.active).and_then(Tab::cwd)
     }
 
-    /// Draws the tab bar and the active terminal.
+    /// Gives the keyboard to the active terminal, for F6.
+    pub fn focus(&mut self) {
+        if let Some(tab) = self.tabs.get_mut(self.active) {
+            tab.view.focus_next_frame();
+        }
+    }
+
+    /// The tabs of the column bar, down to `TAB_MIN` each, then "+N", and
+    /// the button for a new one.
+    pub fn tabs_ui(&mut self, ui: &mut egui::Ui) {
+        let labels: Vec<String> = self
+            .tabs
+            .iter()
+            .map(|tab| match tab.status() {
+                TabStatus::Closed(_) => t!("terminal-tab-closed", title = tab.title()),
+                _ => tab.title(),
+            })
+            .collect();
+        ui.spacing_mut().item_spacing.x = style::SPACE_1;
+        let plus = style::CONTROL_HEIGHT_SMALL + style::SPACE_1;
+        let room = (ui.available_width() - plus).max(TAB_MIN);
+        let shown = shown_tabs(labels.len(), self.active, room);
+        let hidden = labels.len() - shown.len();
+        let tabs_room = if hidden > 0 { room - MORE_WIDTH } else { room };
+        let width = (tabs_room / shown.len().max(1) as f32 - style::SPACE_1).clamp(TAB_MIN, TAB_MAX);
+        let mut close = None;
+        for &index in &shown {
+            let (response, closed) = terminal_tab(ui, &labels[index], index == self.active, width);
+            if response.clicked() {
+                self.active = index;
+            }
+            if closed || response.middle_clicked() {
+                close = Some(index);
+            }
+        }
+        if hidden > 0 {
+            let more = ui.add(components::ghost(format!("+{hidden}")).small());
+            let more = more.on_hover_text(t!("terminal-more-tabs", count = hidden));
+            egui::Popup::menu(&more).show(|ui| {
+                for (index, label) in labels.iter().enumerate() {
+                    if ui.selectable_label(index == self.active, label).clicked() {
+                        self.active = index;
+                    }
+                }
+            });
+        }
+        if components::icon_button(ui, Icon::Plus, t!("terminal-new-tab")).clicked() {
+            self.new_tab = true;
+        }
+        if let Some(index) = close {
+            self.tabs.remove(index);
+            self.active = self.active.min(self.tabs.len().saturating_sub(1));
+        }
+    }
+
+    /// Log and search at the right of the column bar, drawn right to left.
+    pub fn tools_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tab) = self.tabs.get_mut(self.active) else { return };
+        if components::icon_button(ui, Icon::Search, t!("terminal-search-shortcut")).clicked() {
+            tab.view.open_search();
+        }
+        let logging = tab.log_path.is_some();
+        let hover = match &tab.log_path {
+            Some(path) => t!("terminal-log-recording", path = path.display().to_string()),
+            None => t!("terminal-log-hint"),
+        };
+        let log = components::ghost(t!("terminal-log")).icon(Icon::Log).small().on(logging);
+        if ui.add(log).on_hover_text(hover).clicked() {
+            self.error = tab.set_log(&self.session_name, !logging).err();
+        }
+    }
+
+    /// Draws the active terminal; the tabs are in the column bar.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -344,58 +497,7 @@ impl TerminalColumn {
             }
             self.settings = Some(settings.clone());
         }
-        let mut new_tab = self.tabs.is_empty() && self.next_number == 1;
-        let mut close = None;
-        let mut toggle_log = None;
-        ui.horizontal(|ui| {
-            for (index, tab) in self.tabs.iter().enumerate() {
-                let label = match tab.status() {
-                    TabStatus::Closed(_) => t!("terminal-tab-closed", title = tab.title()),
-                    _ => tab.title(),
-                };
-                let response = components::tab(ui, label, index == self.active);
-                if response.clicked() {
-                    self.active = index;
-                }
-                if response.middle_clicked() {
-                    close = Some(index);
-                }
-                if components::icon_button(ui, Icon::X, t!("terminal-close-tab")).clicked() {
-                    close = Some(index);
-                }
-            }
-            if components::icon_button(ui, Icon::Plus, t!("terminal-new-tab")).clicked() {
-                new_tab = true;
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(tab) = self.tabs.get(self.active) {
-                    let mut logging = tab.log_path.is_some();
-                    let hover = match &tab.log_path {
-                        Some(path) => t!("terminal-log-recording", path = path.display().to_string()),
-                        None => t!("terminal-log-hint"),
-                    };
-                    if ui.toggle_value(&mut logging, t!("terminal-log")).on_hover_text(hover).changed() {
-                        toggle_log = Some(logging);
-                    }
-                    if ui
-                        .small_button(t!("terminal-search"))
-                        .on_hover_text(t!("terminal-search-shortcut"))
-                        .clicked()
-                    {
-                        self.tabs[self.active].view.open_search();
-                    }
-                }
-            });
-        });
-        if let Some(on) = toggle_log
-            && let Some(tab) = self.tabs.get_mut(self.active)
-        {
-            self.error = tab.set_log(&self.session_name, on).err();
-        }
-        if let Some(index) = close {
-            self.tabs.remove(index);
-            self.active = self.active.min(self.tabs.len().saturating_sub(1));
-        }
+        let new_tab = std::mem::take(&mut self.new_tab) || (self.tabs.is_empty() && self.next_number == 1);
         if let Some(error) = &self.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);
         }
@@ -477,6 +579,16 @@ fn sftp_drop(ui: &egui::Ui, area: egui::Rect) -> Option<Arc<RemotePath>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tabs_that_do_not_fit_leave_from_the_last_and_the_active_stays() {
+        use super::shown_tabs;
+        assert_eq!(shown_tabs(3, 0, 400.0), vec![0, 1, 2]);
+        // 300 points: 3 tabs of 88 fit; 5 do not, so "+N" takes room for one.
+        assert_eq!(shown_tabs(5, 0, 300.0), vec![0, 1]);
+        assert_eq!(shown_tabs(5, 4, 300.0), vec![0, 4]);
+        assert_eq!(shown_tabs(5, 1, 60.0), vec![1]);
+    }
+
     use super::*;
 
     #[test]

@@ -28,3 +28,7 @@ terminal-search-close = Fechar a busca (Esc)
 terminal-search-not-found = nada encontrado
 terminal-quick-connect = Conexão rápida a { $host } (nova janela)
 terminal-copy = Copiar
+terminal-more-tabs = { $count ->
+    [one] Mais 1 terminal
+   *[other] Mais { $count } terminais
+}

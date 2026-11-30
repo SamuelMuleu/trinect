@@ -109,7 +109,10 @@ pub const COLUMN_TERMINAL: f32 = 420.0;
 pub const COLUMN_MINIMIZED: f32 = 28.0;
 /// Narrowest window.
 pub const WINDOW_MIN_WIDTH: f32 = 720.0;
-pub const COLUMN_HEADER_MARGIN: Margin = Margin::symmetric(6, 2);
+/// Header of a session: state, name, address, columns and the way out.
+pub const SESSION_HEAD_HEIGHT: f32 = 40.0;
+/// One bar per session column: title, tools, minimize.
+pub const COLUMN_BAR_HEIGHT: f32 = 32.0;
 
 /// Text and veil drawn over a remote screen or a thumbnail, whatever the
 /// theme.

@@ -130,11 +130,12 @@ enum PendingTarget {
 /// The SSH connection of a session, kept for the terminal and SFTP.
 struct SshLink {
     link: Arc<Link>,
-    label: String,
 }
 
 struct OpenSession {
     name: String,
+    /// `user@host:port` of SSH, or `host:port` of VNC, for the header.
+    address: String,
     services: Services,
     vnc: Option<(Session, Box<VncView>)>,
     ssh: Option<SshLink>,
@@ -151,6 +152,8 @@ struct Columns {
     ssh: bool,
     /// Stacked in the last frame, for the slack of `session_layout`.
     stacked: bool,
+    /// The column F6 moved to last, 0 to 2 as in `COLUMN_TITLES`.
+    focus: usize,
 }
 
 enum Message {
@@ -1119,6 +1122,18 @@ impl ShellView {
                 return;
             }
             TabState::Failed(failure) => {
+                let theme = theme::current(&ctx);
+                let head = Head {
+                    tab: id,
+                    state: (theme.danger, t!("session-state-failed")),
+                    name: &tab.name,
+                    address: None,
+                    columns: None,
+                    ended: true,
+                };
+                if session_head(ui, head).close {
+                    *click = Some(TabClick::Close(id));
+                }
                 let editable = tab.connection.as_ref().is_some_and(|id| self.catalog.get(id).is_some());
                 match failure_ui(ui, &tab.name, failure, editable) {
                     Some(FailureClick::Retry) => self.retry_tab(&ctx, id),
@@ -1396,47 +1411,27 @@ fn session_ui(
     release_key: egui::Key,
     terminal: &TerminalSettings,
 ) -> (bool, bool, Option<terminal::Action>, bool) {
+    let mut action = None;
+    let theme = theme::current(ui.ctx());
+    let state = match session.vnc.as_ref().and_then(|(_, view)| view.status.as_ref()) {
+        Some(_) => (theme.warn, t!("session-state-reconnecting")),
+        None => (theme.ok, t!("session-state-connected")),
+    };
+    let head = Head {
+        tab,
+        state,
+        name: &session.name,
+        address: Some(&session.address),
+        columns: Some((session.services, &mut session.columns)),
+        ended: false,
+    };
+    let HeadClick { close: disconnect, settings: open_settings } = session_head(ui, head);
     let mut stop = false;
     if let Some((vnc, view)) = &mut session.vnc
         && let Some(status) = view.status.clone()
     {
         stop = lost_banner(ui, tab, vnc, view, &status);
     }
-    let mut disconnect = false;
-    let mut open_settings = false;
-    let mut action = None;
-    egui::Panel::top(egui::Id::unique(("toolbar", tab))).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.strong(&session.name);
-            if let Some((vnc, view)) = &mut session.vnc {
-                if ui.add(components::button("1:1").on(view.actual_size)).clicked() {
-                    view.actual_size = !view.actual_size;
-                }
-                monitor_picker(ui, view);
-                if ui.add(components::button("Ctrl+Alt+Del")).clicked() {
-                    send_ctrl_alt_del(vnc);
-                }
-                ui.separator();
-                let capture = if grab.available() { t!("app-grab-full") } else { t!("app-grab-none") };
-                ui.label(format!("{}  ·  {}", vnc.name, vnc.security));
-                ui.weak(t!(
-                    "app-grab-release",
-                    capture = capture,
-                    key = crate::prefs::release_key_label(release_key)
-                ));
-            }
-            if let Some(ssh) = &session.ssh {
-                ui.separator();
-                ui.label(&ssh.label);
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(components::button(t!("app-disconnect"))).clicked() {
-                    disconnect = true;
-                }
-                open_settings = ui.add(components::button(t!("app-settings"))).clicked();
-            });
-        });
-    });
 
     if let Some(sftp) = &mut session.sftp {
         sftp.poll();
@@ -1465,6 +1460,15 @@ fn session_ui(
     if main != Some(1) {
         // The screen is not drawn, so it cannot release the grab itself.
         grab.set_active(false);
+    }
+    // F6 walks SFTP, VNC and SSH; a captured screen sends it to the server.
+    let open = |position: usize| present[position] && !*minimized[position];
+    let mut focus_now = None;
+    if !grab.is_active() && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F6)) {
+        focus_now = (1..=3).map(|step| (columns.focus + step) % 3).find(|&position| open(position));
+        if let Some(position) = focus_now {
+            columns.focus = position;
+        }
     }
     let layout =
         session_layout::Columns { present, minimized: [*minimized[0], *minimized[1], *minimized[2]] };
@@ -1499,12 +1503,12 @@ fn session_ui(
             };
             panel.show(ui, |ui| {
                 if is_minimized {
-                    minimized_strip(ui, title, minimized[position]);
+                    minimized_strip(ui, title, stacked, minimized[position]);
                 } else {
-                    column_header(ui, title, minimized[position]);
-                    column_body(
+                    let column = SideColumn { position, focus: focus_now == Some(position) };
+                    column.show(
                         ui,
-                        position,
+                        minimized[position],
                         &mut session.terminal,
                         &mut session.sftp,
                         terminal,
@@ -1518,28 +1522,47 @@ fn session_ui(
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match main {
         Some(1) => {
             if let Some((vnc, view)) = &mut session.vnc {
-                egui::Frame::NONE
-                    .fill(ui.visuals().panel_fill)
-                    .inner_margin(style::COLUMN_HEADER_MARGIN)
-                    .show(ui, |ui| {
-                        column_header(ui, COLUMN_TITLES[1], minimized[1]);
-                    });
+                let theme = theme::current(ui.ctx());
+                let key = crate::prefs::release_key_label(release_key);
+                let bar = column_bar(ui, COLUMN_TITLES[1], minimized[1], |ui, right| {
+                    if right {
+                        if components::icon_button(ui, Icon::Keyboard, "Ctrl+Alt+Del").clicked() {
+                            send_ctrl_alt_del(vnc);
+                        }
+                        return;
+                    }
+                    if grab.is_active() {
+                        let text = if grab.available() {
+                            t!("session-grab-chip", key = key.clone())
+                        } else {
+                            t!("session-grab-partial-chip", key = key.clone())
+                        };
+                        capture_chip(ui, &theme, &text);
+                    }
+                    let options = [(Icon::Ratio, t!("session-fit")), (Icon::Square, "1:1".to_owned())];
+                    let chosen = usize::from(view.actual_size);
+                    if let Some(choice) = components::segmented(ui, &options, chosen, &t!("session-scale")) {
+                        view.actual_size = choice == 1;
+                    }
+                    monitor_picker(ui, view);
+                });
+                if focus_now == Some(1) {
+                    bar.request_focus();
+                }
                 view.show(ui, vnc, grab);
             }
         }
         Some(position) => {
-            egui::Frame::central_panel(ui.style()).show(ui, |ui| {
-                column_header(ui, COLUMN_TITLES[position], minimized[position]);
-                column_body(
-                    ui,
-                    position,
-                    &mut session.terminal,
-                    &mut session.sftp,
-                    terminal,
-                    release_key,
-                    &mut action,
-                );
-            });
+            let column = SideColumn { position, focus: focus_now == Some(position) };
+            column.show(
+                ui,
+                minimized[position],
+                &mut session.terminal,
+                &mut session.sftp,
+                terminal,
+                release_key,
+                &mut action,
+            );
         }
         None => {
             ui.centered_and_justified(|ui| ui.weak(t!("app-all-minimized")));
@@ -1683,45 +1706,257 @@ fn monitor_picker(ui: &mut egui::Ui, view: &mut VncView) {
 
 const COLUMN_TITLES: [&str; 3] = ["SFTP", "VNC", "SSH"];
 
-fn column_header(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
-    ui.horizontal(|ui| {
-        ui.strong(title);
+/// What the header of a session shows.
+struct Head<'a> {
+    tab: TabId,
+    /// Color of the dot and the word for the state.
+    state: (theme::Hex, String),
+    name: &'a str,
+    address: Option<&'a str>,
+    /// The services of an open session, for the SFTP, VNC and SSH trio.
+    columns: Option<(Services, &'a mut Columns)>,
+    /// Nothing is connected: "Close the tab" instead of "Disconnect".
+    ended: bool,
+}
+
+/// What a click on the session header asks for.
+#[derive(Default)]
+struct HeadClick {
+    close: bool,
+    settings: bool,
+}
+
+/// The 40 point header of a session (`.session-head` of the mockup):
+/// state, name, address, the columns shown, options and the way out.
+fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
+    let theme = theme::current(ui.ctx());
+    let mut click = HeadClick::default();
+    let Head { tab, state, name, address, mut columns, ended } = head;
+    egui::Panel::top(egui::Id::unique(("session-head", tab)))
+        .exact_size(style::SESSION_HEAD_HEIGHT)
+        .resizable(false)
+        .frame(
+            egui::Frame::NONE.fill(theme.background.color32()).inner_margin(egui::Margin::symmetric(12, 0)),
+        )
+        .show(ui, |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = style::SPACE_3;
+                let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+                ui.painter().circle_filled(dot.center(), 4.0, state.0.color32());
+                ui.label(
+                    egui::RichText::new(&state.1).size(style::TEXT_CAPTION).color(theme.text_weak.color32()),
+                );
+                ui.label(
+                    egui::RichText::new(name)
+                        .font(egui::FontId::new(style::TEXT_SECTION, style::medium()))
+                        .color(theme.text_strong.color32()),
+                );
+                if let Some(address) = address {
+                    ui.label(
+                        egui::RichText::new(address)
+                            .monospace()
+                            .size(style::TEXT_CAPTION)
+                            .color(theme.text_weak.color32()),
+                    );
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let way_out = if ended {
+                        components::button(t!("session-close-tab")).icon(Icon::X)
+                    } else {
+                        components::danger(t!("app-disconnect"))
+                    };
+                    click.close = ui.add(way_out).clicked();
+                    if ended {
+                        return;
+                    }
+                    click.settings = components::icon_button(ui, Icon::Sliders, t!("app-settings")).clicked();
+                    if let Some((services, columns)) = &mut columns {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        let present = [services.sftp, services.vnc, services.ssh];
+                        let shown = [&mut columns.sftp, &mut columns.vnc, &mut columns.ssh];
+                        for (position, minimized) in shown.into_iter().enumerate().rev() {
+                            let title = COLUMN_TITLES[position];
+                            let button =
+                                components::button(title).small().on(present[position] && !*minimized);
+                            let response = ui
+                                .add_enabled(present[position], button)
+                                .on_hover_text(t!("session-column-hint", column = title))
+                                .on_disabled_hover_text(t!("session-column-missing", column = title));
+                            if response.clicked() {
+                                *minimized = !*minimized;
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    click
+}
+
+/// The 32 point bar of a session column: title, minimize at the right,
+/// then `tools(ui, true)` drawn right to left beside it and `tools(ui,
+/// false)` left to right in the room left. Returns the minimize button,
+/// where F6 puts the keyboard.
+fn column_bar(
+    ui: &mut egui::Ui,
+    title: &str,
+    minimized: &mut bool,
+    mut tools: impl FnMut(&mut egui::Ui, bool),
+) -> egui::Response {
+    let theme = theme::current(ui.ctx());
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), style::COLUMN_BAR_HEIGHT),
+        egui::Sense::hover(),
+    );
+    ui.painter().rect_filled(rect, 0.0, theme.panel.color32());
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        egui::Stroke::new(style::STROKE_THIN, theme.border.color32()),
+    );
+    let inner = egui::Rect::from_min_max(
+        rect.min + egui::vec2(style::SPACE_3, 0.0),
+        rect.max - egui::vec2(style::SPACE_1, 1.0),
+    );
+    let builder =
+        egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center));
+    ui.scope_builder(builder, |ui| {
+        ui.set_clip_rect(rect);
+        ui.spacing_mut().item_spacing.x = style::SPACE_1;
+        ui.label(
+            egui::RichText::new(title)
+                .font(egui::FontId::new(style::TEXT_CAPTION, style::medium()))
+                .color(theme.text_strong.color32()),
+        );
+        ui.add_space(style::SPACE_2);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if components::icon_button(ui, Icon::Minus, t!("app-minimize-column")).clicked() {
+            let minimize =
+                components::icon_button(ui, Icon::Minus, t!("app-minimize-column", column = title));
+            if minimize.clicked() {
                 *minimized = true;
             }
+            tools(ui, true);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| tools(ui, false));
+            minimize
+        })
+        .inner
+    })
+    .inner
+}
+
+/// "Full capture · Right Ctrl releases" in the VNC bar, so the picture
+/// keeps its height.
+fn capture_chip(ui: &mut egui::Ui, theme: &theme::AppTheme, text: &str) {
+    egui::Frame::NONE
+        .fill(theme.selection.color32())
+        .stroke(egui::Stroke::new(style::STROKE_THIN, theme.accent.color32()))
+        .corner_radius(style::RADIUS_M)
+        .inner_margin(egui::Margin::symmetric(8, 3))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(14.0), egui::Sense::hover());
+                icons::paint(ui.painter(), rect, Icon::Keyboard, theme.accent.color32());
+                ui.label(
+                    egui::RichText::new(text).size(style::TEXT_CAPTION).color(theme.text_strong.color32()),
+                );
+            });
         });
-    });
 }
 
-fn minimized_strip(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
-    ui.vertical_centered(|ui| {
-        if components::icon_button(ui, Icon::Plus, t!("app-show-column", column = title)).clicked() {
-            *minimized = false;
-        }
-        ui.add_space(style::SPACE_2);
-        for letter in title.chars() {
-            ui.weak(letter.to_string());
-        }
-    });
+/// The 28 point strip of a minimized column: upright beside the others,
+/// lying down when the session is stacked. The whole strip shows it again.
+fn minimized_strip(ui: &mut egui::Ui, title: &str, stacked: bool, minimized: &mut bool) {
+    let theme = theme::current(ui.ctx());
+    let rect = ui.max_rect();
+    let response = ui
+        .interact(rect, ui.scope_id().with(("strip", title)), egui::Sense::click())
+        .on_hover_text(t!("app-show-column", column = title));
+    let hovered = response.hovered();
+    let fill = if hovered { theme.hover } else { theme.panel };
+    let color = if hovered { theme.text_strong } else { theme.text_weak };
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, fill.color32());
+    let font = egui::FontId::new(style::TEXT_CAPTION, style::medium());
+    let galley = painter.layout_no_wrap(title.to_owned(), font, color.color32());
+    let icon = style::ICON_SIZE;
+    if stacked {
+        let left = rect.left() + style::SPACE_3;
+        let icon_rect = egui::Rect::from_min_size(
+            egui::pos2(left, rect.center().y - icon / 2.0),
+            egui::Vec2::splat(icon),
+        );
+        icons::paint(painter, icon_rect, Icon::Down, color.color32());
+        let text = egui::pos2(icon_rect.right() + style::SPACE_2, rect.center().y - galley.size().y / 2.0);
+        painter.galley(text, galley, color.color32());
+    } else {
+        let top = rect.top() + style::SPACE_2;
+        let icon_rect =
+            egui::Rect::from_min_size(egui::pos2(rect.center().x - icon / 2.0, top), egui::Vec2::splat(icon));
+        icons::paint(painter, icon_rect, Icon::Right, color.color32());
+        // Read bottom to top, as `writing-mode: vertical-rl` turned 180°.
+        let height = galley.size().x;
+        let origin =
+            egui::pos2(rect.center().x - galley.size().y / 2.0, icon_rect.bottom() + style::SPACE_2 + height);
+        let shape = egui::epaint::TextShape::new(origin, galley, color.color32())
+            .with_angle(-std::f32::consts::FRAC_PI_2);
+        painter.add(shape);
+    }
+    components::focus_ring(ui, &response, -style::STROKE_FOCUS);
+    if response.clicked() {
+        *minimized = false;
+    }
 }
 
-/// The SFTP or SSH column below its header.
-fn column_body(
-    ui: &mut egui::Ui,
+/// The SFTP or SSH column: its bar and what is below it.
+struct SideColumn {
     position: usize,
-    terminal: &mut Option<TerminalColumn>,
-    sftp: &mut Option<SftpColumn>,
-    settings: &TerminalSettings,
-    release_key: egui::Key,
-    action: &mut Option<terminal::Action>,
-) {
-    match (position, terminal, sftp) {
-        (2, Some(terminal), _) => *action = terminal.show(ui, settings, release_key).or(action.take()),
-        (0, _, Some(sftp)) => sftp.show(ui),
-        _ => {
-            ui.add_space(style::SPACE_3);
-            ui.weak(t!("app-no-ssh-login"));
+    /// F6 moved here this frame.
+    focus: bool,
+}
+
+impl SideColumn {
+    #[allow(clippy::too_many_arguments)]
+    fn show(
+        self,
+        ui: &mut egui::Ui,
+        minimized: &mut bool,
+        terminal: &mut Option<TerminalColumn>,
+        sftp: &mut Option<SftpColumn>,
+        settings: &TerminalSettings,
+        release_key: egui::Key,
+        action: &mut Option<terminal::Action>,
+    ) {
+        let title = COLUMN_TITLES[self.position];
+        match (self.position, terminal, sftp) {
+            (2, Some(terminal), _) => {
+                // The tools go first so the tabs know the room left.
+                column_bar(ui, title, minimized, |ui, right| {
+                    if right { terminal.tools_ui(ui) } else { terminal.tabs_ui(ui) }
+                });
+                if self.focus {
+                    terminal.focus();
+                }
+                *action = terminal.show(ui, settings, release_key).or(action.take());
+            }
+            (0, _, Some(sftp)) => {
+                let bar = column_bar(ui, title, minimized, |ui, right| {
+                    if !right {
+                        sftp.toolbar(ui);
+                    }
+                });
+                if self.focus {
+                    bar.request_focus();
+                }
+                sftp.show(ui);
+            }
+            _ => {
+                let bar = column_bar(ui, title, minimized, |_, _| {});
+                if self.focus {
+                    bar.request_focus();
+                }
+                ui.add_space(style::SPACE_3);
+                ui.weak(t!("app-no-ssh-login"));
+            }
         }
     }
 }
@@ -1746,10 +1981,11 @@ async fn open_session(
     tx: &mpsc::Sender<Message>,
     ctx: &egui::Context,
 ) -> Result<OpenSession, String> {
-    let ssh = target.ssh.as_ref().map(|config| SshLink {
-        link: Arc::new(Link::new(config.clone(), prompt)),
-        label: format!("SSH {}@{}", config.user, config.host),
-    });
+    let ssh = target.ssh.as_ref().map(|config| SshLink { link: Arc::new(Link::new(config.clone(), prompt)) });
+    let address = match &target.ssh {
+        Some(config) => format!("{}@{}:{}", config.user, config.host, config.port),
+        None => format!("{}:{}", target.host, target.vnc_port),
+    };
     if let Some(ssh) = &ssh {
         // Outside the VNC timeout: it may wait for the user to accept the
         // host key.
@@ -1777,6 +2013,7 @@ async fn open_session(
         .map(|ssh| SftpColumn::new(Arc::clone(&ssh.link), tokio::runtime::Handle::current(), ctx));
     Ok(OpenSession {
         name: target.name,
+        address,
         services: target.services,
         vnc,
         ssh,

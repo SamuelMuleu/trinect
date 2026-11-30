@@ -539,7 +539,6 @@ impl SftpColumn {
 
     pub fn show(&mut self, ui: &mut egui::Ui) {
         let column = ui.max_rect();
-        self.toolbar(ui);
         if let Some(error) = self.error.clone() {
             ui.horizontal(|ui| {
                 if components::icon_button(ui, Icon::X, t!("sftp-dismiss-error")).clicked() {
@@ -569,7 +568,8 @@ impl SftpColumn {
         self.dialog_ui(ui.ctx());
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
+    /// The tools of the SFTP column bar.
+    pub fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let root = self.root.clone();
             if components::icon_button(ui, Icon::Up, t!("sftp-up-hint")).clicked()
