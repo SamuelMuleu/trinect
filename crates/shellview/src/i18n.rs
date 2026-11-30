@@ -252,7 +252,8 @@ mod tests {
             PT_BR.iter().flat_map(|(_, source)| messages(source).into_keys()).collect();
         let mut missing = Vec::new();
         for (path, source) in sources() {
-            if path.ends_with("i18n.rs") {
+            // Fluent keys and SVG path data.
+            if path.ends_with("i18n.rs") || path.ends_with("icons.rs") {
                 continue;
             }
             for key in keys_used(&source) {
@@ -307,7 +308,8 @@ mod tests {
         ];
         let mut found = Vec::new();
         for (path, source) in sources() {
-            if path.ends_with("i18n.rs") {
+            // Fluent keys and SVG path data.
+            if path.ends_with("i18n.rs") || path.ends_with("icons.rs") {
                 continue;
             }
             for (number, line) in without_tests(&source).lines().enumerate() {

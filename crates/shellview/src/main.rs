@@ -6,6 +6,7 @@ mod fonts;
 mod form;
 mod grab;
 mod grid;
+mod icons;
 mod i18n;
 mod keyboard;
 mod prefs;
