@@ -55,9 +55,13 @@ pub fn ghost(text: impl Into<WidgetText>) -> Button {
 /// Square ghost button with an icon alone, for the universal actions of
 /// 5.5; `hint` names the action for the pointer and the screen reader.
 pub fn icon_button(ui: &mut Ui, icon: Icon, hint: impl Into<String>) -> Response {
+    icon_toggle(ui, icon, false, hint)
+}
+
+/// An `icon_button` that shows whether what it switches is on.
+pub fn icon_toggle(ui: &mut Ui, icon: Icon, on: bool, hint: impl Into<String>) -> Response {
     let hint = hint.into();
-    let button =
-        Button { kind: Kind::Ghost, text: None, icon: Some(icon), on: false, small: true, height: None };
+    let button = Button { kind: Kind::Ghost, text: None, icon: Some(icon), on, small: true, height: None };
     let response = ui.add(button);
     response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), &hint));
     response.on_hover_text(hint)

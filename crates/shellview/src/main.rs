@@ -1526,7 +1526,18 @@ fn session_ui(
                 let key = crate::prefs::release_key_label(release_key);
                 let bar = column_bar(ui, COLUMN_TITLES[1], minimized[1], |ui, right| {
                     if right {
-                        if components::icon_button(ui, Icon::Keyboard, "Ctrl+Alt+Del").clicked() {
+                        let hint = if view.view_only {
+                            t!("session-view-only-on")
+                        } else {
+                            t!("session-view-only-off")
+                        };
+                        if components::icon_toggle(ui, Icon::Eye, view.view_only, hint).clicked() {
+                            view.view_only = !view.view_only;
+                        }
+                        let keys = ui.add_enabled_ui(!view.view_only, |ui| {
+                            components::icon_button(ui, Icon::Keyboard, "Ctrl+Alt+Del")
+                        });
+                        if keys.inner.clicked() {
                             send_ctrl_alt_del(vnc);
                         }
                         return;
@@ -1537,7 +1548,10 @@ fn session_ui(
                         } else {
                             t!("session-grab-partial-chip", key = key.clone())
                         };
-                        capture_chip(ui, &theme, &text);
+                        capture_chip(ui, &theme, Icon::Keyboard, &text);
+                    } else if view.view_only {
+                        capture_chip(ui, &theme, Icon::Eye, &t!("session-view-only-chip"))
+                            .on_hover_text(t!("session-view-only-chip-hint"));
                     }
                     let options = [(Icon::Ratio, t!("session-fit")), (Icon::Square, "1:1".to_owned())];
                     let chosen = usize::from(view.actual_size);
@@ -1844,9 +1858,9 @@ fn column_bar(
     .inner
 }
 
-/// "Full capture · Right Ctrl releases" in the VNC bar, so the picture
-/// keeps its height.
-fn capture_chip(ui: &mut egui::Ui, theme: &theme::AppTheme, text: &str) {
+/// "Full capture · Right Ctrl releases" or "View only" in the VNC bar, so
+/// the picture keeps its height.
+fn capture_chip(ui: &mut egui::Ui, theme: &theme::AppTheme, icon: Icon, text: &str) -> egui::Response {
     egui::Frame::NONE
         .fill(theme.selection.color32())
         .stroke(egui::Stroke::new(style::STROKE_THIN, theme.accent.color32()))
@@ -1855,12 +1869,13 @@ fn capture_chip(ui: &mut egui::Ui, theme: &theme::AppTheme, text: &str) {
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(14.0), egui::Sense::hover());
-                icons::paint(ui.painter(), rect, Icon::Keyboard, theme.accent.color32());
+                icons::paint(ui.painter(), rect, icon, theme.accent.color32());
                 ui.label(
                     egui::RichText::new(text).size(style::TEXT_CAPTION).color(theme.text_strong.color32()),
                 );
             });
-        });
+        })
+        .response
 }
 
 /// The 28 point strip of a minimized column: upright beside the others,

@@ -34,6 +34,8 @@ pub struct VncView {
     pub status: Option<String>,
     /// The client stopped reconnecting; the status gets a retry button.
     pub gave_up: bool,
+    /// "View only": no pointer, key or clipboard event reaches the server.
+    pub view_only: bool,
     last_pointer: Option<(u16, u16, u8)>,
     last_modifiers: Modifiers,
     /// Keysyms pressed and not yet released, released when focus leaves.
@@ -62,6 +64,7 @@ impl VncView {
             release_tap: ReleaseTap::default(),
             status: None,
             gave_up: false,
+            view_only: false,
             last_pointer: None,
             last_modifiers: Modifiers::NONE,
             held_keys: BTreeSet::new(),
@@ -188,6 +191,13 @@ impl VncView {
         area: Rect,
         session: &Session,
     ) -> bool {
+        if self.view_only {
+            if response.has_focus() {
+                response.surrender_focus();
+            }
+            self.release_keys(session);
+            return false;
+        }
         if response.clicked() || response.drag_started() {
             response.request_focus();
         }
@@ -393,6 +403,7 @@ mod tests {
     enum Sent {
         Key(u32, bool),
         CutText(String),
+        Pointer,
     }
 
     struct Frame {
@@ -419,6 +430,12 @@ mod tests {
     /// Focuses the view with a click, plays `frames` and returns the key and
     /// clipboard messages the client sent.
     fn play_from_focus(frames: Vec<Frame>) -> Vec<Sent> {
+        play_view(false, frames).into_iter().filter(|sent| *sent != Sent::Pointer).collect()
+    }
+
+    /// Clicks the view, plays `frames` and returns every input message the
+    /// client sent, pointer events included.
+    fn play_view(view_only: bool, frames: Vec<Frame>) -> Vec<Sent> {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let (client_io, mut server) = duplex(1 << 16);
         let server_task = runtime.spawn(async move {
@@ -441,6 +458,7 @@ mod tests {
 
         let ctx = egui::Context::default();
         let mut view = VncView::new(Key::ControlRight);
+        view.view_only = view_only;
         let mut grab = KeyboardGrab::unavailable();
         let center = Pos2::new(400.0, 300.0);
         let click = vec![
@@ -493,7 +511,10 @@ mod tests {
                     sent.push(Sent::Key(keysym, bytes[at + 1] == 1));
                     8
                 }
-                5 => 6,
+                5 => {
+                    sent.push(Sent::Pointer);
+                    6
+                }
                 6 => {
                     let length = u32::from_be_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
                     let text = bytes[at + 8..at + 8 + length].iter().map(|&b| char::from(b)).collect();
@@ -507,6 +528,29 @@ mod tests {
     }
 
     const CTRL: Modifiers = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
+
+    #[test]
+    fn view_only_sends_no_input() {
+        let sent = play_view(
+            true,
+            vec![
+                frame(Modifiers::NONE, vec![Event::PointerMoved(Pos2::new(420.0, 310.0))]),
+                frame(CTRL, vec![Event::Copy, key(Key::C, false, CTRL)]),
+                frame(Modifiers::NONE, vec![key(Key::Enter, true, Modifiers::NONE), Event::Text("a".into())]),
+                frame(Modifiers::NONE, vec![Event::Paste("texto".into())]),
+            ],
+        );
+        assert_eq!(sent, vec![]);
+    }
+
+    #[test]
+    fn pointer_reaches_the_server_without_view_only() {
+        let sent = play_view(
+            false,
+            vec![frame(Modifiers::NONE, vec![Event::PointerMoved(Pos2::new(420.0, 310.0))])],
+        );
+        assert!(sent.contains(&Sent::Pointer));
+    }
 
     #[test]
     fn ctrl_c_sends_one_press_and_one_release() {
