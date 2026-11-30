@@ -637,25 +637,7 @@ impl ShellView {
                     self.open_connection(ctx, &id);
                 }
             }
-            CatalogAction::QuickConnect(target) => {
-                let vnc = target.is_vnc_port();
-                let port = target.port.map(|port| port.to_string());
-                let mut form = ConnectForm {
-                    address: match (&port, vnc) {
-                        (Some(port), true) => format!("{}::{port}", target.host),
-                        _ => target.host.clone(),
-                    },
-                    ..ConnectForm::default()
-                };
-                if !vnc && (!target.user.is_empty() || target.port.is_some()) {
-                    form.ssh_enabled = true;
-                    form.ssh_user = target.user.clone();
-                    if let Some(port) = port {
-                        form.ssh_port = port;
-                    }
-                }
-                self.quick = Some(form);
-            }
+            CatalogAction::QuickConnect(target) => self.quick = Some(ConnectForm::quick(&target)),
             CatalogAction::New => {
                 let connection =
                     Connection { folder: self.catalog_view.current_folder(), ..Connection::new() };
