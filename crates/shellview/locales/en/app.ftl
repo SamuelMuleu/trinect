@@ -163,3 +163,16 @@ session-view-only-on = View only: on. Mouse and keyboard do not reach the server
 session-view-only-off = View only: off. Turn it on to look without touching.
 session-fit = Fit
 session-scale = Scale
+
+login-title = Log in to { $name }
+login-missing-user = {"The user is missing to log in to "}
+login-missing-password = {"The password is missing to log in to "}
+login-missing-both = {"The user and the password are missing to log in to "}
+login-user = User
+login-password = Password
+login-keep = Keep the password in the vault
+login-user-saved = The user is saved in the connection.
+login-refused = { $host } refused the user or the password{ $tries ->
+    [1] {""}
+   *[other] {" "}(attempt { $tries })
+}. Nothing was kept. Check and try again.

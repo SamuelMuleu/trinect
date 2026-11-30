@@ -163,3 +163,16 @@ session-view-only-on = Só ver: ligado. Mouse e teclado não chegam ao servidor.
 session-view-only-off = Só ver: desligado. Ligue para olhar sem mexer.
 session-fit = Ajustar
 session-scale = Escala
+
+login-title = Entrar em { $name }
+login-missing-user = {"Falta o usuário para entrar em "}
+login-missing-password = {"Falta a senha para entrar em "}
+login-missing-both = {"Falta o usuário e a senha para entrar em "}
+login-user = Usuário
+login-password = Senha
+login-keep = Guardar a senha no cofre
+login-user-saved = O usuário fica salvo na conexão.
+login-refused = { $host } recusou o usuário ou a senha{ $tries ->
+    [1] {""}
+   *[other] {" "}({ $tries }ª tentativa)
+}. Nada foi guardado. Confira e tente de novo.

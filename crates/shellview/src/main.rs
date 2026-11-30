@@ -4,6 +4,7 @@ mod catalog_list;
 mod catalog_view;
 mod components;
 mod connection_form;
+mod credentials;
 mod failure;
 mod fonts;
 mod form;
@@ -26,7 +27,7 @@ mod theme;
 mod vault;
 mod vnc_view;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
@@ -167,6 +168,9 @@ enum Message {
     HostKey(UnknownHostKey, oneshot::Sender<bool>),
     /// The SSH server of the tab offered another key; the tab fails too.
     HostKeyChanged(TabId, Box<host_key::ChangedKey>),
+    /// The SSH server refused the login of the tab; `true` when a password
+    /// was tried. The tab fails too.
+    LoginRefused(TabId, bool),
     Session(TabId, Event),
     /// A vault operation in the background ended.
     Vault(Result<(), String>),
@@ -265,6 +269,11 @@ struct ShellView {
     host_key_questions: VecDeque<(UnknownHostKey, oneshot::Sender<bool>)>,
     /// The blocked connection of a changed host key.
     key_changed: Option<KeyChanged>,
+    login_prompt: Option<credentials::LoginPrompt>,
+    logins: HashMap<TabId, credentials::Attempt>,
+    /// Passwords typed in the login prompt, by connection: they last until
+    /// ShellView closes, and reach the vault only after a login works.
+    session_passwords: HashMap<String, String>,
     notices: Notices<NoticeAction>,
     tx: mpsc::Sender<Message>,
     rx: mpsc::Receiver<Message>,
@@ -333,6 +342,9 @@ impl ShellView {
             file_dialog: None,
             host_key_questions: VecDeque::new(),
             key_changed: None,
+            login_prompt: None,
+            logins: HashMap::new(),
+            session_passwords: HashMap::new(),
             notices,
             tx,
             rx,
@@ -459,6 +471,10 @@ impl ShellView {
 
     fn open_connection(&mut self, ctx: &egui::Context, id: &str) {
         let Some(connection) = self.catalog.get(id).cloned() else { return };
+        if credentials::missing_user(&connection) {
+            self.login_prompt = Some(credentials::LoginPrompt::user(&connection, None));
+            return;
+        }
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|time| time.as_secs())
@@ -494,6 +510,10 @@ impl ShellView {
         let Some(tab) = self.sessions.get_mut(id) else { return };
         let target = match &tab.connection.clone() {
             Some(connection) => match self.catalog.get(connection) {
+                Some(connection) if credentials::missing_user(connection) => {
+                    self.login_prompt = Some(credentials::LoginPrompt::user(connection, Some(id)));
+                    return;
+                }
                 Some(connection) => PendingTarget::FromVault(Box::new(connection.clone())),
                 None => return,
             },
@@ -541,6 +561,10 @@ impl ShellView {
         let release_key = self.prefs.release_key();
         let prefs = self.prefs.clone();
         let runtime = self.runtime.handle().clone();
+        let typed_password = match &target {
+            PendingTarget::FromVault(connection) => self.session_passwords.get(&connection.id).cloned(),
+            PendingTarget::Ready(_) => None,
+        };
         move |tab| {
             runtime.spawn(async move {
                 let loaded = match target {
@@ -548,7 +572,10 @@ impl ShellView {
                     // The vault error is kept for the failure message: a missing
                     // password then explains a refused login.
                     PendingTarget::FromVault(connection) => tokio::task::spawn_blocking(move || {
-                        let (secrets, vault_error) = Secrets::load(&connection.id);
+                        let (mut secrets, vault_error) = Secrets::load(&connection.id);
+                        if typed_password.is_some() {
+                            secrets.ssh_password = typed_password;
+                        }
                         Target::from_connection(&connection, &prefs, secrets)
                             .map(|target| (target, vault_error))
                     })
@@ -596,12 +623,22 @@ impl ShellView {
                     // A tab closed while connecting drops the session here.
                     let Some(tab) = self.sessions.get_mut(id) else { continue };
                     tab.state = TabState::Open(session);
+                    let connection = tab.connection.clone();
+                    if let Some(attempt) = self.logins.remove(&id)
+                        && attempt.keep
+                        && let Some(connection) = connection
+                        && let Some(password) = self.session_passwords.remove(&connection)
+                    {
+                        let change = Change::Set(password);
+                        self.vault_task(ctx, move || vault::apply(&connection, Secret::SshPassword, &change));
+                    }
                     if self.quick_tab == Some(id) {
                         self.quick = None;
                         self.quick_tab = None;
                     }
                 }
                 Message::HostKey(question, reply) => self.host_key_questions.push_back((question, reply)),
+                Message::LoginRefused(tab, password_tried) => self.login_refused(tab, password_tried),
                 Message::HostKeyChanged(tab, key) => {
                     let name = self.sessions.get_mut(tab).map(|tab| tab.name.clone()).unwrap_or_default();
                     self.key_changed = Some(KeyChanged { tab, name, key: *key, forget: None });
@@ -1108,6 +1145,52 @@ impl ShellView {
         }
     }
 
+    /// A refused login of a catalog connection without a key file asks the
+    /// password; a tried password was wrong, so it is dropped.
+    fn login_refused(&mut self, tab: TabId, password_tried: bool) {
+        let Some(id) = self.sessions.get_mut(tab).and_then(|tab| tab.connection.clone()) else { return };
+        let Some(connection) = self.catalog.get(&id) else { return };
+        if !credentials::asks_password(connection) {
+            return;
+        }
+        let attempt = self.logins.entry(tab).or_default();
+        if password_tried {
+            attempt.refuse();
+            self.session_passwords.remove(&id);
+        }
+        self.login_prompt =
+            Some(credentials::LoginPrompt::password(connection, tab, *attempt, password_tried));
+    }
+
+    fn login_ui(&mut self, ctx: &egui::Context) {
+        let Some(prompt) = &mut self.login_prompt else { return };
+        match prompt.show(ctx) {
+            credentials::PromptResult::Open => {}
+            credentials::PromptResult::Cancel => self.login_prompt = None,
+            credentials::PromptResult::Submit { user, password, keep } => {
+                let Some(prompt) = self.login_prompt.take() else { return };
+                if let Some(user) = user
+                    && let Some(connection) = self.catalog.get(&prompt.connection).cloned()
+                {
+                    let mut ssh = connection.ssh.clone();
+                    ssh.user = user;
+                    self.catalog.upsert(Connection { ssh, ..connection });
+                    self.save_catalog();
+                }
+                if let Some(password) = password {
+                    self.session_passwords.insert(prompt.connection.clone(), password);
+                }
+                match prompt.tab {
+                    Some(tab) => {
+                        self.logins.entry(tab).or_default().keep = keep;
+                        self.retry_tab(ctx, tab);
+                    }
+                    None => self.open_connection(ctx, &prompt.connection),
+                }
+            }
+        }
+    }
+
     fn key_changed_ui(&mut self, ctx: &egui::Context) {
         let Some(dialog) = &mut self.key_changed else { return };
         if dialog.forget.is_some() {
@@ -1245,7 +1328,8 @@ impl ShellView {
             || self.confirm_delete.is_some()
             || self.file_dialog.is_some()
             || !self.host_key_questions.is_empty()
-            || self.key_changed.is_some();
+            || self.key_changed.is_some()
+            || self.login_prompt.is_some();
         let sessions = &self.sessions;
         let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, numbers, None);
         let state = |id: &str| {
@@ -1477,6 +1561,7 @@ impl eframe::App for ShellView {
         self.follow_shown_tab(&ctx);
         self.host_key_ui(&ctx);
         self.key_changed_ui(&ctx);
+        self.login_ui(&ctx);
 
         self.status_bar(ui);
         let mut click = None;
@@ -2413,6 +2498,9 @@ async fn open_session(
                     known_hosts: config.known_hosts.clone(),
                 };
                 let _ = tx.send(Message::HostKeyChanged(tab, Box::new(key)));
+            }
+            if let (shellview_ssh::Error::AuthFailed { .. }, Some(config)) = (&error, &target.ssh) {
+                let _ = tx.send(Message::LoginRefused(tab, config.password.is_some()));
             }
             format!("SSH {}: {error}", target.host)
         })?;
