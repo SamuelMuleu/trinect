@@ -77,6 +77,19 @@ pub struct TabView {
     wheel: f32,
     host_menu: Option<(Target, Pos2)>,
     release_tap: ReleaseTap,
+    screen: ScreenId,
+}
+
+/// Tells the screens of terminal tabs apart, so focus and scroll stay with
+/// the tab and session they belong to.
+#[derive(Debug, Clone, Copy)]
+struct ScreenId(u64);
+
+impl Default for ScreenId {
+    fn default() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
 }
 
 impl TabView {
@@ -104,7 +117,7 @@ impl TabView {
         let (cols, rows) = (term.columns(), term.screen_lines());
         let size = Vec2::new(cols as f32 * font.cell.x, rows as f32 * font.cell.y);
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-        let id = egui::Id::unique("terminal-screen");
+        let id = egui::Id::unique(("terminal-screen", self.screen.0));
         let response = ui.interact(rect, id, Sense::click_and_drag());
         if std::mem::take(&mut self.focus_pending) || response.clicked() || response.drag_started() {
             response.request_focus();
@@ -383,7 +396,7 @@ impl TabView {
         let Some((target, pos)) = &self.host_menu else { return };
         let label = target.host_label().unwrap_or_default();
         let mut close = false;
-        let area = egui::Area::new(egui::Id::unique("terminal-host-menu"))
+        let area = egui::Area::new(egui::Id::unique(("terminal-host-menu", self.screen.0)))
             .order(egui::Order::Foreground)
             .fixed_pos(*pos)
             .show(ui.ctx(), |ui| {
