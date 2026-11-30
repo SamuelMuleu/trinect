@@ -372,3 +372,28 @@ Decisões tomadas na unificação, para o dono conferir:
 - Na Grade o salto aparece como ícone com dica e nome acessível; o texto "via" fica na Lista e no cabeçalho da sessão.
 - No catálogo `Ctrl+B` recolhe a lateral num trilho de ícones; na sessão mostra ou esconde a lateral inteira.
 - `atual-*` ficaram como registro do mockup auditado; `novo-*` foram refeitas a partir do mockup unificado.
+
+### 9.1 Correções da avaliação de uso (29/11/2026)
+
+Os 29 pontos da avaliação de uso foram reproduzidos no mockup anterior e conferidos depois, em Chrome headless dirigido por CDP a 1440×900 e 1024×700, com clique, arrasto e teclado reais.
+
+| Medida | Resultado |
+| --- | --- |
+| Falhas de contraste em 31 telas e estados por tema, 1440×900 (três temas) | 0 |
+| Idem, 1024×700 | 0 |
+| Largura mínima sem corte | 1024 px (era 1100) |
+| Console | sem erro |
+
+As 31 telas incluem Grade com peças sem tela, Lista ordenada, legenda de serviços, lote e o menu dele, sessão com números de aba, faixas de captura e de só ver, SFTP com quatro colunas e seleção múltipla, sessão desconectada e que não conectou, editor com teste, pedido de credencial com senha recusada, chave de host que mudou, executar em várias, mural com máquina fora do ar, arrasto proibido e avisos.
+
+Decisões tomadas nesta rodada, para o dono conferir:
+
+- Esc no catálogo limpa primeiro a seleção múltipla e depois a busca.
+- Na sessão que não conectou ou parou de tentar, o cabeçalho mostra "Fechar a aba"; tentar de novo fica na tela de falha e na faixa de queda, que já têm o botão.
+- Marcas de estado: ponto cheio (conectada), ponto que pulsa (conectando ou reconectando), anel vazado (desconectada), triângulo de alerta (não conectou).
+- O número de `Ctrl+1` a `Ctrl+9` aparece só com Ctrl pressionado, depois de 300 ms.
+- Na coluna SSH, "Comandos" e "Em várias…" nunca vão para o "…"; sem largura ficam só com o ícone. Log e Buscar vão para o "…".
+- Baixar usa a pasta padrão; "Baixar para…" no menu do arquivo e a configuração "Perguntar sempre" perguntam.
+- Senha vazia não entra em conexão SSH por senha, nem na rápida; a senha do VNC na rápida pode ficar vazia.
+- Chave de host que mudou: só sai do bloqueio removendo a chave antiga, com o host digitado, e conferindo a nova.
+- No mockup, a senha "errada" simula a recusa do servidor; a dica aparece nas janelas de senha.
