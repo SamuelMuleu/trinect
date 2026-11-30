@@ -1,0 +1,5 @@
+[remmina]
+name=Loja 117 - PDV 304
+protocol=VNC
+server=192.0.2.34:5900
+group=Loja 117

@@ -1,0 +1,23 @@
+# Example ~/.ssh/config; addresses from the documentation ranges.
+Host *
+    ServerAliveInterval 30
+
+Host bastiao-loja117
+    HostName 192.0.2.5
+    User suporte
+    Port 2222
+    IdentityFile ~/.ssh/id_ed25519
+
+Host backup-01
+  HostName=198.51.100.50
+  User backup
+  Port 22
+
+Host gw gw-escritorio
+	Hostname 198.51.100.1
+	User admin
+	Port 2200
+	Port 2201
+
+Match host x
+    User nobody

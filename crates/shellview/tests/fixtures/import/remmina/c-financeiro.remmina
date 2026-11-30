@@ -1,0 +1,5 @@
+[remmina]
+name=Financeiro
+protocol=RDP
+server=198.51.100.70
+group=Escritório

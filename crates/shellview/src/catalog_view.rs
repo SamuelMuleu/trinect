@@ -40,6 +40,8 @@ pub enum CatalogAction {
     GroupColor(String, Option<[u8; 3]>),
     Undo,
     Import,
+    ImportFrom(crate::import::Source),
+    Bulk,
     Export,
     Settings,
 }
@@ -453,6 +455,16 @@ impl CatalogView {
             }
             let more = components::icon_button(ui, Icon::More, t!("catalog-more"));
             egui::Popup::menu(&more).show(|ui| {
+                if ui.button(t!("catalog-bulk")).clicked() {
+                    *action = Some(CatalogAction::Bulk);
+                }
+                ui.separator();
+                if ui.button(t!("catalog-import-other")).clicked() {
+                    *action = Some(CatalogAction::ImportFrom(crate::import::Source::Remmina));
+                }
+                if ui.button(t!("catalog-import-ssh")).clicked() {
+                    *action = Some(CatalogAction::ImportFrom(crate::import::Source::SshConfig));
+                }
                 if ui.button(t!("catalog-import")).clicked() {
                     *action = Some(CatalogAction::Import);
                 }
@@ -914,10 +926,8 @@ impl CatalogView {
                     if ui.add(components::primary(t!("catalog-new-connection")).icon(Icon::Plus)).clicked() {
                         *action = Some(CatalogAction::New);
                     }
-                    if catalog.connections.is_empty()
-                        && ui.add(components::button(t!("catalog-import")).icon(Icon::Import)).clicked()
-                    {
-                        *action = Some(CatalogAction::Import);
+                    if ui.add(components::button(t!("catalog-import-ssh")).icon(Icon::Import)).clicked() {
+                        *action = Some(CatalogAction::ImportFrom(crate::import::Source::SshConfig));
                     }
                 });
             }

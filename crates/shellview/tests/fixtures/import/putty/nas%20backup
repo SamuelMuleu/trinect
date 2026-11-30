@@ -1,0 +1,3 @@
+HostName=admin@198.51.100.41
+Protocol=ssh
+PortNumber=2222

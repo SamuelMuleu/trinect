@@ -1,0 +1,5 @@
+Descrição;IP;Porta SSH;Login;Loja;Etiquetas;Acesso
+PDV 601;192.0.2.221;22;pdv;Loja 301;pdv, self;SSH+VNC
+"Consulta; preço";192.0.2.229;;;Loja 301;quiosque;VNC
+Servidor;192.0.2.220;2222;suporte;Loja 301;servidor;SSH
+;;;;;;

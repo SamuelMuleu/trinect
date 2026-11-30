@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mrng:Connections xmlns:mrng="http://mremoteng.org" Name="Connections" Export="false" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="1000" FullFileEncryption="false" Protected="x" ConfVersion="2.6">
+    <Node Name="Lojas" Type="Container" Expanded="true" Descr="" Icon="mRemoteNG" Panel="General" Id="1">
+        <Node Name="Loja 204" Type="Container" Expanded="true" Id="2">
+            <Node Name="PDV 403" Type="Connection" Descr="" Icon="SSH" Panel="General" Id="3" Username="pdv" Domain="" Password="AAAA" Hostname="192.0.2.143" Protocol="SSH2" Port="22" />
+            <Node Name="PDV 403" Type="Connection" Id="4" Username="" Password="" Hostname="192.0.2.143" Protocol="VNC" Port="5900" />
+        </Node>
+    </Node>
+    <Node Name="Servidores" Type="Container" Id="5"><Node Name="Backup &amp; cópia" Type="Connection" Id="6" Username="backup" Hostname="198.51.100.50" Protocol="SSH2" Port="22"/></Node>
+    <Node Name="Switch" Type="Connection" Id="7" Username="" Hostname="198.51.100.3" Protocol="Telnet" Port="23" />
+</mrng:Connections>

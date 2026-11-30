@@ -12,6 +12,8 @@ mod grab;
 mod host_key;
 mod i18n;
 mod icons;
+mod import;
+mod import_view;
 mod keyboard;
 mod notices;
 mod prefs;
@@ -271,6 +273,8 @@ struct ShellView {
     confirm_delete: Option<Vec<String>>,
     undo: UndoStack,
     file_dialog: Option<FileDialog>,
+    import: Option<import_view::ImportWizard>,
+    bulk: Option<import_view::BulkForm>,
     /// Host keys waiting for the user, one dialog at a time; each SSH
     /// handshake waits on its reply.
     host_key_questions: VecDeque<(UnknownHostKey, oneshot::Sender<bool>)>,
@@ -351,6 +355,8 @@ impl ShellView {
             confirm_delete: None,
             undo: UndoStack::default(),
             file_dialog: None,
+            import: None,
+            bulk: None,
             host_key_questions: VecDeque::new(),
             key_changed: None,
             login_prompt: None,
@@ -892,6 +898,14 @@ impl ShellView {
                 }
             }
             CatalogAction::Import => self.file_dialog = Some(FileDialog::Import(default_export_path())),
+            CatalogAction::ImportFrom(source) => self.import = Some(import_view::ImportWizard::new(source)),
+            CatalogAction::Bulk => {
+                let folder = match &self.catalog_view.filter {
+                    catalog_list::Filter::Group(folder) => folder.clone(),
+                    _ => String::new(),
+                };
+                self.bulk = Some(import_view::BulkForm::new(folder));
+            }
             CatalogAction::Export => self.file_dialog = Some(FileDialog::Export(default_export_path())),
             CatalogAction::Settings => self.settings = Some(SettingsView::new(&self.prefs)),
         }
@@ -1041,6 +1055,8 @@ impl ShellView {
             }
         }
         self.file_dialog_ui(ctx);
+        self.import_ui(ctx);
+        self.bulk_ui(ctx);
         self.quick_ui(ctx);
     }
 
@@ -1117,6 +1133,70 @@ impl ShellView {
             },
         };
         self.notices.push(kind, text, None, Instant::now());
+    }
+
+    fn import_ui(&mut self, ctx: &egui::Context) {
+        let Some(wizard) = &mut self.import else { return };
+        match wizard.ui(ctx, &self.catalog) {
+            None => {}
+            Some(import_view::WizardAction::Close) => self.import = None,
+            Some(import_view::WizardAction::Apply) => {
+                let mut wizard = self.import.take().expect("wizard is open");
+                self.remember(ctx, Vec::new());
+                let source = wizard.source_name();
+                let copy_name = |name: &str| t!("import-copy-name", name = name);
+                let notes = t!("import-notes", source = source.clone());
+                let labels = import::Labels { copy_name: &copy_name, notes: &notes };
+                let outcome = import::apply(
+                    &mut self.catalog,
+                    &wizard.rows,
+                    &wizard.choices,
+                    &wizard.destination,
+                    &labels,
+                );
+                self.save_catalog();
+                self.notify_undo(t!(
+                    "import-applied",
+                    count = outcome.added + outcome.updated,
+                    source = source
+                ));
+                wizard.applied(outcome);
+                self.import = Some(wizard);
+            }
+            Some(import_view::WizardAction::Undo) => {
+                self.import = None;
+                self.undo_catalog(ctx);
+            }
+            Some(import_view::WizardAction::Show(folder)) => {
+                self.import = None;
+                self.catalog_view.filter = if folder.is_empty() {
+                    catalog_list::Filter::All
+                } else {
+                    catalog_list::Filter::Group(folder)
+                };
+            }
+        }
+    }
+
+    fn bulk_ui(&mut self, ctx: &egui::Context) {
+        let Some(form) = &mut self.bulk else { return };
+        match form.ui(ctx, &self.catalog) {
+            None => {}
+            Some(import_view::BulkAction::Close) => self.bulk = None,
+            Some(import_view::BulkAction::Create(created, folder)) => {
+                self.bulk = None;
+                self.remember(ctx, Vec::new());
+                let count = created.len();
+                self.catalog.connections.extend(created);
+                self.catalog.normalize();
+                self.save_catalog();
+                if !folder.is_empty() {
+                    self.catalog_view.filter = catalog_list::Filter::Group(folder.clone());
+                }
+                let group = if folder.is_empty() { t!("import-top") } else { folder };
+                self.notify_undo(t!("bulk-created", count = count, group = group));
+            }
+        }
     }
 
     fn quick_ui(&mut self, ctx: &egui::Context) {

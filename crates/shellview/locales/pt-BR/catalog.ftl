@@ -194,3 +194,131 @@ editor-test-silent = conectou, mas não respondeu
 editor-test-no-host = host não encontrado
 editor-test-not-service = respondeu, mas não é { $service }
 editor-key-file-hint = ~/.ssh/id_ed25519
+
+## Importar de outro programa e Várias conexões
+catalog-import-other = Importar de outro programa…
+catalog-import-ssh = Importar do ~/.ssh/config…
+catalog-bulk = Várias conexões…
+import-title = Importar de outro programa
+import-step-source = Origem
+import-step-columns = Colunas
+import-step-preview = Prévia
+import-step-summary = Resumo
+import-source-ssh-config = ~/.ssh/config
+import-source-ssh-config-what = hosts do OpenSSH
+import-source-remmina = Remmina
+import-source-remmina-what = arquivos .remmina
+import-source-mremoteng = mRemoteNG
+import-source-mremoteng-what = confCons.xml
+import-source-putty = PuTTY
+import-source-putty-what = sessões salvas ou exportação .reg do registro
+import-source-mobaxterm = MobaXterm
+import-source-mobaxterm-what = MobaXterm.ini ou .mxtsessions
+import-source-csv = Planilha CSV
+import-source-csv-what = uma linha por máquina
+import-path = Arquivo ou pasta
+import-path-hint = Caminho padrão do { $source }. Nada é gravado antes da prévia.
+import-template = Salvar modelo CSV
+import-template-saved = Modelo salvo em { $path }.
+import-next-columns = Próximo: colunas
+import-next-preview = Próximo: prévia
+import-back = Voltar
+import-columns-note = Diga o que cada coluna da planilha é. Separador: { $separator }; { $count ->
+    [1] 1 linha
+   *[other] { $count } linhas
+} além do cabeçalho.
+import-columns-need-host = Escolha qual coluna é o host.
+import-field-ignore = (ignorar)
+import-field-name = Nome
+import-field-host = Host
+import-field-port = Porta
+import-field-user = Usuário
+import-field-group = Grupo
+import-field-tags = Tags
+import-field-services = Serviços
+import-read-note = { $total ->
+    [1] 1 entrada lida
+   *[other] { $total } entradas lidas
+} de { $path }: { $new ->
+    [1] 1 nova
+   *[other] { $new } novas
+}, { $duplicates } já no catálogo, { $ignored ->
+    [1] 1 ignorada
+   *[other] { $ignored } ignoradas
+}.
+import-destination = Grupos em
+import-top = Topo do catálogo
+import-duplicates = Duplicatas
+import-dup-skip = Pular
+import-dup-update = Atualizar
+import-dup-copy = Importar como cópia
+import-dup-all-skip = Pular todas
+import-dup-all-update = Atualizar todas
+import-dup-all-copy = Importar todas como cópia
+import-merged = juntou SSH e VNC
+import-new = nova
+import-new-group = (novo)
+import-exists = já existe
+import-exists-hint = Já existe: { $name } (mesmo host e porta)
+import-ignored = Ignoradas ({ $count })
+import-why-unsupported = { $protocol } não é suportado: o ShellView abre VNC, SSH e SFTP.
+import-why-wildcard = Curinga: vale para vários hosts, não é uma máquina.
+import-why-defaults = Configuração padrão do PuTTY, não é uma máquina.
+import-why-no-host = Sem endereço.
+import-passwords = Senhas não são importadas: são pedidas ao conectar e guardadas no cofre.
+import-run = Importar { $count }
+import-done-added = { $count ->
+    [1] 1 conexão importada
+   *[other] { $count } conexões importadas
+} em { $groups }
+import-done-updated = { $count ->
+    [1] 1 atualizada
+   *[other] { $count } atualizadas
+}
+import-done-skipped = { $count ->
+    [1] 1 pulada
+   *[other] { $count } puladas
+} (duplicata ou desmarcada)
+import-done-ignored = { $count ->
+    [1] 1 ignorada
+   *[other] { $count } ignoradas
+} (RDP, Telnet e outras sem suporte)
+import-undo = Desfazer a importação
+import-show = Ver as importadas
+import-copy-name = { $name } (importada)
+import-notes = Importada do { $source }.
+import-read-failed = Não foi possível ler: { $error }
+import-nothing = Nenhuma entrada encontrada em { $path }.
+import-undone = Importação desfeita.
+import-applied = { $count ->
+    [1] 1 conexão importada
+   *[other] { $count } conexões importadas
+} do { $source }.
+bulk-title = Várias conexões
+bulk-range = Faixa de IPs
+bulk-to = até
+bulk-name = Nome
+bulk-start = {"{n}"} começa em
+bulk-group = Grupo
+bulk-services = Serviços
+bulk-user = Usuário
+bulk-user-hint = senha pedida ao conectar
+bulk-tags = Tags
+bulk-tags-hint = separadas por vírgula
+bulk-error-network = Use dois IPs da mesma rede /24, como 192.0.2.201 e 192.0.2.220.
+bulk-error-order = O último IP precisa vir depois do primeiro.
+bulk-error-too-many = No máximo 254 conexões por vez.
+bulk-error-service = Marque ao menos um serviço.
+bulk-summary = { $total ->
+    [1] 1 endereço
+   *[other] { $total } endereços
+}: { $new ->
+    [1] 1 conexão nova
+   *[other] { $new } conexões novas
+}, { $duplicates } já no catálogo.
+bulk-exists = já existe: { $name }
+bulk-create = Criar { $count }
+bulk-created = { $count ->
+    [1] 1 conexão criada
+   *[other] { $count } conexões criadas
+} em { $group }.

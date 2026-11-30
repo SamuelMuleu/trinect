@@ -193,3 +193,113 @@ editor-test-silent = connected, but no greeting
 editor-test-no-host = host not found
 editor-test-not-service = answered, but it is not { $service }
 editor-key-file-hint = ~/.ssh/id_ed25519
+
+## Import from another program and Several connections
+catalog-import-other = Import from another program…
+catalog-import-ssh = Import from ~/.ssh/config…
+catalog-bulk = Several connections…
+import-title = Import from another program
+import-step-source = Source
+import-step-columns = Columns
+import-step-preview = Preview
+import-step-summary = Summary
+import-source-ssh-config = ~/.ssh/config
+import-source-ssh-config-what = OpenSSH hosts
+import-source-remmina = Remmina
+import-source-remmina-what = .remmina files
+import-source-mremoteng = mRemoteNG
+import-source-mremoteng-what = confCons.xml
+import-source-putty = PuTTY
+import-source-putty-what = saved sessions or a .reg export of the registry
+import-source-mobaxterm = MobaXterm
+import-source-mobaxterm-what = MobaXterm.ini or .mxtsessions
+import-source-csv = CSV spreadsheet
+import-source-csv-what = one row per machine
+import-path = File or folder
+import-path-hint = Default path of { $source }. Nothing is written before the preview.
+import-template = Save CSV template
+import-template-saved = Template saved to { $path }.
+import-next-columns = Next: columns
+import-next-preview = Next: preview
+import-back = Back
+import-columns-note = Tell what each column of the spreadsheet is. Separator: { $separator }; { $count ->
+    [one] 1 row
+   *[other] { $count } rows
+} after the header.
+import-columns-need-host = Pick the column that holds the host.
+import-field-ignore = (ignore)
+import-field-name = Name
+import-field-host = Host
+import-field-port = Port
+import-field-user = User
+import-field-group = Group
+import-field-tags = Tags
+import-field-services = Services
+import-read-note = { $total ->
+    [one] 1 entry read
+   *[other] { $total } entries read
+} from { $path }: { $new } new, { $duplicates } already in the catalog, { $ignored } ignored.
+import-destination = Groups in
+import-top = Top of the catalog
+import-duplicates = Duplicates
+import-dup-skip = Skip
+import-dup-update = Update
+import-dup-copy = Import as a copy
+import-dup-all-skip = Skip all
+import-dup-all-update = Update all
+import-dup-all-copy = Import all as copies
+import-merged = joined SSH and VNC
+import-new = new
+import-new-group = (new)
+import-exists = already there
+import-exists-hint = Already there: { $name } (same host and port)
+import-ignored = Ignored ({ $count })
+import-why-unsupported = { $protocol } is not supported: ShellView opens VNC, SSH and SFTP.
+import-why-wildcard = Wildcard: applies to several hosts, not a machine.
+import-why-defaults = PuTTY default settings, not a machine.
+import-why-no-host = No address.
+import-passwords = Passwords are not imported: they are asked when connecting and kept in the vault.
+import-run = Import { $count }
+import-done-added = { $count ->
+    [one] 1 connection imported
+   *[other] { $count } connections imported
+} in { $groups }
+import-done-updated = { $count } updated
+import-done-skipped = { $count } skipped (duplicate or unchecked)
+import-done-ignored = { $count } ignored (RDP, Telnet and others without support)
+import-undo = Undo the import
+import-show = Show the imported
+import-copy-name = { $name } (imported)
+import-notes = Imported from { $source }.
+import-read-failed = Could not read: { $error }
+import-nothing = No entry found in { $path }.
+import-undone = Import undone.
+import-applied = { $count ->
+    [one] 1 connection imported
+   *[other] { $count } connections imported
+} from { $source }.
+bulk-title = Several connections
+bulk-range = IP range
+bulk-to = to
+bulk-name = Name
+bulk-start = {"{n}"} starts at
+bulk-group = Group
+bulk-services = Services
+bulk-user = User
+bulk-user-hint = password asked when connecting
+bulk-tags = Tags
+bulk-tags-hint = comma separated
+bulk-error-network = Use two IPs of the same /24 network, as 192.0.2.201 and 192.0.2.220.
+bulk-error-order = The last IP must come after the first.
+bulk-error-too-many = At most 254 connections at once.
+bulk-error-service = Check at least one service.
+bulk-summary = { $total ->
+    [one] 1 address
+   *[other] { $total } addresses
+}: { $new } new, { $duplicates } already in the catalog.
+bulk-exists = already there: { $name }
+bulk-create = Create { $count }
+bulk-created = { $count ->
+    [one] 1 connection created
+   *[other] { $count } connections created
+} in { $group }.
