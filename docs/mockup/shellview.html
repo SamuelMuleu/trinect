@@ -53,6 +53,34 @@
   --warn-bg: #48494a; --danger-bg: #49444f;
   --term-bg: #242933; --term-fg: #d8dee9; --scrim: rgba(0, 0, 0, .5);
 }
+/* Alto contraste: preto e branco, contorno em todo controle, foco de 3 px. Meta AAA: texto a 7:1, ícone e contorno a 4,5:1. */
+[data-theme="hc"] {
+  color-scheme: dark;
+  --bg: #000000; --panel: #000000; --surface: #0a0a0a; --raised: #1c1c1c; --hover: #2b2b2b;
+  --border: #8c8c8c; --border-strong: #c8c8c8;
+  --text: #ffffff; --text-strong: #ffffff; --text-weak: #d6d6d6;
+  --accent: #4ff2f2; --accent-fill: #4ff2f2; --on-accent: #000000; --selection: #00393a;
+  --ok: #5dff7a; --warn: #ffd84a; --danger: #ffb3ab; --info: #86c8ff;
+  --warn-bg: #2b2400; --danger-bg: #330a08;
+  --term-bg: #000000; --term-fg: #ffffff; --scrim: rgba(0, 0, 0, .8);
+}
+/* Cores de grupo próprias do tema: :root[...] vence o :root das cores fixas, que vem depois. */
+:root[data-theme="hc"] { --c-indigo: #a9b4ff; --c-cyan: #4ff2f2; --c-emerald: #5dff7a; --c-amber: #ffd84a; --c-rose: #ff9fb2; --c-violet: #d4b5ff; }
+:root[data-theme="dracula"] { --c-indigo: #bd93f9; --c-cyan: #8be9fd; --c-emerald: #50fa7b; --c-amber: #ffb86c; --c-rose: #ff5555; --c-violet: #ff79c6; }
+[data-theme="hc"] :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+[data-theme="hc"] .btn.ghost, [data-theme="hc"] .tab, [data-theme="hc"] .nav-item, [data-theme="hc"] .folder-row, [data-theme="hc"] .ttab, [data-theme="hc"] .star, [data-theme="hc"] .sort-h, [data-theme="hc"] .close { border: 1px solid var(--border); }
+[data-theme="hc"] .nav-item.on, [data-theme="hc"] .folder-row.on, [data-theme="hc"] .tab.on, [data-theme="hc"] .row.sel, [data-theme="hc"] .tile.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Dracula: paleta oficial (draculatheme.com, licença MIT). Texto fraco, contorno e vermelho clareados para passar 4,5:1 e 3:1 nas superfícies. */
+[data-theme="dracula"] {
+  color-scheme: dark;
+  --bg: #282a36; --panel: #21222c; --surface: #2f3241; --raised: #44475a; --hover: #4d5066;
+  --border: #44475a; --border-strong: #9a9fc6;
+  --text: #f8f8f2; --text-strong: #ffffff; --text-weak: #c6cbe6;
+  --accent: #bd93f9; --accent-fill: #bd93f9; --on-accent: #21222c; --selection: #44475a;
+  --ok: #50fa7b; --warn: #f1fa8c; --danger: #ffb0b0; --info: #8be9fd;
+  --warn-bg: #3a3b3a; --danger-bg: #43303a;
+  --term-bg: #21222c; --term-fg: #f8f8f2; --scrim: rgba(0, 0, 0, .6);
+}
 /* Terminal: sem data-term usa as cores de estado do tema do app, que já passam de 4,5:1 no fundo dele. */
 :root { --term-green: var(--ok); --term-blue: var(--info); --term-yellow: var(--warn); --term-red: var(--danger); --term-cyan: var(--accent); }
 [data-term="dark"] { --term-bg: #0e1111; --term-fg: #d3d9d9; --term-green: #61b475; --term-blue: #55a6e6; --term-yellow: #deb775; --term-red: #e98b80; --term-cyan: #52aaab; }
@@ -366,8 +394,16 @@ body.ctrl-held .tab-n { display: inline-grid; }
 .wall-head { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); height: 40px; border-bottom: 1px solid var(--border); flex: none; font-size: 12px; white-space: nowrap; }
 .wall-head b { color: var(--text-strong); font-size: 14px; }
 .wall-head .field { height: var(--h-sm); font-size: 12px; }
-.wall-grid { flex: 1; min-height: 0; display: grid; gap: var(--s2); padding: var(--s2); background: var(--bg); }
+.wall-grid { flex: 1; min-height: 0; display: grid; gap: var(--s2); padding: var(--s2); background: var(--bg); overflow-y: auto; }
 .wall-grid.focus { grid-template-columns: 1fr 232px; grid-auto-rows: 1fr; }
+/* Mural estreito com uma tela ampliada: as outras descem para uma faixa que rola de lado. */
+.wall-grid.focus.narrow { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 184px; }
+.wall-grid.focus.narrow .wall-side { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+.wall-grid.focus.narrow .wall-side .wcell { width: 232px; }
+.wall-head { flex-wrap: wrap; height: auto; min-height: 40px; }
+/* Janela destacada estreita: tela em cima, terminal embaixo. */
+.fwin.narrow .fwin-body { flex-direction: column; }
+.fwin.narrow .fwin-body .ft { width: auto; min-width: 0; height: 42%; border-left: 0; border-top: 1px solid var(--border); }
 .wall-side { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; overflow-y: auto; }
 .wall-side .wcell { flex: none; height: 176px; }
 .wcell { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
@@ -681,6 +717,63 @@ details.fieldset > summary { cursor: pointer; margin: 0; }
 .theme-opt.on { border-color: var(--accent); outline: 1px solid var(--accent); }
 .theme-opt .pv { height: 56px; display: grid; grid-template-columns: 28% 1fr; border: 1px solid var(--border-strong); }
 .theme-opt .pv i { display: block; }
+.kb-table { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r); }
+.kb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; gap: var(--s2); align-items: center; min-height: 36px; padding: 0 var(--s3); border-bottom: 1px solid var(--border); font-size: 12px; }
+.kb-row:last-child { border-bottom: 0; }
+.kb-msg { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s2); padding: 0 0 var(--s2); color: var(--text-strong); }
+.kb-msg > svg { color: var(--warn); flex: none; }
+.kb-btn { min-width: 120px; justify-content: center; }
+.about { display: flex; align-items: center; gap: var(--s3); }
+.about-mark { width: 32px; height: 32px; color: var(--text-strong); flex: none; }
+.priv ul { margin: 4px 0; padding-left: 20px; }
+.lic { font: 12px/1.5 var(--mono); white-space: pre-wrap; margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r); background: var(--bg); color: var(--text-strong); max-height: 280px; overflow-y: auto; }
+.upd-box { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r); }
+.upd-notes h4 { margin: 0 0 4px; }
+.upd-notes ul { margin: 0; padding-left: 20px; font-size: 12px; }
+.banner.info { background: var(--selection); }
+.banner.info > svg { color: var(--info); flex: none; }
+.theme-ed { width: min(860px, 96vw); height: min(600px, 92vh); }
+.theme-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.theme-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* Seletor de cor: área de saturação e brilho, faixa de matiz, campos e atalhos. */
+.cpick { display: flex; flex-direction: column; gap: var(--s2); }
+.cp-sv { position: relative; height: 140px; border-radius: var(--r); border: 1px solid var(--border-strong); background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); cursor: crosshair; }
+.cp-h { position: relative; height: 16px; border-radius: var(--r); border: 1px solid var(--border-strong); background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); cursor: ew-resize; }
+.cp-dot, .cp-mark { position: absolute; width: 14px; height: 14px; border: 2px solid #fff; outline: 1px solid #000; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.cp-mark { top: 50%; border-radius: 2px; width: 8px; height: 18px; background: transparent; }
+.cp-fields { display: flex; align-items: center; gap: var(--s2); font-size: 12px; color: var(--text); }
+.cp-fields label { display: flex; align-items: center; gap: 4px; }
+.cp-fields .field { height: var(--h-sm); font-size: 12px; width: 58px; }
+.cp-fields label:first-child .field { width: 84px; }
+.cp-now { width: 24px; height: 24px; border-radius: var(--r); border: 1px solid var(--border-strong); margin-left: auto; }
+.cp-row { display: flex; align-items: center; gap: 6px; font-size: 12px; flex-wrap: wrap; }
+.cp-row > span { width: 72px; }
+.cp-sw { width: 20px; height: 20px; border-radius: var(--r-sw); border: 1px solid var(--border-strong); padding: 0; flex: none; display: inline-block; }
+button.cp-sw { width: 24px; height: 24px; }
+.gc-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--s2); align-items: center; min-height: 28px; font-size: 12px; }
+.gc-pv { display: flex; align-items: center; justify-content: center; height: 24px; border: 1px solid var(--border); border-radius: var(--r); }
+.gc-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 6px; border-radius: var(--r); font-size: 12px; font-weight: 600; }
+.gc-btn { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; background: transparent; }
+/* Editor de tema: tokens à esquerda, seletor, prévia e falhas à direita. */
+.theme-ed { width: 860px; height: 600px; }
+.te-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px 1fr; }
+.te-list { overflow-y: auto; padding: var(--s3); border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 1px; }
+.te-tok { display: flex; align-items: center; gap: var(--s2); height: var(--row); padding: 0 var(--s2); border: 0; border-radius: var(--r); background: transparent; color: var(--text); font-size: 12px; text-align: left; }
+.te-tok:hover { background: var(--hover); }
+.te-tok.on { background: var(--selection); color: var(--text-strong); }
+.te-tok .err-text { display: inline-flex; align-items: center; gap: 3px; }
+.te-side { overflow-y: auto; padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.te-pv { display: grid; grid-template-columns: 96px 1fr; border: 1px solid; border-radius: var(--r); overflow: hidden; font-size: 12px; }
+.te-pv-side { display: flex; flex-direction: column; gap: 2px; padding: 6px; border-right: 1px solid; }
+.te-pv-side span { padding: 2px 6px; border-radius: var(--r); }
+.te-pv-main { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.te-pv-btn { padding: 3px 8px; border-radius: var(--r); font-weight: 600; }
+.te-pv-field { flex: 1; padding: 2px 8px; border: 1px solid; border-radius: var(--r); }
+.te-pv-card { display: flex; flex-direction: column; padding: 6px 8px; border: 1px solid; border-radius: var(--r); }
+.te-pv-term { padding: 6px 8px; border-radius: var(--r); font-family: var(--mono); }
+.te-list .mh { padding: var(--s2) var(--s2) 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-weak); }
+.te-fails { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.te-fails .gc-row { grid-template-columns: minmax(0, 1fr) auto auto; }
 .swatches { display: flex; gap: 6px; }
 .keys-table { display: grid; grid-template-columns: 180px 1fr; gap: 6px var(--s3); font-size: 13px; align-items: center; }
 /* Um cartão por comando: nome e comando com a largura toda, nada cortado. */
@@ -769,6 +862,7 @@ body.show-new [data-new]::after { content: "novo"; position: absolute; transform
     <span id="sb-left" role="status"></span>
     <span class="sp"></span>
     <span id="sb-hint" data-new></span>
+    <button class="btn ghost sm" id="sb-update" data-new hidden title="Abre Configurações, Atualizações" onclick="openSettings('atualizacoes')">Versão 0.2.0 disponível</button>
     <button class="btn ghost sm" title="Contorna o que o app ainda não tem. Esc desliga." onclick="document.body.classList.toggle('show-new')">Mostrar o que é novo</button>
   </footer>
 </div>
@@ -919,11 +1013,13 @@ Object.assign(connections.find(x => x.id === 'mon01'), { user: '', pwSaved: fals
 
 /* Preferências: no app ficam em ~/.config/shellview/settings.toml. */
 const PREFS_KEY = 'shellview-mockup-prefs';
-const prefs = Object.assign({ theme: 'dark', termTheme: 'follow', uiScale: 100, lang: 'pt-BR', home: 'grid', collapsed: [],
+const PREF_DEFAULTS = { theme: 'dark', termTheme: 'follow', uiScale: 100, lang: 'pt-BR', home: 'grid', collapsed: [],
   termFont: 'JetBrains Mono', termSize: 13, history: 10000, logDir: '~/.local/share/shellview/logs', snapOnClose: true,
   capture: 'total', releaseKey: 'ControlRight', timeout: 10, reconnect: true, reopenTabs: true, downloadDir: '~/Downloads', downloadAsk: false, followSystem: false, sftpCols: ['size'],
-  autoCheck: true, checkEvery: 5, checkOnOpen: true, checkMax: 8,
-  layout: { widths: { sftp: 280, ssh: 420 }, heights: { sftp: 340, ssh: 320 } } }, loadPrefs());
+  autoCheck: true, checkEvery: 5, checkOnOpen: true, checkMax: 8, recentColors: [], customThemes: [],
+  layout: { widths: { sftp: 280, ssh: 420 }, heights: { sftp: 340, ssh: 320 } },
+  keys: {}, autoUpdate: true, updateEvery: 'daily', channel: 'stable', skipVersion: '', logLevel: 'normal' };
+const prefs = Object.assign(structuredClone(PREF_DEFAULTS), loadPrefs());
 if (prefs.theme === 'system') Object.assign(prefs, { theme: 'dark', followSystem: true });
 /* F8 era o padrão antigo e é "F8 Cancelar" no app de caixa: quem não trocou passa para o Ctrl direito, como no Remmina e no VirtualBox. */
 if (prefs.releaseKey === 'F8') prefs.releaseKey = 'ControlRight';
@@ -960,6 +1056,8 @@ const ui = {
   wall: null,               // { ids, rate, focus, state }: o mural, só existe quando o técnico pede
   editGroup: null,          // { mode: 'new', parent } | { mode: 'rename', path }: edição inline na lateral
   knownHosts: knownFromHistory(),
+  upd: { state: 'idle' },   // verificação de atualização: ver updHtml()
+  format: 'AppImage',       // formato instalado (simulado): AppImage | deb | Windows
   stateFilter: 'all',       // all | up | ssh | down | none: filtro por estado da última verificação
   noAsk: new Set(),         // conexões em que "Desconectar" não pergunta mais, até fechar o shellview
 };
@@ -975,7 +1073,7 @@ function remember(label) {
   return entry;
 }
 function undo(entry) {
-  if (entry && undoStack.at(-1) !== entry) return toast('Desfaça antes as mudanças mais novas (Ctrl+Z).', 'warn');
+  if (entry && undoStack.at(-1) !== entry) return toast(`Desfaça antes as mudanças mais novas (${kbl('undo')}).`, 'warn');
   const u = undoStack.pop();
   if (!u) return toast('Nada para desfazer.', 'info');
   u.toast?.remove();
@@ -1053,7 +1151,7 @@ function dropTerm(i) {
 }
 function folderColor(path) {
   const own = folders[path];
-  if (own) return `var(--c-${own.color})`;
+  if (own) return own.color.startsWith('#') ? own.color : `var(--c-${own.color})`;
   const parent = path.split('/').slice(0, -1).join('/');
   return parent ? folderColor(parent) : 'var(--text-weak)';
 }
@@ -1275,7 +1373,7 @@ function renderTree() {
   const paths = ownFolders();
   const ed = ui.editGroup;
   const html = [];
-  const newRow = depth => `<div class="folder-row" style="padding-left:${depth * 16}px"><span class="chev"></span><span class="swatch" style="background:${ed.parent ? folderColor(ed.parent) : 'var(--c-indigo)'}"></span>${groupInput('')}</div>`;
+  const newRow = depth => `<div class="folder-row" style="padding-left:${depth * 16}px"><span class="chev"></span><button class="gc-btn" data-new tabindex="-1" title="Escolher a cor (cria o grupo com o nome digitado)" aria-label="Cor do grupo novo" onmousedown="event.preventDefault()" onclick="commitGroupEdit(document.getElementById('group-edit').value,false,true)"><span class="swatch" style="background:${ed.parent ? folderColor(ed.parent) : 'var(--c-indigo)'}"></span></button>${groupInput('')}</div>`;
   for (const path of paths) {
     const parts = path.split('/');
     const parent = parts.slice(0, -1).join('/');
@@ -1387,7 +1485,7 @@ function groupEditKey(e) {
   if (e.key === 'Escape') { e.preventDefault(); ui.editGroup = null; renderTree(); }
 }
 /* Enter e perder o foco confirmam; nome inválido ao perder o foco cancela. */
-function commitGroupEdit(value, fromBlur) {
+function commitGroupEdit(value, fromBlur, pickColor) {
   const ed = ui.editGroup;
   if (!ed) return;
   const name = value.trim();
@@ -1403,6 +1501,7 @@ function commitGroupEdit(value, fromBlur) {
     folders[dest] = { color: parent ? folders[parent].color : 'indigo', open: true };
     render();
     toastUndo(`Grupo ${name} criado.`, entry);
+    if (pickColor) groupColorDialog(dest);
   } else {
     const entry = remember(`renomear o grupo para ${name}`);
     renamePath(ed.path, dest);
@@ -1441,7 +1540,7 @@ function applySidebar() {
   const app = document.getElementById('app'), btn = document.getElementById('sidebar-btn');
   app.classList.toggle('collapsed', !ui.sidebar);
   app.classList.toggle('no-side', ui.view !== 'catalog' && !ui.sessionSide);
-  btn.title = ui.sidebar ? 'Recolher a lateral (Ctrl+B)' : 'Expandir a lateral (Ctrl+B)';
+  btn.title = `${ui.sidebar ? 'Recolher' : 'Expandir'} a lateral (${kbl('sidebar')})`;
   btn.setAttribute('aria-label', ui.sidebar ? 'Recolher a lateral' : 'Expandir a lateral');
   btn.setAttribute('aria-expanded', ui.sidebar);
 }
@@ -1459,15 +1558,15 @@ function sessionEnded(s) { return s.state === 'failed' || !!(s.lost && s.lost.at
 /* Abas: todas focáveis; Enter ou espaço ativa; o estado vai na dica e no nome acessível, não só na cor. */
 function renderTabs() {
   const inSession = ui.view !== 'catalog';
-  const side = inSession ? `<button class="btn ghost sm icon" data-new aria-pressed="${ui.sessionSide}" title="${ui.sessionSide ? 'Esconder' : 'Mostrar'} a lateral do catálogo (Ctrl+B)" aria-label="Lateral do catálogo" onclick="toggleSidebar()">${icon('sidebar')}</button>` : '';
+  const side = inSession ? `<button class="btn ghost sm icon" data-new aria-pressed="${ui.sessionSide}" title="${ui.sessionSide ? 'Esconder' : 'Mostrar'} a lateral do catálogo (${kbl('sidebar')})" aria-label="Lateral do catálogo" onclick="toggleSidebar()">${icon('sidebar')}</button>` : '';
   const tab = (on, attrs, inner) => `<div class="tab ${on ? 'on' : ''}" role="tab" aria-selected="${on}" tabindex="0" data-key-click ${attrs}>${inner}</div>`;
-  const home = tab(ui.view === 'catalog', 'onclick="goHome()" title="Catálogo (Ctrl+K busca)"', `${icon('home', 's')}<span class="title">Catálogo</span>`);
+  const home = tab(ui.view === 'catalog', `onclick="goHome()" title="Catálogo (${kbl('search')} busca)"`, `${icon('home', 's')}<span class="title">Catálogo</span>`);
   const tabs = ui.sessions.map((s, i) => {
     const [dot, word] = sessionState(s);
     const away = floatOf(s.id);
     return tab(ui.view === 'session' && ui.active === s.id, `data-new draggable="true" ondragstart="tabDragStart(event,${s.id})" ondragend="tabDragEnd(event,${s.id})" ondragover="tabDragOver(event,${s.id})" ondragleave="this.classList.remove('drop-before','drop-after')" ondrop="tabDrop(event,${s.id})" onclick="${away ? `focusFloat(${s.id})` : `activate(${s.id})`}" onauxclick="if(event.button===1)closeSession(${s.id})" oncontextmenu="tabMenu(event,${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)} · ${word}${i < 9 ? ` · Ctrl+${i + 1}` : ''}"`,
       `${i < 9 ? `<span class="tab-n" data-new aria-hidden="true">${i + 1}</span>` : ''}${stateMark(dot)}<span class="title">${esc(s.conn.name)}</span><span class="sr">, ${word.toLowerCase()}</span>${away ? `<span class="elsewhere" data-new>${icon('external', 's')}em outra janela</span>` : ''}
-      <button class="close" tabindex="-1" title="Fechar a aba (Ctrl+W)" aria-label="Fechar a aba ${esc(s.conn.name)}" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button>`).replace('class="tab ', `class="tab ${away ? 'detached ' : ''}`);
+      <button class="close" tabindex="-1" title="Fechar a aba (${kbl('closeTab')})" aria-label="Fechar a aba ${esc(s.conn.name)}" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button>`).replace('class="tab ', `class="tab ${away ? 'detached ' : ''}`);
   }).join('');
   const wall = ui.wall ? tab(ui.view === 'wall', `data-new onclick="showWall()" title="Mural: ${wallSummary()}"`, `${icon('wall', 's')}<span class="title">Mural · ${ui.wall.ids.length}</span>
       <button class="close" tabindex="-1" title="Fechar o mural e desconectar as ${ui.wall.ids.length} telas" aria-label="Fechar o mural" onclick="event.stopPropagation();closeWall()">${icon('x', 's')}</button>`) : '';
@@ -1482,13 +1581,14 @@ function renderCatalog() {
   const swatch = title ? '' : `<span class="swatch" style="background:${folderColor(ui.filter)}"></span>`;
   const view = document.getElementById('view');
   view.innerHTML = `
+    ${whatsNewHtml()}
     <div class="toolbar">
       <div class="search">${icon('search')}<input class="field" id="q" aria-label="Buscar ou conectar" aria-controls="catalog-body" placeholder="Buscar nome, host ou #tag, ou conectar a usuario@host" title="Termos separados por espaço precisam bater todos; #pdv filtra pela tag. usuario@host, host ou host:porta oferece conectar sem salvar." value="${esc(ui.query)}" spellcheck="false" autocomplete="off" oninput="searchInput(this.value)" onkeydown="searchKey(event)">
-        <button class="clear" id="q-clear" data-new title="Limpar a busca (Esc)" ${ui.query ? '' : 'hidden'} onclick="clearSearch();document.getElementById('q').focus()">${icon('x', 's')}</button><kbd>Ctrl+K</kbd></div>
+        <button class="clear" id="q-clear" data-new title="Limpar a busca (Esc)" ${ui.query ? '' : 'hidden'} onclick="clearSearch();document.getElementById('q').focus()">${icon('x', 's')}</button><kbd>${kbl('search')}</kbd></div>
       ${stateFilterBtn()}
       <button class="btn" id="check-all" data-new data-compact title="Testa as portas de todas as conexões, até ${prefs.checkMax} por vez" aria-label="Verificar tudo" ${ui.checking ? 'disabled' : ''} onclick="checkAll()">${icon('refresh', 's')}<span class="lbl">Verificar tudo</span></button>
       ${viewSwitch()}
-      <span class="split" data-new><button class="btn primary" data-compact title="Nova conexão (Ctrl+N)" aria-label="Nova conexão" onclick="openEditor()">${icon('plus')}<span class="lbl">Nova conexão</span></button><button class="btn primary icon caret" title="Várias conexões ou importar" aria-label="Outras formas de cadastrar" aria-haspopup="menu" onclick="newMenu(event)">${icon('down', 's')}</button></span>
+      <span class="split" data-new><button class="btn primary" data-compact title="Nova conexão (${kbl('new')})" aria-label="Nova conexão" onclick="openEditor()">${icon('plus')}<span class="lbl">Nova conexão</span></button><button class="btn primary icon caret" title="Várias conexões ou importar" aria-label="Outras formas de cadastrar" aria-haspopup="menu" onclick="newMenu(event)">${icon('down', 's')}</button></span>
       <button class="btn icon" title="Importar, exportar, verificar e onde fica o catálogo" aria-label="Mais ações do catálogo" onclick="fileMenu(event)">${icon('more')}</button>
     </div>
     <div class="subbar"><div class="crumb">${swatch}${crumb}<span class="weak" id="shown"></span></div><div class="terms" id="terms" data-new></div><div class="check-prog" id="check-prog" data-new>${checkProgress()}</div></div>
@@ -1828,7 +1928,8 @@ function moveSel(key) {
 }
 function openShortcuts() {
   modal(`<div class="dialog l" role="dialog" aria-label="Atalhos de teclado"><div class="dh">${icon('keyboard')} Atalhos de teclado<button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
-    <div class="db">${shortcutTable()}</div></div>`);
+
+    <div class="df" data-new><button class="btn" onclick="openSettings('sobre')">${icon('info', 's')}Sobre o shellview</button><span class="sp"></span><button class="btn" onclick="openSettings('teclado')">${icon('keyboard', 's')}Mudar os atalhos…</button></div></div>`);
 }
 /* Serviços: o símbolo da marca, barra cheia para cadastrado e vazada para ausente, na ordem SFTP, VNC, SSH. */
 const SVC = [['sftp', 'SFTP'], ['vnc', 'VNC'], ['ssh', 'SSH']];
@@ -2040,6 +2141,7 @@ function renderFloats() {
 }
 const floatObserver = new ResizeObserver(() => fitFloats());
 function fitFloats() {
+  document.querySelectorAll('.fwin').forEach(w => w.classList.toggle('narrow', w.clientWidth < 600));
   document.querySelectorAll('.fwin .fv').forEach(v => {
     const frame = v.querySelector('.wframe'), k = Math.min(v.clientWidth / 800, v.clientHeight / 600);
     frame.style.width = 800 * k + 'px'; frame.style.height = 600 * k + 'px';
@@ -2148,11 +2250,13 @@ function wallSummary() {
 }
 function renderWall() {
   const w = ui.wall, n = w.ids.length;
-  const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+  /* Janela estreita: no máximo uma tela por 320 px de largura; as linhas passam a ter altura mínima e o mural rola. */
+  const vw = document.getElementById('view').clientWidth, cols = Math.max(1, Math.min(Math.ceil(Math.sqrt(n)), Math.floor((vw - 16) / 320))), rows = Math.ceil(n / cols);
+  const narrow = vw < 760;
   const f = focusKey();
   const grid = w.focus
-    ? `<div class="wall-grid focus">${wallCell(w.focus)}<div class="wall-side">${w.ids.filter(id => id !== w.focus).map(wallCell).join('')}</div></div>`
-    : `<div class="wall-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${w.ids.map(wallCell).join('')}</div>`;
+    ? `<div class="wall-grid focus ${narrow ? 'narrow' : ''}">${wallCell(w.focus)}<div class="wall-side">${w.ids.filter(id => id !== w.focus).map(wallCell).join('')}</div></div>`
+    : `<div class="wall-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(220px,1fr))">${w.ids.map(wallCell).join('')}</div>`;
   document.getElementById('view').innerHTML = `<div class="wall-head" data-new><b>Mural</b>
       <span title="Cada tela é uma conexão VNC aberta só para olhar">${wallSummary()} · limite ${WALL_MAX}</span>
       <label style="display:flex;align-items:center;gap:6px">Taxa <select class="field" aria-label="Taxa de quadros" onchange="ui.wall.rate=+this.value;renderWall()">${WALL_RATES.map(r => `<option value="${r}" ${r === w.rate ? 'selected' : ''}>${String(r).replace('.', ',')} quadro/s</option>`).join('')}</select></label>
@@ -2163,6 +2267,9 @@ function renderWall() {
   fitWall();
   wallObserver.disconnect();
   document.querySelectorAll('.wcell .wv').forEach(el => wallObserver.observe(el));
+  viewObserver.disconnect();
+  lastViewW = document.getElementById('view').clientWidth;
+  viewObserver.observe(document.getElementById('view'));
   renderTabs();
   updateStatus();
   restoreFocus(f);
@@ -2439,7 +2546,7 @@ function tabMenu(e, id) {
     <button onclick="activate(startSession(ui.sessions.find(x=>x.id===${id}).conn).id)">${icon('copy', 's')} Duplicar a sessão</button>
     ${floatOf(id) ? `<button data-new onclick="dockFloat(${id})">${icon('minimize', 's')} Voltar para a janela principal</button>` : `<button data-new onclick="detach(${id})">${icon('external', 's')} Abrir em nova janela</button>`}
     ${s.conn.quick ? `<button onclick="saveQuick(${id})">${icon('plus', 's')} Salvar no catálogo…</button>` : ''}
-    <hr><button onclick="closeSession(${id})">${icon('x', 's')} Fechar a aba<span class="sp"></span><kbd>Ctrl+W</kbd></button>
+    <hr><button onclick="closeSession(${id})">${icon('x', 's')} Fechar a aba<span class="sp"></span><kbd>${kbl('closeTab')}</kbd></button>
     <button ${ui.sessions.length > 1 ? '' : 'disabled'} onclick="closeOthers(${id})">${icon('x', 's')} Fechar as outras</button>`);
 }
 function saveQuick(id) {
@@ -2462,7 +2569,7 @@ function sessionInfo(e) {
     ${row('Último acesso', ago(conn.last))}
     ${conn.services.vnc && current().state === 'connected' && !current().lost ? row('Tela', `800×600 · Tight · JPEG ${QUALITY[current().quality][1]}`) : ''}
     <div class="info-notes"><span>Observações</span>${conn.notes ? `<p class="sel-ok">${esc(conn.notes)}</p>` : '<p class="weak">Nenhuma. Edite a conexão para anotar.</p>'}</div>
-    </div>${conn.quick ? '' : `<hr><button onclick="openEditor('${conn.id}')">${icon('edit', 's')} Editar a conexão…<span class="sp"></span><kbd>F2</kbd></button>`}`);
+    </div>${conn.quick ? '' : `<hr><button onclick="openEditor('${conn.id}')">${icon('edit', 's')} Editar a conexão…<span class="sp"></span><kbd>${kbl('edit')}</kbd></button>`}`);
 }
 function current() { return ui.sessions.find(s => s.id === ui.active); }
 /* Encaminhamento de portas: passa pela conexão SSH da sessão (e pelo salto, se houver). */
@@ -2584,8 +2691,8 @@ function renderSession() {
       <div class="colsw" role="group" aria-label="Colunas visíveis">${colBtn('sftp', 'SFTP')}${colBtn('vnc', 'VNC')}${colBtn('ssh', 'SSH')}</div>
       <button class="btn icon" data-new title="Layout desta sessão e informações da conexão" onclick="sessionOptions(event)">${icon('sliders')}</button>
       ${ovBtn('head', 'Mais dados desta sessão').replace('btn ghost sm icon ov-btn', 'btn ghost icon ov-btn')}
-      ${ended ? `<button class="btn" data-new title="Fechar a aba (Ctrl+W). Nada está conectado." onclick="closeSession(${s.id})">${icon('x', 's')}Fechar a aba</button>`
-        : `<button class="btn danger" title="Desconectar e fechar a aba (Ctrl+W)" onclick="closeSession(${s.id})">Desconectar</button>`}
+      ${ended ? `<button class="btn" data-new title="Fechar a aba (${kbl('closeTab')}). Nada está conectado." onclick="closeSession(${s.id})">${icon('x', 's')}Fechar a aba</button>`
+        : `<button class="btn danger" title="Desconectar e fechar a aba (${kbl('closeTab')})" onclick="closeSession(${s.id})">Desconectar</button>`}
     </div>
     ${s.lost ? `<div class="banner ${s.lost.attempt > RETRY_MAX ? 'err' : 'warn'}" data-new role="status">${icon('alert')}<span style="flex:1" id="lost-${s.id}">${lostText(s)}</span><button class="btn sm" onclick="reconnectNow(${s.id})">${icon('refresh', 's')}Reconectar agora</button>${s.lost.attempt > RETRY_MAX ? '' : `<button class="btn ghost sm" data-new onclick="stopRetry(${s.id})">Parar</button>`}</div>` : ''}
     ${s.state === 'failed' ? failHtml(s) : `<div class="columns" id="columns"></div>${s.state === 'connecting' ? connectingHtml(s) : ''}`}`;
@@ -2658,14 +2765,23 @@ function splitterHtml(s, k, sign, stacked) {
   return `<div class="splitter ${stacked ? 'h' : ''}" role="separator" aria-orientation="${stacked ? 'horizontal' : 'vertical'}" tabindex="0" data-k="${k}" aria-label="${stacked ? 'Altura' : 'Largura'} da coluna ${k.toUpperCase()}" aria-valuenow="${stacked ? s.heights[k] : s.widths[k]}" aria-valuemin="${lim.min}" aria-valuemax="${lim.max}" title="Arraste ou use as setas para mudar a ${stacked ? 'altura' : 'largura'}" onmousedown="drag(event,'${k}',${sign})" onkeydown="splitKey(event,'${k}',${sign})"></div>`;
 }
 /* Lado a lado, a largura guardada vale se couber; senão a coluna encolhe até o mínimo e volta quando houver espaço. */
+/* As colunas de largura própria recebem a largura guardada na ordem SFTP, SSH, sem tirar o mínimo das outras nem o da que cresce. */
+function effWidths(s) {
+  const { order, visible, grow } = colPlan(s), avail = document.getElementById('view')?.clientWidth || innerWidth;
+  const base = (order.length - visible.length) * (STRIP + 1) + Math.max(0, visible.length - 1) + COL_MIN[grow];
+  const fixed = visible.filter(x => x !== grow), out = {};
+  fixed.forEach((k, i) => {
+    const rest = fixed.slice(i + 1).reduce((a, x) => a + COL_MIN[x], 0), used = Object.values(out).reduce((a, v) => a + v, 0);
+    out[k] = Math.max(COL_MIN[k], Math.min(s.widths[k], avail - base - used - rest));
+  });
+  return { out, avail, base };
+}
 function sizeLimits(s, k) {
   if (ui.stacked) return { min: ROW_MIN[k] || 200, max: 1200 };
-  const { order, visible, grow } = colPlan(s), avail = document.getElementById('view')?.clientWidth || innerWidth;
-  const fixed = (order.length - visible.length) * (STRIP + 1) + Math.max(0, visible.length - 1) + COL_MIN[grow];
-  const others = visible.filter(x => x !== grow && x !== k).reduce((a, x) => a + COL_MIN[x], 0);
-  return { min: COL_MIN[k], max: Math.max(COL_MIN[k], avail - fixed - others) };
+  const { out, avail, base } = effWidths(s), others = Object.entries(out).filter(([x]) => x !== k).reduce((a, [, v]) => a + v, 0);
+  return { min: COL_MIN[k], max: Math.max(COL_MIN[k], avail - base - others) };
 }
-function effWidth(s, k) { const lim = sizeLimits(s, k); return Math.max(lim.min, Math.min(lim.max, s.widths[k])); }
+function effWidth(s, k) { return effWidths(s).out[k] ?? s.widths[k]; }
 /* Aplica larguras (lado a lado) ou alturas (empilhado); a tela VNC empilhada fica na proporção da imagem remota, sem passar da área visível. */
 function layoutColumns(s) {
   const cols = document.getElementById('columns');
@@ -2700,7 +2816,7 @@ function toggleCol(k) { const s = current(); s.min[k] = !s.min[k]; s.maxCol = nu
 /* Uma barra por coluna: título, ferramentas, "…" do que não cabe, maximizar e minimizar. */
 function colHead(title, k, tools = '') {
   const s = current(), on = s.maxCol === k;
-  const maxTip = on ? 'Restaurar o layout anterior (duplo clique na barra)' : `Maximizar a coluna ${title} (duplo clique na barra${k === 'vnc' ? ', Ctrl+Shift+M' : ''})`;
+  const maxTip = on ? 'Restaurar o layout anterior (duplo clique na barra)' : `Maximizar a coluna ${title} (duplo clique na barra${k === 'vnc' ? `, ${kbl('maxVnc')}` : ''})`;
   return `<div class="col-head" data-bar ondblclick="if(!event.target.closest('button,select,input,[role=tab]'))toggleMax('${k}')"><span class="t">${title}</span>${tools}
     ${ovBtn(k)}<button class="btn ghost sm icon" aria-pressed="${on}" data-new title="${maxTip}" onclick="toggleMax('${k}')">${icon(on ? 'minimize' : 'maximize', 's')}</button><button class="btn ghost sm icon" title="Minimizar a coluna ${title}" onclick="toggleCol('${k}')">${icon('minus', 's')}</button></div>`;
 }
@@ -3307,7 +3423,7 @@ function vncCol(s, grow) {
       <button class="btn ghost sm icon" data-new data-ov="6" data-ov-label="Só ver, sem mexer" aria-pressed="${s.viewOnly}" title="${viewTip}" onclick="toggleViewOnly()">${icon('eye', 's')}</button>
       <button class="btn ghost sm icon" data-new data-ov="7" data-ov-label="Área de transferência sincronizada" aria-pressed="${s.clip}" title="${clipTip}" onclick="toggleClip()">${icon('clipboard', 's')}</button>
       <button class="btn ghost sm icon" data-new data-ov="8" data-ov-label="Guardar uma imagem da tela (PNG)" title="Guardar uma imagem da tela (PNG)" onclick="snapshotVnc()">${icon('camera', 's')}</button>
-      <button class="btn ghost sm icon" data-new data-ov="2" data-ov-label="Tela cheia (F11)" title="Tela cheia (F11)" onclick="toggleFull()">${icon('full', 's')}</button>`;
+      <button class="btn ghost sm icon" data-new data-ov="2" data-ov-label="Tela cheia (${kbl('full')})" title="Tela cheia (${kbl('full')})" onclick="toggleFull()">${icon('full', 's')}</button>`;
   return `<section class="col ${grow ? 'grow' : 'side'} vnc-col" aria-label="VNC" data-col="vnc">
     ${colHead('VNC', 'vnc', tools)}
     <div class="viewport ${s.scale === 'one' ? 'one' : ''} ${s.grab ? 'grab' : ''}" id="viewport" tabindex="0" aria-label="Tela remota de ${esc(s.conn.name)}. Enter captura o teclado; ${esc(keyLabel(prefs.releaseKey))} libera." onclick="grab(true)" onkeydown="if(event.key==='Enter'&&!current().grab){event.preventDefault();grab(true)}">
@@ -3315,7 +3431,7 @@ function vncCol(s, grow) {
       ${ui.fullscreen ? `<div class="fs-zone" onclick="event.stopPropagation()"><div class="fsbar"><b>${esc(s.conn.name)}</b><span class="weak mono">${esc(s.conn.host)}</span>${s.grab ? `<span>Captura total · <kbd>${esc(keyLabel(prefs.releaseKey))}</kbd> libera</span>` : ''}
         <button class="btn sm" onclick="keysMenu(event)">${icon('keyboard', 's')}Teclas</button>
         <button class="btn sm icon" aria-pressed="${s.viewOnly}" title="${viewTip}" onclick="toggleViewOnly()">${icon('eye', 's')}</button>
-        <button class="btn sm" onclick="toggleFull()">${icon('full-exit', 's')}Sair da tela cheia <kbd>F11</kbd></button></div></div>` : ''}
+        <button class="btn sm" onclick="toggleFull()">${icon('full-exit', 's')}Sair da tela cheia <kbd>${kbl('full')}</kbd></button></div></div>` : ''}
     </div>
   </section>`;
 }
@@ -3432,12 +3548,12 @@ function sshCol(s, isGrow) {
     ? `<button class="btn ghost sm rec" data-new data-ov="2" data-ov-label="Parar a gravação do log" title="Gravando em ${esc(t.log)}. Clique para parar." onclick="toggleLog()"><span class="dot err"></span>Gravando</button>`
     : `<button class="btn ghost sm" data-ov="2" data-ov-label="Gravar log" title="Gravar a saída deste terminal em arquivo de texto" ${t ? '' : 'disabled'} onclick="toggleLog()">${icon('log', 's')}Log</button>`;
   const tools = `<div class="ttabs" role="tablist" aria-label="Terminais">${s.term.tabs.map(x => `<div class="ttab ${x.n === s.term.active ? 'on' : ''}" role="tab" aria-selected="${x.n === s.term.active}" tabindex="0" data-key-click title="Terminal ${x.n}${x.proc ? `: ${esc(x.proc)}` : ''}" onclick="current().term.active=${x.n};renderColumns()">${x.log ? '<span class="dot err" title="Gravando log"></span>' : ''}<span class="lbl">${x.n} ${esc(x.proc || 'bash')}</span><button class="close" title="Fechar o terminal ${x.n}" onclick="event.stopPropagation();closeTerm(${x.n})">${icon('x', 's')}</button></div>`).join('')}<button class="btn ghost sm ttab-more" data-new hidden onclick="termListMenu(event)"></button></div>
-      <button class="btn ghost sm icon" title="Novo terminal na mesma conexão (Ctrl+T)" onclick="newTerm()">${icon('plus', 's')}</button>
+      <button class="btn ghost sm icon" title="Novo terminal na mesma conexão (${kbl('newTerm')})" onclick="newTerm()">${icon('plus', 's')}</button>
       <span class="sp"></span>
       <button class="btn ghost sm" data-new data-compact title="Comandos salvos" aria-label="Comandos salvos" onclick="commandsMenu(event)">${icon('command', 's')}<span class="lbl">Comandos</span></button>
       <button class="btn ghost sm" data-new data-compact title="Executar um comando em várias máquinas, com revisão antes de enviar" aria-label="Executar em várias" onclick="openMulti({ source: 'sessions', ids: [current().conn.id] })">${icon('many', 's')}<span class="lbl">Em várias…</span></button>
       ${logBtn}
-      <button class="btn ghost sm icon" aria-pressed="${s.term.find}" data-ov="1" data-ov-label="Buscar no histórico" title="Buscar no histórico (Ctrl+Shift+F)" onclick="openFind()">${icon('search', 's')}</button>`;
+      <button class="btn ghost sm icon" aria-pressed="${s.term.find}" data-ov="1" data-ov-label="Buscar no histórico" title="Buscar no histórico (${kbl('find')})" onclick="openFind()">${icon('search', 's')}</button>`;
   return `<section class="col ${isGrow ? 'grow' : 'side'}" aria-label="SSH" data-col="ssh">
     ${colHead('SSH', 'ssh', tools)}
     ${s.term.find ? `<div class="findbar" role="search"><input class="field" id="find-q" aria-label="Buscar no histórico deste terminal" placeholder="Buscar no histórico deste terminal" value="${esc(s.term.findQ)}" spellcheck="false" oninput="findInput(this.value)" onkeydown="findKey(event)">
@@ -3451,7 +3567,7 @@ function sshCol(s, isGrow) {
 function termListMenu(e) {
   const s = current();
   showMenu(e, `<div class="mh">Terminais</div>${s.term.tabs.map(x => `<button role="menuitemradio" aria-checked="${x.n === s.term.active}" onclick="current().term.active=${x.n};renderColumns()">${icon(x.n === s.term.active ? 'check' : 'terminal', 's')} ${x.n} ${esc(x.proc || 'bash')}</button>`).join('')}
-    <hr><button onclick="newTerm()">${icon('plus', 's')} Novo terminal<span class="sp"></span><kbd>Ctrl+T</kbd></button>`);
+    <hr><button onclick="newTerm()">${icon('plus', 's')} Novo terminal<span class="sp"></span><kbd>${kbl('newTerm')}</kbd></button>`);
 }
 function newTerm() { const s = current(); const n = s.term.next++; s.term.tabs.push({ n, lines: [], log: null, hist: [] }); s.term.active = n; renderColumns(); document.querySelector('.term input')?.focus(); }
 function closeTerm(n) { const s = current(); s.term.tabs = s.term.tabs.filter(x => x.n !== n); s.term.active = s.term.tabs[0]?.n; renderColumns(); }
@@ -3525,7 +3641,7 @@ function termMenu(e) {
     <button onclick="termPaste(false)">${icon('clipboard', 's')} Colar<span class="sp"></span><kbd>Ctrl+Shift+V</kbd></button>
     <button ${t.proc ? 'disabled' : ''} onclick="termPaste(true)">${icon('terminal', 's')} Colar como comando${lines > 1 ? ` (${lines} linhas)` : ''}</button>
     <button onclick="termSelectAll()">${icon('square', 's')} Selecionar tudo</button>
-    <hr><button onclick="openFind()">${icon('search', 's')} Buscar<span class="sp"></span><kbd>Ctrl+Shift+F</kbd></button>
+    <hr><button onclick="openFind()">${icon('search', 's')} Buscar<span class="sp"></span><kbd>${kbl('find')}</kbd></button>
     <button onclick="activeTermTab(current()).lines=[];renderColumns()">${icon('x', 's')} Limpar</button>
     <button onclick="toggleLog()">${icon('log', 's')} ${t.log ? 'Parar de gravar o log' : 'Gravar log'}</button>`);
 }
@@ -3874,7 +3990,7 @@ function rowMenu(e, id) {
     ${conn.services.ssh && (conn.services.vnc || conn.services.sftp) ? `<button data-new onclick="openConnection('${id}','ssh')">${icon('terminal', 's')} Abrir só o terminal</button>` : ''}
     <button data-new onclick="toast('Copiado: ${esc(conn.host)}','ok')">${icon('copy', 's')} Copiar host</button>
     <hr>
-    <button onclick="openEditor('${id}')">${icon('edit', 's')} Editar…<span class="sp"></span><kbd>F2</kbd></button>
+    <button onclick="openEditor('${id}')">${icon('edit', 's')} Editar…<span class="sp"></span><kbd>${kbl('edit')}</kbd></button>
     <button onclick="duplicate('${id}')">${icon('copy', 's')} Duplicar</button>
     <button onclick="toggleFav('${id}')">${icon('star', 's')} ${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}</button>
     <hr><div class="mh">Mover para grupo</div>
@@ -3897,8 +4013,7 @@ function folderMenu(e, path) {
     <button data-new onclick="groupCredDialog('${esc(path)}')">${icon('key', 's')} Credenciais padrão do grupo…</button>
     <hr><button onclick="newFolder('${esc(path)}')">${icon('plus', 's')} Novo subgrupo</button>
     <button onclick="startRenameGroup('${esc(path)}')">${icon('edit', 's')} Renomear<span class="sp"></span><kbd>F2</kbd></button>
-    <div class="mh" data-new>Cor</div>
-    <div class="swatches" role="group" aria-label="Cor do grupo">${FOLDER_COLORS.map(cl => `<button class="${folders[path].color === cl ? 'on' : ''}" aria-pressed="${folders[path].color === cl}" style="background:var(--c-${cl})" title="${COLOR_NAMES[cl]}" onclick="folders['${esc(path)}'].color='${cl}';render()"></button>`).join('')}</div>
+    <button data-new onclick="groupColorDialog('${esc(path)}')"><span class="swatch" style="background:${folderColor(path)}"></span> Cor…</button>
     <hr><button class="danger" ${why ? `title="Tem ${why}: elas vão para o grupo que você escolher"` : ''} onclick="confirmDeleteGroup('${esc(path)}')">${icon('trash', 's')} Excluir grupo…</button>`);
 }
 function teamFolderMenu(e, path) {
@@ -3932,7 +4047,7 @@ function fsMenu(e, path, isDir) {
     ${!isDir && !isEditable(name) ? '<div class="hint" style="padding-left:8px">Compactado ou grande: baixe para abrir.</div>' : ''}`);
 }
 function newMenu(e) {
-  showMenu(e, `<button onclick="openEditor()">${icon('plus', 's')} Uma conexão<span class="sp"></span><kbd>Ctrl+N</kbd></button>
+  showMenu(e, `<button onclick="openEditor()">${icon('plus', 's')} Uma conexão<span class="sp"></span><kbd>${kbl('new')}</kbd></button>
     <button data-new onclick="openBulk()">${icon('many', 's')} Várias conexões…</button>
     <hr><button data-new onclick="openImport()">${icon('import', 's')} Importar de outro programa…</button>
     <button onclick="openSshImport()">${icon('import', 's')} Importar do ~/.ssh/config…</button>`);
@@ -4756,16 +4871,219 @@ function importSsh(f) {
   render();
   toastUndo(`${picked.length} ${picked.length === 1 ? 'conexão importada' : 'conexões importadas'} para ${folderLabel(group)}.`, entry);
 }
-let settingsPane = 'aparencia';
-const SHORTCUTS = [
-  ['Geral', [['Ctrl+K', 'Buscar no catálogo ou conectar a um host'], ['Ctrl+N', 'Nova conexão'], ['Ctrl+,', 'Configurações'], ['Ctrl+B', 'Lateral: recolher no catálogo, mostrar ou esconder na sessão'], ['Ctrl+Z', 'Desfazer o último mover ou excluir'], ['F1', 'Esta folha de atalhos'], ['Esc', 'Fechar janela ou menu; no catálogo, limpar a seleção e depois a busca']]],
-  ['Catálogo', [['Setas', 'Mover foco e seleção (grade em 2D, lista em 1D)'], ['Home ou End', 'Primeira ou última conexão'], ['Ctrl+clique', 'Somar ou tirar da seleção'], ['Shift+clique', 'Selecionar o intervalo'], ['Ctrl+A', 'Selecionar todas as visíveis'], ['Enter', 'Abrir a selecionada, ou conectar ao host digitado na busca'], ['F2', 'Editar a conexão ou renomear o grupo'], ['Delete', 'Excluir a selecionada'], ['Menu ou Shift+F10', 'Menu da conexão ou do grupo em foco']]],
-  ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a sessão N: conta só as abas de sessão, sem Catálogo e Mural. Segure Ctrl para ver o número em cada aba'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba; no mural, fecha o mural e desconecta as telas'], ['Ctrl+Shift+PageUp ou Ctrl+Shift+PageDown', 'Mover a aba para a esquerda ou a direita (arrastar a aba também)'], ['F6', 'Passar o foco para a próxima coluna'], ['Clique do meio', 'Fechar a aba']]],
-  ['Terminal', [['Ctrl+T', 'Novo terminal na coluna SSH'], ['Seta para cima ou Seta para baixo', 'Comandos anteriores desta aba'], ['Tab', 'Completar comando ou caminho'], ['Ctrl+C', 'Interromper o comando'], ['Ctrl+Shift+F', 'Buscar no histórico'], ['Enter ou Shift+Enter', 'Próxima e anterior ocorrência'], ['Ctrl+clique num IP', 'Conexão rápida àquele host']]],
-  ['Tela VNC', [['Enter', 'Capturar o teclado na tela em foco'], ['Ctrl+Shift+M', 'Maximizar a coluna VNC ou restaurar o layout'], ['F11', 'Tela cheia'], ['$release', 'Liberar o teclado capturado (troca em Teclado)'], ['Esc', 'Sair da tela cheia']]],
+/* Atalhos editáveis: cada ação tem um padrão; o técnico troca em Configurações, Teclado. Dicas e a folha F1 mostram o atual. */
+const ACTIONS = [
+  ['search', 'Buscar no catálogo ou conectar a um host', 'Ctrl+K', 'Geral'], ['new', 'Nova conexão', 'Ctrl+N', 'Geral'], ['settings', 'Configurações', 'Ctrl+,', 'Geral'],
+  ['sidebar', 'Lateral: recolher no catálogo, mostrar ou esconder na sessão', 'Ctrl+B', 'Geral'], ['undo', 'Desfazer o último mover, excluir ou importar', 'Ctrl+Z', 'Geral'], ['help', 'Folha de atalhos', 'F1', 'Geral'],
+  ['selectAll', 'Selecionar todas as visíveis', 'Ctrl+A', 'Catálogo'], ['edit', 'Editar a conexão ou renomear o grupo', 'F2', 'Catálogo'],
+  ['nextTab', 'Próxima aba', 'Ctrl+Tab', 'Sessões'], ['closeTab', 'Fechar a aba; no mural, fecha o mural', 'Ctrl+W', 'Sessões'],
+  ['tabLeft', 'Mover a aba para a esquerda', 'Ctrl+Shift+PageUp', 'Sessões'], ['tabRight', 'Mover a aba para a direita', 'Ctrl+Shift+PageDown', 'Sessões'], ['cycle', 'Passar o foco para a próxima coluna (com Shift, a anterior)', 'F6', 'Sessões'],
+  ['newTerm', 'Novo terminal na coluna SSH', 'Ctrl+T', 'Terminal'], ['find', 'Buscar no histórico do terminal', 'Ctrl+Shift+F', 'Terminal'],
+  ['maxVnc', 'Maximizar a coluna VNC ou restaurar o layout', 'Ctrl+Shift+M', 'Tela VNC'], ['full', 'Tela cheia', 'F11', 'Tela VNC'], ['release', 'Liberar o teclado capturado', 'ControlRight', 'Tela VNC'],
 ];
+const FIXED_KEYS = [['Setas, Home e End', 'Andar no catálogo, na árvore e nos menus'], ['Enter', 'Abrir, ou capturar o teclado na tela VNC'], ['Esc', 'Fechar janela ou menu; limpar seleção e busca'], ['Delete', 'Excluir a selecionada'],
+  ['Ctrl+1 a Ctrl+9', 'Ir para a sessão N (segure Ctrl para ver o número)'], ['Ctrl+clique e Shift+clique', 'Somar à seleção e selecionar intervalo'], ['Seta para cima e para baixo', 'Comandos anteriores, no terminal'], ['Tab', 'Completar, no terminal'], ['Ctrl+C', 'Interromper, no terminal'],
+  ['Ctrl+clique num IP', 'Conexão rápida àquele host'], ['Clique do meio', 'Fechar a aba'], ['Menu ou Shift+F10', 'Menu do item em foco']];
+/* Reservadas: o sistema não deixa chegar ao app. Com Ctrl+Alt, na captura total a tecla vai para a máquina remota. */
+const SYS_KEYS = ['Alt+Tab', 'Alt+F4', 'Ctrl+Alt+Delete', 'Ctrl+Alt+T', 'Ctrl+Alt+L', 'Alt+F2', 'Ctrl+Alt+F1', 'Ctrl+Alt+F2'];
+const actionOf = id => ACTIONS.find(a => a[0] === id);
+function kb(id) { return id === 'release' ? prefs.releaseKey : prefs.keys[id] || actionOf(id)[2]; }
+function kbl(id) { return id === 'release' ? keyLabel(prefs.releaseKey) : kb(id); }
+const MOD_KEYS = ['Control', 'Shift', 'Alt', 'Meta', 'AltGraph'];
+function comboOf(e) {
+  if (MOD_KEYS.includes(e.key)) return null;
+  const key = e.key.length === 1 ? e.key.toUpperCase() : e.key === ' ' ? 'Space' : e.key;
+  return [e.ctrlKey || e.metaKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', key].filter(Boolean).join('+');
+}
+const hit = (e, id) => comboOf(e) === kb(id);
+function recordKey(id) {
+  ui.recording = id; ui.keyMsg = null;
+  document.getElementById('kb-table').innerHTML = kbTable();
+  document.getElementById(`kb-${id}`)?.focus();
+}
+/* Gravação: a próxima combinação vira o atalho. Esc cancela; conflito pergunta; reservada avisa. */
+function recordKeyEvent(e) {
+  const id = ui.recording;
+  if (e.key === 'Tab') return false;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.key === 'Escape') { ui.recording = null; return kbRefresh(id); }
+  if (id === 'release') { if (e.code) { ui.recording = null; prefs.releaseKey = e.code; savePrefs(); kbRefresh(id); } return true; }
+  const c = comboOf(e);
+  if (!c) return true;
+  ui.recording = null;
+  const other = ACTIONS.find(a => a[0] !== id && a[0] !== 'release' && kb(a[0]) === c);
+  if (other) { ui.keyMsg = { id, kind: 'conflict', combo: c, other: other[0] }; return kbRefresh(id); }
+  setKey(id, c);
+  return true;
+}
+function setKey(id, c) {
+  prefs.keys = { ...prefs.keys, [id]: c };
+  if (c === actionOf(id)[2]) delete prefs.keys[id];
+  savePrefs();
+  ui.keyMsg = SYS_KEYS.includes(c) ? { id, kind: 'warn', text: `${c} é reservada pelo sistema: pode nunca chegar ao shellview.` }
+    : /Ctrl\+Alt\+/.test(c) ? { id, kind: 'warn', text: `Com a tela VNC capturada, ${c} vai para a máquina remota, não para o shellview.` } : null;
+  kbRefresh(id);
+}
+function swapKey() {
+  const m = ui.keyMsg, mine = kb(m.id);
+  prefs.keys = { ...prefs.keys, [m.other]: mine };
+  if (mine === actionOf(m.other)[2]) delete prefs.keys[m.other];
+  setKey(m.id, m.combo);
+}
+function resetKey(id) { if (id === 'release') prefs.releaseKey = 'ControlRight'; else { prefs.keys = { ...prefs.keys }; delete prefs.keys[id]; } ui.keyMsg = null; savePrefs(); kbRefresh(id); }
+function resetAllKeys() { prefs.keys = {}; prefs.releaseKey = 'ControlRight'; ui.keyMsg = null; savePrefs(); kbRefresh(); toast('Todos os atalhos voltaram ao padrão.', 'ok'); }
+function kbRefresh(id) {
+  const t = document.getElementById('kb-table');
+  if (t) t.innerHTML = kbTable();
+  if (id) document.getElementById(`kb-${id}`)?.focus();
+  render();
+}
+function kbTable() {
+  const q = (ui.kbQ || '').toLowerCase().trim();
+  const rows = ACTIONS.filter(([id, label, , group]) => !q || `${label} ${group} ${kbl(id)}`.toLowerCase().includes(q));
+  if (!rows.length) return `<p class="pane-note">Nenhuma ação com "${esc(q)}".</p>`;
+  return `<div class="kb-table" role="table" aria-label="Atalhos">${rows.map(([id, label, def, group]) => {
+    const rec = ui.recording === id, m = ui.keyMsg?.id === id ? ui.keyMsg : null, changed = kb(id) !== (id === 'release' ? 'ControlRight' : def);
+    return `<div class="kb-row" role="row"><span role="cell">${esc(label)} <span class="weak">· ${group}</span></span>
+      <span role="cell"><button class="btn sm kb-btn ${rec ? 'on' : ''}" id="kb-${id}" aria-label="${esc(label)}: ${esc(kbl(id))}. Enter grava outra" onclick="recordKey('${id}')">${rec ? 'Aperte as teclas… Esc cancela' : `<kbd>${esc(kbl(id))}</kbd>`}</button></span>
+      <span role="cell">${changed ? `<button class="btn ghost sm" title="Voltar a ${esc(id === 'release' ? 'Ctrl direito' : def)}" onclick="resetKey('${id}')">Padrão</button>` : ''}</span>
+      ${m ? `<div class="kb-msg" role="alert">${m.kind === 'conflict' ? `${icon('alert', 's')}<span><kbd>${esc(m.combo)}</kbd> já é de "${esc(actionOf(m.other)[1])}".</span><button class="btn sm" onclick="swapKey()">Trocar</button><button class="btn ghost sm" onclick="ui.keyMsg=null;kbRefresh('${id}')">Cancelar</button>` : `${icon('alert', 's')}<span>${esc(m.text)}</span>`}</div>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+
+/* Sobre, privacidade, atualizações e diagnóstico. Versão e build simulados; no app vêm do binário. */
+const APP = { version: '0.1.0', commit: '4f3c2a1', built: '28/11/2026', channel: 'estável', os: 'Linux x86_64 · Debian 13 · Wayland', repo: 'https://github.com/lucaswotta/shellview' };
+const NEXT = { version: '0.2.0', date: '05/12/2026', size: { AppImage: '14,2 MB', deb: '9,8 MB', Windows: '11,6 MB' },
+  notes: ['Importação do Remmina, mRemoteNG, PuTTY, MobaXterm e de planilha CSV.', 'Estado das máquinas verificado sozinho, com filtro "Fora do ar".', 'Sessão empilha SFTP, VNC e SSH em janela estreita.', 'Correção: Ctrl+C no terminal mantém o foco no prompt.'] };
+const FORMATS = { AppImage: 'AppImage', deb: 'pacote .deb', Windows: 'instalador Windows' };
+const THIRD = [['egui e eframe', '0.29', 'MIT OR Apache-2.0'], ['russh', '0.45', 'Apache-2.0'], ['alacritty_terminal', '0.24', 'Apache-2.0'], ['rustls', '0.23', 'Apache-2.0 OR ISC OR MIT'],
+  ['tokio', '1.41', 'MIT'], ['keyring', '3.6', 'MIT OR Apache-2.0'], ['minisign-verify', '0.2', 'MIT'], ['Inter', '4.0', 'OFL-1.1'], ['JetBrains Mono', '2.304', 'OFL-1.1'], ['Paleta Dracula', '—', 'MIT']];
+const MIT_TEXT = `MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
+function licenseDialog(name, lic) {
+  const parts = lic.split(' OR ');
+  modal(`<div class="dialog l" data-new aria-label="Licença de ${esc(name)}"><div class="dh">${icon('log')} Licença de ${esc(name)}<button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal();openSettings('sobre')">${icon('x', 's')}</button></div>
+    <div class="db">${parts.length > 1 ? `<div class="pane-note">Licença dupla: ${parts.map(esc).join(' ou ')}, à escolha de quem usa.</div>` : ''}
+      ${parts.map(p => `<div><h4>${esc(p)}</h4><pre class="lic sel-ok">${esc(p === 'MIT' ? MIT_TEXT : p === 'Apache-2.0' ? 'Apache License\nVersion 2.0, January 2004\nhttp://www.apache.org/licenses/\n\nTERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n(No app, o texto completo, de 202 linhas, vem embutido no binário e aparece aqui inteiro.)' : `(Texto completo de ${p} embutido no app.)`)}</pre></div>`).join('')}</div>
+    <div class="df"><button class="btn" onclick="toast('Texto da licença copiado.','ok')">${icon('copy', 's')}Copiar</button><button class="btn primary" autofocus onclick="closeModal();openSettings('sobre')">Fechar</button></div></div>`);
+}
+function supportText() {
+  return `shellview ${APP.version} (${APP.commit}, ${APP.built}, canal ${APP.channel})\nFormato: ${FORMATS[ui.format]}\nSistema: ${APP.os}\nTema: ${allThemes().find(t => t.id === prefs.theme)?.label || prefs.theme} · Idioma: ${prefs.lang} · Escala: ${prefs.uiScale}%\nLog: ${prefs.logLevel}`;
+}
+function supportDialog() {
+  modal(`<div class="dialog" data-new aria-label="Copiar informações para suporte"><div class="dh">${icon('copy')} Informações para suporte<button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal();openSettings('sobre')">${icon('x', 's')}</button></div>
+    <div class="db"><div>Isto vai para a área de transferência:</div><pre class="lic sel-ok">${esc(supportText())}</pre>
+      <div class="pane-note">Nunca entram hosts, usuários, senhas, chaves nem o catálogo.</div></div>
+    <div class="df"><button class="btn" onclick="closeModal();openSettings('sobre')">Cancelar</button><button class="btn primary" autofocus onclick="closeModal();openSettings('sobre');toast('Informações copiadas.','ok')">Copiar</button></div></div>`);
+}
+const privacyHtml = () => `<div class="note-box priv" data-new><b class="strong">Sem telemetria. O shellview não envia dados de uso.</b>
+  <div style="margin-top:6px">Por conta própria, ele só acessa a rede para:</div>
+  <ul><li>verificar atualização no GitHub Releases, quando ligada (${prefs.autoUpdate ? 'ligada' : 'desligada'});</li>
+    <li>testar se as máquinas do catálogo respondem, abrindo e fechando uma conexão TCP, quando a verificação de estado está ligada (${prefs.autoCheck ? 'ligada' : 'desligada'}).</li></ul>
+  <div>O resto são as conexões que você abre e a sincronização do catálogo da equipe quando você manda.</div></div>`;
+/* Atualização: idle, checking, uptodate, new, error, downloading, verified, badsig, later. */
+function checkUpdate(fail) {
+  ui.upd = { state: 'checking' };
+  updPaint();
+  setTimeout(() => {
+    ui.upd = fail ? { state: 'error' } : prefs.skipVersion === NEXT.version ? { state: 'uptodate', skipped: true } : { state: 'new' };
+    ui.upd.at = NOW;
+    updPaint();
+  }, 900);
+}
+function downloadUpdate(bad) {
+  ui.upd = { state: 'downloading', pct: 0 };
+  const tick = setInterval(() => {
+    ui.upd.pct = Math.min(100, ui.upd.pct + 25);
+    if (ui.upd.pct >= 100) { clearInterval(tick); ui.upd = { state: bad ? 'badsig' : 'verified' }; }
+    updPaint();
+  }, 300);
+  updPaint();
+}
+function updPaint() {
+  const el = document.getElementById('upd-box');
+  if (el) { const f = focusKey(); el.innerHTML = updHtml(); restoreFocus(f); el.querySelector('[data-focus]')?.focus(); }
+  const sb = document.getElementById('sb-update');
+  if (sb) sb.hidden = !['new', 'verified', 'later'].includes(ui.upd.state);
+}
+function updHtml() {
+  const u = ui.upd, deb = ui.format === 'deb';
+  const state = { idle: ['off', 'Ainda não verificado nesta sessão.'], checking: ['warn pulse', 'Verificando no GitHub Releases…'], uptodate: ['ok', `Atualizado: ${APP.version} é a versão mais nova${u.skipped ? ` (a ${NEXT.version} foi pulada)` : ''}.`],
+    error: ['err', 'Sem resposta do GitHub Releases: sem rede ou bloqueado.'], new: ['ok', `Nova versão ${NEXT.version} disponível, de ${NEXT.date}.`], downloading: ['warn pulse', `Baixando ${NEXT.version}: ${u.pct}%`],
+    verified: ['ok', `Baixada; assinatura conferida com a chave do projeto.`], badsig: ['err', 'A assinatura não confere: nada foi instalado e o arquivo foi apagado.'], later: ['ok', `${NEXT.version} será instalada na próxima abertura.`] }[u.state];
+  const notes = `<div class="upd-notes"><h4>Novidades da ${NEXT.version}</h4><ul>${NEXT.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+  return `<div class="state" role="status"><span class="dot ${state[0]}"></span>${state[1]}</div>
+    ${u.state === 'error' ? `<div class="inline"><button class="btn sm" data-focus onclick="checkUpdate()">${icon('refresh', 's')}Tentar de novo</button></div>` : ''}
+    ${u.state === 'downloading' ? `<div class="bar" role="progressbar" aria-label="Download da ${NEXT.version}" aria-valuenow="${u.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${u.pct}%"></i></div>` : ''}
+    ${u.state === 'new' ? `${notes}${deb ? `<div class="note-box">O pacote .deb não se atualiza sozinho. Atualize pelo gerenciador de pacotes:<div class="fp" style="margin-top:6px">sudo apt update && sudo apt install --only-upgrade shellview</div><button class="btn sm" style="margin-top:6px" onclick="toast('Comando copiado.','ok')">${icon('copy', 's')}Copiar o comando</button></div>`
+      : `<div class="inline"><button class="btn primary" data-focus onclick="downloadUpdate(event.shiftKey)">${icon('download', 's')}Baixar e instalar · ${NEXT.size[ui.format]}</button><button class="btn ghost" onclick="prefs.skipVersion='${NEXT.version}';savePrefs();ui.upd={state:'uptodate',skipped:true};updPaint()">Pular esta versão</button></div>`}` : ''}
+    ${u.state === 'verified' ? `<div class="inline"><button class="btn primary" data-focus onclick="restartUpdate()">Reiniciar agora</button><button class="btn" onclick="ui.upd={state:'later'};updPaint()">Na próxima abertura</button></div>` : ''}
+    ${u.state === 'badsig' ? `<div class="inline"><button class="btn sm" data-focus onclick="downloadUpdate()">${icon('refresh', 's')}Baixar de novo</button></div>` : ''}`;
+}
+/* Reiniciar simulado: a versão sobe e o catálogo mostra uma faixa de novidades, que Esc fecha. */
+function restartUpdate() {
+  APP.version = NEXT.version;
+  ui.upd = { state: 'uptodate' };
+  ui.whatsNew = true;
+  closeModal(true);
+  ui.view = 'catalog'; ui.active = null;
+  render();
+  toast(`shellview ${NEXT.version} instalado.`, 'ok');
+}
+function whatsNewHtml() {
+  return ui.whatsNew ? `<div class="banner info" data-new role="status">${icon('info')}<span style="flex:1">Novidades da ${esc(APP.version)}: ${esc(NEXT.notes[0])} <span class="weak">e mais ${NEXT.notes.length - 1}.</span></span><button class="btn sm" onclick="openSettings('atualizacoes')">Ver as notas</button><button class="btn ghost sm icon" title="Fechar (Esc)" onclick="ui.whatsNew=false;render()">${icon('x', 's')}</button></div>` : '';
+}
+function diagDialog() {
+  const files = [['shellview.log', 'últimos 7 dias, 1,2 MB'], ['shellview.log.1', 'semana anterior, 0,9 MB'], ['versao.txt', 'versão, build e formato'], ['sistema.txt', 'sistema, arquitetura, sessão gráfica'], ['configuracoes.toml', 'preferências, sem senhas nem catálogo']];
+  modal(`<div class="dialog" data-new aria-label="Pacote de diagnóstico"><div class="dh">${icon('log')} Pacote de diagnóstico<button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal();openSettings('diagnostico')">${icon('x', 's')}</button></div>
+    <div class="db"><div>Vai dentro de <span class="mono strong">~/shellview-diagnostico-2026-11-29.zip</span>:</div>
+      <div class="pick-list">${files.map(([n, d]) => `<div class="check">${icon('file', 's')}<span class="mono">${n}</span><span class="sp"></span><span class="weak">${d}</span></div>`).join('')}</div>
+      <div class="danger-box">${icon('alert', 's')}<span>Os logs podem ter hosts, nomes de usuário e caminhos. Confira antes de mandar a alguém.</span></div>
+      <div class="pane-note">Nada é enviado: o arquivo fica no seu computador.</div></div>
+    <div class="df"><button class="btn" onclick="closeModal();openSettings('diagnostico')">Cancelar</button><button class="btn primary" autofocus onclick="closeModal();openSettings('diagnostico');toast('Pacote salvo em ~/shellview-diagnostico-2026-11-29.zip.','ok',{label:'Abrir pasta',run(){openLocalDir('~')}})">Gerar</button></div></div>`);
+}
+function resetPrefsDialog() {
+  modal(`<div class="dialog s" role="alertdialog" data-new aria-label="Restaurar configurações padrão"><div class="dh">${icon('refresh')} Restaurar configurações padrão</div>
+    <div class="db"><div>Voltam ao padrão: tema, atalhos, layout, terminal, downloads, verificação de estado e atualização.</div><div class="pane-note">Ficam como estão: catálogo, senhas no cofre, chaves de host conhecidas e temas que você criou.</div></div>
+    <div class="df"><button class="btn" autofocus onclick="closeModal();openSettings('diagnostico')">Cancelar</button><button class="btn danger" onclick="resetPrefs()">Restaurar</button></div></div>`);
+}
+function resetPrefs() {
+  const keep = { customThemes: prefs.customThemes, recentColors: prefs.recentColors }, old = structuredClone(prefs);
+  Object.keys(prefs).forEach(k => delete prefs[k]);
+  Object.assign(prefs, structuredClone(PREF_DEFAULTS), keep);
+  savePrefs(); applyPrefs(); scheduleChecks();
+  closeModal(); render();
+  toast('Configurações restauradas.', 'ok', { label: 'Desfazer', run: () => { Object.assign(prefs, old); savePrefs(); applyPrefs(); scheduleChecks(); render(); } });
+}
+function factoryLayoutDialog() {
+  modal(`<div class="dialog s" role="alertdialog" data-new aria-label="Restaurar o layout padrão"><div class="dh">${icon('refresh')} Restaurar o layout padrão</div>
+    <div class="db">SFTP com ${PREF_DEFAULTS.layout.widths.sftp} px, SSH com ${PREF_DEFAULTS.layout.widths.ssh} px, as três colunas à vista e alturas de fábrica no modo empilhado. Os layouts fixados por conexão continuam.</div>
+    <div class="df"><button class="btn" autofocus onclick="closeModal();openSettings('sessao')">Cancelar</button><button class="btn danger" onclick="factoryLayout()">Restaurar</button></div></div>`);
+}
+function factoryLayout() {
+  const old = structuredClone(prefs.layout);
+  prefs.layout = structuredClone(PREF_DEFAULTS.layout);
+  savePrefs(); openSettings('sessao');
+  toast('Layout padrão restaurado.', 'ok', { label: 'Desfazer', run: () => { prefs.layout = old; savePrefs(); if (document.querySelector('#layer .settings')) openSettings('sessao'); } });
+}
+function forgetLayouts() {
+  const old = { ...layouts }, n = Object.keys(old).length;
+  Object.keys(layouts).forEach(k => delete layouts[k]);
+  openSettings('sessao');
+  toast(`${pl(n, 'layout por conexão esquecido', 'layouts por conexão esquecidos')}.`, 'ok', { label: 'Desfazer', run: () => { Object.assign(layouts, old); if (document.querySelector('#layer .settings')) openSettings('sessao'); } });
+}
+
+let settingsPane = 'aparencia';
+/* Folha de atalhos: mostra os atalhos atuais, não os padrões. */
 function shortcutTable() {
-  return SHORTCUTS.map(([group, rows]) => `<div><h4>${group}</h4><div class="keys-table">${rows.map(([k, what]) => `<span>${(k === '$release' ? keyLabel(prefs.releaseKey) : k).split(' ou ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</span><span>${esc(what)}</span>`).join('')}</div></div>`).join('')
+  const groups = [...new Set(ACTIONS.map(a => a[3]))];
+  return groups.map(g => `<div><h4>${g}</h4><div class="keys-table">${ACTIONS.filter(a => a[3] === g).map(([id, label]) => `<span><kbd>${esc(kbl(id))}</kbd></span><span>${esc(label)}</span>`).join('')}</div></div>`).join('')
+    + `<div><h4>Fixos</h4><div class="keys-table">${FIXED_KEYS.map(([k, what]) => `<span><kbd>${esc(k)}</kbd></span><span>${esc(what)}</span>`).join('')}</div></div>`
     + `<div data-new><h4>Símbolo de serviços</h4><div class="svc-legend" style="padding:0;max-width:none">${svcLegend()}</div></div>`
     + `<div class="pane-note">No navegador, Ctrl+W, Ctrl+T e Ctrl+N ficam com o navegador; no app funcionam.</div>`;
 }
@@ -4774,10 +5092,14 @@ const chk = (key, label) => `<label class="check"><input type="checkbox" data-pr
 const inp = (key, width, cls = '') => `<input class="field ${cls}" id="p-${key}" data-pref="${key}" style="width:${width}" value="${esc(prefs[key])}">`;
 function openSettings(pane) {
   if (pane) settingsPane = pane;
-  const panes = [['aparencia', 'Aparência'], ['catalogo', 'Catálogo'], ['sessao', 'Sessão'], ['terminal', 'Terminal'], ['teclado', 'Teclado'], ['comandos', 'Comandos'], ['conexao', 'Conexão'], ['equipe', 'Equipe'], ['dados', 'Dados']];
-  const themes = [['dark', 'Escuro', '#191d1d', '#131717', '#52aaab'], ['light', 'Claro', '#f2f6f6', '#ffffff', '#007071'], ['nord', 'Nord', '#292e39', '#2e3440', '#88c0d0']];
+  const panes = [['aparencia', 'Aparência'], ['catalogo', 'Catálogo'], ['sessao', 'Sessão'], ['terminal', 'Terminal'], ['teclado', 'Teclado'], ['comandos', 'Comandos'], ['conexao', 'Conexão'], ['equipe', 'Equipe'], ['dados', 'Dados'],
+    ['atualizacoes', 'Atualizações'], ['privacidade', 'Privacidade'], ['diagnostico', 'Diagnóstico'], ['sobre', 'Sobre']];
+  const themes = [['dark', 'Escuro', '#191d1d', '#131717', '#52aaab'], ['light', 'Claro', '#f2f6f6', '#ffffff', '#007071'], ['nord', 'Nord', '#292e39', '#2e3440', '#88c0d0'],
+    ['hc', 'Alto contraste', '#000000', '#000000', '#4ff2f2'], ['dracula', 'Dracula', '#21222c', '#282a36', '#bd93f9'],
+    ...prefs.customThemes.map(t => [t.id, t.name, t.tokens.panel, t.tokens.bg, t.tokens.accent, true])];
   const body = {
-    aparencia: `<div><h4>Tema do app</h4><div class="themes" role="group" aria-label="Tema do app">${themes.map(([id, label, a, b, acc]) => `<button class="theme-opt ${prefs.theme === id ? 'on' : ''}" aria-pressed="${prefs.theme === id}" onclick="setPref('theme','${id}')"><span class="pv"><i style="background:${a}"></i><i style="background:${b};border-top:4px solid ${acc}"></i></span>${label}</button>`).join('')}</div>
+    aparencia: `<div><h4>Tema do app</h4><div class="themes" role="group" aria-label="Tema do app">${themes.map(([id, label, a, b, acc, custom]) => `<div class="theme-cell"><button class="theme-opt ${prefs.theme === id ? 'on' : ''}" aria-pressed="${prefs.theme === id}" ${['hc', 'dracula'].includes(id) || custom ? 'data-new' : ''} onclick="setPref('theme','${id}')"><span class="pv"><i style="background:${a}"></i><i style="background:${b};border-top:4px solid ${acc}"></i></span><span class="theme-name">${esc(label)}${custom ? '<span class="badge">personalizado</span>' : ''}</span></button>${custom ? `<button class="btn ghost sm" onclick="openThemeEditor('${id}')">${icon('edit', 's')}Editar…</button>` : ''}</div>`).join('')}</div>
+        <div class="inline" data-new style="margin-top:8px"><button class="btn" onclick="newThemeDialog()">${icon('plus', 's')}Criar tema…</button><button class="btn" onclick="importTheme()">${icon('import', 's')}Importar tema TOML…</button></div>
         <div style="margin-top:8px" data-new>${chk('followSystem', 'Acompanhar o tema do sistema: claro de dia, escuro à noite')}</div></div>
       <div class="form"><label for="p-termTheme">Tema do terminal</label>${sel('termTheme', [['follow', 'Acompanhar o tema do app'], ['dark', 'shellview escuro'], ['light', 'shellview claro'], ['solarized', 'Solarized Dark'], ['gruvbox', 'Gruvbox Dark']])}
       <span></span><div class="term-preview"><span class="p">pdv@pdv301</span>:<span class="d">~</span>$ tail app.log  <span class="w">WARN</span> <span class="e">ERROR</span> <span class="lnk">192.0.2.10</span></div>
@@ -4795,11 +5117,37 @@ function openSettings(pane) {
         <label for="p-lh-sftp">Altura do SFTP</label><span class="inline">${layInp('heights', 'sftp')} px</span>
         <label for="p-lh-ssh">Altura do SSH</label><span class="inline">${layInp('heights', 'ssh')} px</span>
         <span></span><div class="hint" title="Mínimos lado a lado: SFTP ${COL_MIN.sftp} px, VNC ${COL_MIN.vnc} px e SSH ${COL_MIN.ssh} px">Sem largura para as colunas lado a lado, elas ficam uma embaixo da outra.</div></div></div>
+      <div data-new class="inline" style="flex-wrap:wrap"><button class="btn" onclick="factoryLayoutDialog()">${icon('refresh', 's')}Restaurar o layout padrão…</button>${Object.keys(layouts).length ? `<button class="btn" onclick="forgetLayouts()">Esquecer os layouts por conexão (${Object.keys(layouts).length})</button>` : ''}</div>
       <div data-new><h4>Conexões com layout fixo</h4>${Object.keys(layouts).length ? `<div class="srcs">${Object.keys(layouts).map(id => { const x = connections.find(c => c.id === id); return x ? `<div class="team-src"><span>${esc(x.name)} <span class="weak">· ${esc(folderLabel(x.folder))}</span></span><button class="btn sm" onclick="delete layouts['${id}'];openSettings('sessao')">Usar o padrão</button></div>` : ''; }).join('')}</div>` : '<p class="pane-note">Nenhuma: todas abrem com o layout padrão.</p>'}</div>`,
     terminal: `<div class="form"><label for="p-termFont">Fonte</label>${sel('termFont', [['JetBrains Mono', 'JetBrains Mono'], ['DejaVu Sans Mono', 'DejaVu Sans Mono']], '220px')}<label for="p-termSize">Tamanho</label>${sel('termSize', [[12, '12'], [13, '13'], [14, '14'], [16, '16']], '80px')}<label for="p-history">Histórico</label><span class="inline">${inp('history', '100px', 'mono')} linhas</span><label for="p-logDir">Pasta de logs</label>${inp('logDir', '100%', 'mono')}</div>`,
-    teclado: `<div class="form"><label for="p-capture">Captura na tela VNC</label>${sel('capture', [['total', 'Captura total'], ['partial', 'Sem atalhos do sistema']], '220px')}<label>Tecla que libera</label><span class="inline" data-new><kbd>${esc(keyLabel(prefs.releaseKey))}</kbd><button class="btn" id="rk-btn" onclick="ui.keyCapture=true;this.textContent='Aperte a tecla… (Esc cancela)'">Trocar…</button>${prefs.releaseKey === 'ControlRight' ? '' : `<button class="btn ghost" onclick="setPref('releaseKey','ControlRight')">Voltar ao Ctrl direito</button>`}</span>
-      <span></span><div class="hint">Evite F8: o app de caixa usa "F8 Cancelar".</div></div>${shortcutTable()}`,
+    teclado: `<div class="form"><label for="p-capture">Captura na tela VNC</label>${sel('capture', [['total', 'Captura total'], ['partial', 'Sem atalhos do sistema']], '220px')}</div>
+      <div data-new><h4>Atalhos</h4><div class="inline"><input class="field" id="kb-q" style="flex:1" placeholder="Buscar ação ou tecla" aria-label="Buscar ação ou tecla" value="${esc(ui.kbQ || '')}" oninput="ui.kbQ=this.value;document.getElementById('kb-table').innerHTML=kbTable()"><button class="btn" onclick="resetAllKeys()">Restaurar todos</button></div>
+        <div id="kb-table" style="margin-top:8px">${kbTable()}</div>
+        <p class="pane-note" style="margin-top:8px" title="${esc(FIXED_KEYS.map(k => k[0]).join(', '))}">Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado: o app de caixa usa "F8 Cancelar".</p></div>`,
     comandos: commandsPane(),
+    atualizacoes: `<div data-new class="form"><label>Verificação</label>${chk('autoUpdate', 'Verificar atualizações automaticamente')}
+        <span></span><div class="hint">Consulta o GitHub Releases; o pedido só leva o endereço da página, nada sobre você ou o catálogo.</div>
+        <label for="p-updateEvery">Quando</label>${sel('updateEvery', [['open', 'Ao abrir o shellview'], ['daily', 'Uma vez por dia'], ['weekly', 'Uma vez por semana']], '220px').replace('<select', prefs.autoUpdate ? '<select' : '<select disabled')}
+        <label for="p-channel">Canal</label>${sel('channel', [['stable', 'Estável'], ['pre', 'Pré-lançamento']], '220px')}
+        <label>Instalado como</label><span class="inline">${esc(FORMATS[ui.format])} <select class="field" style="width:150px" aria-label="Simular outro formato" title="Só no mockup: ver como cada formato se atualiza" onchange="ui.format=this.value;openSettings('atualizacoes')">${Object.keys(FORMATS).map(k => `<option value="${k}" ${ui.format === k ? 'selected' : ''}>simular ${k}</option>`).join('')}</select></span></div>
+      <div data-new><h4>Versão ${esc(APP.version)}</h4><div class="upd-box" id="upd-box">${updHtml()}</div>
+        <div class="inline" style="margin-top:8px"><button class="btn" ${ui.upd.state === 'checking' || ui.upd.state === 'downloading' ? 'disabled' : ''} onclick="checkUpdate(event.shiftKey)">${icon('refresh', 's')}Verificar agora</button></div>
+        <p class="pane-note" style="margin-top:6px">Simulação: Shift+clique em "Verificar agora" mostra a falha de rede; em "Baixar e instalar", a assinatura que não confere.</p></div>`,
+    privacidade: `${privacyHtml()}<div data-new class="inline"><button class="btn" onclick="toast('No app, abre ${APP.repo}/blob/main/PRIVACY.md no navegador.','info')">${icon('external', 's')}Política de privacidade</button></div>
+      <div data-new class="form"><label>Atualização</label>${chk('autoUpdate', 'Verificar atualizações no GitHub Releases')}<label>Estado</label>${chk('autoCheck', 'Testar as portas das máquinas do catálogo')}</div>`,
+    diagnostico: `<div data-new class="form"><label>Pasta de logs</label><span class="inline"><span class="mono">~/.local/share/shellview/logs</span><button class="btn sm" onclick="openLocalDir('~/.local/share/shellview/logs')">${icon('folder', 's')}Abrir</button></span>
+        <label for="p-logLevel">Nível do log</label>${sel('logLevel', [['normal', 'Normal'], ['verbose', 'Detalhado']], '160px')}
+        <span></span><div class="hint">Detalhado registra cada passo das conexões, com hosts e portas.</div></div>
+      <div data-new class="inline" style="flex-wrap:wrap"><button class="btn" onclick="diagDialog()">${icon('log', 's')}Gerar pacote de diagnóstico…</button><button class="btn danger" onclick="resetPrefsDialog()">${icon('refresh', 's')}Restaurar configurações padrão…</button></div>`,
+    sobre: `<div class="about" data-new><svg class="about-mark" viewBox="0 0 16 16" role="img" aria-label="shellview"><g fill="currentColor"><rect width="2" height="16"/><rect x="4" width="6" height="16"/><rect x="12" width="4" height="16"/></g></svg><div><b class="strong" style="font-size:16px">shellview</b><div>Cliente de acesso remoto que junta VNC, SSH e SFTP para o mesmo host numa janela.</div></div></div>
+      <div class="info-box" data-new style="max-width:none;padding:0">
+        <div class="info-row"><span>Versão</span><span class="sel-ok">${esc(APP.version)}</span></div><div class="info-row"><span>Build</span><span class="mono sel-ok">${APP.commit} · ${APP.built}</span></div>
+        <div class="info-row"><span>Canal</span><span>${prefs.channel === 'pre' ? 'pré-lançamento' : 'estável'}</span></div><div class="info-row"><span>Formato</span><span>${esc(FORMATS[ui.format])}</span></div>
+        <div class="info-row"><span>Sistema</span><span>${esc(APP.os)}</span></div><div class="info-row"><span>Licença</span><span>MIT OR Apache-2.0 <button class="btn ghost sm" onclick="licenseDialog('shellview','MIT OR Apache-2.0')">Ler o texto</button></span></div>
+        <div class="info-row"><span>Repositório</span><span class="mono sel-ok">${APP.repo}</span></div></div>
+      <div class="inline" data-new style="flex-wrap:wrap"><button class="btn" onclick="toast('No app, abre ${APP.repo}/issues/new?template=bug.yml com versão, build e sistema preenchidos.','info')">${icon('alert', 's')}Relatar um problema</button><button class="btn" onclick="supportDialog()">${icon('copy', 's')}Copiar informações para suporte…</button></div>
+      ${privacyHtml()}
+      <div data-new><h4>Componentes de terceiros</h4><div class="srcs">${THIRD.map(([n, v, l]) => `<div class="team-src"><span><b class="strong">${esc(n)}</b> <span class="weak mono">${esc(v)}</span> <span class="weak">· ${esc(l)}</span>${n === 'Paleta Dracula' ? ' <span class="weak">· draculatheme.com</span>' : ''}</span><button class="btn sm" onclick="licenseDialog('${esc(n)}','${esc(l)}')">Licença</button></div>`).join('')}</div></div>`,
     conexao: `<div class="form"><label for="p-timeout">Tempo limite</label><span class="inline">${inp('timeout', '64px', 'mono')} segundos</span><label>Ao perder a conexão</label>${chk('reconnect', 'Tentar de novo, até 5 vezes')}
       <label data-new for="p-downloadDir">Pasta de downloads</label>${inp('downloadDir', '100%', 'mono')}<span></span>${chk('downloadAsk', 'Perguntar a pasta no duplo clique e em Baixar da seleção')}<span></span><div class="hint">O menu do arquivo tem as duas opções: "Baixar em ${esc(prefs.downloadDir)}" e "Baixar para…".</div></div>
       <div data-new><h4>Estado das máquinas</h4><div class="form">
@@ -4850,15 +5198,250 @@ function setPref(key, value) {
   applyPrefs();
   if (document.querySelector('#layer nav[aria-label="Seções das configurações"]')) openSettings();
 }
+const BUILTIN_THEMES = [['dark', 'Escuro'], ['light', 'Claro'], ['nord', 'Nord'], ['hc', 'Alto contraste'], ['dracula', 'Dracula']];
+const ANSI_VARS = { 1: 'term-red', 2: 'term-green', 3: 'term-yellow', 4: 'term-blue', 6: 'term-cyan' };
 function applyPrefs() {
-  const root = document.documentElement;
-  root.dataset.theme = prefs.followSystem ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : prefs.theme;
+  const root = document.documentElement, custom = !prefs.followSystem && prefs.customThemes.find(t => t.id === prefs.theme);
+  root.dataset.theme = prefs.followSystem ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : custom ? custom.base : prefs.theme;
+  /* Tema personalizado: a base dá o color-scheme; cada token vai por cima, no elemento raiz. */
+  TOKEN_GROUPS.flatMap(([, ks]) => ks).forEach(k => root.style.removeProperty(`--${k}`));
+  Object.values(ANSI_VARS).forEach(v => root.style.removeProperty(`--${v}`));
+  if (custom) Object.entries(custom.tokens).forEach(([k, v]) => { if (k.startsWith('ansi')) { if (ANSI_VARS[k.slice(4)]) root.style.setProperty(`--${ANSI_VARS[k.slice(4)]}`, v); } else root.style.setProperty(`--${k}`, v); });
   if (prefs.termTheme === 'follow') delete root.dataset.term; else root.dataset.term = prefs.termTheme;
   root.style.zoom = prefs.uiScale / 100;
   root.style.setProperty('--zoom', prefs.uiScale / 100);
   root.style.setProperty('--term-size', prefs.termSize + 'px');
   root.style.setProperty('--term-font', `"${prefs.termFont}"`);
 }
+/* Cor: conversões, contraste e o seletor completo (área de saturação e brilho, matiz, hex e RGB, recentes e sugestões).
+   No app o seletor é o color_picker do egui, desenhado com malha; aqui as duas faixas de cor são simuladas com gradiente. */
+const hex2rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
+const rgb2hex = (r, g, b) => '#' + [r, g, b].map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+function rgb2hsv([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  const h = d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round(h * 60), mx ? Math.round(d / mx * 100) : 0, Math.round(mx * 100)];
+}
+function hsv2hex(h, s, v) {
+  s /= 100; v /= 100;
+  const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return rgb2hex(f(5) * 255, f(3) * 255, f(1) * 255);
+}
+function lumOf(hex) { const lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; const [r, g, b] = hex2rgb(hex); return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b); }
+function contrast(a, b) { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+const fmtRatio = r => r.toFixed(1).replace('.', ',') + ':1';
+/* Texto sobre uma cor: preto ou branco, o que der mais contraste. */
+function onColor(hex) { return contrast(hex, '#000000') >= contrast(hex, '#ffffff') ? '#000000' : '#ffffff'; }
+/* Sugestão: a mesma cor clareada ou escurecida até passar do mínimo contra o fundo. */
+function fixColor(fg, bg, min) {
+  const [h, s] = rgb2hsv(hex2rgb(fg)), up = lumOf(bg) < 0.18;
+  for (let v = rgb2hsv(hex2rgb(fg))[2], i = 0; i < 101; i++, v += up ? 1 : -1) { const c = hsv2hex(h, s, Math.max(0, Math.min(100, v))); if (contrast(c, bg) >= min) return c; }
+  return up ? '#ffffff' : '#000000';
+}
+const cps = {};
+function colorPicker(id, hex, onSet, suggestions = []) {
+  const [h, s, v] = rgb2hsv(hex2rgb(hex));
+  cps[id] = { h, s, v, onSet, suggestions };
+  return `<div class="cpick" data-new data-cp="${id}">${cpInner(id)}</div>`;
+}
+function cpInner(id) {
+  const c = cps[id], hex = hsv2hex(c.h, c.s, c.v), [r, g, b] = hex2rgb(hex);
+  const sw = (x, label) => `<button type="button" class="cp-sw" style="background:${x}" title="${label} ${x}" aria-label="${label} ${x}" onclick="cpSet('${id}','${x}')"></button>`;
+  return `<div class="cp-sv" tabindex="0" role="slider" aria-label="Saturação e brilho" aria-valuetext="saturação ${c.s}%, brilho ${c.v}%" title="Setas: esquerda e direita mudam a saturação; cima e baixo, o brilho" style="background-color:${hsv2hex(c.h, 100, 100)}" onmousedown="cpDrag(event,'${id}','sv')" onkeydown="cpKey(event,'${id}','sv')"><span class="cp-dot" style="left:${c.s}%;top:${100 - c.v}%;background:${hex}"></span></div>
+    <div class="cp-h" tabindex="0" role="slider" aria-label="Matiz" aria-valuemin="0" aria-valuemax="359" aria-valuenow="${c.h}" onmousedown="cpDrag(event,'${id}','h')" onkeydown="cpKey(event,'${id}','h')"><span class="cp-mark" style="left:${c.h / 3.59}%"></span></div>
+    <div class="cp-fields"><label>Hex <input class="field mono" value="${hex}" maxlength="7" spellcheck="false" aria-label="Hexadecimal" onchange="cpHex('${id}',this.value)"></label>${[['R', r], ['G', g], ['B', b]].map(([l, n], i) => `<label>${l} <input class="field mono" type="number" min="0" max="255" value="${n}" aria-label="${l === 'R' ? 'Vermelho' : l === 'G' ? 'Verde' : 'Azul'}" onchange="cpRgb('${id}',${i},this.value)"></label>`).join('')}<span class="cp-now" style="background:${hex}" aria-hidden="true"></span></div>
+    ${prefs.recentColors.length ? `<div class="cp-row"><span class="weak">Recentes</span>${prefs.recentColors.map(x => sw(x, 'Recente')).join('')}</div>` : ''}
+    ${c.suggestions.length ? `<div class="cp-row"><span class="weak">Sugestões</span>${c.suggestions.map(x => sw(x, 'Sugestão')).join('')}</div>` : ''}`;
+}
+function cpApply(id, focus) {
+  const c = cps[id], el = document.querySelector(`[data-cp="${id}"]`), hex = hsv2hex(c.h, c.s, c.v);
+  if (!el) return;
+  el.innerHTML = cpInner(id);
+  if (focus) el.querySelector(focus)?.focus();
+  c.onSet(hex);
+}
+function cpSet(id, hex) { if (!/^#[0-9a-f]{6}$/i.test(hex)) return; const [h, s, v] = rgb2hsv(hex2rgb(hex)); Object.assign(cps[id], { h, s, v }); cpApply(id); }
+function cpHex(id, v) { v = v.trim(); if (!v.startsWith('#')) v = '#' + v; if (/^#[0-9a-f]{6}$/i.test(v)) cpSet(id, v.toLowerCase()); else toast('Use 6 dígitos hexadecimais, como #2f6f6b.', 'err'); }
+function cpRgb(id, i, v) { const c = cps[id], rgb = hex2rgb(hsv2hex(c.h, c.s, c.v)); rgb[i] = Math.max(0, Math.min(255, +v || 0)); cpSet(id, rgb2hex(...rgb)); }
+function cpKey(e, id, part) {
+  const c = cps[id], step = e.shiftKey ? 10 : 1, d = { ArrowLeft: -step, ArrowRight: step, ArrowUp: step, ArrowDown: -step }[e.key];
+  if (d === undefined) return;
+  e.preventDefault();
+  if (part === 'h') c.h = (c.h + d + 360) % 360;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') c.s = Math.max(0, Math.min(100, c.s + d)); else c.v = Math.max(0, Math.min(100, c.v + d));
+  cpApply(id, part === 'h' ? '.cp-h' : '.cp-sv');
+}
+function cpDrag(e, id, part) {
+  e.preventDefault();
+  const el = e.currentTarget, c = cps[id];
+  const at = ev => {
+    const r = el.getBoundingClientRect(), x = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height));
+    if (part === 'h') c.h = Math.round(x * 359); else { c.s = Math.round(x * 100); c.v = Math.round((1 - y) * 100); }
+    cpApply(id, part === 'h' ? '.cp-h' : '.cp-sv');
+  };
+  at(e);
+  const up = () => { removeEventListener('mousemove', at); removeEventListener('mouseup', up); };
+  addEventListener('mousemove', at); addEventListener('mouseup', up);
+}
+function rememberColor(hex) { prefs.recentColors = [hex, ...prefs.recentColors.filter(x => x !== hex)].slice(0, 8); savePrefs(); }
+/* Cores sugeridas: as seis do tema atual. */
+function themeSwatches() { const cs = getComputedStyle(document.documentElement); return FOLDER_COLORS.map(k => cs.getPropertyValue(`--c-${k}`).trim()).filter(Boolean); }
+/* Cor do grupo: qualquer RGB. O marcador precisa de 3:1 contra a lateral nos temas claro e escuro; texto sobre a cor escolhe preto ou branco. */
+function groupColorDialog(path) {
+  closeMenu();
+  const cur = folders[path].color, hex = cur.startsWith('#') ? cur : getComputedStyle(document.documentElement).getPropertyValue(`--c-${cur}`).trim();
+  ui.groupColor = { path, hex };
+  modal(`<form class="dialog" data-new aria-label="Cor de ${esc(folderLabel(path))}" onsubmit="event.preventDefault();saveGroupColor()">
+    <div class="dh">${icon('edit')} Cor de ${esc(folderLabel(path))}<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db">${colorPicker('grp', hex, x => { ui.groupColor.hex = x; groupColorCheck(); }, themeSwatches())}<div id="gc-check"></div></div>
+    <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Usar esta cor</button></div></form>`);
+  groupColorCheck();
+}
+function groupColorCheck() {
+  const hex = ui.groupColor.hex, name = folderLabel(ui.groupColor.path).split(' / ').pop();
+  const rows = [['Lateral, tema claro', '#f2f6f6'], ['Lateral, tema escuro', '#191d1d'], ['Seção do catálogo, claro', '#ffffff'], ['Seção do catálogo, escuro', '#131717']].map(([l, bg]) => {
+    const r = contrast(hex, bg), ok = r >= 3;
+    return `<div class="gc-row"><span class="gc-pv" style="background:${bg}"><span class="swatch" style="background:${hex}"></span></span><span>${l}</span><span class="${ok ? 'weak' : 'err-text'}">${fmtRatio(r)}${ok ? '' : ` · abaixo de 3:1; sugestão <button type="button" class="btn ghost sm" onclick="cpSet('grp','${fixColor(hex, bg, 3)}')">${fixColor(hex, bg, 3)}</button>`}</span></div>`;
+  }).join('');
+  document.getElementById('gc-check').innerHTML = `<div class="weak" style="font-size:12px;margin-bottom:6px">Onde a cor aparece (mínimo 3:1 para marcador)</div>${rows}
+    <div class="gc-row"><span class="gc-chip" style="background:${hex};color:${onColor(hex)}">${esc(name)}</span><span>Texto sobre a cor</span><span class="weak">${onColor(hex) === '#000000' ? 'preto' : 'branco'}, ${fmtRatio(contrast(hex, onColor(hex)))} (escolhido sozinho)</span></div>`;
+}
+function saveGroupColor() {
+  const { path, hex } = ui.groupColor, entry = remember(`mudar a cor de ${path}`);
+  folders[path].color = hex;
+  rememberColor(hex);
+  closeModal(); render();
+  toastUndo(`Cor de ${folderLabel(path)} trocada.`, entry);
+}
+
+/* Temas personalizados: cópia de um tema pronto, com todos os tokens editáveis, prévia ao vivo e contraste conferido na hora. */
+const TOKEN_GROUPS = [
+  ['Fundo e superfícies', ['bg', 'panel', 'surface', 'raised', 'hover', 'selection']],
+  ['Texto', ['text', 'text-strong', 'text-weak']],
+  ['Acento', ['accent', 'accent-fill', 'on-accent']],
+  ['Estados', ['ok', 'warn', 'danger', 'info', 'warn-bg', 'danger-bg']],
+  ['Contornos', ['border', 'border-strong']],
+  ['Terminal', ['term-bg', 'term-fg', ...Array.from({ length: 16 }, (_, i) => `ansi${i}`)]],
+];
+const ANSI_NAMES = ['preto', 'vermelho', 'verde', 'amarelo', 'azul', 'magenta', 'ciano', 'branco'];
+const tokenLabel = k => k.startsWith('ansi') ? `ANSI ${k.slice(4)} · ${+k.slice(4) > 7 ? 'claro ' : ''}${ANSI_NAMES[+k.slice(4) % 8]}` : k;
+/* Pares que a interface usa, com o mínimo de cada um (texto 4,5:1; ícone, contorno e preenchimento 3:1). */
+const THEME_PAIRS = [['text', 'bg', 4.5], ['text', 'panel', 4.5], ['text', 'surface', 4.5], ['text-strong', 'selection', 4.5], ['text-weak', 'bg', 4.5], ['text-weak', 'panel', 4.5], ['text-weak', 'raised', 4.5], ['text-weak', 'hover', 4.5],
+  ['accent', 'bg', 3], ['on-accent', 'accent-fill', 4.5], ['border-strong', 'bg', 3], ['ok', 'bg', 4.5], ['warn', 'bg', 4.5], ['danger', 'bg', 4.5], ['info', 'bg', 4.5], ['danger', 'danger-bg', 4.5], ['text-strong', 'warn-bg', 4.5],
+  ['term-fg', 'term-bg', 4.5], ...[1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14].map(i => [`ansi${i}`, 'term-bg', 4.5])];
+function themeTokens(id) {
+  const custom = prefs.customThemes.find(t => t.id === id);
+  if (custom) return { ...custom.tokens };
+  const probe = document.createElement('div');
+  probe.dataset.theme = id;
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe), out = {};
+  TOKEN_GROUPS.flatMap(([, ks]) => ks).filter(k => !k.startsWith('ansi')).forEach(k => { out[k] = rgbStr2hex(cs.getPropertyValue(`--${k}`)); });
+  probe.remove();
+  const dark = lumOf(out.bg) < 0.18;
+  const ansi = dark ? ['#1e2124', '#e98b80', '#61b475', '#deb775', '#55a6e6', '#c49be8', '#52aaab', '#d3d9d9', '#5c6161', '#f2a79e', '#86cf98', '#ecd09d', '#86c1f0', '#d8b9f2', '#7cc6c7', '#f2f8f8']
+    : ['#232727', '#a73e37', '#017b37', '#855e00', '#006baa', '#8a3fa0', '#007071', '#5c6161', '#373b3b', '#c93c32', '#2f7d32', '#8a6100', '#2f5fd0', '#9c4db3', '#0b7285', '#7c8181'];
+  ansi.forEach((c, i) => { out[`ansi${i}`] = c; });
+  return out;
+}
+function rgbStr2hex(v) { v = v.trim(); if (v.startsWith('#')) return v.length === 4 ? '#' + [...v.slice(1)].map(c => c + c).join('') : v.slice(0, 7); const m = v.match(/\d+/g); return m ? rgb2hex(+m[0], +m[1], +m[2]) : '#000000'; }
+function themeFails(tk) { return THEME_PAIRS.map(([a, b, min]) => ({ a, b, min, r: contrast(tk[a], tk[b]) })).filter(x => x.r < x.min - 0.005); }
+function allThemes() { return [...BUILTIN_THEMES.map(([id, label]) => ({ id, label })), ...prefs.customThemes.map(t => ({ id: t.id, label: t.name, custom: true }))]; }
+function newThemeDialog() {
+  modal(`<form class="dialog s" data-new aria-label="Criar tema" onsubmit="event.preventDefault();openThemeEditor(null,this.from.value)">
+    <div class="dh">${icon('plus')} Criar tema<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db"><div class="form"><label for="nt-from">Copiar de</label><select class="field" id="nt-from" name="from">${allThemes().map(t => `<option value="${t.id}" ${prefs.theme === t.id ? 'selected' : ''}>${esc(t.label)}${t.custom ? ' (personalizado)' : ''}</option>`).join('')}</select></div></div>
+    <div class="df"><button type="button" class="btn" onclick="openSettings('aparencia')">Cancelar</button><button class="btn primary" type="submit">Criar e editar</button></div></form>`);
+}
+function openThemeEditor(id, from) {
+  const t = id && prefs.customThemes.find(x => x.id === id), src = allThemes().find(x => x.id === from);
+  ui.themeEdit = t ? { id, name: t.name, base: t.base, tokens: { ...t.tokens }, sel: 'bg' }
+    : { id: null, name: `${src?.label || 'Tema'} (cópia)`, base: lumOf(themeTokens(from).bg) < 0.18 ? 'dark' : 'light', tokens: themeTokens(from), sel: 'bg' };
+  renderThemeEditor();
+}
+function renderThemeEditor() {
+  const te = ui.themeEdit, tk = te.tokens, fails = themeFails(tk), badOf = k => fails.filter(f => f.a === k);
+  modal(`<form class="dialog wide theme-ed" data-new aria-label="Editor de tema" onsubmit="event.preventDefault();saveTheme(false)">
+    <div class="dh">${icon('edit')} Tema personalizado<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="openSettings('aparencia')">${icon('x', 's')}</button></div>
+    <div class="te-body">
+      <div class="te-list">
+        <div class="form" style="grid-template-columns:56px 1fr"><label for="te-name">Nome</label><input class="field" id="te-name" value="${esc(te.name)}" oninput="ui.themeEdit.name=this.value">
+          <label>Base</label><div class="seg sm" role="group" aria-label="Base">${[['dark', 'Escura'], ['light', 'Clara']].map(([v, l]) => `<button type="button" class="${te.base === v ? 'on' : ''}" aria-pressed="${te.base === v}" onclick="ui.themeEdit.base='${v}';renderThemeEditor()">${l}</button>`).join('')}</div></div>
+        ${TOKEN_GROUPS.map(([g, ks]) => `<div class="mh">${g}</div>${ks.map(k => `<button type="button" class="te-tok ${te.sel === k ? 'on' : ''}" aria-pressed="${te.sel === k}" onclick="ui.themeEdit.sel='${k}';renderThemeEditor()"><span class="cp-sw" style="background:${tk[k]}"></span><span class="mono">${tokenLabel(k)}</span><span class="sp"></span>${badOf(k).length ? `<span class="err-text" title="${badOf(k).map(f => `sobre ${f.b}: ${fmtRatio(f.r)}`).join('; ')}">${icon('alert', 's')}${fmtRatio(Math.min(...badOf(k).map(f => f.r)))}</span>` : ''}<span class="mono weak">${tk[k]}</span></button>`).join('')}`).join('')}
+      </div>
+      <div class="te-side">
+        <div class="weak" style="font-size:12px">Editando <b class="strong mono">${tokenLabel(te.sel)}</b></div>
+        ${colorPicker('te', tk[te.sel], x => { ui.themeEdit.tokens[ui.themeEdit.sel] = x; themeLive(); }, [])}
+        <div id="te-preview">${themePreview(tk)}</div>
+        <div id="te-fails">${themeFailsHtml(fails)}</div>
+      </div>
+    </div>
+    <div class="dialog-msg"><span id="te-msg" hidden></span></div>
+    <div class="df fixed">${te.id ? `<button type="button" class="btn danger" onclick="deleteTheme('${te.id}')">${icon('trash', 's')}Excluir</button><button type="button" class="btn" onclick="ui.themeEdit.id=null;ui.themeEdit.name+=' (cópia)';renderThemeEditor()">Duplicar</button>` : ''}
+      <button type="button" class="btn" onclick="exportTheme()">${icon('export', 's')}Exportar TOML</button><span class="sp"></span>
+      <button type="button" class="btn" onclick="openSettings('aparencia')">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div></form>`);
+}
+/* Mexer numa cor atualiza só a prévia, a lista e as falhas: o seletor continua com o foco. */
+function themeLive() {
+  const te = ui.themeEdit, fails = themeFails(te.tokens);
+  document.getElementById('te-preview').innerHTML = themePreview(te.tokens);
+  document.getElementById('te-fails').innerHTML = themeFailsHtml(fails);
+  const row = document.querySelector('.te-tok.on');
+  if (row) { row.querySelector('.cp-sw').style.background = te.tokens[te.sel]; row.querySelector('.mono.weak').textContent = te.tokens[te.sel]; }
+}
+function themeFailsHtml(fails) {
+  if (!fails.length) return `<div class="state"><span class="dot ok"></span>Todos os ${THEME_PAIRS.length} pares passam do mínimo.</div>`;
+  return `<div class="te-fails" role="status"><b class="strong">${pl(fails.length, 'par abaixo do mínimo', 'pares abaixo do mínimo')}</b>${fails.map(f => { const fix = fixColor(ui.themeEdit.tokens[f.a], ui.themeEdit.tokens[f.b], f.min); return `<div class="gc-row"><span class="mono">${tokenLabel(f.a)} sobre ${f.b}</span><span class="err-text">${fmtRatio(f.r)} (mínimo ${String(f.min).replace('.', ',')})</span><button type="button" class="btn ghost sm" title="Usar ${fix} em ${f.a}" onclick="ui.themeEdit.tokens['${f.a}']='${fix}';renderThemeEditor()">Usar ${fix}</button></div>`; }).join('')}</div>`;
+}
+/* Miniatura do catálogo e da sessão desenhada só com os tokens do tema em edição. */
+function themePreview(tk) {
+  return `<div class="te-pv" style="background:${tk.bg};border-color:${tk.border}" aria-label="Prévia do tema">
+    <div class="te-pv-side" style="background:${tk.panel};border-color:${tk.border}"><span style="background:${tk.selection};color:${tk['text-strong']}">Todas</span><span style="color:${tk.text}">Lojas</span><span style="color:${tk['text-weak']}">Servidores</span></div>
+    <div class="te-pv-main"><div style="display:flex;gap:6px;align-items:center"><span class="te-pv-btn" style="background:${tk['accent-fill']};color:${tk['on-accent']}">Nova conexão</span><span class="te-pv-field" style="border-color:${tk['border-strong']};color:${tk['text-weak']}">Buscar</span></div>
+      <div class="te-pv-card" style="background:${tk.surface};border-color:${tk.border}"><b style="color:${tk['text-strong']}">PDV 301</b><span style="color:${tk.text}">192.0.2.31 <span style="color:${tk.ok}">●</span> Ligado</span></div>
+      <div class="te-pv-term" style="background:${tk['term-bg']};color:${tk['term-fg']}"><span style="color:${tk.ansi2}">pdv@pdv301</span>:<span style="color:${tk.ansi4}">~</span>$ tail app.log <span style="color:${tk.ansi3}">WARN</span> <span style="color:${tk.ansi1}">ERROR</span></div>
+      <div style="display:flex;gap:6px"><span style="color:${tk.danger}">Fora do ar</span><span style="color:${tk.warn}">Só SSH</span><span style="color:${tk.accent}">Acento</span></div></div></div>`;
+}
+function saveTheme(force) {
+  const te = ui.themeEdit, fails = themeFails(te.tokens), msg = document.getElementById('te-msg');
+  if (!te.name.trim()) { markError(document.getElementById('te-name'), 'Dê um nome ao tema.'); return document.getElementById('te-name').focus(); }
+  if (fails.length && !force) {
+    msg.hidden = false;
+    msg.className = 'unsaved';
+    msg.innerHTML = `${icon('alert', 's')} ${pl(fails.length, 'par fica', 'pares ficam')} abaixo do mínimo de contraste. <button type="button" class="btn sm" onclick="saveTheme(true)">Salvar mesmo assim</button><button type="button" class="btn sm" onclick="document.querySelector('#te-fails .btn')?.focus()">Ver os ajustes</button>`;
+    return msg.querySelector('.btn').focus();
+  }
+  const id = te.id || 'custom-' + Date.now(), data = { id, name: te.name.trim(), base: te.base, tokens: { ...te.tokens } };
+  prefs.customThemes = [...prefs.customThemes.filter(t => t.id !== id), data];
+  prefs.theme = id;
+  savePrefs(); applyPrefs();
+  openSettings('aparencia');
+  toast(`Tema ${data.name} salvo e aplicado.`, 'ok');
+}
+function deleteTheme(id) {
+  const t = prefs.customThemes.find(x => x.id === id), was = prefs.theme;
+  prefs.customThemes = prefs.customThemes.filter(x => x.id !== id);
+  if (prefs.theme === id) prefs.theme = t.base;
+  savePrefs(); applyPrefs();
+  openSettings('aparencia');
+  toast(`Tema ${t.name} excluído.`, 'ok', { label: 'Desfazer', run: () => { prefs.customThemes.push(t); prefs.theme = was; savePrefs(); applyPrefs(); if (document.querySelector('#layer .themes')) openSettings('aparencia'); } });
+}
+function themeToml(t) { return `# Tema do shellview\nname = "${t.name}"\nbase = "${t.base}"\n\n[tokens]\n${Object.entries(t.tokens).map(([k, v]) => `${k.replace(/-/g, '_')} = "${v}"`).join('\n')}\n`; }
+function exportTheme() {
+  const te = ui.themeEdit, file = `~/${te.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.shellview-theme.toml`;
+  toast(`No app, salva ${file} (${Object.keys(te.tokens).length} cores em TOML).`, 'info');
+}
+/* Importar: no app escolhe um .toml; aqui chega um tema de exemplo. */
+function importTheme() {
+  const tk = themeTokens('light');
+  Object.assign(tk, { accent: '#8a4b0f', 'accent-fill': '#8a4b0f', 'on-accent': '#ffffff', selection: '#f3e3d0', bg: '#fffaf3', panel: '#f7efe3' });
+  prefs.customThemes.push({ id: 'custom-' + Date.now(), name: 'Areia (importado)', base: 'light', tokens: tk });
+  savePrefs();
+  openSettings('aparencia');
+  toast('Tema Areia importado de ~/areia.shellview-theme.toml.', 'ok');
+}
+
 /* Comandos salvos: globais (scope vazio) ou de um grupo e seus subgrupos. Vão no catálogo. */
 let commands = [
   { id: 1, name: 'Espaço em disco', cmd: 'df -h', scope: '' },
@@ -4963,13 +5546,7 @@ function cycleColumns(back) {
   (next.querySelector(target) || next.querySelector('button, input'))?.focus();
 }
 addEventListener('keydown', e => {
-  if (ui.keyCapture) {
-    if (['Tab'].includes(e.key)) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    ui.keyCapture = false;
-    if (e.key === 'Escape') return openSettings('teclado');
-    return setPref('releaseKey', e.code);
-  }
+  if (ui.recording && recordKeyEvent(e) !== false) return;
   const k = e.key, ctrl = e.ctrlKey || e.metaKey;
   const typing = !!e.target.closest?.('input, textarea, select');
   const layer = document.querySelector('#layer .veil-modal'), menu = document.getElementById('menu');
@@ -4981,52 +5558,52 @@ addEventListener('keydown', e => {
   }
   if (k === 'Escape') {
     if (ui.fullscreen) { e.preventDefault(); return toggleFull(); }
+    if (ui.whatsNew) { ui.whatsNew = false; return render(); }
     if (document.body.classList.contains('show-new')) return document.body.classList.remove('show-new');
     if (ui.view === 'catalog' && ui.picked.size > 1) return setSelected(ui.selected);
     if (ui.view === 'catalog' && ui.query) { e.preventDefault(); return clearSearch(); }
     return;
   }
   if ((k === 'Enter' || k === ' ') && e.target.matches?.('[data-key-click]')) { e.preventDefault(); return e.target.click(); }
-  if (k === 'F1') { e.preventDefault(); return openShortcuts(); }
-  if (k === 'F6' && ui.view === 'session') { e.preventDefault(); return cycleColumns(e.shiftKey); }
-  if (k === 'F11') { e.preventDefault(); return toggleFull(); }
+  if (hit(e, 'help')) { e.preventDefault(); return openShortcuts(); }
+  const combo = comboOf(e);
+  if (ui.view === 'session' && (combo === kb('cycle') || combo === 'Shift+' + kb('cycle'))) { e.preventDefault(); return cycleColumns(combo !== kb('cycle')); }
+  if (hit(e, 'full')) { e.preventDefault(); return toggleFull(); }
   if (e.code === prefs.releaseKey && current()?.grab) { e.preventDefault(); return grab(false); }
-  if (ctrl && e.shiftKey && k.toLowerCase() === 'm') { if (ui.view === 'session') { e.preventDefault(); toggleMax('vnc'); } return; }
-  if (ctrl && e.shiftKey && k.toLowerCase() === 'f') { if (ui.view === 'session') { e.preventDefault(); openFind(); } return; }
-  if (ctrl && e.shiftKey && (k === 'PageUp' || k === 'PageDown')) { if (ui.view === 'session') { e.preventDefault(); shiftTab(k === 'PageUp' ? -1 : 1); } return; }
-  if (ctrl && k === 'Tab' && ui.sessions.length) {
+  if (hit(e, 'maxVnc')) { if (ui.view === 'session') { e.preventDefault(); toggleMax('vnc'); } return; }
+  if (hit(e, 'find')) { if (ui.view === 'session') { e.preventDefault(); openFind(); } return; }
+  if (hit(e, 'tabLeft') || hit(e, 'tabRight')) { if (ui.view === 'session') { e.preventDefault(); shiftTab(hit(e, 'tabLeft') ? -1 : 1); } return; }
+  if (hit(e, 'nextTab') && ui.sessions.length) {
     e.preventDefault();
     const i = ui.sessions.findIndex(s => s.id === ui.active);
     return activate(ui.sessions[(i + 1 + ui.sessions.length) % ui.sessions.length].id);
   }
-  if (ctrl && !e.shiftKey && !e.altKey) {
-    const key = k.toLowerCase();
-    if (key === 'b') { e.preventDefault(); return toggleSidebar(); }
-    if (key === 'k') { e.preventDefault(); if (ui.view !== 'catalog') goHome(); const q = document.getElementById('q'); q?.focus(); return q?.select(); }
-    if (key === ',') { e.preventDefault(); return openSettings(); }
-    if (key === 'n') { e.preventDefault(); return openEditor(); }
-    if (key === 't') { if (ui.view === 'session' && current()?.conn.services.ssh && current().state === 'connected') { e.preventDefault(); current().min.ssh = false; renderSession(); newTerm(); } return; }
-    if (key === 'w') {
-      if (ui.view === 'wall') { e.preventDefault(); return closeWall(); }
-      if (ui.view === 'session' && current()) { e.preventDefault(); closeSession(ui.active); }
-      return;
-    }
-    if (/^[1-9]$/.test(k)) { e.preventDefault(); const s = ui.sessions[+k - 1]; if (s) activate(s.id); return; }
-    if (key === 'z' && !typing) { e.preventDefault(); return undo(); }
-    if (key === 'a' && !typing && ui.view === 'catalog') { e.preventDefault(); return pickAll(); }
-  }
-  if (typing || ctrl || e.altKey || ui.view === 'wall') return;
-  if (ui.view === 'session') {
-    const s = current();
-    if (k === 'F2' && s?.sftp.sel && !s.min.sftp && e.target.closest?.('[data-col="sftp"]')) { e.preventDefault(); return fsRename(s.sftp.sel); }
-    if (k === 'F2' && s && !s.conn.quick) { e.preventDefault(); return openEditor(s.conn.id); }
+  if (hit(e, 'sidebar')) { e.preventDefault(); return toggleSidebar(); }
+  if (hit(e, 'search')) { e.preventDefault(); if (ui.view !== 'catalog') goHome(); const q = document.getElementById('q'); q?.focus(); return q?.select(); }
+  if (hit(e, 'settings')) { e.preventDefault(); return openSettings(); }
+  if (hit(e, 'new')) { e.preventDefault(); return openEditor(); }
+  if (hit(e, 'newTerm')) { if (ui.view === 'session' && current()?.conn.services.ssh && current().state === 'connected') { e.preventDefault(); current().min.ssh = false; renderSession(); newTerm(); } return; }
+  if (hit(e, 'closeTab')) {
+    if (ui.view === 'wall') { e.preventDefault(); return closeWall(); }
+    if (ui.view === 'session' && current()) { e.preventDefault(); closeSession(ui.active); }
     return;
   }
+  if (ctrl && !e.shiftKey && !e.altKey && /^[1-9]$/.test(k)) { e.preventDefault(); const s = ui.sessions[+k - 1]; if (s) activate(s.id); return; }
+  if (hit(e, 'undo') && !typing) { e.preventDefault(); return undo(); }
+  if (hit(e, 'selectAll') && !typing && ui.view === 'catalog') { e.preventDefault(); return pickAll(); }
+  if (typing || ui.view === 'wall') return;
+  if (ui.view === 'session') {
+    const s = current();
+    if (hit(e, 'edit') && s?.sftp.sel && !s.min.sftp && e.target.closest?.('[data-col="sftp"]')) { e.preventDefault(); return fsRename(s.sftp.sel); }
+    if (hit(e, 'edit') && s && !s.conn.quick) { e.preventDefault(); return openEditor(s.conn.id); }
+    return;
+  }
+  if (ctrl || e.altKey) return;
   /* Setas, Enter, F2 e Delete só agem com o foco no catálogo: num botão da barra, Enter é do botão. */
   if (e.target !== document.body && !e.target.closest?.('#catalog-body')) return;
   if (k.startsWith('Arrow') || k === 'Home' || k === 'End') { e.preventDefault(); return moveSel(k); }
   if (k === 'Enter' && ui.selected) { e.preventDefault(); return openSelected(); }
-  if (k === 'F2') {
+  if (hit(e, 'edit')) {
     e.preventDefault();
     if (ui.selected && ui.selected !== QUICK) return openEditor(ui.selected);
     if (!SPECIAL[ui.filter]) return startRenameGroup(ui.filter);
@@ -5091,10 +5668,10 @@ function updateStatus() {
   if (s) {
     const [, word] = sessionState(s), vnc = s.conn.services.vnc && !s.min.vnc && s.state === 'connected' && !s.lost;
     left.textContent = `${s.conn.name}: ${word.toLowerCase()}`;
-    hints = [vnc ? `${keyLabel(prefs.releaseKey)} libera o teclado` : '', '2Ctrl+B lateral', '1F6 troca de coluna', 'F1 atalhos'];
+    hints = [vnc ? `${keyLabel(prefs.releaseKey)} libera o teclado` : '', `2${kbl('sidebar')} lateral`, `1${kbl('cycle')} troca de coluna`, `${kbl('help')} atalhos`];
   } else if (ui.view === 'wall' && ui.wall) {
     left.textContent = `Mural: ${wallSummary()}`;
-    hints = ['Clique amplia', '1duplo clique abre a sessão', 'F1 atalhos'];
+    hints = ['Clique amplia', '1duplo clique abre a sessão', `${kbl('help')} atalhos`];
   } else {
     const sel = ui.picked.size === 1 && connections.find(x => x.id === ui.selected), n = ui.sessions.length;
     const shown = visibleConnections().length, q = ui.query.trim();
@@ -5102,9 +5679,9 @@ function updateStatus() {
     left.textContent = ui.picked.size > 1 ? `${ui.picked.size} selecionadas` : sel ? `${sel.name} · ${userHost(sel)} · último acesso ${ago(sel.last)}`
       : found || `${connections.length} conexões · ${n ? `${n} ${n === 1 ? 'sessão aberta' : 'sessões abertas'}` : 'nenhuma sessão aberta'}${ui.wall ? ` · mural com ${ui.wall.ids.length} telas` : ''}`;
     hints = ui.selected === QUICK ? ['Enter conecta sem salvar', 'Esc limpa a busca']
-      : ui.picked.size > 1 ? ['Esc limpa a seleção', '1Delete exclui', 'F1 atalhos']
-      : q ? [sel ? 'Enter abre' : '', 'Esc limpa a busca', 'F1 atalhos']
-      : [sel ? 'Enter abre' : '', sel ? '1F2 edita' : '', '2Ctrl+K busca ou conecta', 'F1 atalhos'];
+      : ui.picked.size > 1 ? ['Esc limpa a seleção', '1Delete exclui', `${kbl('help')} atalhos`]
+      : q ? [sel ? 'Enter abre' : '', 'Esc limpa a busca', `${kbl('help')} atalhos`]
+      : [sel ? 'Enter abre' : '', sel ? `1${kbl('edit')} edita` : '', `2${kbl('search')} busca ou conecta`, `${kbl('help')} atalhos`];
   }
   /* Dica com dígito na frente sai primeiro quando falta largura (2 antes de 1); as outras ficam. A ordem na barra não muda. */
   hints = hints.filter(Boolean).map(h => /^\d/.test(h) ? [h.slice(1), +h[0]] : [h, 9]);
@@ -5128,6 +5705,7 @@ function render() {
   }
   renderFloats();
   updateStatus();
+  document.querySelector('.sidebar-foot [data-kbd]')?.setAttribute('data-kbd', kbl('settings'));
   document.querySelectorAll('[data-icon]').forEach(b => { b.innerHTML = icon(b.dataset.icon) + (b.dataset.label ? `<span class="label">${b.dataset.label}</span>` : '') + (b.dataset.kbd ? `<kbd>${b.dataset.kbd}</kbd>` : ''); });
   restoreFocus(f);
 }
@@ -5153,6 +5731,7 @@ render();
 nameIcons(document);
 scheduleChecks();
 if (prefs.autoCheck && prefs.checkOnOpen) setTimeout(() => checkAll(true), 300);
+if (prefs.autoUpdate) setTimeout(() => checkUpdate(), 1200);
 </script>
 </body>
 </html>
