@@ -99,6 +99,8 @@ impl VncView {
     pub fn show(&mut self, ui: &mut egui::Ui, session: &Session, grab: &mut KeyboardGrab) {
         self.sync_texture(ui.ctx(), session);
         self.sync_cursor(ui.ctx(), session);
+        // Black in every theme around the remote screen, as `.viewport` of the mockup.
+        ui.painter().rect_filled(ui.available_rect_before_wrap(), 0.0, Color32::BLACK);
         let Some(texture) = &self.texture else { return };
         let (texture_id, desktop) = (texture.id(), texture.size_vec2());
         let area = visible_area(&self.screens, self.monitor, desktop);
