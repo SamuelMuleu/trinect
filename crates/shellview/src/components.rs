@@ -401,7 +401,17 @@ pub fn notice(
         K::Error => (theme.danger, Icon::Alert),
     };
     let fill = if kind == K::Error { theme.danger_bg } else { theme.surface };
-    let size = vec2(ui.available_width(), style::NOTICE_HEIGHT);
+    let caption = style::proportional(style::TEXT_CAPTION);
+    let natural_width = |label: &str, font: FontId| {
+        WidgetText::from(label).into_galley(ui, Some(TextWrapMode::Extend), f32::INFINITY, font).size().x
+    };
+    let text_width = natural_width(text, caption.clone());
+    let action_width = action.map(|label| {
+        2.0 * style::SPACE_2 + natural_width(label, FontId::new(style::TEXT_CAPTION, style::medium()))
+    });
+    let close_width = (kind == K::Error).then_some(style::STATUS_BUTTON_HEIGHT);
+    let width = notice_width(ui.available_width(), text_width, action_width, close_width);
+    let size = vec2(width, style::NOTICE_HEIGHT);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().rect_filled(rect, CornerRadius::ZERO, c(fill));
     let strip = Rect::from_min_size(rect.min, vec2(style::STROKE_FOCUS, rect.height()));
@@ -443,7 +453,7 @@ pub fn notice(
             ui,
             Some(TextWrapMode::Truncate),
             ui.available_width(),
-            style::proportional(style::TEXT_CAPTION),
+            caption,
         );
         let (text_rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
         let elided = galley.elided;
@@ -453,6 +463,14 @@ pub fn notice(
         }
     });
     clicked
+}
+
+/// The notice hugs its content, as `.toast` does in the mockup: the action
+/// sits right after the text, and only a text too long for the bar is cut.
+fn notice_width(available: f32, text: f32, action: Option<f32>, close: Option<f32>) -> f32 {
+    let buttons: f32 = [action, close].into_iter().flatten().map(|width| style::NOTICE_GAP + width).sum();
+    let content = style::SPACE_2 + style::ICON_SIZE_SMALL + style::NOTICE_GAP + text + buttons + 2.0;
+    content.ceil().min(available)
 }
 
 /// A row of the sidebar as wide as the sidebar; the current one on
@@ -538,4 +556,20 @@ fn dashed_outline(ui: &Ui, rect: Rect, stroke: Stroke) {
 /// A modal window over the `scrim` veil of the theme.
 pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
     egui::Modal::new(id).backdrop_color(theme::current(ctx).scrim_color())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notice_hugs_its_content_and_is_cut_only_by_the_bar() {
+        let with_action = notice_width(1400.0, 160.0, Some(56.0), None);
+        assert_eq!(
+            with_action,
+            style::SPACE_2 + style::ICON_SIZE_SMALL + 2.0 * style::NOTICE_GAP + 160.0 + 56.0 + 2.0
+        );
+        assert!(notice_width(1400.0, 160.0, Some(56.0), Some(20.0)) > with_action);
+        assert_eq!(notice_width(200.0, 160.0, Some(56.0), None), 200.0);
+    }
 }
