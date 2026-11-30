@@ -502,8 +502,18 @@ impl TerminalColumn {
             ui.colored_label(ui.visuals().warn_fg_color, error);
         }
 
+        // Like `.term` in the mockup: the terminal's background reaches the
+        // column's edges past the panel margin, and the text sits 12 by 8
+        // inside it.
+        let body = ui.available_rect_before_wrap();
+        let clip = ui.clip_rect();
+        let body = egui::Rect::from_x_y_ranges(clip.x_range(), body.top()..=clip.bottom());
+        ui.painter().rect_filled(body, 0.0, palette::to_color32(palette::current().background));
+        let available = body.shrink2(egui::vec2(style::SPACE_3, style::SPACE_2));
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(available));
+        let ui = &mut ui;
+
         let font = view::TermFont::new(ui.ctx(), settings.font_size);
-        let available = ui.available_rect_before_wrap();
         let (size, pixels) = view::grid_for(
             available.size(),
             &font,
@@ -543,7 +553,7 @@ impl TerminalColumn {
                 TabStatus::Closed(reason) => reason.clone(),
                 _ => t!("terminal-opening"),
             };
-            let area = available;
+            let area = body;
             ui.painter().rect_filled(area, 0.0, style::OVERLAY_SCRIM);
             ui.painter().text(
                 area.center(),
