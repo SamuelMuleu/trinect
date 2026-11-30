@@ -9,9 +9,18 @@ app-gave-up = The server does not respond ({ $error }); { $failures } attempts w
 app-disconnected = Connection closed: { $error }
 app-disconnected-by-server = Connection closed by the server
 app-copy-of = { $name } (copy)
-app-delete-title = Delete connection
-app-delete-question = Delete “{ $name }”? Its passwords in the system vault are deleted too.
-app-delete = Delete
+app-delete-title = { $count ->
+    [one] Delete connection
+   *[other] Delete { $count } connections
+}
+app-delete-question = { $count ->
+    [one] Delete “{ $name }”? You can undo it right after, from the notice or with Ctrl+Z.
+   *[other] Delete these connections? You can undo it right after, from the notice or with Ctrl+Z.
+}
+app-delete = { $count ->
+    [one] Delete
+   *[other] Delete { $count }
+}
 app-cancel = Cancel
 app-close = Close
 app-import-title = Import catalog

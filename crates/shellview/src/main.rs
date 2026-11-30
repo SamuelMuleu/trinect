@@ -800,15 +800,24 @@ impl ShellView {
             let name = names.join(", ");
             let mut answer = None;
             let modal = components::modal(ctx, egui::Id::unique("confirm-delete")).show(ctx, |ui| {
-                ui.heading(t!("app-delete-title"));
-                ui.label(t!("app-delete-question", name = name.as_str()));
+                let count = ids.len();
+                ui.heading(t!("app-delete-title", count = count));
+                ui.label(t!("app-delete-question", count = count, name = name.as_str()));
+                if count > 1 {
+                    ui.label(names.join("\n"));
+                }
                 ui.add_space(style::SPACE_2);
                 ui.horizontal(|ui| {
-                    if ui.add(components::button(t!("app-delete"))).clicked() {
-                        answer = Some(true);
+                    let cancel = ui.add(components::button(t!("app-cancel")));
+                    // Cancel takes the focus first, as `autofocus` in the mockup.
+                    if ui.memory(|memory| memory.focused().is_none()) {
+                        cancel.request_focus();
                     }
-                    if ui.add(components::button(t!("app-cancel"))).clicked() {
+                    if cancel.clicked() {
                         answer = Some(false);
+                    }
+                    if ui.add(components::button(t!("app-delete", count = count))).clicked() {
+                        answer = Some(true);
                     }
                 });
             });

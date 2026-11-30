@@ -9,9 +9,18 @@ app-gave-up = O servidor não responde ({ $error }); { $failures } tentativas se
 app-disconnected = Conexão encerrada: { $error }
 app-disconnected-by-server = Conexão encerrada pelo servidor
 app-copy-of = { $name } (cópia)
-app-delete-title = Excluir conexão
-app-delete-question = Excluir “{ $name }”? As senhas dela no cofre do sistema também são apagadas.
-app-delete = Excluir
+app-delete-title = { $count ->
+    [one] Excluir conexão
+   *[other] Excluir { $count } conexões
+}
+app-delete-question = { $count ->
+    [one] Excluir “{ $name }”? Dá para desfazer logo depois, pelo aviso ou com Ctrl+Z.
+   *[other] Excluir estas conexões? Dá para desfazer logo depois, pelo aviso ou com Ctrl+Z.
+}
+app-delete = { $count ->
+    [one] Excluir
+   *[other] Excluir { $count }
+}
 app-cancel = Cancelar
 app-close = Fechar
 app-import-title = Importar catálogo
