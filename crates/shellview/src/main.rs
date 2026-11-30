@@ -7,7 +7,6 @@ mod connection_form;
 mod fonts;
 mod form;
 mod grab;
-mod grid;
 mod i18n;
 mod icons;
 mod keyboard;
@@ -15,6 +14,7 @@ mod notices;
 mod prefs;
 mod settings_view;
 mod sftp;
+mod snapshot;
 mod style;
 mod tabs;
 mod target;
@@ -43,7 +43,6 @@ use crate::connection_form::{ConnectionForm, FormResult};
 use crate::fonts::MonoFont;
 use crate::form::ConnectForm;
 use crate::grab::KeyboardGrab;
-use crate::grid::{GridAction, GridView};
 use crate::i18n::t;
 use crate::icons::Icon;
 use crate::notices::{Kind as NoticeKind, Notices};
@@ -193,7 +192,6 @@ enum NoticeAction {
 enum Screen {
     Catalog,
     Settings(SettingsView),
-    Grid(GridView),
 }
 
 /// Import or export of the catalog, with the file path being typed.
@@ -215,6 +213,8 @@ struct ShellView {
     prefs: Preferences,
     saved_prefs: Preferences,
     catalog_view: CatalogView,
+    /// Last screen of each VNC connection, drawn by the catalog grid.
+    gallery: snapshot::Gallery,
     editor: Option<ConnectionForm>,
     /// Open while the quick connection dialog is shown.
     quick: Option<ConnectForm>,
@@ -282,6 +282,7 @@ impl ShellView {
             session_settings: None,
             prefs,
             catalog_view: CatalogView::default(),
+            gallery: snapshot::Gallery::new(snapshot::default_dir()),
             editor: None,
             quick: None,
             quick_tab: None,
@@ -552,6 +553,7 @@ impl ShellView {
                     None => t!("app-disconnected-by-server"),
                 };
                 if let Some(tab) = self.sessions.close(id) {
+                    self.keep_snapshot(&tab);
                     let text = t!("app-session-error", name = tab.name, error = reason);
                     self.notices.push(NoticeKind::Error, text, reopen(tab.connection), Instant::now());
                 }
@@ -566,6 +568,7 @@ impl ShellView {
     /// reference to its link.
     fn close_tab(&mut self, id: TabId) {
         let Some(tab) = self.sessions.close(id) else { return };
+        self.keep_snapshot(&tab);
         match tab.state {
             TabState::Connecting(task) => task.abort(),
             TabState::Open(_) => {
@@ -575,6 +578,21 @@ impl ShellView {
         }
         if self.sessions.len() == 0 {
             self.session_settings = None;
+        }
+    }
+
+    /// Keeps the last picture of a closing VNC session for the catalog grid.
+    fn keep_snapshot(&mut self, tab: &Tab) {
+        let (Some(id), TabState::Open(session)) = (&tab.connection, &tab.state) else { return };
+        let Some((vnc, _)) = &session.vnc else { return };
+        let snapshot = {
+            let fb = vnc.framebuffer.lock().expect("framebuffer lock poisoned");
+            let (width, height) = (usize::from(fb.width()), usize::from(fb.height()));
+            snapshot::Snapshot::from_framebuffer(fb.rgba(), width, height, snapshot::now())
+        };
+        if let Err(error) = self.gallery.save(id, &snapshot) {
+            let text = t!("app-snapshot-error", name = tab.name.clone(), error = error.to_string());
+            self.notices.push(NoticeKind::Error, text, None, Instant::now());
         }
     }
 
@@ -731,12 +749,6 @@ impl ShellView {
             CatalogAction::Import => self.file_dialog = Some(FileDialog::Import(default_export_path())),
             CatalogAction::Export => self.file_dialog = Some(FileDialog::Export(default_export_path())),
             CatalogAction::Settings => self.screen = Screen::Settings(SettingsView::new(&self.prefs)),
-            CatalogAction::Grid => {
-                let connections = self.catalog_view.shown(&self.catalog).into_iter().cloned().collect();
-                let prompt = self.host_key_prompt(ctx);
-                let runtime = self.runtime.handle().clone();
-                self.screen = Screen::Grid(GridView::new(ctx, runtime, connections, &self.prefs, prompt));
-            }
         }
     }
 
@@ -747,8 +759,16 @@ impl ShellView {
         self.purge(ctx, dropped);
     }
 
-    fn purge(&self, ctx: &egui::Context, ids: Vec<String>) {
+    fn purge(&mut self, ctx: &egui::Context, ids: Vec<String>) {
         for id in ids {
+            if let Err(error) = self.gallery.remove(&id) {
+                self.notices.push(
+                    NoticeKind::Error,
+                    t!("app-snapshot-error", name = id.clone(), error = error.to_string()),
+                    None,
+                    Instant::now(),
+                );
+            }
             self.vault_task(ctx, move || vault::delete_all(&id));
         }
     }
@@ -987,20 +1007,6 @@ impl ShellView {
             self.save_prefs_if_changed();
             return;
         }
-        if let Screen::Grid(grid) = &mut self.screen {
-            let action = grid.show(ui, &mut self.prefs);
-            self.save_prefs_if_changed();
-            match action {
-                // Leaving the grid drops its sessions.
-                Some(GridAction::Back) => self.screen = Screen::Catalog,
-                Some(GridAction::Open(id)) => {
-                    self.screen = Screen::Catalog;
-                    self.open_connection(&ctx, &id);
-                }
-                None => {}
-            }
-            return;
-        }
         let dialog_open = self.editor.is_some()
             || self.quick.is_some()
             || self.confirm_delete.is_some()
@@ -1020,7 +1026,9 @@ impl ShellView {
                 .min_by_key(|state| state.rank())
                 .unwrap_or_default()
         };
-        if let Some(action) = self.catalog_view.show(ui, &self.catalog, &state, !dialog_open, tabs) {
+        if let Some(action) =
+            self.catalog_view.show(ui, &self.catalog, &mut self.gallery, &state, !dialog_open, tabs)
+        {
             self.catalog_action(&ctx, action);
         }
     }

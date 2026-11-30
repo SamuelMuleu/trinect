@@ -120,16 +120,6 @@ impl ThumbnailRate {
             ThumbnailRate::FivePerSecond => t!("rate-five-per-second"),
         }
     }
-
-    pub fn interval(self) -> std::time::Duration {
-        std::time::Duration::from_millis(match self {
-            ThumbnailRate::Every5Seconds => 5000,
-            ThumbnailRate::Every2Seconds => 2000,
-            ThumbnailRate::PerSecond => 1000,
-            ThumbnailRate::TwicePerSecond => 500,
-            ThumbnailRate::FivePerSecond => 200,
-        })
-    }
 }
 
 /// Picture quality of the grid thumbnails: what the server is asked for
@@ -306,14 +296,11 @@ mod tests {
     #[test]
     fn thumbnails_default_to_one_frame_per_second_and_strong_jpeg() {
         let prefs = Preferences::default();
-        assert_eq!(prefs.thumbnail_rate.interval(), std::time::Duration::from_secs(1));
+        assert_eq!(prefs.thumbnail_rate, ThumbnailRate::PerSecond);
         let low = prefs.thumbnail_quality.params();
         assert!(low.jpeg_quality <= 2 && low.compress_level == 9);
         // Every step of either setting is slower or faster, worse or better,
         // than the one before it.
-        for pair in ThumbnailRate::ALL.windows(2) {
-            assert!(pair[0].interval() > pair[1].interval());
-        }
         for pair in ThumbnailQuality::ALL.windows(2) {
             let (worse, better) = (pair[0].params(), pair[1].params());
             assert!(worse.jpeg_quality < better.jpeg_quality && worse.max_width < better.max_width);

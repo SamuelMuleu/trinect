@@ -1,6 +1,6 @@
 //! Start screen: groups on the left (a rail of icons with `Ctrl+B`), one
-//! field that searches and connects, and the List of connections in
-//! sections per group. Returns what the user asked for; the app does it.
+//! field that searches and connects, and the connections in sections per
+//! group as a Grid of their last screens or as a List. Returns what the user asked for; the app does it.
 
 use std::collections::BTreeSet;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -14,8 +14,11 @@ use crate::catalog_list::{self, Filter, QuickTarget, Sort, SortKey};
 use crate::components;
 use crate::i18n::t;
 use crate::icons::{self, Icon};
+use crate::snapshot::Gallery;
 use crate::style;
 use crate::theme::{self, AppTheme};
+
+mod grid;
 
 pub enum CatalogAction {
     Open(String),
@@ -38,8 +41,6 @@ pub enum CatalogAction {
     Import,
     Export,
     Settings,
-    /// Thumbnails of the VNC connections listed.
-    Grid,
 }
 
 /// What the State column says of a connection, from its open tab.
@@ -90,8 +91,19 @@ enum Column {
     LastUsed,
 }
 
+/// How the catalog shows the connections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Home {
+    #[default]
+    Grid,
+    List,
+}
+
 #[derive(Default)]
 pub struct CatalogView {
+    pub home: Home,
+    /// Where each tile was drawn last frame, in the order the keys walk.
+    tile_rects: Vec<(String, Rect)>,
     pub query: String,
     pub filter: Filter,
     sort: Option<Sort>,
@@ -193,6 +205,7 @@ impl CatalogView {
         &mut self,
         ui: &mut egui::Ui,
         catalog: &Catalog,
+        gallery: &mut Gallery,
         state: &dyn Fn(&str) -> RowState,
         keyboard: bool,
         tab_bar: impl FnOnce(&mut egui::Ui),
@@ -295,6 +308,7 @@ impl CatalogView {
                 .show(ui, |ui| self.batch_ui(ui, catalog, &mut action));
         }
 
+        let mut order = Vec::new();
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme.background.color32()).inner_margin(egui::Margin {
                 left: style::SPACE_4 as i8,
@@ -308,6 +322,11 @@ impl CatalogView {
                 }
                 if visible.is_empty() {
                     self.empty_ui(ui, catalog, quick.is_some(), &mut action);
+                    return;
+                }
+                if self.home == Home::Grid {
+                    order =
+                        self.grid_ui(ui, catalog, gallery, &theme, &visible, state, &color_of, &mut action);
                     return;
                 }
                 let flat = self.filter.is_flat();
@@ -348,7 +367,8 @@ impl CatalogView {
             });
 
         if keyboard && action.is_none() {
-            action = self.keys(ui.ctx(), &visible, quick, search_id);
+            let walk = if self.home == Home::Grid { &order } else { &visible };
+            action = self.keys(ui.ctx(), walk, quick, search_id);
         }
         action
     }
@@ -367,7 +387,23 @@ impl CatalogView {
             );
             galley.size().x + style::ICON_SIZE + style::BUTTON_GAP + 2.0 * style::BUTTON_PADDING
         };
-        let buttons = new_width + 2.0 * style::CONTROL_HEIGHT + 3.0 * style::SPACE_2;
+        let view_labels = [t!("catalog-view-grid"), t!("catalog-view-list")];
+        let view_width: f32 = view_labels
+            .iter()
+            .map(|label| {
+                let text = if compact {
+                    0.0
+                } else {
+                    ui.painter()
+                        .layout_no_wrap(label.clone(), style::proportional(style::TEXT_BODY), Color32::WHITE)
+                        .size()
+                        .x
+                        + style::BUTTON_GAP
+                };
+                text + style::ICON_SIZE_SMALL + 2.0 * style::BUTTON_PADDING
+            })
+            .sum();
+        let buttons = view_width + new_width + style::CONTROL_HEIGHT + 3.0 * style::SPACE_2;
         let has_query = !self.query.is_empty();
         ui.horizontal(|ui| {
             // As the mockup's `.toolbar .search`: grows up to 560 points and
@@ -388,6 +424,20 @@ impl CatalogView {
                 search.request_focus();
             }
             ui.add_space(style::SPACE_2 + (ui.available_width() - buttons).max(0.0));
+            // Switching only swaps the body: nothing on this bar moves.
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                for (home, icon, label) in
+                    [(Home::Grid, Icon::Grid, &view_labels[0]), (Home::List, Icon::List, &view_labels[1])]
+                {
+                    let text = if compact { String::new() } else { label.clone() };
+                    let button = components::button(text).icon(icon).on(self.home == home);
+                    if ui.add(button).on_hover_text(t!("catalog-view")).clicked() {
+                        self.home = home;
+                    }
+                }
+            });
+            ui.add_space(style::SPACE_2);
             let new = if compact {
                 components::icon_button(ui, Icon::Plus, new_label.clone())
             } else {
@@ -396,9 +446,6 @@ impl CatalogView {
             };
             if new.clicked() {
                 *action = Some(CatalogAction::New);
-            }
-            if components::icon_button(ui, Icon::Grid, t!("catalog-grid-hint")).clicked() {
-                *action = Some(CatalogAction::Grid);
             }
             let more = components::icon_button(ui, Icon::More, t!("catalog-more"));
             egui::Popup::menu(&more).show(|ui| {
@@ -1094,6 +1141,26 @@ impl CatalogView {
         {
             response.clone().on_hover_text(services_text(services));
         }
+        self.item_interaction(
+            ui, catalog, connection, &response, picked, star_cell, pick_cell, visible, action,
+        );
+    }
+
+    /// Click, drag and menu of a row or tile, the same in the List and the Grid.
+    #[allow(clippy::too_many_arguments)]
+    fn item_interaction(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: &Catalog,
+        connection: &Connection,
+        response: &egui::Response,
+        picked: bool,
+        star_cell: Rect,
+        pick_cell: Rect,
+        visible: &[&Connection],
+        action: &mut Option<CatalogAction>,
+    ) {
+        let id = &connection.id;
         if response.drag_started() {
             let ids = if picked { self.picked.iter().cloned().collect() } else { vec![id.clone()] };
             response.dnd_set_drag_payload(Payload::Connections(ids));
@@ -1303,6 +1370,16 @@ impl CatalogView {
         if rail {
             self.rail = !self.rail;
         }
+        let grid = self.home == Home::Grid;
+        let (left, right) = ctx.input_mut(|input| {
+            if !grid || in_search {
+                return (false, false);
+            }
+            (
+                input.consume_key(Modifiers::NONE, Key::ArrowLeft),
+                input.consume_key(Modifiers::NONE, Key::ArrowRight),
+            )
+        });
         let (enter, up, down, up_extend, down_extend, escape) = ctx.input_mut(|input| {
             (
                 input.consume_key(Modifiers::NONE, Key::Enter),
@@ -1315,13 +1392,38 @@ impl CatalogView {
         });
         let index = visible.iter().position(|connection| Some(&connection.id) == self.selected.as_ref());
         let step = |index: usize| visible.get(index).map(|connection| connection.id.clone());
-        if up || down || up_extend || down_extend {
+        let mut horizontal = None;
+        if let (false, Some(index)) = (self.quick_selected, index) {
+            if right {
+                horizontal = Some((index + 1).min(visible.len().saturating_sub(1)));
+            } else if left {
+                horizontal = Some(index.saturating_sub(1));
+            }
+        }
+        let vertical_grid = |down: bool| {
+            let from = self.selected.as_deref()?;
+            let id = self.grid_vertical(from, down)?;
+            visible.iter().position(|connection| connection.id == id)
+        };
+        if up || down || up_extend || down_extend || horizontal.is_some() {
+            let going_down = down || down_extend;
             let next = match (self.quick_selected, index) {
+                _ if horizontal.is_some() => horizontal,
                 // Leaving the search lands on the cursor, as `searchKey` in the mockup.
                 (true, _) if down && in_search => None,
                 (false, index) if down && in_search => Some(index.unwrap_or(0)),
                 (true, _) if down || down_extend => Some(0),
                 (true, _) => None,
+                (false, Some(index)) if grid && !in_search && vertical_grid(going_down).is_some() => {
+                    let _ = index;
+                    vertical_grid(going_down)
+                }
+                (false, Some(_)) if grid && going_down => None,
+                (false, Some(_)) if grid && quick.is_some() => {
+                    self.quick_selected = true;
+                    None
+                }
+                (false, Some(_)) if grid => None,
                 (false, Some(0)) if (up || up_extend) && quick.is_some() => {
                     self.quick_selected = true;
                     None
@@ -1386,7 +1488,11 @@ impl CatalogView {
         {
             self.picked.insert(id.clone());
         }
-        if rename && let Some(connection) = visible.iter().find(|c| Some(&c.id) == self.selected.as_ref()) {
+        // Renaming in place lives in the List's name column.
+        if rename
+            && self.home == Home::List
+            && let Some(connection) = visible.iter().find(|c| Some(&c.id) == self.selected.as_ref())
+        {
             self.renaming = Some((Renaming::Connection(connection.id.clone()), connection.name.clone()));
         }
         if delete && !self.picked.is_empty() {
@@ -1523,9 +1629,9 @@ fn state_cell(painter: &egui::Painter, theme: &AppTheme, left: Pos2, state: RowS
             );
             return;
         }
-        RowState::Connected => (theme.ok, t!("catalog-state-connected")),
-        RowState::Connecting => (theme.warn, t!("catalog-state-connecting")),
-        RowState::Failed => (theme.danger, t!("catalog-state-failed")),
+        RowState::Connected => (theme.ok, state_text(state)),
+        RowState::Connecting => (theme.warn, state_text(state)),
+        RowState::Failed => (theme.danger, state_text(state)),
     };
     let center = Pos2::new(left.x + style::STATE_DOT / 2.0, left.y);
     if state == RowState::Failed {
@@ -1541,6 +1647,15 @@ fn state_cell(painter: &egui::Painter, theme: &AppTheme, left: Pos2, state: RowS
         style::proportional(style::TEXT_CAPTION),
         theme.text.color32(),
     );
+}
+
+fn state_text(state: RowState) -> String {
+    match state {
+        RowState::Connected => t!("catalog-state-connected"),
+        RowState::Connecting => t!("catalog-state-connecting"),
+        RowState::Failed => t!("catalog-state-failed"),
+        RowState::Closed => "—".into(),
+    }
 }
 
 /// Three bars, SFTP, VNC and SSH: full when the connection has it.
@@ -1730,6 +1845,7 @@ mod tests {
         let catalog = Catalog { connections: vec![connection], ..Catalog::default() };
         let mut view = CatalogView {
             renaming: Some((Renaming::Connection(id.clone()), "PDV 302".into())),
+            home: Home::List,
             ..CatalogView::default()
         };
         let key = |key| egui::Event::Key {
@@ -1748,7 +1864,14 @@ mod tests {
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                actions.push(view.show(ui, &catalog, &|_| RowState::Closed, true, |_| {}));
+                actions.push(view.show(
+                    ui,
+                    &catalog,
+                    &mut Gallery::new(None),
+                    &|_| RowState::Closed,
+                    true,
+                    |_| {},
+                ));
             });
             output.textures_delta.clear();
         }
@@ -1758,6 +1881,64 @@ mod tests {
         });
         assert_eq!(renamed, Some((id, "PDV 302 b".into())));
         assert!(view.renaming.is_none());
+    }
+
+    #[test]
+    fn grid_never_connects_and_walks_with_the_arrows() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let connections: Vec<Connection> = (0..3)
+            .map(|index| {
+                let mut connection = Connection {
+                    name: format!("PDV {index}"),
+                    host: "127.0.0.1".into(),
+                    ..Connection::new()
+                };
+                connection.vnc.port = port;
+                connection.ssh.port = port;
+                connection.services = crate::catalog::Services { sftp: true, vnc: index < 2, ssh: true };
+                connection
+            })
+            .collect();
+        let ids: Vec<String> = connections.iter().map(|connection| connection.id.clone()).collect();
+        let catalog = Catalog { connections, ..Catalog::default() };
+        let mut view = CatalogView::default();
+        assert_eq!(view.home, Home::Grid);
+        let ctx = egui::Context::default();
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let frames = [vec![], vec![key(Key::ArrowRight)], vec![], vec![key(Key::ArrowDown)], vec![]];
+        let mut cursors = Vec::new();
+        for events in frames {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0))),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let action =
+                    view.show(ui, &catalog, &mut Gallery::new(None), &|_| RowState::Closed, true, |_| {});
+                assert!(action.is_none());
+            });
+            output.textures_delta.clear();
+            cursors.push(view.selected.clone());
+        }
+        // Right goes to the second tile with a screen; Down from the first
+        // row reaches the tile without a screen below it.
+        assert_eq!(cursors[1].as_ref(), Some(&ids[1]));
+        assert_eq!(cursors[3].as_ref(), Some(&ids[2]));
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let accepted = listener.accept();
+        assert!(
+            matches!(&accepted, Err(error) if error.kind() == std::io::ErrorKind::WouldBlock),
+            "{accepted:?}"
+        );
     }
 
     #[test]
@@ -1791,7 +1972,7 @@ mod tests {
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                view.show(ui, &catalog, &|_| RowState::Closed, true, |_| {});
+                view.show(ui, &catalog, &mut Gallery::new(None), &|_| RowState::Closed, true, |_| {});
             });
             output.textures_delta.clear();
         }

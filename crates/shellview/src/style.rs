@@ -97,10 +97,9 @@ pub const STATUS_BUTTON_HEIGHT: f32 = 20.0;
 /// Gap between the icon and the text of a notice.
 pub const NOTICE_GAP: f32 = 6.0;
 
-/// Thumbnail grid.
+/// Catalog grid.
 pub const TILE_MIN_WIDTH: f32 = 208.0;
 pub const TILE_GAP: f32 = SPACE_3;
-pub const TILE_LABEL_HEIGHT: f32 = 22.0;
 
 /// Panels and session columns.
 pub const SETTINGS_WIDTH: f32 = 760.0;

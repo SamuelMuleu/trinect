@@ -4467,10 +4467,12 @@ name = "shellview"
 version = "0.1.0-dev"
 dependencies = [
  "alacritty_terminal",
+ "chrono",
  "directories",
  "eframe",
  "fluent-bundle",
  "keyring",
+ "png",
  "raw-window-handle",
  "serde",
  "shellview-rfb",

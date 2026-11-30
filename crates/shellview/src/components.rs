@@ -69,6 +69,12 @@ impl Button {
         self
     }
 
+    /// A button of `CONTROL_HEIGHT_SMALL`.
+    pub fn small(mut self) -> Self {
+        self.small = true;
+        self
+    }
+
     /// A small button of the status bar.
     pub fn status_bar(mut self) -> Self {
         self.small = true;
