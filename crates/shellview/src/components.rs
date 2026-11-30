@@ -178,6 +178,92 @@ impl Widget for Button {
     }
 }
 
+/// Buttons of one choice inside a single `border_strong` outline, as `.seg`
+/// of the mockup: the chosen one on `selection` with a 2 point `accent`
+/// line at the bottom. An empty label leaves the icon alone. Returns the
+/// option clicked this frame.
+pub fn segmented(ui: &mut Ui, options: &[(Icon, String)], chosen: usize, hint: &str) -> Option<usize> {
+    let theme = theme::current(ui.ctx());
+    let c = |hex: theme::Hex| hex.color32();
+    let mut clicked = None;
+    let mut rects = Vec::with_capacity(options.len());
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for (index, (icon, label)) in options.iter().enumerate() {
+            let on = index == chosen;
+            let font = if on {
+                style::strong(style::TEXT_BODY)
+            } else {
+                FontId::new(style::TEXT_BODY, style::medium())
+            };
+            let galley = (!label.is_empty()).then(|| {
+                WidgetText::from(label.as_str()).into_galley(
+                    ui,
+                    Some(TextWrapMode::Extend),
+                    f32::INFINITY,
+                    font,
+                )
+            });
+            let width = match &galley {
+                Some(galley) => {
+                    2.0 * style::BUTTON_PADDING + style::ICON_SIZE + style::BUTTON_GAP + galley.size().x
+                }
+                None => style::CONTROL_HEIGHT,
+            };
+            let (rect, response) = ui.allocate_exact_size(vec2(width, style::CONTROL_HEIGHT), Sense::click());
+            response.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), on, label));
+            let response = response.on_hover_text(hint);
+            let hovered = response.hovered();
+            let first = index == 0;
+            let last = index + 1 == options.len();
+            let outer = style::RADIUS_M;
+            let radius = CornerRadius {
+                nw: if first { outer } else { 0 },
+                sw: if first { outer } else { 0 },
+                ne: if last { outer } else { 0 },
+                se: if last { outer } else { 0 },
+            };
+            let painter = ui.painter();
+            if on || hovered {
+                painter.rect_filled(rect, radius, c(if on { theme.selection } else { theme.hover }));
+            }
+            if on {
+                let line =
+                    Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 2.0), rect.right_bottom());
+                painter.rect_filled(line, CornerRadius::ZERO, c(theme.accent));
+            }
+            let text = c(if on || hovered { theme.text_strong } else { theme.text });
+            let icon_rect = match &galley {
+                Some(_) => Rect::from_min_size(
+                    Pos2::new(rect.left() + style::BUTTON_PADDING, rect.center().y - style::ICON_SIZE / 2.0),
+                    Vec2::splat(style::ICON_SIZE),
+                ),
+                None => Rect::from_center_size(rect.center(), Vec2::splat(style::ICON_SIZE)),
+            };
+            icons::paint(painter, icon_rect, *icon, text);
+            if let Some(galley) = galley {
+                let top = rect.center().y - galley.size().y / 2.0;
+                painter.galley(Pos2::new(icon_rect.right() + style::BUTTON_GAP, top), galley, text);
+            }
+            focus_ring(ui, &response, -style::STROKE_FOCUS);
+            if response.clicked() {
+                clicked = Some(index);
+            }
+            rects.push(rect);
+        }
+    });
+    let border = Stroke::new(style::STROKE_THIN, c(theme.border_strong));
+    let painter = ui.painter();
+    for rect in rects.iter().skip(1) {
+        painter.vline(rect.left() + style::STROKE_THIN / 2.0, rect.y_range(), border);
+    }
+    if let (Some(first), Some(last)) = (rects.first(), rects.last()) {
+        let outline = first.union(*last);
+        painter.rect_stroke(outline, CornerRadius::same(style::RADIUS_M), border, StrokeKind::Inside);
+    }
+    clicked
+}
+
 /// One line text field with the outline of 5.6: `border_strong` at rest,
 /// `accent` while editing, `danger` when `error` is set, dashed when
 /// disabled. The error message goes under the field.

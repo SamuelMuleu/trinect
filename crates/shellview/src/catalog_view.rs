@@ -390,17 +390,19 @@ impl CatalogView {
         let view_labels = [t!("catalog-view-grid"), t!("catalog-view-list")];
         let view_width: f32 = view_labels
             .iter()
-            .map(|label| {
-                let text = if compact {
-                    0.0
+            .zip([Home::Grid, Home::List])
+            .map(|(label, home)| {
+                if compact {
+                    return style::CONTROL_HEIGHT;
+                }
+                // The chosen option is in bold, as `components::segmented` draws it.
+                let font = if self.home == home {
+                    style::strong(style::TEXT_BODY)
                 } else {
-                    ui.painter()
-                        .layout_no_wrap(label.clone(), style::proportional(style::TEXT_BODY), Color32::WHITE)
-                        .size()
-                        .x
-                        + style::BUTTON_GAP
+                    egui::FontId::new(style::TEXT_BODY, style::medium())
                 };
-                text + style::ICON_SIZE_SMALL + 2.0 * style::BUTTON_PADDING
+                let text = ui.painter().layout_no_wrap(label.clone(), font, Color32::WHITE).size().x;
+                text + style::ICON_SIZE + style::BUTTON_GAP + 2.0 * style::BUTTON_PADDING
             })
             .sum();
         let buttons = view_width + new_width + style::CONTROL_HEIGHT + 3.0 * style::SPACE_2;
@@ -425,18 +427,13 @@ impl CatalogView {
             }
             ui.add_space(style::SPACE_2 + (ui.available_width() - buttons).max(0.0));
             // Switching only swaps the body: nothing on this bar moves.
-            ui.scope(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                for (home, icon, label) in
-                    [(Home::Grid, Icon::Grid, &view_labels[0]), (Home::List, Icon::List, &view_labels[1])]
-                {
-                    let text = if compact { String::new() } else { label.clone() };
-                    let button = components::button(text).icon(icon).on(self.home == home);
-                    if ui.add(button).on_hover_text(t!("catalog-view")).clicked() {
-                        self.home = home;
-                    }
-                }
-            });
+            let homes = [Home::Grid, Home::List];
+            let options = [(Icon::Grid, &view_labels[0]), (Icon::List, &view_labels[1])]
+                .map(|(icon, label)| (icon, if compact { String::new() } else { label.clone() }));
+            let chosen = usize::from(self.home == Home::List);
+            if let Some(index) = components::segmented(ui, &options, chosen, &t!("catalog-view")) {
+                self.home = homes[index];
+            }
             ui.add_space(style::SPACE_2);
             let new = if compact {
                 components::icon_button(ui, Icon::Plus, new_label.clone())
