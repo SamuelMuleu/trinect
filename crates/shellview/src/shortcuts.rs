@@ -131,6 +131,11 @@ impl Shortcuts {
         self.0[&action]
     }
 
+    /// The key of `action` as the hints write it, "Ctrl+K".
+    pub fn text(&self, action: Action) -> String {
+        format(self.get(action))
+    }
+
     /// The other action that already answers to `combo`.
     pub fn owner(&self, combo: KeyboardShortcut, except: Action) -> Option<Action> {
         self.0
@@ -267,6 +272,14 @@ mod tests {
 
     fn combo(text: &str) -> KeyboardShortcut {
         parse(text).unwrap_or_else(|| panic!("{text} parses"))
+    }
+
+    #[test]
+    fn hints_write_the_changed_key() {
+        let changed = BTreeMap::from([("search".to_string(), "Ctrl+J".to_string())]);
+        let shortcuts = Shortcuts::from_prefs(&changed);
+        assert_eq!(shortcuts.text(Action::Search), "Ctrl+J");
+        assert_eq!(shortcuts.text(Action::Edit), "F2");
     }
 
     #[test]

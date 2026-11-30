@@ -1535,13 +1535,17 @@ impl ShellView {
             }
         };
         let release_key = crate::prefs::release_key_label(self.prefs.release_key());
+        let keys = shortcuts::current(ui.ctx());
+        let (sidebar, cycle) = (keys.text(shortcuts::Action::Sidebar), keys.text(shortcuts::Action::Cycle));
         let hint = match self.sessions.active_mut() {
             Some((_, Tab { state: TabState::Open(session), .. })) if session.vnc.is_some() => {
-                Some(t!("status-session-hint-vnc", key = release_key))
+                Some(t!("status-session-hint-vnc", key = release_key, sidebar = sidebar, cycle = cycle))
             }
-            Some((_, Tab { state: TabState::Open(_), .. })) => Some(t!("status-session-hint")),
+            Some((_, Tab { state: TabState::Open(_), .. })) => {
+                Some(t!("status-session-hint", sidebar = sidebar, cycle = cycle))
+            }
             Some(_) => None,
-            None => on_catalog.then(|| self.catalog_view.hint()),
+            None => on_catalog.then(|| self.catalog_view.hint(&keys)),
         };
         let mut clicked = None;
         let frame = egui::Frame::NONE

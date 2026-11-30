@@ -169,7 +169,7 @@ impl CatalogView {
     }
 
     /// Keys that work here, for the right of the status bar.
-    pub fn hint(&self) -> String {
+    pub fn hint(&self, keys: &shortcuts::Shortcuts) -> String {
         if self.quick_selected {
             t!("catalog-hint-quick")
         } else if self.picked.len() > 1 {
@@ -177,7 +177,7 @@ impl CatalogView {
         } else if !self.query.trim().is_empty() {
             t!("catalog-hint-search")
         } else {
-            t!("catalog-hint")
+            t!("catalog-hint", edit = keys.text(Action::Edit), search = keys.text(Action::Search))
         }
     }
 
@@ -381,6 +381,7 @@ impl CatalogView {
 
     /// The search field that also connects, then New, Grid and "…".
     fn toolbar_ui(&mut self, ui: &mut egui::Ui, action: &mut Option<CatalogAction>) -> egui::Id {
+        let keys = shortcuts::current(ui.ctx());
         let new_label = t!("catalog-new-connection");
         let compact = ui.available_width() < 520.0;
         let new_width = if compact {
@@ -422,7 +423,7 @@ impl CatalogView {
                 egui::TextEdit::singleline(&mut self.query)
                     .hint_text(t!("catalog-search-hint"))
                     .desired_width(width),
-                "Ctrl+K",
+                &keys.text(Action::Search),
                 &t!("catalog-clear-search"),
                 has_query,
             );
@@ -445,7 +446,7 @@ impl CatalogView {
                 components::primary_icon_button(ui, Icon::Plus, new_label.clone())
             } else {
                 ui.add(components::primary(new_label.clone()).icon(Icon::Plus))
-                    .on_hover_text(t!("catalog-new-hint"))
+                    .on_hover_text(t!("catalog-new-hint", key = keys.text(Action::New)))
             };
             if new.clicked() {
                 *action = Some(CatalogAction::New);
@@ -1309,7 +1310,8 @@ impl CatalogView {
         if ui.button(t!("catalog-edit")).clicked() {
             *action = Some(CatalogAction::Edit(id.clone()));
         }
-        if ui.button(t!("catalog-rename-f2")).clicked() {
+        let key = shortcuts::current(ui.ctx()).text(Action::Edit);
+        if ui.button(t!("catalog-rename-f2", key = key)).clicked() {
             self.renaming = Some((Renaming::Connection(id.clone()), connection.name.clone()));
         }
         if ui.button(t!("catalog-duplicate")).clicked() {

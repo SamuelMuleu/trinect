@@ -99,8 +99,8 @@ status-catalog = { $connections ->
     [1] 1 open session
    *[other] { $sessions } open sessions
 }
-status-session-hint = Ctrl+B sidebar · F6 next column
-status-session-hint-vnc = { $key } releases the keyboard · Ctrl+B sidebar · F6 next column
+status-session-hint = { $sidebar } sidebar · { $cycle } next column
+status-session-hint-vnc = { $key } releases the keyboard · { $sidebar } sidebar · { $cycle } next column
 status-session = { $name }: { $state ->
     [connecting] connecting
     [reconnecting] reconnecting
