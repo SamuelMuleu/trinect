@@ -33,6 +33,8 @@ pub const STROKE_FOCUS_STRONG: f32 = 3.0;
 /// Width of an icon stroke in its 24 point box.
 pub const ICON_STROKE: f32 = 1.5;
 pub const ICON_SIZE: f32 = 16.0;
+/// Icon inside a tab and a notice.
+pub const ICON_SIZE_SMALL: f32 = 14.0;
 
 /// Type sizes in points: four steps on a base of 13.
 /// Sidebar section labels only, in small caps at weight 600.
@@ -82,6 +84,24 @@ pub const TREE_ROW_HEIGHT: f32 = 24.0;
 pub const CATALOG_ROW_HEIGHT: f32 = 52.0;
 pub const BADGE_PADDING: egui::Vec2 = vec2(6.0, 3.0);
 pub const SEARCH_BAR_HEIGHT: f32 = 30.0;
+
+/// Tab bar of the sessions.
+pub const TAB_BAR_HEIGHT: f32 = 36.0;
+pub const TAB_MAX_WIDTH: f32 = 240.0;
+/// The `Ctrl+number` badge, at least this wide and tall.
+pub const TAB_NUMBER: f32 = 16.0;
+/// Close button of a tab and the icon in it.
+pub const TAB_CLOSE: f32 = 24.0;
+pub const TAB_CLOSE_ICON: f32 = 12.0;
+/// The connection state dot.
+pub const STATE_DOT: f32 = 8.0;
+
+/// Status bar, its notice and the buttons in it.
+pub const STATUS_BAR_HEIGHT: f32 = 24.0;
+pub const NOTICE_HEIGHT: f32 = 23.0;
+pub const STATUS_BUTTON_HEIGHT: f32 = 20.0;
+/// Gap between the icon and the text of a notice.
+pub const NOTICE_GAP: f32 = 6.0;
 
 /// Thumbnail grid.
 pub const TILE_MIN_WIDTH: f32 = 208.0;

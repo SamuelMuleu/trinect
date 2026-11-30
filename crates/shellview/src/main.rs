@@ -10,19 +10,22 @@ mod grid;
 mod i18n;
 mod icons;
 mod keyboard;
+mod notices;
 mod prefs;
 mod settings_view;
 mod sftp;
 mod style;
+mod tabs;
 mod target;
 mod terminal;
 mod theme;
 mod vault;
 mod vnc_view;
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 use shellview_rfb::{Config, Event, ReconnectPolicy, Session, TlsConfig, Transport};
@@ -41,9 +44,11 @@ use crate::grab::KeyboardGrab;
 use crate::grid::{GridAction, GridView};
 use crate::i18n::t;
 use crate::icons::Icon;
+use crate::notices::{Kind as NoticeKind, Notices};
 use crate::prefs::{Language, Preferences};
 use crate::settings_view::SettingsView;
 use crate::sftp::SftpColumn;
+use crate::tabs::{CtrlHold, TabId, Tabs};
 use crate::target::{Secrets, Target};
 use crate::terminal::{TerminalColumn, TerminalSettings};
 use crate::vault::{Change, Secret};
@@ -144,43 +149,47 @@ struct Columns {
 }
 
 enum Message {
-    Connected(Box<OpenSession>),
-    Failed(String),
+    Connected(TabId, Box<OpenSession>),
+    Failed(TabId, String),
     HostKey(UnknownHostKey, oneshot::Sender<bool>),
-    Session(Event),
+    Session(TabId, Event),
     /// A vault operation in the background ended.
     Vault(Result<(), String>),
     Fonts(Vec<MonoFont>),
 }
 
-enum State {
-    Idle,
-    Connecting { name: String, task: JoinHandle<()> },
-    Connected(Box<OpenSession>),
+/// A session tab: connecting, then open.
+struct Tab {
+    name: String,
+    /// The catalog connection it came from, to reopen it; `None` for a
+    /// quick connection.
+    connection: Option<String>,
+    state: TabState,
+}
+
+enum TabState {
+    Connecting(JoinHandle<()>),
+    Open(Box<OpenSession>),
+}
+
+/// What a click on the tab bar asks for.
+enum TabClick {
+    Catalog,
+    Activate(TabId),
+    Close(TabId),
+}
+
+/// The action of a notice of the status bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum NoticeAction {
+    /// Opens the catalog connection again.
+    Reopen(String),
 }
 
 enum Screen {
     Catalog,
     Settings(SettingsView),
     Grid(GridView),
-}
-
-/// The line under the catalog: a failure, or the result of an export or
-/// import.
-#[derive(Clone)]
-struct Status {
-    text: String,
-    error: bool,
-}
-
-impl Status {
-    fn error(text: impl Into<String>) -> Self {
-        Self { text: text.into(), error: true }
-    }
-
-    fn info(text: impl Into<String>) -> Self {
-        Self { text: text.into(), error: false }
-    }
 }
 
 /// Import or export of the catalog, with the file path being typed.
@@ -191,7 +200,11 @@ enum FileDialog {
 
 struct ShellView {
     runtime: Runtime,
-    state: State,
+    sessions: Tabs<Tab>,
+    /// The tab shown in the last frame, to release the keyboard and set the
+    /// window title when it changes.
+    shown: Option<Option<TabId>>,
+    ctrl: CtrlHold,
     screen: Screen,
     config_dir: Option<PathBuf>,
     catalog: Catalog,
@@ -201,11 +214,15 @@ struct ShellView {
     editor: Option<ConnectionForm>,
     /// Open while the quick connection dialog is shown.
     quick: Option<ConnectForm>,
+    /// The tab the quick connection dialog waits on; the dialog stays open
+    /// until it connects, to try again after a failure.
+    quick_tab: Option<TabId>,
     confirm_delete: Option<String>,
     file_dialog: Option<FileDialog>,
-    /// A host key waiting for the user; the SSH handshake waits on the reply.
-    host_key_question: Option<(UnknownHostKey, oneshot::Sender<bool>)>,
-    status: Option<Status>,
+    /// Host keys waiting for the user, one dialog at a time; each SSH
+    /// handshake waits on its reply.
+    host_key_questions: VecDeque<(UnknownHostKey, oneshot::Sender<bool>)>,
+    notices: Notices<NoticeAction>,
     tx: mpsc::Sender<Message>,
     rx: mpsc::Receiver<Message>,
     /// Created on the first frame, when the window handle exists.
@@ -242,9 +259,15 @@ impl ShellView {
         if config_dir.is_none() {
             problems.push(t!("app-no-config-dir"));
         }
+        let mut notices = Notices::default();
+        if !problems.is_empty() {
+            notices.error(problems.join("; "), Instant::now());
+        }
         Self {
             runtime,
-            state: State::Idle,
+            sessions: Tabs::default(),
+            shown: None,
+            ctrl: CtrlHold::default(),
             screen: Screen::Catalog,
             config_dir,
             catalog,
@@ -256,10 +279,11 @@ impl ShellView {
             catalog_view: CatalogView::default(),
             editor: None,
             quick: None,
+            quick_tab: None,
             confirm_delete: None,
             file_dialog: None,
-            host_key_question: None,
-            status: (!problems.is_empty()).then(|| Status::error(problems.join("; "))),
+            host_key_questions: VecDeque::new(),
+            notices,
             tx,
             rx,
             grab: None,
@@ -296,7 +320,7 @@ impl ShellView {
         };
         if let Err(error) = result {
             let _ = fonts::install(ctx, None);
-            self.status = Some(Status::error(error));
+            self.notices.error(error, Instant::now());
         }
     }
 
@@ -339,7 +363,7 @@ impl ShellView {
     fn save_catalog(&mut self) {
         let Some(dir) = &self.config_dir else { return };
         if let Err(error) = self.catalog.save(&dir.join(CATALOG_FILE)) {
-            self.status = Some(Status::error(t!("app-catalog-not-saved", error = error)));
+            self.notices.error(t!("app-catalog-not-saved", error = error), Instant::now());
         }
     }
 
@@ -351,7 +375,7 @@ impl ShellView {
         if let Some(dir) = &self.config_dir
             && let Err(error) = self.prefs.save(&dir.join(PREFERENCES_FILE))
         {
-            self.status = Some(Status::error(t!("app-settings-not-saved", error = error)));
+            self.notices.error(t!("app-settings-not-saved", error = error), Instant::now());
         }
     }
 
@@ -371,21 +395,34 @@ impl ShellView {
         match form.target() {
             Ok(mut target) => {
                 target.apply(&self.prefs);
-                self.start_connect(ctx, target.name.clone(), PendingTarget::Ready(Box::new(target)));
+                let tab = self.start_connect(
+                    ctx,
+                    target.name.clone(),
+                    None,
+                    PendingTarget::Ready(Box::new(target)),
+                );
+                self.quick_tab = Some(tab);
             }
-            Err(message) => self.status = Some(Status::error(message)),
+            Err(message) => self.notices.error(message, Instant::now()),
         }
     }
 
     fn open_connection(&mut self, ctx: &egui::Context, id: &str) {
         let Some(connection) = self.catalog.get(id).cloned() else { return };
         let name = connection.name.clone();
-        self.start_connect(ctx, name, PendingTarget::FromVault(Box::new(connection)));
+        let id = Some(connection.id.clone());
+        self.start_connect(ctx, name, id, PendingTarget::FromVault(Box::new(connection)));
     }
 
-    /// `target` is ready (quick connection) or read from the vault in the
-    /// background first (catalog).
-    fn start_connect(&mut self, ctx: &egui::Context, name: String, target: PendingTarget) {
+    /// Opens a tab for the session and shows it. `target` is ready (quick
+    /// connection) or read from the vault in the background first (catalog).
+    fn start_connect(
+        &mut self,
+        ctx: &egui::Context,
+        name: String,
+        connection: Option<String>,
+        target: PendingTarget,
+    ) -> TabId {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         let prompt = self.host_key_prompt(&ctx);
@@ -397,35 +434,41 @@ impl ShellView {
         };
         let release_key = self.prefs.release_key();
         let prefs = self.prefs.clone();
-        self.status = None;
-        let task = self.runtime.spawn(async move {
-            let loaded = match target {
-                PendingTarget::Ready(target) => Ok((*target, None)),
-                // The vault error is kept for the failure message: a missing
-                // password then explains a refused login.
-                PendingTarget::FromVault(connection) => tokio::task::spawn_blocking(move || {
-                    let (secrets, vault_error) = Secrets::load(&connection.id);
-                    Target::from_connection(&connection, &prefs, secrets).map(|target| (target, vault_error))
-                })
-                .await
-                .unwrap_or_else(|error| Err(error.to_string())),
-            };
-            let message = match loaded {
-                Ok((target, vault_error)) => {
-                    match open_session(target, prompt, options, release_key, &tx, &ctx).await {
-                        Ok(session) => Message::Connected(Box::new(session)),
-                        Err(error) => Message::Failed(match vault_error {
-                            Some(vault) => format!("{error} ({vault})"),
-                            None => error,
-                        }),
+        let runtime = &self.runtime;
+        self.sessions.open_with(|tab| {
+            let task = runtime.spawn(async move {
+                let loaded = match target {
+                    PendingTarget::Ready(target) => Ok((*target, None)),
+                    // The vault error is kept for the failure message: a missing
+                    // password then explains a refused login.
+                    PendingTarget::FromVault(connection) => tokio::task::spawn_blocking(move || {
+                        let (secrets, vault_error) = Secrets::load(&connection.id);
+                        Target::from_connection(&connection, &prefs, secrets)
+                            .map(|target| (target, vault_error))
+                    })
+                    .await
+                    .unwrap_or_else(|error| Err(error.to_string())),
+                };
+                let message = match loaded {
+                    Ok((target, vault_error)) => {
+                        match open_session(tab, target, prompt, options, release_key, &tx, &ctx).await {
+                            Ok(session) => Message::Connected(tab, Box::new(session)),
+                            Err(error) => Message::Failed(
+                                tab,
+                                match vault_error {
+                                    Some(vault) => format!("{error} ({vault})"),
+                                    None => error,
+                                },
+                            ),
+                        }
                     }
-                }
-                Err(error) => Message::Failed(error),
-            };
-            let _ = tx.send(message);
-            ctx.request_repaint();
-        });
-        self.state = State::Connecting { name, task };
+                    Err(error) => Message::Failed(tab, error),
+                };
+                let _ = tx.send(message);
+                ctx.request_repaint();
+            });
+            Tab { name, connection, state: TabState::Connecting(task) }
+        })
     }
 
     /// Hands the question to the UI thread and waits for the answer; closing
@@ -444,37 +487,38 @@ impl ShellView {
     fn handle_messages(&mut self, ctx: &egui::Context) {
         while let Ok(message) = self.rx.try_recv() {
             match message {
-                Message::Connected(session) => {
-                    if !matches!(self.state, State::Connecting { .. }) {
-                        continue;
+                Message::Connected(id, session) => {
+                    // A tab closed while connecting drops the session here.
+                    let Some(tab) = self.sessions.get_mut(id) else { continue };
+                    tab.state = TabState::Open(session);
+                    if self.quick_tab == Some(id) {
+                        self.quick = None;
+                        self.quick_tab = None;
                     }
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Title(format!(
-                        "{} - ShellView",
-                        session.name
-                    )));
-                    self.quick = None;
-                    self.state = State::Connected(session);
                 }
-                Message::HostKey(question, reply) => self.host_key_question = Some((question, reply)),
-                Message::Failed(reason) => {
-                    if matches!(self.state, State::Connecting { .. }) {
-                        self.state = State::Idle;
-                        self.status = Some(Status::error(reason));
+                Message::HostKey(question, reply) => self.host_key_questions.push_back((question, reply)),
+                Message::Failed(id, reason) => {
+                    let Some(tab) = self.sessions.close(id) else { continue };
+                    if self.quick_tab == Some(id) {
+                        // The dialog stays open to try again.
+                        self.quick_tab = None;
                     }
+                    self.notices
+                        .error(t!("app-session-error", name = tab.name, error = reason), Instant::now());
                 }
                 Message::Vault(result) => {
                     if let Err(error) = result {
-                        self.status = Some(Status::error(error));
+                        self.notices.error(error, Instant::now());
                     }
                 }
-                Message::Session(event) => self.session_event(ctx, event),
+                Message::Session(id, event) => self.session_event(ctx, id, event),
                 Message::Fonts(fonts) => self.fonts = Some(fonts),
             }
         }
     }
 
-    fn session_event(&mut self, ctx: &egui::Context, event: Event) {
-        let State::Connected(session) = &mut self.state else { return };
+    fn session_event(&mut self, ctx: &egui::Context, id: TabId, event: Event) {
+        let Some(Tab { state: TabState::Open(session), .. }) = self.sessions.get_mut(id) else { return };
         let Some((_, view)) = &mut session.vnc else { return };
         match event {
             Event::CutText(text) => view.remote_clipboard(ctx, text),
@@ -491,26 +535,86 @@ impl ShellView {
                 view.gave_up = false;
             }
             Event::Disconnected(error) => {
-                self.status = Some(Status::error(match error {
+                let reason = match error {
                     Some(error) => t!("app-disconnected", error = error.to_string()),
                     None => t!("app-disconnected-by-server"),
-                }));
-                self.close_session(ctx);
+                };
+                if let Some(tab) = self.sessions.close(id) {
+                    let text = t!("app-session-error", name = tab.name, error = reason);
+                    self.notices.push(NoticeKind::Error, text, reopen(tab.connection), Instant::now());
+                }
             }
             Event::FramebufferUpdated | Event::Bell => {}
         }
     }
 
-    fn close_session(&mut self, ctx: &egui::Context) {
+    /// Closes the tab by the user's choice. Dropping the session closes the
+    /// input channel, which ends the writer task and with it the TCP
+    /// connection or the tunnel; the SSH connection closes with the last
+    /// reference to its link.
+    fn close_tab(&mut self, id: TabId) {
+        let Some(tab) = self.sessions.close(id) else { return };
+        match tab.state {
+            TabState::Connecting(task) => task.abort(),
+            TabState::Open(_) => {
+                let text = t!("app-session-closed", name = tab.name);
+                self.notices.push(NoticeKind::Info, text, reopen(tab.connection), Instant::now());
+            }
+        }
+        if self.sessions.len() == 0 {
+            self.session_settings = None;
+        }
+    }
+
+    /// Releases the keyboard and names the window after the shown tab when
+    /// it changed since the last frame.
+    fn follow_shown_tab(&mut self, ctx: &egui::Context) {
+        let shown = self.sessions.active();
+        if self.shown == Some(shown) {
+            return;
+        }
+        self.shown = Some(shown);
         if let Some(grab) = &mut self.grab {
+            // The screen that held the keyboard is no longer drawn and
+            // cannot release it itself.
             grab.set_active(false);
         }
-        // Dropping the session closes the input channel, which ends the
-        // writer task and with it the TCP connection or the tunnel; the SSH
-        // connection closes with the last reference to its link.
-        self.state = State::Idle;
-        self.session_settings = None;
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title("ShellView".into()));
+        let title = match self.sessions.active_mut() {
+            Some((_, tab)) => format!("{} - ShellView", tab.name),
+            None => "ShellView".into(),
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+    }
+
+    /// `Ctrl+1` to `Ctrl+9` and the numbers shown while Ctrl is held. While
+    /// the remote screen holds the keyboard, Ctrl belongs to it.
+    fn tab_shortcuts(&mut self, ctx: &egui::Context) -> bool {
+        const NUMBERS: [egui::Key; 9] = [
+            egui::Key::Num1,
+            egui::Key::Num2,
+            egui::Key::Num3,
+            egui::Key::Num4,
+            egui::Key::Num5,
+            egui::Key::Num6,
+            egui::Key::Num7,
+            egui::Key::Num8,
+            egui::Key::Num9,
+        ];
+        let captured = self.grab.as_ref().is_some_and(KeyboardGrab::is_active);
+        let held = !captured && ctx.input(|input| input.modifiers.command_only());
+        let (numbers, wait) = self.ctrl.update(held, Instant::now());
+        if let Some(wait) = wait {
+            ctx.request_repaint_after(wait);
+        }
+        if captured {
+            return false;
+        }
+        for (index, key) in NUMBERS.into_iter().enumerate() {
+            if ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, key)) {
+                self.sessions.activate_number(index + 1);
+            }
+        }
+        numbers
     }
 
     fn catalog_action(&mut self, ctx: &egui::Context, action: CatalogAction) {
@@ -673,14 +777,13 @@ impl ShellView {
         if !confirmed {
             return;
         }
-        self.status = Some(match dialog {
+        let (kind, text) = match dialog {
             FileDialog::Export(path) => match self.catalog.save(Path::new(path.trim())) {
-                Ok(()) => Status::info(t!(
-                    "app-exported",
-                    count = self.catalog.connections.len(),
-                    path = path.trim()
-                )),
-                Err(error) => Status::error(t!("app-export-failed", error = error)),
+                Ok(()) => (
+                    NoticeKind::Ok,
+                    t!("app-exported", count = self.catalog.connections.len(), path = path.trim()),
+                ),
+                Err(error) => (NoticeKind::Error, t!("app-export-failed", error = error)),
             },
             FileDialog::Import(path) => match std::fs::read_to_string(path.trim())
                 .map_err(|error| error.to_string())
@@ -689,16 +792,17 @@ impl ShellView {
                 Ok(imported) => {
                     let count = self.catalog.import(imported);
                     self.save_catalog();
-                    Status::info(t!("app-imported", count = count, path = path.trim()))
+                    (NoticeKind::Ok, t!("app-imported", count = count, path = path.trim()))
                 }
-                Err(error) => Status::error(t!("app-import-failed", path = path.trim(), error = error)),
+                Err(error) => (NoticeKind::Error, t!("app-import-failed", path = path.trim(), error = error)),
             },
-        });
+        };
+        self.notices.push(kind, text, None, Instant::now());
     }
 
     fn quick_ui(&mut self, ctx: &egui::Context) {
         let Some(form) = &mut self.quick else { return };
-        let connecting = matches!(self.state, State::Connecting { .. });
+        let connecting = self.quick_tab.is_some();
         let mut connect = false;
         let mut close = false;
         let modal = components::modal(ctx, egui::Id::unique("quick-connect")).show(ctx, |ui| {
@@ -719,28 +823,8 @@ impl ShellView {
         }
     }
 
-    fn connecting_ui(&mut self, ctx: &egui::Context) {
-        let State::Connecting { name, task } = &self.state else { return };
-        if self.host_key_question.is_some() {
-            return;
-        }
-        let mut cancel = false;
-        components::modal(ctx, egui::Id::unique("connecting")).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(t!("app-connecting", name = name.as_str()));
-            });
-            ui.add_space(style::SPACE_2);
-            cancel = ui.add(components::button(t!("app-cancel"))).clicked();
-        });
-        if cancel {
-            task.abort();
-            self.state = State::Idle;
-        }
-    }
-
     fn host_key_ui(&mut self, ctx: &egui::Context) {
-        let Some((question, _)) = &self.host_key_question else {
+        let Some((question, _)) = self.host_key_questions.front() else {
             return;
         };
         let mut trust = None;
@@ -768,14 +852,19 @@ impl ShellView {
             trust = Some(false);
         }
         if let Some(trust) = trust
-            && let Some((_, reply)) = self.host_key_question.take()
+            && let Some((_, reply)) = self.host_key_questions.pop_front()
         {
             let _ = reply.send(trust);
         }
     }
 
-    fn home_ui(&mut self, ui: &mut egui::Ui) {
+    /// The Catalog tab: the catalog, the settings or the grid, with the tab
+    /// bar on top.
+    fn home_ui(&mut self, ui: &mut egui::Ui, click: &mut Option<TabClick>, numbers: bool) {
         let ctx = ui.ctx().clone();
+        if !matches!(self.screen, Screen::Catalog) {
+            tab_bar_panel(ui, &self.sessions, numbers, click);
+        }
         if let Screen::Settings(settings) = &mut self.screen {
             if settings.show(ui, &mut self.prefs, self.fonts.as_deref()) {
                 self.screen = Screen::Catalog;
@@ -793,51 +882,49 @@ impl ShellView {
                     self.screen = Screen::Catalog;
                     self.open_connection(&ctx, &id);
                 }
-                None => return,
+                None => {}
             }
-        }
-        if let Some(status) = self.status.clone() {
-            egui::Panel::bottom("status").show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let color =
-                        if status.error { ui.visuals().warn_fg_color } else { ui.visuals().text_color() };
-                    ui.colored_label(color, status.text);
-                    if components::icon_button(ui, Icon::X, t!("app-close")).clicked() {
-                        self.status = None;
-                    }
-                });
-            });
+            return;
         }
         let dialog_open = self.editor.is_some()
             || self.quick.is_some()
             || self.confirm_delete.is_some()
             || self.file_dialog.is_some()
-            || !matches!(self.state, State::Idle);
-        if let Some(action) = self.catalog_view.show(ui, &self.catalog, !dialog_open) {
+            || !self.host_key_questions.is_empty();
+        let sessions = &self.sessions;
+        let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, numbers);
+        if let Some(action) = self.catalog_view.show(ui, &self.catalog, !dialog_open, tabs) {
             self.catalog_action(&ctx, action);
         }
-        self.dialogs_ui(&ctx);
-        self.connecting_ui(&ctx);
     }
-}
 
-impl eframe::App for ShellView {
-    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+    /// The shown session tab under the tab bar.
+    fn session_tab_ui(&mut self, ui: &mut egui::Ui, id: TabId, click: &mut Option<TabClick>, numbers: bool) {
         let ctx = ui.ctx().clone();
-        self.handle_messages(&ctx);
-        self.sync_language();
-        self.sync_theme(&ctx);
-        self.sync_terminal_font(&ctx);
-        self.host_key_ui(&ctx);
-        let grab = self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
-
-        let State::Connected(session) = &mut self.state else {
-            self.home_ui(ui);
-            return;
+        tab_bar_panel(ui, &self.sessions, numbers, click);
+        let Some(tab) = self.sessions.get_mut(id) else { return };
+        let session = match &mut tab.state {
+            TabState::Connecting(_) => {
+                let name = tab.name.clone();
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(ui.available_height() / 3.0);
+                        ui.spinner();
+                        ui.label(t!("app-connecting", name = name.as_str()));
+                        ui.add_space(style::SPACE_2);
+                        if ui.add(components::button(t!("app-cancel"))).clicked() {
+                            *click = Some(TabClick::Close(id));
+                        }
+                    });
+                });
+                return;
+            }
+            TabState::Open(session) => session,
         };
+        let Some(grab) = &mut self.grab else { return };
         let terminal = self.prefs.terminal();
         let (disconnect, open_settings, action) =
-            session_ui(ui, session, grab, self.prefs.release_key(), &terminal);
+            session_ui(ui, id, session, grab, self.prefs.release_key(), &terminal);
         if open_settings && self.session_settings.is_none() {
             // The settings take the keyboard the remote screen holds.
             grab.set_active(false);
@@ -849,13 +936,177 @@ impl eframe::App for ShellView {
             self.session_settings = None;
         }
         self.save_prefs_if_changed();
-        if let Some(terminal::Action::QuickConnect(target)) = action {
-            self.status = quick_connect_window(&target).err().map(Status::error);
+        if let Some(terminal::Action::QuickConnect(target)) = action
+            && let Err(error) = quick_connect_window(&target)
+        {
+            self.notices.error(error, Instant::now());
         }
         if disconnect {
-            self.close_session(&ctx);
+            *click = Some(TabClick::Close(id));
         }
     }
+
+    /// The status bar under every tab: the notice, or the state of the
+    /// shown tab when there is none.
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
+        let now = Instant::now();
+        let theme = theme::current(ui.ctx());
+        let summary = match self.sessions.active_mut() {
+            Some((_, tab)) => t!("status-session", name = tab.name.as_str(), state = tab_state(tab)),
+            None => t!(
+                "status-catalog",
+                connections = self.catalog.connections.len(),
+                sessions = self.sessions.len()
+            ),
+        };
+        let mut clicked = None;
+        let frame = egui::Frame::NONE
+            .fill(theme.panel.color32())
+            .inner_margin(egui::Margin::symmetric(style::SPACE_3 as i8, 0));
+        egui::Panel::bottom("status-bar")
+            .exact_size(style::STATUS_BAR_HEIGHT)
+            .resizable(false)
+            .frame(frame)
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| match self.notices.current(now) {
+                    Some(notice) => {
+                        let action = notice.action.as_ref().map(|action| action.label.as_str());
+                        clicked =
+                            components::notice(ui, notice.kind, &notice.text, action, &t!("notice-close"));
+                    }
+                    None => {
+                        ui.label(
+                            egui::RichText::new(summary)
+                                .size(style::TEXT_CAPTION)
+                                .color(theme.text_weak.color32()),
+                        );
+                    }
+                });
+            });
+        if let Some(wait) = self.notices.next_change(now) {
+            ui.ctx().request_repaint_after(wait);
+        }
+        let Some(clicked) = clicked else { return };
+        if let Some(NoticeAction::Reopen(id)) = self.notices.dismiss()
+            && clicked == components::NoticeClick::Action
+        {
+            self.open_connection(ui.ctx(), &id);
+        }
+    }
+
+    fn tab_click(&mut self, click: TabClick) {
+        match click {
+            TabClick::Catalog => self.sessions.show_catalog(),
+            TabClick::Activate(id) => self.sessions.activate(id),
+            TabClick::Close(id) => self.close_tab(id),
+        }
+    }
+}
+
+impl eframe::App for ShellView {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.handle_messages(&ctx);
+        self.sync_language();
+        self.sync_theme(&ctx);
+        self.sync_terminal_font(&ctx);
+        self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
+        let numbers = self.tab_shortcuts(&ctx);
+        self.follow_shown_tab(&ctx);
+        self.host_key_ui(&ctx);
+
+        self.status_bar(ui);
+        let mut click = None;
+        match self.sessions.active() {
+            None => self.home_ui(ui, &mut click, numbers),
+            Some(id) => self.session_tab_ui(ui, id, &mut click, numbers),
+        }
+        self.dialogs_ui(&ctx);
+        if let Some(click) = click {
+            self.tab_click(click);
+        }
+    }
+}
+
+/// The action that opens the catalog connection again, when there is one.
+fn reopen(connection: Option<String>) -> Option<notices::Action<NoticeAction>> {
+    connection.map(|id| notices::Action { label: t!("app-reopen"), run: NoticeAction::Reopen(id) })
+}
+
+/// The state word of the tab, as the Fluent selector of `status-session`.
+fn tab_state(tab: &Tab) -> &'static str {
+    match &tab.state {
+        TabState::Connecting(_) => "connecting",
+        TabState::Open(session) => match &session.vnc {
+            Some((_, view)) if view.gave_up => "lost",
+            Some((_, view)) if view.status.is_some() => "reconnecting",
+            _ => "connected",
+        },
+    }
+}
+
+fn tab_bar_panel(ui: &mut egui::Ui, sessions: &Tabs<Tab>, numbers: bool, click: &mut Option<TabClick>) {
+    egui::Panel::top("tab-bar")
+        .exact_size(style::TAB_BAR_HEIGHT)
+        .resizable(false)
+        .frame(egui::Frame::NONE.fill(theme::current(ui.ctx()).panel.color32()))
+        .show(ui, |ui| *click = tab_bar(ui, sessions, numbers));
+}
+
+/// The tabs: Catalog, fixed on the left, then one per session in the order
+/// they opened.
+fn tab_bar(ui: &mut egui::Ui, sessions: &Tabs<Tab>, numbers: bool) -> Option<TabClick> {
+    let theme = theme::current(ui.ctx());
+    let mut click = None;
+    egui::ScrollArea::horizontal().auto_shrink(false).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.horizontal(|ui| {
+            let catalog = t!("tabs-catalog");
+            let home = components::bar_tab(
+                ui,
+                components::BarTab {
+                    title: &catalog,
+                    active: sessions.active().is_none(),
+                    mark: components::TabMark::Icon(Icon::Home),
+                    number: None,
+                    close: None,
+                },
+            );
+            if home.response.clicked() {
+                click = Some(TabClick::Catalog);
+            }
+            let close = t!("tabs-close");
+            for (index, (id, tab)) in sessions.iter().enumerate() {
+                let state = tab_state(tab);
+                let dot = match state {
+                    "connected" => theme.ok,
+                    "lost" => theme.danger,
+                    _ => theme.warn,
+                };
+                let shown = components::bar_tab(
+                    ui,
+                    components::BarTab {
+                        title: &tab.name,
+                        active: sessions.active() == Some(id),
+                        mark: components::TabMark::Dot(dot.color32()),
+                        number: (numbers && index < 9).then_some(index + 1),
+                        close: Some(&close),
+                    },
+                );
+                let response = shown.response.on_hover_text(t!(
+                    "status-session",
+                    name = tab.name.as_str(),
+                    state = state
+                ));
+                if shown.close {
+                    click = Some(TabClick::Close(id));
+                } else if response.clicked() {
+                    click = Some(TabClick::Activate(id));
+                }
+            }
+        });
+    });
+    click
 }
 
 fn default_export_path() -> String {
@@ -885,6 +1136,7 @@ fn quick_connect_window(target: &terminal::links::Target) -> Result<(), String> 
 /// settings, and what the terminal asks of the app.
 fn session_ui(
     ui: &mut egui::Ui,
+    tab: TabId,
     session: &mut OpenSession,
     grab: &mut KeyboardGrab,
     release_key: egui::Key,
@@ -893,7 +1145,7 @@ fn session_ui(
     let mut disconnect = false;
     let mut open_settings = false;
     let mut action = None;
-    egui::Panel::top("toolbar").show(ui, |ui| {
+    egui::Panel::top(egui::Id::unique(("toolbar", tab))).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.strong(&session.name);
             if let Some((vnc, view)) = &mut session.vnc {
@@ -954,7 +1206,7 @@ fn session_ui(
         for position in positions {
             let title = COLUMN_TITLES[position];
             let is_minimized = *minimized[position];
-            let id = format!("column-{title}-{is_minimized}");
+            let id = egui::Id::unique(("column", tab, title, is_minimized));
             let panel = if side_left { egui::Panel::left(id) } else { egui::Panel::right(id) };
             let panel = if is_minimized {
                 panel.exact_size(style::COLUMN_MINIMIZED).resizable(false)
@@ -1094,6 +1346,7 @@ struct VncOptions {
 /// Opens the SSH connection when the session has a login, then VNC when it
 /// is one of the services. A session without VNC only checks the login.
 async fn open_session(
+    tab: TabId,
     target: Target,
     prompt: HostKeyPrompt,
     options: VncOptions,
@@ -1114,7 +1367,7 @@ async fn open_session(
         let events_tx = tx.clone();
         let repaint = ctx.clone();
         let on_event = move |event| {
-            let _ = events_tx.send(Message::Session(event));
+            let _ = events_tx.send(Message::Session(tab, event));
             repaint.request_repaint();
         };
         let link = ssh.as_ref().filter(|_| target.tunnel).map(|ssh| Arc::clone(&ssh.link));

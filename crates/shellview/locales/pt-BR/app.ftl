@@ -52,3 +52,23 @@ app-show-column = Mostrar { $column }
 app-no-ssh-login = Sem login SSH nesta conexão.
 app-via-tunnel = { $address } pelo túnel SSH de { $host }
 app-connect-timeout = tempo esgotado ao conectar em { $address }
+tabs-catalog = Catálogo
+tabs-close = Fechar a aba
+app-session-closed = Sessão com { $name } fechada.
+app-session-error = { $name }: { $error }
+app-reopen = Reabrir
+notice-close = Fechar o aviso
+status-catalog = { $connections ->
+    [1] 1 conexão
+   *[other] { $connections } conexões
+} · { $sessions ->
+    [0] nenhuma sessão aberta
+    [1] 1 sessão aberta
+   *[other] { $sessions } sessões abertas
+}
+status-session = { $name }: { $state ->
+    [connecting] conectando
+    [reconnecting] reconectando
+    [lost] desconectada
+   *[connected] conectada
+}

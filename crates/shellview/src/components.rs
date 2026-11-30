@@ -30,10 +30,12 @@ pub struct Button {
     icon: Option<Icon>,
     on: bool,
     small: bool,
+    /// Set for the shorter buttons of the status bar.
+    height: Option<f32>,
 }
 
 pub fn button(text: impl Into<WidgetText>) -> Button {
-    Button { kind: Kind::Normal, text: Some(text.into()), icon: None, on: false, small: false }
+    Button { kind: Kind::Normal, text: Some(text.into()), icon: None, on: false, small: false, height: None }
 }
 
 pub fn primary(text: impl Into<WidgetText>) -> Button {
@@ -48,7 +50,8 @@ pub fn ghost(text: impl Into<WidgetText>) -> Button {
 /// 5.5; `hint` names the action for the pointer and the screen reader.
 pub fn icon_button(ui: &mut Ui, icon: Icon, hint: impl Into<String>) -> Response {
     let hint = hint.into();
-    let button = Button { kind: Kind::Ghost, text: None, icon: Some(icon), on: false, small: true };
+    let button =
+        Button { kind: Kind::Ghost, text: None, icon: Some(icon), on: false, small: true, height: None };
     let response = ui.add(button);
     response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), &hint));
     response.on_hover_text(hint)
@@ -64,6 +67,13 @@ impl Button {
         self.small = true;
         self
     }
+
+    /// A small button of the status bar.
+    pub fn status_bar(mut self) -> Self {
+        self.small = true;
+        self.height = Some(style::STATUS_BUTTON_HEIGHT);
+        self
+    }
 }
 
 impl Widget for Button {
@@ -74,6 +84,7 @@ impl Widget for Button {
         } else {
             (style::CONTROL_HEIGHT, style::BUTTON_PADDING, style::TEXT_BODY)
         };
+        let height = self.height.unwrap_or(height);
         let font = match self.kind {
             Kind::Primary => style::strong(size),
             Kind::Normal | Kind::Ghost => FontId::new(size, style::medium()),
@@ -243,6 +254,205 @@ pub fn tab(ui: &mut Ui, text: impl Into<WidgetText>, active: bool) -> Response {
     painter.galley(Pos2::new(rect.left() + style::SPACE_3, top), galley, c(color));
     focus_ring(ui, &response, -style::STROKE_FOCUS);
     response
+}
+
+/// What a tab of the session bar shows before its title.
+pub enum TabMark {
+    Icon(Icon),
+    /// The connection state dot, in the color of the state.
+    Dot(Color32),
+}
+
+/// A tab of the session bar (36 points), as `.tab` of the mockup: the
+/// `Ctrl+number` badge while `number` is set, the mark, the title cut at
+/// 240 points and the close button when `close` names it.
+pub struct BarTab<'a> {
+    pub title: &'a str,
+    pub active: bool,
+    pub mark: TabMark,
+    pub number: Option<usize>,
+    pub close: Option<&'a str>,
+}
+
+pub struct BarTabResponse {
+    pub response: Response,
+    /// The close button or the middle button was clicked.
+    pub close: bool,
+}
+
+pub fn bar_tab(ui: &mut Ui, tab: BarTab<'_>) -> BarTabResponse {
+    let theme = theme::current(ui.ctx());
+    let c = |hex: theme::Hex| hex.color32();
+    let font =
+        if tab.active { style::strong(style::TEXT_BODY) } else { style::proportional(style::TEXT_BODY) };
+    let number = tab.number.map(|number| {
+        let font = FontId::monospace(style::TEXT_CAPTION);
+        ui.painter().layout_no_wrap(number.to_string(), font, c(theme.text_strong))
+    });
+    let number_width =
+        number.as_ref().map(|galley| (galley.size().x + 2.0 * BADGE_PADDING).max(style::TAB_NUMBER));
+    let mark_width = match tab.mark {
+        TabMark::Icon(_) => style::ICON_SIZE_SMALL,
+        TabMark::Dot(_) => style::STATE_DOT,
+    };
+    let fixed = style::SPACE_3
+        + number_width.map_or(0.0, |width| width + style::SPACE_2)
+        + mark_width
+        + style::SPACE_2
+        + tab.close.map_or(0.0, |_| style::SPACE_2 + style::TAB_CLOSE)
+        + style::SPACE_1;
+    let galley = WidgetText::from(tab.title).into_galley(
+        ui,
+        Some(TextWrapMode::Truncate),
+        style::TAB_MAX_WIDTH - fixed,
+        font,
+    );
+    let height = ui.available_height().max(style::TAB_BAR_HEIGHT);
+    let size = vec2(fixed + galley.size().x, height);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| WidgetInfo::selected(Role::Tab, ui.is_enabled(), tab.active, tab.title));
+    let close_rect = Rect::from_center_size(
+        Pos2::new(rect.right() - style::SPACE_1 - style::TAB_CLOSE / 2.0, rect.center().y),
+        Vec2::splat(style::TAB_CLOSE),
+    );
+    let close_button = tab
+        .close
+        .map(|hint| ui.interact(close_rect, response.id.with("close"), Sense::click()).on_hover_text(hint));
+    let hovered = response.hovered() || close_button.as_ref().is_some_and(Response::hovered);
+    let fill = if tab.active {
+        c(theme.background)
+    } else if hovered {
+        c(theme.hover)
+    } else {
+        Color32::TRANSPARENT
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, CornerRadius::ZERO, fill);
+    painter.vline(rect.right() - 0.5, rect.y_range(), Stroke::new(style::STROKE_THIN, c(theme.border)));
+    if tab.active {
+        let top = Rect::from_min_size(rect.min, vec2(rect.width(), style::STROKE_FOCUS));
+        painter.rect_filled(top, CornerRadius::ZERO, c(theme.accent));
+    }
+    high_contrast_outline(ui, &theme, rect, tab.active);
+
+    let color = if tab.active || hovered { theme.text_strong } else { theme.text_weak };
+    let mut x = rect.left() + style::SPACE_3;
+    if let (Some(galley), Some(width)) = (number, number_width) {
+        let badge = Rect::from_min_size(
+            Pos2::new(x, rect.center().y - style::TAB_NUMBER / 2.0),
+            vec2(width, style::TAB_NUMBER),
+        );
+        let outline = Stroke::new(style::STROKE_THIN, c(theme.border_strong));
+        painter.rect_stroke(badge, CornerRadius::same(style::RADIUS_S), outline, StrokeKind::Inside);
+        painter.galley(badge.center() - galley.size() / 2.0, galley, c(theme.text_strong));
+        x += width + style::SPACE_2;
+    }
+    let mark = Rect::from_min_size(Pos2::new(x, rect.center().y - mark_width / 2.0), Vec2::splat(mark_width));
+    match tab.mark {
+        TabMark::Icon(icon) => icons::paint(painter, mark, icon, c(color)),
+        TabMark::Dot(dot) => {
+            painter.circle_filled(mark.center(), style::STATE_DOT / 2.0, dot);
+        }
+    }
+    x += mark_width + style::SPACE_2;
+    painter.galley(Pos2::new(x, rect.center().y - galley.size().y / 2.0), galley, c(color));
+    let mut close = response.middle_clicked();
+    if let Some(button) = close_button {
+        let over = button.hovered();
+        if over {
+            painter.rect_filled(close_rect, CornerRadius::same(style::RADIUS_M), c(theme.raised));
+        }
+        let icon = Rect::from_center_size(close_rect.center(), Vec2::splat(style::TAB_CLOSE_ICON));
+        icons::paint(painter, icon, Icon::X, c(if over { theme.text_strong } else { theme.text_weak }));
+        close |= button.clicked();
+    }
+    focus_ring(ui, &response, -style::STROKE_FOCUS);
+    BarTabResponse { response, close }
+}
+
+/// Padding on each side of the `Ctrl+number` digit.
+const BADGE_PADDING: f32 = 3.0;
+
+/// What the user did with the notice of the status bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeClick {
+    Action,
+    Close,
+}
+
+/// The notice of the status bar, as `.toast` of the mockup: a strip in the
+/// color of the kind on the left, its icon, the text cut to the width and
+/// the action at the right end. An error has a close button and the
+/// `danger_bg` fill.
+pub fn notice(
+    ui: &mut Ui,
+    kind: crate::notices::Kind,
+    text: &str,
+    action: Option<&str>,
+    close_hint: &str,
+) -> Option<NoticeClick> {
+    use crate::notices::Kind as K;
+    let theme = theme::current(ui.ctx());
+    let c = |hex: theme::Hex| hex.color32();
+    let (accent, icon) = match kind {
+        K::Info => (theme.info, Icon::Info),
+        K::Ok => (theme.ok, Icon::Check),
+        K::Warn => (theme.warn, Icon::Alert),
+        K::Error => (theme.danger, Icon::Alert),
+    };
+    let fill = if kind == K::Error { theme.danger_bg } else { theme.surface };
+    let size = vec2(ui.available_width(), style::NOTICE_HEIGHT);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::ZERO, c(fill));
+    let strip = Rect::from_min_size(rect.min, vec2(style::STROKE_FOCUS, rect.height()));
+    ui.painter().rect_filled(strip, CornerRadius::ZERO, c(accent));
+    let inner = Rect::from_min_max(
+        Pos2::new(rect.left() + style::SPACE_2, rect.top()),
+        Pos2::new(rect.right() - 2.0, rect.bottom()),
+    );
+    let mut clicked = None;
+    let mut content = ui.new_child(
+        egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    content.spacing_mut().item_spacing.x = style::NOTICE_GAP;
+    if kind == K::Error {
+        let close = Button {
+            kind: Kind::Ghost,
+            text: None,
+            icon: Some(Icon::X),
+            on: false,
+            small: true,
+            height: None,
+        }
+        .status_bar();
+        let response = content.add(close);
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, close_hint));
+        if response.on_hover_text(close_hint).clicked() {
+            clicked = Some(NoticeClick::Close);
+        }
+    }
+    if let Some(label) = action
+        && content.add(ghost(label).status_bar()).clicked()
+    {
+        clicked = Some(NoticeClick::Action);
+    }
+    content.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        let (icon_rect, _) = ui.allocate_exact_size(Vec2::splat(style::ICON_SIZE_SMALL), Sense::hover());
+        icons::paint(ui.painter(), icon_rect, icon, c(accent));
+        let galley = WidgetText::from(text).into_galley(
+            ui,
+            Some(TextWrapMode::Truncate),
+            ui.available_width(),
+            style::proportional(style::TEXT_CAPTION),
+        );
+        let (text_rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
+        let elided = galley.elided;
+        ui.painter().galley(text_rect.min, galley, c(theme.text_strong));
+        if elided {
+            response.on_hover_text(text);
+        }
+    });
+    clicked
 }
 
 /// A row of the sidebar as wide as the sidebar; the current one on

@@ -38,6 +38,11 @@ impl KeyboardGrab {
         self.platform.is_some()
     }
 
+    /// Whether the remote screen holds the keyboard.
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
     pub fn set_active(&mut self, active: bool) {
         if self.active == active {
             return;

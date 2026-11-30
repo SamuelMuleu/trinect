@@ -8,6 +8,7 @@ use crate::components;
 use crate::i18n::t;
 use crate::icons::Icon;
 use crate::style;
+use crate::theme;
 
 pub enum CatalogAction {
     Open(String),
@@ -39,10 +40,30 @@ pub struct CatalogView {
 const ROW_HEIGHT: f32 = style::CATALOG_ROW_HEIGHT;
 
 impl CatalogView {
-    /// `keyboard` is false while a dialog is open over the screen.
-    pub fn show(&mut self, ui: &mut egui::Ui, catalog: &Catalog, keyboard: bool) -> Option<CatalogAction> {
+    /// `keyboard` is false while a dialog is open over the screen;
+    /// `tab_bar` draws the tabs over the toolbar, right of the folders.
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: &Catalog,
+        keyboard: bool,
+        tab_bar: impl FnOnce(&mut egui::Ui),
+    ) -> Option<CatalogAction> {
         let mut action = None;
         let mut search_id = None;
+        egui::Panel::left("catalog-folders").resizable(true).default_size(style::FOLDERS_PANEL).show(
+            ui,
+            |ui| {
+                ui.add_space(style::SPACE_2);
+                egui::ScrollArea::vertical().show(ui, |ui| self.folders_ui(ui, catalog, &mut action));
+            },
+        );
+
+        egui::Panel::top("tab-bar")
+            .exact_size(style::TAB_BAR_HEIGHT)
+            .resizable(false)
+            .frame(egui::Frame::NONE.fill(theme::current(ui.ctx()).panel.color32()))
+            .show(ui, tab_bar);
         egui::Panel::top("catalog-toolbar").show(ui, |ui| {
             ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
@@ -90,14 +111,6 @@ impl CatalogView {
             });
             ui.add_space(style::SPACE_2);
         });
-
-        egui::Panel::left("catalog-folders").resizable(true).default_size(style::FOLDERS_PANEL).show(
-            ui,
-            |ui| {
-                ui.add_space(style::SPACE_2);
-                egui::ScrollArea::vertical().show(ui, |ui| self.folders_ui(ui, catalog, &mut action));
-            },
-        );
 
         let visible = catalog.filtered(&self.folder, &self.query);
         if !visible.iter().any(|connection| Some(&connection.id) == self.selected.as_ref()) {

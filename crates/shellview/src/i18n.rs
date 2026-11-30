@@ -275,7 +275,8 @@ mod tests {
         const DEVELOPER_ONLY: [&str; 6] =
             [".expect(", "panic!(", "unreachable!(", "Error::custom(", "reason = ", "must_use = "];
         // Widget ids are never shown.
-        const IDS: [&str; 5] = ["from_id_salt(", "Id::new(", "Id::unique(", "Grid::new(", "Panel::"];
+        const IDS: [&str; 6] =
+            ["from_id_salt(", "Id::new(", "Id::unique(", "Grid::new(", "Panel::", "id.with("];
         // A single word given straight to a widget is shown as it is.
         const WIDGETS: [&str; 21] = [
             ".button(",
