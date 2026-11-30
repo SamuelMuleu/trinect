@@ -620,6 +620,8 @@ fieldset.fieldset { margin: 0; min-width: 0; }
 .failscreen h2 > svg { color: var(--danger); }
 .cause { padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r); background: var(--panel); white-space: pre-wrap; color: var(--text-strong); }
 
+/* Janela de alerta abre com o foco na ação segura e mostra o anel mesmo quando veio de um clique (D1). */
+.dialog[role="alertdialog"] .df .btn[autofocus]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 body.show-new [data-new] { outline: 2px dashed var(--warn); outline-offset: 1px; }
 body.show-new [data-new]::after { content: "novo"; position: absolute; transform: translate(-6px, -12px); font: 600 11px var(--font); background: var(--warn); color: var(--on-accent); padding: 0 4px; border-radius: 2px; pointer-events: none; z-index: 9; }
 </style>
