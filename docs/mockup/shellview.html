@@ -74,7 +74,7 @@
 html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg); color: var(--text); font: 13px/1.4 var(--font);
-  overflow: hidden; min-width: 1100px;
+  overflow: hidden; min-width: 1024px;
   user-select: none; -webkit-user-select: none;
 }
 /* Só o que o técnico copia é selecionável: hosts, caminhos, terminal e campos. */
@@ -105,7 +105,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .sidebar { grid-row: 1; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 .main { grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .statusbar { grid-column: 1 / -1; background: var(--panel); border-top: 1px solid var(--border); display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s3); font-size: 12px; color: var(--text-weak); white-space: nowrap; overflow: hidden; }
-.statusbar .btn { height: 20px; }
+.statusbar .btn { height: 20px; flex: none; }
+.statusbar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#sb-left { flex: 0 1 auto; }
 
 /* Controles: 28 no app, 24 nas barras de coluna. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h); padding: 0 10px; border-radius: var(--r); border: 1px solid var(--border); background: var(--raised); color: var(--text-strong); font-size: 13px; font-weight: 500; white-space: nowrap; }
@@ -152,6 +154,10 @@ kbd { font: 12px var(--mono); padding: 0 5px; border-radius: var(--r); border: 1
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
 .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.err { background: var(--danger); }
 .dot.off { background: transparent; border: 1px solid var(--border-strong); }
+/* Desconectada: anel vazado; não conectou: triângulo de alerta. Forma diferente, não só cor. */
+.dot.lost { background: transparent; border: 2px solid var(--danger); }
+.st-fail { display: grid; color: var(--danger); flex: none; }
+.st-fail svg { width: 12px; height: 12px; stroke-width: 2; }
 .dot.pulse { animation: pulse 1.2s ease-in-out 3; }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .dot.pulse, .spinner { animation: none; } }
@@ -208,6 +214,9 @@ kbd { font: 12px var(--mono); padding: 0 5px; border-radius: var(--r); border: 1
 .tab.on { background: var(--bg); border-top-color: var(--accent); color: var(--text-strong); font-weight: 600; }
 .tab:focus-visible { outline-offset: -2px; }
 .tab .title { overflow: hidden; text-overflow: ellipsis; }
+/* Número do Ctrl+1 a 9: aparece enquanto Ctrl fica pressionado. */
+.tab-n { display: none; min-width: 16px; height: 16px; padding: 0 3px; place-items: center; border: 1px solid var(--border-strong); border-radius: var(--r-sw); font: 600 12px/1 var(--mono); color: var(--text-strong); }
+body.ctrl-held .tab-n { display: inline-grid; }
 .tab .close, .ttab .close { width: 24px; height: 24px; border: 0; background: transparent; border-radius: var(--r); display: grid; place-items: center; color: var(--text-weak); padding: 0; flex: none; }
 .tab .close:hover, .ttab .close:hover { background: var(--raised); color: var(--text-strong); }
 .tab .close svg, .ttab .close svg { width: 12px; height: 12px; }
@@ -361,13 +370,15 @@ kbd { font: 12px var(--mono); padding: 0 5px; border-radius: var(--r); border: 1
 .fwin-grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; border-right: 2px solid var(--border-strong); border-bottom: 2px solid var(--border-strong); border-bottom-right-radius: var(--r-win); }
 
 /* Sessão: abas 36 + cabeçalho 40 + barra da coluna 32 = 108 até o conteúdo. */
-.session-head { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); height: 40px; border-bottom: 1px solid var(--border); flex: none; white-space: nowrap; }
+.session-head { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); height: 40px; border-bottom: 1px solid var(--border); flex: none; white-space: nowrap; overflow: hidden; }
+.session-head > * { flex: none; }
+.session-head > .sp { flex: 1 1 0; min-width: 0; }
 .session-head .host { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .session-head h1 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-strong); }
-.session-head .meta { display: flex; align-items: center; gap: var(--s3); font-size: 12px; color: var(--text-weak); min-width: 0; overflow: hidden; }
-.session-head .meta > span { display: inline-flex; align-items: center; gap: 6px; }
-.session-head .meta .btn { color: var(--text-weak); }
-.session-head .meta .btn:hover { color: var(--text-strong); }
+/* Dados de menor prioridade: saem para o "…" quando a largura acaba (grupo, túnel, salto, portas). */
+.session-head .meta-i { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-weak); }
+.session-head .btn.meta-i { color: var(--text-weak); }
+.session-head .btn.meta-i:hover { color: var(--text-strong); }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 var(--s2); border-radius: var(--r); font-size: 12px; background: transparent; color: var(--text); border: 1px solid var(--border-strong); white-space: nowrap; }
 button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .chip.quick { padding-right: 2px; border-style: dashed; }
@@ -411,6 +422,10 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .col-head > .sp { flex: 1 1 0; min-width: 0; }
 .col-head .field { height: var(--h-sm); font-size: 12px; }
 .col-head .btn.ghost { color: var(--text); }
+.col-head > .ttabs { flex: 0 1 auto; }
+.measuring > .ttabs, .measuring .ttab { flex: none !important; }
+.compact > [data-compact] { width: var(--h-sm); padding: 0; }
+.compact > [data-compact] .lbl { display: none; }
 
 /* SFTP */
 .path { display: flex; gap: var(--s1); padding: var(--s2); flex: none; }
@@ -425,6 +440,7 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .fnode .sz { margin-left: auto; font: 12px var(--mono); color: var(--text-weak); padding-left: var(--s3); }
 .transfers { flex: none; max-height: 33%; border-top: 1px solid var(--border); display: flex; flex-direction: column; background: var(--panel); }
 .transfers .col-head { border-bottom: 0; }
+.transfers .col-head > .job-sum { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 .transfers .list { overflow-y: auto; min-height: 0; }
 .job { padding: var(--s1) var(--s3) var(--s2); font-size: 12px; border-top: 1px solid var(--border); }
 .job .l1 { display: flex; align-items: center; gap: 6px; color: var(--text-strong); min-height: 24px; }
@@ -450,8 +466,9 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .viewport .frame { position: relative; }
 .viewport .frame > .screen { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .viewport.grab .frame { outline: 2px solid var(--accent); outline-offset: -2px; }
-.grabhint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: #131717; color: #f2f8f8; border: 1px solid #6c7171; padding: 2px 10px; border-radius: var(--r); font-size: 12px; display: flex; gap: 6px; align-items: center; pointer-events: none; }
-.grabhint kbd { color: #f2f8f8; background: #232727; border-color: #6c7171; }
+/* Captura e Só ver: faixa acima da imagem, nunca por cima dela. */
+.vnc-strip { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 var(--s3); font-size: 12px; color: var(--text-strong); background: var(--selection); border-bottom: 1px solid var(--border); flex: none; }
+.vnc-strip > svg { color: var(--accent); }
 
 /* Tela cheia do VNC: só a imagem; a barra aparece ao encostar o mouse no topo ou com Tab. */
 .app.fs { grid-template-columns: 1fr; grid-template-rows: 1fr; }
@@ -496,10 +513,10 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 
 /* Terminal: as abas ficam na barra da coluna. */
 .ttabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
-.ttab { height: var(--h-sm); display: flex; align-items: center; gap: 4px; padding: 0 0 0 var(--s2); font: 12px var(--mono); border-radius: var(--r); color: var(--text); cursor: pointer; border: 1px solid transparent; flex: none; }
+.ttab { height: var(--h-sm); display: flex; align-items: center; gap: 4px; padding: 0 0 0 var(--s2); font: 12px var(--mono); border-radius: var(--r); color: var(--text); cursor: pointer; border: 1px solid transparent; flex: 0 1 auto; min-width: 56px; }
 .ttab:hover { background: var(--hover); color: var(--text-strong); }
 .ttab.on { background: var(--selection); border-color: var(--accent); color: var(--text-strong); }
-.ttab .lbl { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ttab .lbl { max-width: 96px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term, .term-preview { background: var(--term-bg); color: var(--term-fg); font: var(--term-size, 13px)/1.45 var(--term-font, ""), var(--mono); }
 .term-preview { padding: 6px 10px; border-radius: var(--r); border: 1px solid var(--border); white-space: pre; overflow: hidden; }
 .term { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s2) var(--s3); white-space: pre-wrap; word-break: break-all; cursor: text; }
@@ -942,7 +959,7 @@ function checkLabel(conn) {
 /* Estado de uma conexão: o da sessão aberta ou o da última verificação. Sempre ponto e palavra. */
 function stateHtml(conn) {
   const s = openSessionOf(conn);
-  if (s) { const [cls, word] = sessionState(s); return `<span class="state"><span class="dot ${cls}"></span>${word === 'Conectada' ? 'Sessão aberta' : word}</span>`; }
+  if (s) { const [cls, word] = sessionState(s); return `<span class="state">${stateMark(cls)}${word === 'Conectada' ? 'Sessão aberta' : word}</span>`; }
   const l = checkLabel(conn);
   return l ? `<span class="state" data-new title="${esc(l.tip)}"><span class="dot ${l.cls}"></span>${l.text}</span>` : '';
 }
@@ -1195,11 +1212,13 @@ function setFilter(f) { closeMenu(); ui.filter = f; ui.selected = null; ui.view 
 
 /* Abas */
 function sessionState(s) {
-  if (s.state === 'failed') return ['err', 'Não conectou'];
+  if (s.state === 'failed') return ['fail', 'Não conectou'];
   if (s.state === 'connecting') return ['warn pulse', 'Conectando'];
-  if (s.lost) return s.lost.attempt > RETRY_MAX ? ['err', 'Desconectada'] : ['warn pulse', 'Reconectando'];
+  if (s.lost) return s.lost.attempt > RETRY_MAX ? ['lost', 'Desconectada'] : ['warn pulse', 'Reconectando'];
   return ['ok', 'Conectada'];
 }
+function stateMark(cls) { return cls === 'fail' ? `<span class="st-fail">${icon('alert')}</span>` : `<span class="dot ${cls}"></span>`; }
+function sessionEnded(s) { return s.state === 'failed' || !!(s.lost && s.lost.attempt > RETRY_MAX); }
 /* Abas: todas focáveis; Enter ou espaço ativa; o estado vai na dica e no nome acessível, não só na cor. */
 function renderTabs() {
   const inSession = ui.view !== 'catalog';
@@ -1210,7 +1229,7 @@ function renderTabs() {
     const [dot, word] = sessionState(s);
     const away = floatOf(s.id);
     return tab(ui.view === 'session' && ui.active === s.id, `data-new draggable="true" ondragstart="tabDragStart(event,${s.id})" ondragend="tabDragEnd(event,${s.id})" onclick="${away ? `focusFloat(${s.id})` : `activate(${s.id})`}" onauxclick="if(event.button===1)closeSession(${s.id})" oncontextmenu="tabMenu(event,${s.id})" title="${esc(s.conn.name)} · ${esc(s.conn.host)} · ${word}${i < 9 ? ` · Ctrl+${i + 1}` : ''}"`,
-      `<span class="dot ${dot}"></span><span class="title">${esc(s.conn.name)}</span><span class="sr">, ${word.toLowerCase()}</span>${away ? `<span class="elsewhere" data-new>${icon('external', 's')}em outra janela</span>` : ''}
+      `${i < 9 ? `<span class="tab-n" data-new aria-hidden="true">${i + 1}</span>` : ''}${stateMark(dot)}<span class="title">${esc(s.conn.name)}</span><span class="sr">, ${word.toLowerCase()}</span>${away ? `<span class="elsewhere" data-new>${icon('external', 's')}em outra janela</span>` : ''}
       <button class="close" tabindex="-1" title="Fechar a aba (Ctrl+W)" aria-label="Fechar a aba ${esc(s.conn.name)}" onclick="event.stopPropagation();closeSession(${s.id})">${icon('x', 's')}</button>`).replace('class="tab ', `class="tab ${away ? 'detached ' : ''}`);
   }).join('');
   const wall = ui.wall ? tab(ui.view === 'wall', `data-new onclick="showWall()" title="Mural: ${wallSummary()}"`, `${icon('wall', 's')}<span class="title">Mural · ${ui.wall.ids.length}</span>
@@ -1322,7 +1341,7 @@ function listColumns(list, flat) {
   const hasState = list.some(x => openSessionOf(x) || x.check) || !!ui.checking;
   ui.listNarrow = listNarrow();
   const tags = !ui.listNarrow;
-  const template = ['24px', '24px', 'minmax(132px, 1.2fr)', 'minmax(160px, 1.6fr)', flat ? 'minmax(100px, 1fr)' : '', hasState ? 'minmax(112px, 1fr)' : '64px', tags ? 'minmax(80px, .7fr)' : '', '80px', '92px', '104px'].filter(Boolean).join(' ');
+  const template = ['24px', '24px', 'minmax(120px, 1.2fr)', 'minmax(150px, 1.6fr)', flat ? 'minmax(100px, 1fr)' : '', hasState ? 'minmax(104px, 1fr)' : '64px', tags ? 'minmax(80px, .7fr)' : '', '80px', '92px', '88px'].filter(Boolean).join(' ');
   return { template, tags };
 }
 /* Ordenar a lista: dentro de cada grupo, que continua na ordem dos grupos; Grupo só ordena na lista sem seções. */
@@ -1338,7 +1357,7 @@ function sortBy(key) {
 }
 function stateRank(conn) {
   const s = openSessionOf(conn);
-  if (s) return { ok: 0, warn: 1, 'warn pulse': 1, err: 2 }[sessionState(s)[0]] ?? 2;
+  if (s) return { ok: 0, 'warn pulse': 1 }[sessionState(s)[0]] ?? 2;
   return conn.check ? { up: 3, ssh: 4, down: 5 }[conn.check.state] : 9;
 }
 function sortConns(items) {
@@ -1582,7 +1601,7 @@ function rowHtml(conn, flat) {
     <span class="c-host"><span class="mono">${esc(userHost(conn))}</span>${viaBadge(conn)}</span>
     ${flat ? `<span class="c-group"><span class="swatch" style="${conn.folder ? `background:${folderColor(conn.folder)}` : 'border:1px dashed var(--border-strong)'}"></span>${esc(conn.folder ? folderLabel(conn.folder) : 'Sem grupo')}</span>` : ''}
     <span>${stateHtml(conn)}</span>
-    <span class="c-tags">${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span>
+    ${ui.listNarrow ? '' : `<span class="c-tags">${conn.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span>`}
     <span>${svcGlyph(conn)}</span>
     <span class="when" data-new>${ago(conn.last)}</span>
     <span class="c-act"><button class="btn sm open-btn" tabindex="-1" onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></span>
@@ -2127,6 +2146,7 @@ function sessionInfo(e) {
     ${row('Grupo', esc(conn.folder))}
     ${row('Tags', conn.tags.map(t => '#' + esc(t)).join(' '))}
     ${row('Último acesso', ago(conn.last))}
+    ${conn.services.vnc && current().state === 'connected' && !current().lost ? row('Tela', `800×600 · Tight · JPEG ${QUALITY[current().quality][1]}`) : ''}
     <div class="info-notes"><span>Observações</span>${conn.notes ? `<p class="sel-ok">${esc(conn.notes)}</p>` : '<p class="weak">Nenhuma. Edite a conexão para anotar.</p>'}</div>
     </div>${conn.quick ? '' : `<hr><button onclick="openEditor('${conn.id}')">${icon('edit', 's')} Editar a conexão…<span class="sp"></span><kbd>F2</kbd></button>`}`);
 }
@@ -2139,7 +2159,8 @@ function fwTip(f, conn) {
 }
 function portsChip(s) {
   const n = s.ports.filter(p => p.state === 'active').length;
-  return `<button class="btn ghost sm" data-new title="Encaminhamentos de porta desta sessão" onclick="portsDialog()">${icon('plug', 's')}Portas${s.ports.length ? ` · ${n} ${n === 1 ? 'ativa' : 'ativas'}` : ''}</button>`;
+  const label = `Portas${s.ports.length ? ` · ${n} ${n === 1 ? 'ativa' : 'ativas'}` : ''}`;
+  return `<button class="btn ghost sm meta-i" data-ov="2" data-ov-label="${label}…" data-new title="Encaminhamentos de porta desta sessão" onclick="portsDialog()">${icon('plug', 's')}${label}</button>`;
 }
 function portsDialog() {
   const s = current(), conn = s.conn, j = jumpTarget(conn);
@@ -2239,26 +2260,34 @@ function renderSession() {
     : `VNC direto na porta ${conn.vncPort} de ${conn.host}, sem a cifra do SSH. Use só em rede confiável.`;
   const group = conn.quick
     ? `<span class="chip quick" data-new>Conexão rápida, não salva<button class="btn sm" onclick="saveQuick(${s.id})">Salvar no catálogo</button></span>`
-    : `<span><span class="swatch" style="${conn.folder ? `background:${folderColor(conn.folder)}` : 'border:1px dashed var(--border-strong)'}"></span>${esc(conn.folder ? folderLabel(conn.folder) : 'Sem grupo')}${readOnly(conn) ? ` · ${icon('lock', 's')}somente leitura` : ''}</span>`;
+    : `<span class="meta-i" data-ov="5"><span class="swatch" style="${conn.folder ? `background:${folderColor(conn.folder)}` : 'border:1px dashed var(--border-strong)'}"></span>${esc(conn.folder ? folderLabel(conn.folder) : 'Sem grupo')}${readOnly(conn) ? ` · ${icon('lock', 's')}somente leitura` : ''}</span>`;
+  const ended = sessionEnded(s);
   const colBtn = (k, label) => { const has = conn.services[k], on = has && !s.min[k] && s.state !== 'failed'; return `<button data-col="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${has ? `title="Mostrar ou minimizar a coluna ${label}"` : `disabled title="Esta conexão não tem ${label}"`} ${s.state === 'failed' ? 'disabled' : ''} onclick="toggleCol('${k}')">${label}</button>`; };
   view.innerHTML = `
-    <div class="session-head">
-      <span class="state" data-new><span class="dot ${dot}"></span>${word}</span>
+    <div class="session-head" data-bar id="session-head">
+      <span class="state" data-new>${stateMark(dot)}${word}</span>
       <div class="host"><h1>${esc(conn.name)}</h1><span class="mono weak">${esc(userHost(conn))}<span data-new title="Porta ${usesSsh(conn) ? 'SSH' : 'VNC'}">:${mainPort(conn)}</span></span></div>
       <button class="btn ghost sm icon" data-new title="Informações e observações da conexão" onclick="sessionInfo(event)">${icon('info', 's')}</button>
-      <div class="meta">${group}
-        ${j ? `<span data-new title="SSH, SFTP e o túnel do VNC passam pelo salto ${esc(j.label)} (${esc(j.host)}:${j.port}). Se o salto cair, esta sessão cai junto.">${icon('route', 's')}via ${esc(j.label)}</span>` : ''}
-        ${conn.services.vnc ? `<span data-new title="${esc(tunnelTip)}">${icon(conn.tunnel ? 'lock' : 'alert', 's')}${conn.tunnel ? 'VNC pelo túnel SSH' : 'VNC direto, sem cifra'}</span>` : ''}
-        ${usesSsh(conn) && s.state !== 'failed' ? portsChip(s) : ''}</div>
+      ${group}
+      ${j ? `<span class="meta-i" data-ov="3" data-new title="SSH, SFTP e o túnel do VNC passam pelo salto ${esc(j.label)} (${esc(j.host)}:${j.port}). Se o salto cair, esta sessão cai junto.">${icon('route', 's')}via ${esc(j.label)}</span>` : ''}
+      ${conn.services.vnc ? `<span class="meta-i" data-ov="4" data-new title="${esc(tunnelTip)}">${icon(conn.tunnel ? 'lock' : 'alert', 's')}${conn.tunnel ? 'VNC pelo túnel SSH' : 'VNC direto, sem cifra'}</span>` : ''}
+      ${usesSsh(conn) && s.state !== 'failed' ? portsChip(s) : ''}
       <span class="sp"></span>
       <div class="colsw" role="group" aria-label="Colunas visíveis">${colBtn('sftp', 'SFTP')}${colBtn('vnc', 'VNC')}${colBtn('ssh', 'SSH')}</div>
       <button class="btn icon" data-new title="Opções desta sessão: layout, VNC, portas e informações" onclick="sessionOptions(event)">${icon('sliders')}</button>
-      <button class="btn danger" title="Desconectar e fechar a aba (Ctrl+W)" onclick="closeSession(${s.id})">Desconectar</button>
+      ${OV_BTN.replace('btn ghost sm icon ov-btn', 'btn ghost icon ov-btn').replace('Mais ações desta coluna', 'Mais dados desta sessão')}
+      ${ended ? `<button class="btn" data-new title="Fechar a aba (Ctrl+W). Nada está conectado." onclick="closeSession(${s.id})">${icon('x', 's')}Fechar a aba</button>`
+        : `<button class="btn danger" title="Desconectar e fechar a aba (Ctrl+W)" onclick="closeSession(${s.id})">Desconectar</button>`}
     </div>
     ${s.lost ? `<div class="banner ${s.lost.attempt > RETRY_MAX ? 'err' : 'warn'}" data-new role="status">${icon('alert')}<span style="flex:1" id="lost-${s.id}">${lostText(s)}</span><button class="btn sm" onclick="reconnectNow(${s.id})">${icon('refresh', 's')}Reconectar agora</button>${s.lost.attempt > RETRY_MAX ? '' : `<button class="btn ghost sm" data-new onclick="stopRetry(${s.id})">Parar</button>`}</div>` : ''}
     ${s.state === 'failed' ? failHtml(s) : `<div class="columns" id="columns"></div>${s.state === 'connecting' ? connectingHtml(s) : ''}`}`;
   renderColumns();
+  const head = document.getElementById('session-head');
+  fitBar(head);
+  headObserver.disconnect();
+  headObserver.observe(head);
 }
+const headObserver = new ResizeObserver(() => { const h = document.getElementById('session-head'); if (h) fitBar(h); });
 function renderColumns() {
   const s = current();
   const cols = document.getElementById('columns');
@@ -2324,15 +2353,23 @@ function resetLayout() {
 /* Transbordo: esconde os itens de maior data-ov primeiro e mostra o botão "…". */
 const OV_BTN = `<button class="btn ghost sm icon ov-btn" hidden title="Mais ações desta coluna" onclick="ovMenu(event,this)">${icon('more', 's')}</button>`;
 function fitBars(root = document) { root.querySelectorAll('[data-bar]').forEach(fitBar); }
+/* Ordem quando falta largura: primeiro as secundárias vão para o "…"; depois as fixas ([data-compact]) ficam só com o ícone;
+   por último as abas do terminal encolhem. As fixas nunca vão para o "…". */
 function fitBar(bar) {
   const items = [...bar.querySelectorAll(':scope > [data-ov]')].sort((a, b) => b.dataset.ov - a.dataset.ov);
   const btn = bar.querySelector(':scope > .ov-btn');
   if (!btn) return;
+  const over = () => bar.scrollWidth > bar.clientWidth + 0.5;
+  bar.classList.add('measuring');
+  bar.classList.remove('compact');
   items.forEach(el => { el.hidden = false; });
   btn.hidden = true;
-  if (bar.scrollWidth <= bar.clientWidth) return;
-  btn.hidden = false;
-  for (const el of items) { if (bar.scrollWidth <= bar.clientWidth) break; el.hidden = true; }
+  if (over() && items.length) {
+    btn.hidden = false;
+    for (const el of items) { if (!over()) break; el.hidden = true; }
+  }
+  if (over() && bar.querySelector(':scope > [data-compact]')) bar.classList.add('compact');
+  bar.classList.remove('measuring');
 }
 let ovItems = [];
 function ovMenu(e, btn) {
@@ -2688,7 +2725,7 @@ function fsDrop(e) {
 function transfersHtml(s) {
   const n = st => s.jobs.filter(j => j.state === st).length, run = n('run'), bad = n('fail'), done = n('done');
   const sum = [run ? `${run} em andamento` : '', bad ? `${bad} com erro` : '', done ? `${done} ${done === 1 ? 'concluída' : 'concluídas'}` : ''].filter(Boolean).join(', ') || 'nenhuma';
-  return `<div class="col-head"><span class="t">Transferências</span><span class="weak" style="font-size:12px">${sum}</span><span class="sp"></span>${done ? `<button class="btn ghost sm" title="Tira da lista as transferências concluídas" onclick="current().jobs=current().jobs.filter(j=>j.state!=='done');renderJobs()">Limpar</button>` : ''}</div>
+  return `<div class="col-head"><span class="t">Transferências</span><span class="weak job-sum" title="${sum}">${sum}</span><span class="sp"></span>${done ? `<button class="btn ghost sm" title="Tira da lista as transferências concluídas" onclick="current().jobs=current().jobs.filter(j=>j.state!=='done');renderJobs()">Limpar</button>` : ''}</div>
     <div class="list" id="jobs">${s.jobs.length ? s.jobs.map(jobHtml).join('') : '<div class="jobs-empty">Arraste arquivos do computador para a árvore, ou use Baixar no menu de um item.</div>'}</div>`;
 }
 function renderJobs() {
@@ -2735,10 +2772,10 @@ function vncCol(s) {
       <button class="btn ghost sm icon" data-new data-ov="2" data-ov-label="Tela cheia (F11)" title="Tela cheia (F11)" onclick="toggleFull()">${icon('full', 's')}</button>`;
   return `<section class="col grow vnc-col" aria-label="VNC" data-col="vnc">
     ${colHead('VNC', 'vnc', tools)}
+    ${s.grab ? `<div class="vnc-strip" data-new role="status">${icon('keyboard', 's')}Captura total · <kbd>${esc(prefs.releaseKey)}</kbd> libera o teclado</div>` : ''}
+    ${s.viewOnly ? `<div class="vnc-strip" data-new role="status">${icon('eye', 's')} Só ver: mouse e teclado não chegam ao servidor</div>` : ''}
     <div class="viewport ${s.scale === 'one' ? 'one' : ''} ${s.grab ? 'grab' : ''}" id="viewport" tabindex="0" aria-label="Tela remota de ${esc(s.conn.name)}. Enter captura o teclado; ${esc(prefs.releaseKey)} libera." onclick="grab(true)" onkeydown="if(event.key==='Enter'&&!current().grab){event.preventDefault();grab(true)}">
       <div class="frame" id="frame">${screenHtml(s.conn)}</div>
-      ${s.grab ? `<div class="grabhint">Captura total · <kbd>${esc(prefs.releaseKey)}</kbd> libera o teclado</div>` : ''}
-      ${s.viewOnly ? `<div class="grabhint">${icon('eye', 's')} Só ver: mouse e teclado não chegam ao servidor</div>` : ''}
       ${ui.fullscreen ? `<div class="fs-zone" onclick="event.stopPropagation()"><div class="fsbar"><b>${esc(s.conn.name)}</b><span class="weak mono">${esc(s.conn.host)}</span>
         <button class="btn sm" onclick="keysMenu(event)">${icon('keyboard', 's')}Teclas</button>
         <button class="btn sm icon" aria-pressed="${s.viewOnly}" title="${viewTip}" onclick="toggleViewOnly()">${icon('eye', 's')}</button>
@@ -2862,8 +2899,8 @@ function sshCol(s, visible) {
   const tools = `<div class="ttabs" role="tablist" aria-label="Terminais">${s.term.tabs.map(x => `<div class="ttab ${x.n === s.term.active ? 'on' : ''}" role="tab" aria-selected="${x.n === s.term.active}" tabindex="0" data-key-click title="Terminal ${x.n}${x.proc ? `: ${esc(x.proc)}` : ''}" onclick="current().term.active=${x.n};renderColumns()">${x.log ? '<span class="dot err" title="Gravando log"></span>' : ''}<span class="lbl">${x.n} ${esc(x.proc || 'bash')}</span><button class="close" title="Fechar o terminal ${x.n}" onclick="event.stopPropagation();closeTerm(${x.n})">${icon('x', 's')}</button></div>`).join('')}</div>
       <button class="btn ghost sm icon" title="Novo terminal na mesma conexão (Ctrl+T)" onclick="newTerm()">${icon('plus', 's')}</button>
       <span class="sp"></span>
-      <button class="btn ghost sm" data-new data-ov="3" data-ov-label="Comandos salvos…" title="Comandos salvos" onclick="commandsMenu(event)">${icon('command', 's')}Comandos</button>
-      <button class="btn ghost sm" data-new data-ov="4" data-ov-label="Executar em várias…" title="Executar um comando em várias máquinas, com revisão antes de enviar" onclick="openMulti({ source: 'sessions', ids: [current().conn.id] })">${icon('many', 's')}Executar em várias…</button>
+      <button class="btn ghost sm" data-new data-compact title="Comandos salvos" aria-label="Comandos salvos" onclick="commandsMenu(event)">${icon('command', 's')}<span class="lbl">Comandos</span></button>
+      <button class="btn ghost sm" data-new data-compact title="Executar um comando em várias máquinas, com revisão antes de enviar" aria-label="Executar em várias" onclick="openMulti({ source: 'sessions', ids: [current().conn.id] })">${icon('many', 's')}<span class="lbl">Em várias…</span></button>
       ${logBtn}
       <button class="btn ghost sm icon" aria-pressed="${s.term.find}" data-ov="1" data-ov-label="Buscar no histórico" title="Buscar no histórico (Ctrl+Shift+F)" onclick="openFind()">${icon('search', 's')}</button>`;
   return `<section class="col ${isGrow ? 'grow' : 'side'}" aria-label="SSH" data-col="ssh" style="${isGrow ? '' : `width:${s.widths.ssh}px`}">
@@ -3776,7 +3813,7 @@ let settingsPane = 'aparencia';
 const SHORTCUTS = [
   ['Geral', [['Ctrl+K', 'Buscar no catálogo ou conectar a um host'], ['Ctrl+N', 'Nova conexão'], ['Ctrl+,', 'Configurações'], ['Ctrl+B', 'Lateral: recolher no catálogo, mostrar ou esconder na sessão'], ['Ctrl+Z', 'Desfazer o último mover ou excluir'], ['F1', 'Esta folha de atalhos'], ['Esc', 'Fechar janela ou menu; no catálogo, limpar a seleção e depois a busca']]],
   ['Catálogo', [['Setas', 'Mover foco e seleção (grade em 2D, lista em 1D)'], ['Home ou End', 'Primeira ou última conexão'], ['Ctrl+clique', 'Somar ou tirar da seleção'], ['Shift+clique', 'Selecionar o intervalo'], ['Ctrl+A', 'Selecionar todas as visíveis'], ['Enter', 'Abrir a selecionada, ou conectar ao host digitado na busca'], ['F2', 'Editar a conexão ou renomear o grupo'], ['Delete', 'Excluir a selecionada'], ['Menu ou Shift+F10', 'Menu da conexão ou do grupo em foco']]],
-  ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a aba N'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba; no mural, fecha o mural e desconecta as telas'], ['F6', 'Passar o foco para a próxima coluna'], ['Clique do meio', 'Fechar a aba']]],
+  ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a sessão N: conta só as abas de sessão, sem Catálogo e Mural. Segure Ctrl para ver o número em cada aba'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba; no mural, fecha o mural e desconecta as telas'], ['F6', 'Passar o foco para a próxima coluna'], ['Clique do meio', 'Fechar a aba']]],
   ['Terminal', [['Ctrl+T', 'Novo terminal na coluna SSH'], ['Ctrl+Shift+F', 'Buscar no histórico'], ['Enter ou Shift+Enter', 'Próxima e anterior ocorrência'], ['Ctrl+clique num IP', 'Conexão rápida àquele host']]],
   ['Tela VNC', [['Enter', 'Capturar o teclado na tela em foco'], ['Ctrl+Shift+M', 'Maximizar a coluna VNC ou restaurar o layout'], ['F11', 'Tela cheia'], ['F8', 'Liberar o teclado capturado'], ['Esc', 'Sair da tela cheia']]],
 ];
@@ -4015,6 +4052,17 @@ addEventListener('keydown', e => {
   if (k === 'Delete' && ui.selected && ui.selected !== QUICK) { e.preventDefault(); return confirmDelete(ui.selected); }
 });
 
+/* Segurar Ctrl mostra o número de cada aba de sessão; a espera evita piscar em atalhos rápidos. */
+let ctrlTimer = null;
+addEventListener('keydown', e => {
+  if (e.key !== 'Control' || e.repeat) return;
+  clearTimeout(ctrlTimer);
+  ctrlTimer = setTimeout(() => document.body.classList.add('ctrl-held'), 300);
+});
+const ctrlUp = () => { clearTimeout(ctrlTimer); document.body.classList.remove('ctrl-held'); };
+addEventListener('keyup', e => { if (e.key === 'Control') ctrlUp(); });
+addEventListener('blur', ctrlUp);
+
 /* Progresso: cada sessão anda com a própria fila. */
 setInterval(() => {
   for (const s of ui.sessions) {
@@ -4052,24 +4100,31 @@ function restoreFocus(sel) {
 function updateStatus() {
   const left = document.getElementById('sb-left'), right = document.getElementById('sb-hint');
   const s = ui.view === 'session' && current();
+  let hints = [];
   if (s) {
     const [, word] = sessionState(s), vnc = s.conn.services.vnc && !s.min.vnc && s.state === 'connected' && !s.lost;
     left.textContent = `${s.conn.name}: ${word.toLowerCase()}`;
-    right.textContent = [vnc ? `800×600 · Tight · JPEG ${QUALITY[s.quality][1]}` : '', vnc ? `${prefs.releaseKey} libera o teclado` : '', 'Ctrl+B lateral', 'F6 troca de coluna', 'F1 atalhos'].filter(Boolean).join(' · ');
+    hints = [vnc ? `${prefs.releaseKey} libera o teclado` : '', 'F1 atalhos', 'F6 troca de coluna', 'Ctrl+B lateral'];
   } else if (ui.view === 'wall' && ui.wall) {
     left.textContent = `Mural: ${wallSummary()}`;
-    right.textContent = 'Clique amplia · duplo clique abre a sessão · F1 atalhos';
+    hints = ['Clique amplia', 'duplo clique abre a sessão', 'F1 atalhos'];
   } else {
     const sel = ui.picked.size === 1 && connections.find(x => x.id === ui.selected), n = ui.sessions.length;
     const shown = visibleConnections().length, q = ui.query.trim();
     const found = q ? `${shown} de ${connections.length} com "${q}"` : '';
     left.textContent = ui.picked.size > 1 ? `${ui.picked.size} selecionadas` : sel ? `${sel.name} · ${userHost(sel)} · último acesso ${ago(sel.last)}`
       : found || `${connections.length} conexões · ${n ? `${n} ${n === 1 ? 'sessão aberta' : 'sessões abertas'}` : 'nenhuma sessão aberta'}${ui.wall ? ` · mural com ${ui.wall.ids.length} telas` : ''}`;
-    right.textContent = ui.selected === QUICK ? 'Enter conecta sem salvar · Esc limpa a busca'
-      : ui.picked.size > 1 ? 'Esc limpa a seleção · Delete exclui · F1 atalhos'
-      : q ? `${sel ? 'Enter abre · ' : ''}Esc limpa a busca · F1 atalhos`
-      : `${sel ? 'Enter abre · F2 edita · ' : ''}Ctrl+K busca ou conecta · F1 atalhos`;
+    hints = ui.selected === QUICK ? ['Enter conecta sem salvar', 'Esc limpa a busca']
+      : ui.picked.size > 1 ? ['Esc limpa a seleção', 'F1 atalhos', 'Delete exclui']
+      : q ? [sel ? 'Enter abre' : '', 'Esc limpa a busca', 'F1 atalhos']
+      : [sel ? 'Enter abre' : '', 'F1 atalhos', sel ? 'F2 edita' : '', 'Ctrl+K busca ou conecta'];
   }
+  /* Sem largura, as dicas saem da última para a primeira; o texto da esquerda ganha reticências e dica. */
+  hints = hints.filter(Boolean);
+  right.textContent = hints.join(' · ');
+  const bar = right.parentElement;
+  while (hints.length > 1 && bar.scrollWidth > bar.clientWidth) { hints.pop(); right.textContent = hints.join(' · '); }
+  left.title = left.scrollWidth > left.clientWidth ? left.textContent : '';
 }
 function render() {
   const f = focusKey();
