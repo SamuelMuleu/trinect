@@ -1608,7 +1608,8 @@ fn session_ui(
             let default = widths[position];
             let size = if sizes[position] > 0.0 { sizes[position] } else { default };
             let size = size.clamp(*range.start(), *range.end());
-            let panel = panel.resizable(false);
+            // The column draws its own margins, as `.col` in the mockup.
+            let panel = panel.resizable(false).frame(egui::Frame::side_top_panel(ui.style()).inner_margin(0));
             let panel =
                 if is_minimized { panel.exact_size(style::COLUMN_MINIMIZED) } else { panel.exact_size(size) };
             let shown = panel.show(ui, |ui| {
@@ -2040,28 +2041,33 @@ fn column_bar(
     );
     let builder =
         egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center));
-    ui.scope_builder(builder, |ui| {
-        ui.set_clip_rect(rect);
-        ui.spacing_mut().item_spacing.x = style::SPACE_1;
-        ui.label(
-            egui::RichText::new(title)
-                .font(egui::FontId::new(style::TEXT_CAPTION, style::medium()))
-                .color(theme.text_strong.color32()),
-        );
-        ui.add_space(style::SPACE_2);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let minimize =
-                components::icon_button(ui, Icon::Minus, t!("app-minimize-column", column = title));
-            if minimize.clicked() {
-                *minimized = true;
-            }
-            tools(ui, true);
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| tools(ui, false));
-            minimize
+    let minimize = ui
+        .scope_builder(builder, |ui| {
+            ui.set_clip_rect(rect);
+            ui.spacing_mut().item_spacing.x = style::SPACE_1;
+            ui.label(
+                egui::RichText::new(title)
+                    .font(egui::FontId::new(style::TEXT_CAPTION, style::medium()))
+                    .color(theme.text_strong.color32()),
+            );
+            ui.add_space(style::SPACE_2);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let minimize =
+                    components::icon_button(ui, Icon::Minus, t!("app-minimize-column", column = title));
+                if minimize.clicked() {
+                    *minimized = true;
+                }
+                tools(ui, true);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| tools(ui, false));
+                minimize
+            })
+            .inner
         })
-        .inner
-    })
-    .inner
+        .inner;
+    // The body starts under the bar's border: the item spacing would leave
+    // a strip of the window's clear color between them.
+    ui.add_space(rect.bottom() - ui.cursor().top());
+    minimize
 }
 
 /// "Full capture · Right Ctrl releases" or "View only" in the VNC bar, so
