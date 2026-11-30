@@ -107,7 +107,7 @@ pub const SETTINGS_NAV_WIDTH: f32 = 168.0;
 pub const THEME_EDITOR_LIST: f32 = 330.0;
 pub const THEME_EDITOR_HEIGHT: f32 = 420.0;
 /// Preview of one theme in the Appearance grid.
-pub const THEME_CELL: egui::Vec2 = egui::vec2(120.0, 56.0);
+pub const THEME_CELL: egui::Vec2 = egui::vec2(100.0, 52.0);
 pub const FOLDERS_PANEL: f32 = 232.0;
 pub const TRANSFERS_PANEL: f32 = 190.0;
 pub const COLUMN_SIDE: f32 = 280.0;

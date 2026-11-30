@@ -206,7 +206,7 @@ impl ThemeEditor {
             None
         };
         Self {
-            hex_text: (Token::Background, draft.background, String::new()),
+            hex_text: (Token::Background, draft.background, draft.background.to_string()),
             draft,
             editing,
             selected: Token::Background,

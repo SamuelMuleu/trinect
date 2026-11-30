@@ -95,7 +95,10 @@ impl SettingsView {
                     ui.min_rect().y_range(),
                     egui::Stroke::new(style::STROKE_THIN, theme::current(ui.ctx()).border.color32()),
                 );
-                let size = egui::vec2(ui.available_width(), style::SETTINGS_WINDOW_HEIGHT);
+                // The modal does not bound the row, so the pane takes what the
+                // window has left after the section column.
+                let width = style::SETTINGS_WIDTH - style::SETTINGS_NAV_WIDTH - style::STROKE_THIN;
+                let size = egui::vec2(width, style::SETTINGS_WINDOW_HEIGHT);
                 ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.set_min_size(size);
                     egui::ScrollArea::vertical()
@@ -534,55 +537,61 @@ impl SettingsView {
     /// with their edit button.
     fn theme_grid(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         let current = theme::current(ui.ctx());
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, style::SPACE_2);
-            for choice in prefs.app_themes() {
-                let on = prefs.theme == choice.name;
-                let custom = prefs.app_themes.iter().any(|custom| custom.name == choice.name);
-                ui.vertical(|ui| {
-                    ui.set_width(style::THEME_CELL.x);
-                    let (rect, response) = ui.allocate_exact_size(style::THEME_CELL, egui::Sense::click());
-                    let painter = ui.painter_at(rect);
-                    let third = rect.width() / 3.0;
-                    let column = |index: f32| {
-                        egui::Rect::from_min_size(
-                            rect.min + egui::vec2(third * index, 0.0),
-                            egui::vec2(third, rect.height()),
-                        )
-                    };
-                    painter.rect_filled(rect, style::RADIUS_M, choice.background.color32());
-                    painter.rect_filled(column(0.0), style::RADIUS_M, choice.panel.color32());
-                    painter.rect_filled(
-                        column(2.0).shrink(style::SPACE_3),
-                        style::RADIUS_S,
-                        choice.accent.color32(),
-                    );
-                    let (width, color) = if on {
-                        (style::STROKE_FOCUS, current.accent)
-                    } else {
-                        (style::STROKE_THIN, current.border_strong)
-                    };
-                    painter.rect_stroke(
-                        rect,
-                        style::RADIUS_M,
-                        egui::Stroke::new(width, color.color32()),
-                        egui::StrokeKind::Inside,
-                    );
-                    if response.clicked() {
-                        prefs.theme = choice.name.clone();
-                    }
-                    components::focus_ring(ui, &response, style::FOCUS_OFFSET);
-                    ui.horizontal(|ui| {
-                        ui.label(theme::label(&choice.name));
-                        if custom
-                            && components::icon_button(ui, Icon::Edit, t!("settings-theme-edit")).clicked()
-                        {
-                            self.editor = Some(ThemeEditor::open(prefs, choice.clone()));
+        let gap = style::SPACE_2;
+        let per_row = (((ui.available_width() + gap) / (style::THEME_CELL.x + gap)).floor() as usize).max(1);
+        for row in prefs.app_themes().chunks(per_row) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for choice in row {
+                    let on = prefs.theme == choice.name;
+                    let custom = prefs.app_themes.iter().any(|custom| custom.name == choice.name);
+                    ui.vertical(|ui| {
+                        ui.set_width(style::THEME_CELL.x);
+                        let (rect, response) =
+                            ui.allocate_exact_size(style::THEME_CELL, egui::Sense::click());
+                        let painter = ui.painter_at(rect);
+                        let third = rect.width() / 3.0;
+                        let column = |index: f32| {
+                            egui::Rect::from_min_size(
+                                rect.min + egui::vec2(third * index, 0.0),
+                                egui::vec2(third, rect.height()),
+                            )
+                        };
+                        painter.rect_filled(rect, style::RADIUS_M, choice.background.color32());
+                        painter.rect_filled(column(0.0), style::RADIUS_M, choice.panel.color32());
+                        painter.rect_filled(
+                            column(2.0).shrink(style::SPACE_3),
+                            style::RADIUS_S,
+                            choice.accent.color32(),
+                        );
+                        let (width, color) = if on {
+                            (style::STROKE_FOCUS, current.accent)
+                        } else {
+                            (style::STROKE_THIN, current.border_strong)
+                        };
+                        painter.rect_stroke(
+                            rect,
+                            style::RADIUS_M,
+                            egui::Stroke::new(width, color.color32()),
+                            egui::StrokeKind::Inside,
+                        );
+                        if response.clicked() {
+                            prefs.theme = choice.name.clone();
                         }
+                        components::focus_ring(ui, &response, style::FOCUS_OFFSET);
+                        ui.horizontal(|ui| {
+                            ui.label(theme::label(&choice.name));
+                            if custom
+                                && components::icon_button(ui, Icon::Edit, t!("settings-theme-edit"))
+                                    .clicked()
+                            {
+                                self.editor = Some(ThemeEditor::open(prefs, choice.clone()));
+                            }
+                        });
                     });
-                });
-            }
-        });
+                }
+            });
+        }
     }
 
     fn terminal_theme_picker(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
