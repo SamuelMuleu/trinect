@@ -7,8 +7,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::t;
-
 pub const DEFAULT_VNC_PORT: u16 = 5900;
 pub const DEFAULT_SSH_PORT: u16 = 22;
 /// Separates the levels of a folder path, as in "Lojas/Loja 117".
@@ -50,6 +48,9 @@ pub struct Connection {
     /// Unix seconds of the last time it was opened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_used: Option<u64>,
+    /// Free text shown in the editor, as "scale on ttyS1".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -122,27 +123,12 @@ impl Connection {
             ssh: SshSettings::default(),
             favorite: false,
             last_used: None,
+            notes: String::new(),
         }
     }
 
     pub fn tunnels_vnc(&self) -> bool {
         self.services.vnc && self.vnc.tunnel && self.services.uses_ssh_login()
-    }
-
-    pub fn validate(&self) -> Result<(), String> {
-        if self.name.trim().is_empty() {
-            return Err(t!("catalog-missing-name"));
-        }
-        if self.host.trim().is_empty() {
-            return Err(t!("catalog-missing-host"));
-        }
-        if !self.services.any() {
-            return Err(t!("catalog-missing-service"));
-        }
-        if self.services.uses_ssh_login() && self.ssh.user.trim().is_empty() {
-            return Err(t!("catalog-missing-ssh-user"));
-        }
-        Ok(())
     }
 
     /// Every word of the query must appear in the name, host, folder or a
@@ -468,10 +454,6 @@ mod tests {
     fn typed_folders_and_tags_are_cleaned() {
         assert_eq!(clean_folder(" Lojas / /Loja 117/ "), "Lojas/Loja 117");
         assert_eq!(parse_tags("pdv, caixa self,,pdv"), ["pdv", "caixa self"]);
-        assert!(Connection::new().validate().is_err());
-        let mut ssh_without_user = pdv("A", "", &[]);
-        ssh_without_user.ssh.user.clear();
-        assert!(ssh_without_user.validate().is_err());
         assert!(pdv("A", "", &[]).tunnels_vnc());
     }
 

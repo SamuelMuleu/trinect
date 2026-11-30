@@ -429,7 +429,7 @@ impl CatalogView {
             ui.add_space(style::SPACE_2 + (ui.available_width() - buttons).max(0.0));
             // Switching only swaps the body: nothing on this bar moves.
             let homes = [Home::Grid, Home::List];
-            let options = [(Icon::Grid, &view_labels[0]), (Icon::List, &view_labels[1])]
+            let options = [(Some(Icon::Grid), &view_labels[0]), (Some(Icon::List), &view_labels[1])]
                 .map(|(icon, label)| (icon, if compact { String::new() } else { label.clone() }));
             let chosen = usize::from(self.home == Home::List);
             if let Some(index) = components::segmented(ui, &options, chosen, &t!("catalog-view")) {

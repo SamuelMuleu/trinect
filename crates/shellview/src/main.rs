@@ -882,9 +882,13 @@ impl ShellView {
             match editor.show(ctx, &self.catalog.folders) {
                 FormResult::Open => {}
                 FormResult::Cancel => self.editor = None,
-                FormResult::Save(connection, changes) => {
+                FormResult::Save { connection, changes, connect } => {
                     self.editor = None;
+                    let id = connection.id.clone();
                     self.save_connection(ctx, *connection, changes);
+                    if connect {
+                        self.open_connection(ctx, &id);
+                    }
                 }
             }
         }
@@ -1708,7 +1712,7 @@ fn vnc_column(
             capture_chip(ui, &theme, Icon::Eye, &t!("session-view-only-chip"))
                 .on_hover_text(t!("session-view-only-chip-hint"));
         }
-        let options = [(Icon::Ratio, t!("session-fit")), (Icon::Square, "1:1".to_owned())];
+        let options = [(Some(Icon::Ratio), t!("session-fit")), (Some(Icon::Square), "1:1".to_owned())];
         let chosen = usize::from(view.actual_size);
         if let Some(choice) = components::segmented(ui, &options, chosen, &t!("session-scale")) {
             view.actual_size = choice == 1;

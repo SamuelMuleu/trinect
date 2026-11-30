@@ -207,7 +207,13 @@ impl Widget for Button {
 /// of the mockup: the chosen one on `selection` with a 2 point `accent`
 /// line at the bottom. An empty label leaves the icon alone. Returns the
 /// option clicked this frame.
-pub fn segmented(ui: &mut Ui, options: &[(Icon, String)], chosen: usize, hint: &str) -> Option<usize> {
+/// Without an icon an option shows only its label, as `.seg` in the mockup.
+pub fn segmented(
+    ui: &mut Ui,
+    options: &[(Option<Icon>, String)],
+    chosen: usize,
+    hint: &str,
+) -> Option<usize> {
     let theme = theme::current(ui.ctx());
     let c = |hex: theme::Hex| hex.color32();
     let mut clicked = None;
@@ -231,7 +237,8 @@ pub fn segmented(ui: &mut Ui, options: &[(Icon, String)], chosen: usize, hint: &
             });
             let width = match &galley {
                 Some(galley) => {
-                    2.0 * style::BUTTON_PADDING + style::ICON_SIZE + style::BUTTON_GAP + galley.size().x
+                    let icon_width = if icon.is_some() { style::ICON_SIZE + style::BUTTON_GAP } else { 0.0 };
+                    2.0 * style::BUTTON_PADDING + icon_width + galley.size().x
                 }
                 None => style::CONTROL_HEIGHT,
             };
@@ -258,17 +265,24 @@ pub fn segmented(ui: &mut Ui, options: &[(Icon, String)], chosen: usize, hint: &
                 painter.rect_filled(line, CornerRadius::ZERO, c(theme.accent));
             }
             let text = c(if on || hovered { theme.text_strong } else { theme.text });
-            let icon_rect = match &galley {
-                Some(_) => Rect::from_min_size(
-                    Pos2::new(rect.left() + style::BUTTON_PADDING, rect.center().y - style::ICON_SIZE / 2.0),
-                    Vec2::splat(style::ICON_SIZE),
-                ),
-                None => Rect::from_center_size(rect.center(), Vec2::splat(style::ICON_SIZE)),
-            };
-            icons::paint(painter, icon_rect, *icon, text);
+            let mut text_left = rect.left() + style::BUTTON_PADDING;
+            if let Some(icon) = icon {
+                let icon_rect = match &galley {
+                    Some(_) => Rect::from_min_size(
+                        Pos2::new(
+                            rect.left() + style::BUTTON_PADDING,
+                            rect.center().y - style::ICON_SIZE / 2.0,
+                        ),
+                        Vec2::splat(style::ICON_SIZE),
+                    ),
+                    None => Rect::from_center_size(rect.center(), Vec2::splat(style::ICON_SIZE)),
+                };
+                icons::paint(painter, icon_rect, *icon, text);
+                text_left = icon_rect.right() + style::BUTTON_GAP;
+            }
             if let Some(galley) = galley {
                 let top = rect.center().y - galley.size().y / 2.0;
-                painter.galley(Pos2::new(icon_rect.right() + style::BUTTON_GAP, top), galley, text);
+                painter.galley(Pos2::new(text_left, top), galley, text);
             }
             focus_ring(ui, &response, -style::STROKE_FOCUS);
             if response.clicked() {
@@ -772,6 +786,66 @@ pub fn dashed_swatch(painter: &egui::Painter, rect: Rect, color: Color32) {
 const SWATCH_DASH: f32 = 2.0;
 
 /// A modal window over the `scrim` veil of the theme.
+/// The 44 px title row of a dialog, `.dh` in the mockup: icon, title, an
+/// optional weak subtitle and, with `close`, the X on the right. Returns
+/// whether the X was clicked.
+pub fn dialog_header(ui: &mut Ui, icon: Icon, title: &str, subtitle: Option<&str>, close: bool) -> bool {
+    dialog_header_colored(ui, icon, None, title, subtitle, close)
+}
+
+/// `dialog_header` with the icon in `icon_color`, as the danger alert of a
+/// changed host key.
+pub fn dialog_header_colored(
+    ui: &mut Ui,
+    icon: Icon,
+    icon_color: Option<Color32>,
+    title: &str,
+    subtitle: Option<&str>,
+    close: bool,
+) -> bool {
+    let theme = theme::current(ui.ctx());
+    let width = ui.max_rect().width();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 44.0), Sense::hover());
+    let painter = ui.painter();
+    painter.hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(style::STROKE_THIN, theme.border.color32()),
+    );
+    let icon_rect = Rect::from_min_size(
+        Pos2::new(rect.left() + style::SPACE_4, rect.center().y - style::ICON_SIZE / 2.0),
+        Vec2::splat(style::ICON_SIZE),
+    );
+    icons::paint(painter, icon_rect, icon, icon_color.unwrap_or(theme.text_weak.color32()));
+    let title_galley = painter.layout_no_wrap(
+        title.to_string(),
+        style::strong(style::TEXT_EMPHASIS),
+        theme.text_strong.color32(),
+    );
+    let title_pos =
+        Pos2::new(icon_rect.right() + style::SPACE_2, rect.center().y - title_galley.size().y / 2.0);
+    let title_width = title_galley.size().x;
+    painter.galley(title_pos, title_galley, Color32::PLACEHOLDER);
+    if let Some(subtitle) = subtitle {
+        painter.text(
+            Pos2::new(title_pos.x + title_width + style::SPACE_2, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            subtitle,
+            FontId::proportional(style::TEXT_EMPHASIS),
+            theme.text_weak.color32(),
+        );
+    }
+    if !close {
+        return false;
+    }
+    let button = Rect::from_center_size(
+        Pos2::new(rect.right() - style::SPACE_2 - style::CONTROL_HEIGHT_SMALL / 2.0, rect.center().y),
+        Vec2::splat(style::CONTROL_HEIGHT_SMALL),
+    );
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(button));
+    icon_button(&mut child, Icon::X, crate::i18n::t!("editor-close")).clicked()
+}
+
 pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
     egui::Modal::new(id).backdrop_color(theme::current(ctx).scrim_color())
 }

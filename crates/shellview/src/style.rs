@@ -9,11 +9,11 @@ pub const SPACE_1: f32 = 4.0;
 pub const SPACE_2: f32 = 8.0;
 pub const SPACE_3: f32 = 12.0;
 pub const SPACE_4: f32 = 16.0;
+pub const SPACE_6: f32 = 24.0;
 /// Above a message that fills an empty list.
 pub const SPACE_EMPTY: f32 = 64.0;
 
 /// Column and row gaps of label/field grids.
-pub const GRID_FORM: [f32; 2] = [SPACE_3, SPACE_2];
 pub const GRID_COMPACT: [f32; 2] = [SPACE_2, SPACE_2];
 pub const GRID_SETTINGS: [f32; 2] = [SPACE_4, SPACE_3];
 pub const GRID_TABLE: [f32; 2] = [SPACE_4, SPACE_2];
@@ -62,7 +62,6 @@ pub const FOCUS_OFFSET_STRONG: f32 = 2.0;
 pub const FIELD_TINY: f32 = 60.0;
 pub const FIELD_PORT: f32 = 70.0;
 pub const FIELD_S: f32 = 200.0;
-pub const FIELD_M: f32 = 220.0;
 pub const FIELD_L: f32 = 250.0;
 pub const FIELD_PATH: f32 = 420.0;
 pub const COMBO_WIDTH: f32 = 200.0;
