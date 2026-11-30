@@ -1434,10 +1434,14 @@ impl CatalogView {
         let focused = ctx.memory(|memory| memory.focused());
         let in_search = focused.is_some() && focused == search_id;
         // Another text field (rename, new group) has the keys.
-        if self.renaming.is_some()
-            || self.new_folder.is_some()
-            || focused.is_some() && !in_search && ctx.egui_wants_keyboard_input()
-        {
+        if self.renaming.is_some() || self.new_folder.is_some() {
+            return None;
+        }
+        // Ctrl+N edits no text, so it works from any focused widget.
+        if ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::N)) {
+            return Some(CatalogAction::New);
+        }
+        if focused.is_some() && !in_search && ctx.egui_wants_keyboard_input() {
             return None;
         }
         let shift = Modifiers::SHIFT;
