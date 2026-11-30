@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use eframe::egui;
 
 use crate::catalog::{Connection, clean_folder, parse_tags};
+use crate::components;
 use crate::i18n::t;
 use crate::style;
 use crate::vault::{Change, Secret};
@@ -84,7 +85,7 @@ impl ConnectionForm {
     /// Shows the form in a modal; `folders` feeds the folder picker.
     pub fn show(&mut self, ctx: &egui::Context, folders: &[String]) -> FormResult {
         let mut result = FormResult::Open;
-        let modal = egui::Modal::new(egui::Id::unique("connection-form")).show(ctx, |ui| {
+        let modal = components::modal(ctx, egui::Id::unique("connection-form")).show(ctx, |ui| {
             ui.set_width(style::DIALOG_M);
             ui.heading(if self.is_new { t!("catalog-form-new") } else { t!("catalog-form-edit") });
             ui.add_space(style::SPACE_2);
@@ -94,13 +95,13 @@ impl ConnectionForm {
                 ui.colored_label(ui.visuals().error_fg_color, error);
             }
             ui.horizontal(|ui| {
-                if ui.button(t!("catalog-form-save")).clicked() || enter {
+                if ui.add(components::primary(t!("catalog-form-save"))).clicked() || enter {
                     match self.finish() {
                         Ok(done) => result = done,
                         Err(error) => self.error = Some(error),
                     }
                 }
-                if ui.button(t!("catalog-form-cancel")).clicked() {
+                if ui.add(components::button(t!("catalog-form-cancel"))).clicked() {
                     result = FormResult::Cancel;
                 }
             });
@@ -118,8 +119,10 @@ impl ConnectionForm {
         let connection = &mut self.connection;
         egui::Grid::new("connection-fields").num_columns(2).spacing(style::GRID_FORM).show(ui, |ui| {
             ui.label(t!("catalog-form-name"));
-            let name = ui.add(
+            let name = components::field(
+                ui,
                 egui::TextEdit::singleline(&mut connection.name).hint_text(t!("catalog-form-name-hint")),
+                None,
             );
             if self.is_new && connection.name.is_empty() && !ui.memory(|memory| memory.has_focus(name.id)) {
                 name.request_focus();
@@ -127,19 +130,21 @@ impl ConnectionForm {
             fields.push(name);
             ui.end_row();
             ui.label(t!("catalog-form-host"));
-            fields.push(ui.add(
+            fields.push(components::field(
+                ui,
                 egui::TextEdit::singleline(&mut connection.host).hint_text(t!("catalog-form-host-hint")),
+                None,
             ));
             ui.end_row();
             ui.label(t!("catalog-form-folder"));
             ui.horizontal(|ui| {
-                fields.push(
-                    ui.add(
-                        egui::TextEdit::singleline(&mut connection.folder)
-                            .hint_text(t!("catalog-form-folder-hint"))
-                            .desired_width(style::FIELD_L),
-                    ),
-                );
+                fields.push(components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut connection.folder)
+                        .hint_text(t!("catalog-form-folder-hint"))
+                        .desired_width(style::FIELD_L),
+                    None,
+                ));
                 egui::ComboBox::from_id_salt("folder-pick").selected_text("").width(24.0).show_ui(ui, |ui| {
                     ui.selectable_value(&mut connection.folder, String::new(), t!("catalog-root"));
                     for folder in folders {
@@ -149,9 +154,11 @@ impl ConnectionForm {
             });
             ui.end_row();
             ui.label(t!("catalog-form-tags"));
-            fields.push(
-                ui.add(egui::TextEdit::singleline(&mut self.tags).hint_text(t!("catalog-form-tags-hint"))),
-            );
+            fields.push(components::field(
+                ui,
+                egui::TextEdit::singleline(&mut self.tags).hint_text(t!("catalog-form-tags-hint")),
+                None,
+            ));
             ui.end_row();
             ui.label(t!("catalog-form-services"));
             ui.horizontal(|ui| {
@@ -167,9 +174,11 @@ impl ConnectionForm {
             section(ui, "VNC");
             egui::Grid::new("vnc-fields").num_columns(2).spacing(style::GRID_FORM).show(ui, |ui| {
                 ui.label(t!("catalog-form-port"));
-                fields.push(
-                    ui.add(egui::TextEdit::singleline(&mut self.vnc_port).desired_width(style::FIELD_PORT)),
-                );
+                fields.push(components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut self.vnc_port).desired_width(style::FIELD_PORT),
+                    None,
+                ));
                 ui.end_row();
                 secret_row(
                     ui,
@@ -192,12 +201,18 @@ impl ConnectionForm {
             section(ui, &t!("catalog-form-ssh-section"));
             egui::Grid::new("ssh-fields").num_columns(2).spacing(style::GRID_FORM).show(ui, |ui| {
                 ui.label(t!("catalog-form-port"));
-                fields.push(
-                    ui.add(egui::TextEdit::singleline(&mut self.ssh_port).desired_width(style::FIELD_PORT)),
-                );
+                fields.push(components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut self.ssh_port).desired_width(style::FIELD_PORT),
+                    None,
+                ));
                 ui.end_row();
                 ui.label(t!("catalog-form-user"));
-                fields.push(ui.text_edit_singleline(&mut connection.ssh.user));
+                fields.push(components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut connection.ssh.user),
+                    None,
+                ));
                 ui.end_row();
                 secret_row(
                     ui,
@@ -208,12 +223,12 @@ impl ConnectionForm {
                     &mut fields,
                 );
                 ui.label(t!("catalog-form-key-file"));
-                fields.push(
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.key_file)
-                            .hint_text(t!("catalog-form-key-file-hint")),
-                    ),
-                );
+                fields.push(components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut self.key_file)
+                        .hint_text(t!("catalog-form-key-file-hint")),
+                    None,
+                ));
                 ui.end_row();
                 secret_row(
                     ui,

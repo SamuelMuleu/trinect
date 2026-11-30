@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use eframe::egui;
 use shellview_ssh::known_hosts;
 
+use crate::components;
 use crate::fonts::MonoFont;
 use crate::i18n::t;
 use crate::prefs::{
@@ -47,7 +48,7 @@ impl SettingsView {
         egui::Panel::top("settings-toolbar").show(ui, |ui| {
             ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
-                if ui.button(t!("settings-back")).clicked()
+                if ui.add(components::button(t!("settings-back"))).clicked()
                     || ui.input(|input| input.key_pressed(egui::Key::Escape))
                 {
                     back = true;
@@ -146,10 +147,12 @@ impl SettingsView {
         let default_keys = std::env::home_dir().map(|home| home.join(".ssh").display().to_string());
         egui::Grid::new("ssh").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
             ui.label(t!("settings-known-hosts"));
-            let field = ui.add(
+            let field = components::field(
+                ui,
                 egui::TextEdit::singleline(&mut self.known_hosts_text)
                     .hint_text(default_known_hosts.unwrap_or_default())
                     .desired_width(style::FIELD_PATH),
+                None,
             );
             if field.changed() {
                 prefs.known_hosts = path_or_none(&self.known_hosts_text);
@@ -157,10 +160,12 @@ impl SettingsView {
             }
             ui.end_row();
             ui.label(t!("settings-keys-dir"));
-            let field = ui.add(
+            let field = components::field(
+                ui,
                 egui::TextEdit::singleline(&mut self.keys_dir_text)
                     .hint_text(default_keys.unwrap_or_default())
                     .desired_width(style::FIELD_PATH),
+                None,
             );
             if field.changed() {
                 prefs.ssh_keys_dir = path_or_none(&self.keys_dir_text);
@@ -297,7 +302,7 @@ impl SettingsView {
                         );
                     }
                 });
-            if ui.button(t!("settings-theme-copy")).clicked() {
+            if ui.add(components::button(t!("settings-theme-copy"))).clicked() {
                 // "Follow the system" copies the built-in theme on screen.
                 let shown = if ui.visuals().dark_mode { theme::DARK } else { theme::LIGHT };
                 let source = prefs.app_theme().unwrap_or_else(|| {
@@ -312,7 +317,7 @@ impl SettingsView {
             }
             let custom = prefs.app_themes.iter().position(|custom| custom.name == prefs.theme);
             if let Some(index) = custom
-                && ui.button(t!("settings-theme-delete")).clicked()
+                && ui.add(components::button(t!("settings-theme-delete"))).clicked()
             {
                 prefs.app_themes.remove(index);
                 prefs.theme = theme::SYSTEM.into();
@@ -335,7 +340,7 @@ impl SettingsView {
                         );
                     }
                 });
-            if ui.button(t!("settings-theme-copy")).clicked() {
+            if ui.add(components::button(t!("settings-theme-copy"))).clicked() {
                 let source = prefs.terminal_theme();
                 let name = theme::copy_name(
                     &source.name,
@@ -346,7 +351,7 @@ impl SettingsView {
             }
             let custom = prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme);
             if let Some(index) = custom
-                && ui.button(t!("settings-theme-delete")).clicked()
+                && ui.add(components::button(t!("settings-theme-delete"))).clicked()
             {
                 prefs.terminal_themes.remove(index);
                 prefs.terminal_theme = theme::SHELLVIEW_TERMINAL.into();
@@ -372,7 +377,11 @@ fn name_row(ui: &mut egui::Ui, field: &mut (String, String), name: &str, taken: 
     ui.label(t!("settings-theme-name"));
     let mut renamed = None;
     ui.horizontal(|ui| {
-        let edit = ui.add(egui::TextEdit::singleline(&mut field.1).desired_width(style::FIELD_S));
+        let edit = components::field(
+            ui,
+            egui::TextEdit::singleline(&mut field.1).desired_width(style::FIELD_S),
+            None,
+        );
         let wanted = field.1.trim();
         let free = !wanted.is_empty() && !taken.iter().any(|used| used == wanted);
         if edit.changed() && free {

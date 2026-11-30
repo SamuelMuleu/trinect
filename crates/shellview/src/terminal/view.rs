@@ -16,8 +16,10 @@ use eframe::egui::{
 
 use super::links::{self, Target};
 use super::{GridSize, Proxy, Shared, keys, lock, palette};
+use crate::components;
 use crate::fonts::TERMINAL_FAMILY;
 use crate::i18n::t;
+use crate::icons::Icon;
 use crate::style;
 
 const SEARCH_BAR_HEIGHT: f32 = style::SEARCH_BAR_HEIGHT;
@@ -318,10 +320,12 @@ impl TabView {
         let mut step = None;
         ui.horizontal(|ui| {
             ui.set_height(SEARCH_BAR_HEIGHT);
-            let field = ui.add(
+            let field = components::field(
+                ui,
                 egui::TextEdit::singleline(&mut search.query)
                     .hint_text(t!("terminal-search-hint"))
                     .desired_width(style::FIELD_S),
+                None,
             );
             if std::mem::take(&mut search.focus_field) {
                 field.request_focus();
@@ -343,13 +347,13 @@ impl TabView {
             if (field.has_focus() || field.lost_focus()) && escape {
                 close = true;
             }
-            if ui.small_button("▲").on_hover_text(t!("terminal-search-previous")).clicked() {
+            if components::icon_button(ui, Icon::Up, t!("terminal-search-previous")).clicked() {
                 step = Some(Direction::Left);
             }
-            if ui.small_button("▼").on_hover_text(t!("terminal-search-next")).clicked() {
+            if components::icon_button(ui, Icon::ArrowDown, t!("terminal-search-next")).clicked() {
                 step = Some(Direction::Right);
             }
-            if ui.small_button("×").on_hover_text(t!("terminal-search-close")).clicked() {
+            if components::icon_button(ui, Icon::X, t!("terminal-search-close")).clicked() {
                 close = true;
             }
             if search.missing && !search.query.is_empty() {

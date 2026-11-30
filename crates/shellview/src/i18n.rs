@@ -270,14 +270,20 @@ mod tests {
     /// screen.
     #[test]
     fn no_visible_text_outside_fluent() {
-        // Panics, and file parse errors that join the parser's own English
-        // message.
-        const DEVELOPER_ONLY: [&str; 4] = [".expect(", "panic!(", "unreachable!(", "Error::custom("];
+        // Panics, file parse errors that join the parser's own English
+        // message, and the reasons of lint and `must_use` attributes.
+        const DEVELOPER_ONLY: [&str; 6] =
+            [".expect(", "panic!(", "unreachable!(", "Error::custom(", "reason = ", "must_use = "];
         // Widget ids are never shown.
         const IDS: [&str; 5] = ["from_id_salt(", "Id::new(", "Id::unique(", "Grid::new(", "Panel::"];
         // A single word given straight to a widget is shown as it is.
-        const WIDGETS: [&str; 16] = [
+        const WIDGETS: [&str; 21] = [
             ".button(",
+            "components::button(",
+            "components::primary(",
+            "components::ghost(",
+            "components::tab(",
+            "nav_item(",
             ".small_button(",
             "Button::new(",
             ".label(",

@@ -4,7 +4,9 @@
 use eframe::egui::{self, Align2, Color32, CornerRadius, Key, Sense, Stroke, StrokeKind, vec2};
 
 use crate::catalog::{Catalog, Connection, FOLDER_SEPARATOR};
+use crate::components;
 use crate::i18n::t;
+use crate::icons::Icon;
 use crate::style;
 
 pub enum CatalogAction {
@@ -46,19 +48,21 @@ impl CatalogView {
             ui.horizontal(|ui| {
                 ui.heading("ShellView");
                 ui.add_space(style::SPACE_3);
-                let search = ui.add(
+                let search = components::field(
+                    ui,
                     egui::TextEdit::singleline(&mut self.query)
                         .hint_text(t!("catalog-search-hint"))
                         .desired_width(style::FIELD_SEARCH),
+                    None,
                 );
                 search_id = Some(search.id);
                 if !self.query.is_empty()
-                    && ui.small_button("×").on_hover_text(t!("catalog-clear-search")).clicked()
+                    && components::icon_button(ui, Icon::X, t!("catalog-clear-search")).clicked()
                 {
                     self.query.clear();
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(t!("catalog-settings")).clicked() {
+                    if ui.add(components::button(t!("catalog-settings"))).clicked() {
                         action = Some(CatalogAction::Settings);
                     }
                     ui.menu_button(t!("catalog-file-menu"), |ui| {
@@ -69,13 +73,17 @@ impl CatalogView {
                             action = Some(CatalogAction::Export);
                         }
                     });
-                    if ui.button(t!("catalog-grid")).on_hover_text(t!("catalog-grid-hint")).clicked() {
+                    if ui
+                        .add(components::button(t!("catalog-grid")))
+                        .on_hover_text(t!("catalog-grid-hint"))
+                        .clicked()
+                    {
                         action = Some(CatalogAction::Grid);
                     }
-                    if ui.button(t!("catalog-quick-connect")).clicked() {
+                    if ui.add(components::button(t!("catalog-quick-connect"))).clicked() {
                         action = Some(CatalogAction::QuickConnect);
                     }
-                    if ui.button(t!("catalog-new-connection")).clicked() {
+                    if ui.add(components::primary(t!("catalog-new-connection"))).clicked() {
                         action = Some(CatalogAction::New);
                     }
                 });
@@ -165,9 +173,10 @@ impl CatalogView {
     }
 
     fn folders_ui(&mut self, ui: &mut egui::Ui, catalog: &Catalog, action: &mut Option<CatalogAction>) {
-        let all = ui.selectable_label(
-            self.folder.is_empty(),
+        let all = components::nav_item(
+            ui,
             t!("catalog-all-connections-count", count = catalog.connections.len()),
+            self.folder.is_empty(),
         );
         if all.clicked() {
             self.folder.clear();
@@ -184,9 +193,10 @@ impl CatalogView {
             let response = ui
                 .horizontal(|ui| {
                     ui.add_space(style::SPACE_3 + style::TREE_INDENT * depth as f32);
-                    ui.selectable_label(
-                        self.folder == *folder,
+                    components::nav_item(
+                        ui,
                         t!("catalog-folder-row", name = name, count = count),
+                        self.folder == *folder,
                     )
                 })
                 .inner;
@@ -213,7 +223,7 @@ impl CatalogView {
                 t!("catalog-new-folder-in", parent = parent.as_str())
             };
             ui.weak(label);
-            let field = ui.text_edit_singleline(name);
+            let field = components::field(ui, egui::TextEdit::singleline(name), None);
             field.request_focus();
             let submitted = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
             let cancelled = ui.input(|input| input.key_pressed(Key::Escape));
@@ -228,7 +238,7 @@ impl CatalogView {
             if submitted || cancelled {
                 self.new_folder = None;
             }
-        } else if ui.small_button(t!("catalog-add-folder")).clicked() {
+        } else if ui.add(components::ghost(t!("catalog-add-folder")).small()).clicked() {
             self.new_folder = Some((String::new(), String::new()));
         }
     }

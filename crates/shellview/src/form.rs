@@ -7,6 +7,7 @@ use eframe::egui;
 
 use crate::address::parse_vnc_address;
 use crate::catalog::Services;
+use crate::components;
 use crate::i18n::t;
 use crate::style;
 use crate::target::Target;
@@ -105,35 +106,53 @@ impl ConnectForm {
         let mut fields = Vec::new();
         egui::Grid::new("connect-form").num_columns(2).spacing(style::GRID_COMPACT).show(ui, |ui| {
             ui.label(t!("form-vnc-address"));
-            fields.push(
-                ui.add(egui::TextEdit::singleline(&mut self.address).hint_text(t!("form-vnc-address-hint"))),
-            );
+            fields.push(components::field(
+                ui,
+                egui::TextEdit::singleline(&mut self.address).hint_text(t!("form-vnc-address-hint")),
+                None,
+            ));
             ui.end_row();
             ui.label(t!("form-vnc-password"));
-            fields.push(ui.add(egui::TextEdit::singleline(&mut self.vnc_password).password(true)));
+            fields.push(components::field(
+                ui,
+                egui::TextEdit::singleline(&mut self.vnc_password).password(true),
+                None,
+            ));
             ui.end_row();
             ui.label("");
             ui.checkbox(&mut self.ssh_enabled, t!("form-ssh-tunnel"));
             ui.end_row();
             if self.ssh_enabled {
                 ui.label(t!("form-ssh-user"));
-                fields.push(ui.text_edit_singleline(&mut self.ssh_user));
+                fields.push(components::field(ui, egui::TextEdit::singleline(&mut self.ssh_user), None));
                 ui.end_row();
                 ui.label(t!("form-ssh-port"));
-                fields.push(
-                    ui.add(egui::TextEdit::singleline(&mut self.ssh_port).desired_width(style::FIELD_TINY)),
-                );
+                fields.push(components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut self.ssh_port).desired_width(style::FIELD_TINY),
+                    None,
+                ));
                 ui.end_row();
                 ui.label(t!("form-ssh-password"));
-                fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_password).password(true)));
+                fields.push(components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut self.ssh_password).password(true),
+                    None,
+                ));
                 ui.end_row();
                 ui.label(t!("catalog-form-key-file"));
-                fields.push(ui.add(
+                fields.push(components::field(
+                    ui,
                     egui::TextEdit::singleline(&mut self.ssh_key).hint_text(t!("catalog-form-key-file-hint")),
+                    None,
                 ));
                 ui.end_row();
                 ui.label(t!("catalog-form-passphrase"));
-                fields.push(ui.add(egui::TextEdit::singleline(&mut self.ssh_passphrase).password(true)));
+                fields.push(components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut self.ssh_passphrase).password(true),
+                    None,
+                ));
                 ui.end_row();
             }
         });

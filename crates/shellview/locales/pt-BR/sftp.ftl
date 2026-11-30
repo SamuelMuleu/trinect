@@ -11,6 +11,7 @@ sftp-invalid-file-name = nome de arquivo inválido
 sftp-opening = Abrindo o SFTP…
 sftp-up-hint = Pasta acima
 sftp-refresh = Atualizar
+sftp-dismiss-error = Fechar o aviso
 sftp-new-folder-button = + pasta
 sftp-new-folder-hint = Criar pasta
 sftp-upload-button = enviar

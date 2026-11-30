@@ -25,7 +25,9 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use self::log::SessionLog;
 pub use self::view::Action;
 use self::view::TabView;
+use crate::components;
 use crate::i18n::t;
+use crate::icons::Icon;
 use crate::sftp::{RemotePath, shell_quote};
 use crate::style;
 
@@ -340,18 +342,18 @@ impl TerminalColumn {
                     TabStatus::Closed(_) => t!("terminal-tab-closed", title = tab.title()),
                     _ => tab.title(),
                 };
-                let response = ui.selectable_label(index == self.active, label);
+                let response = components::tab(ui, label, index == self.active);
                 if response.clicked() {
                     self.active = index;
                 }
                 if response.middle_clicked() {
                     close = Some(index);
                 }
-                if ui.small_button("×").on_hover_text(t!("terminal-close-tab")).clicked() {
+                if components::icon_button(ui, Icon::X, t!("terminal-close-tab")).clicked() {
                     close = Some(index);
                 }
             }
-            if ui.small_button("+").on_hover_text(t!("terminal-new-tab")).clicked() {
+            if components::icon_button(ui, Icon::Plus, t!("terminal-new-tab")).clicked() {
                 new_tab = true;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

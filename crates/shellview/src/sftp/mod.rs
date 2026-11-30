@@ -18,7 +18,9 @@ use tokio::runtime::Handle;
 
 use edit::{Edit, EditState};
 
+use crate::components;
 use crate::i18n::t;
+use crate::icons::Icon;
 use crate::style;
 
 /// A remote path dragged out of the tree, for the terminal to paste.
@@ -301,17 +303,17 @@ impl SftpColumn {
         let remote = self.edits[index].remote.clone();
         let mut answer = None;
         let ctx = self.ctx.clone();
-        egui::Modal::new(egui::Id::unique("sftp-edit-conflict")).show(&ctx, |ui| {
+        components::modal(&ctx, egui::Id::unique("sftp-edit-conflict")).show(&ctx, |ui| {
             ui.set_width(style::DIALOG_M);
             ui.heading(t!("sftp-conflict-title"));
             ui.label(t!("sftp-conflict-body", remote = remote.as_str()));
             ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
-                if ui.button(t!("sftp-conflict-send-mine")).clicked() {
+                if ui.add(components::button(t!("sftp-conflict-send-mine"))).clicked() {
                     answer = Some(true);
                 }
                 if ui
-                    .button(t!("sftp-conflict-keep-server"))
+                    .add(components::button(t!("sftp-conflict-keep-server")))
                     .on_hover_text(t!("sftp-conflict-keep-server-hint"))
                     .clicked()
                 {
@@ -540,7 +542,7 @@ impl SftpColumn {
         self.toolbar(ui);
         if let Some(error) = self.error.clone() {
             ui.horizontal(|ui| {
-                if ui.small_button("×").clicked() {
+                if components::icon_button(ui, Icon::X, t!("sftp-dismiss-error")).clicked() {
                     self.error = None;
                 }
                 ui.colored_label(ui.visuals().warn_fg_color, error);
@@ -570,12 +572,12 @@ impl SftpColumn {
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let root = self.root.clone();
-            if ui.small_button("↑").on_hover_text(t!("sftp-up-hint")).clicked()
+            if components::icon_button(ui, Icon::Up, t!("sftp-up-hint")).clicked()
                 && let Some(root) = &root
             {
                 self.set_root(sftp::parent(root));
             }
-            if ui.small_button("⟳").on_hover_text(t!("sftp-refresh")).clicked() {
+            if components::icon_button(ui, Icon::Refresh, t!("sftp-refresh")).clicked() {
                 self.refresh();
             }
             if ui
@@ -602,10 +604,12 @@ impl SftpColumn {
                 self.followed = None;
             }
         });
-        let path = ui.add(
+        let path = components::field(
+            ui,
             egui::TextEdit::singleline(&mut self.path_input)
                 .desired_width(f32::INFINITY)
                 .hint_text(t!("sftp-path-hint")),
+            None,
         );
         if path.lost_focus()
             && ui.input(|input| input.key_pressed(egui::Key::Enter))
@@ -824,7 +828,11 @@ impl SftpColumn {
             if ui.small_button(t!("sftp-open-folder")).on_hover_text(t!("sftp-open-folder-hint")).clicked() {
                 self.error = edit::open_with_system(Path::new(&self.download_dir)).err();
             }
-            ui.add(egui::TextEdit::singleline(&mut self.download_dir).desired_width(f32::INFINITY));
+            components::field(
+                ui,
+                egui::TextEdit::singleline(&mut self.download_dir).desired_width(f32::INFINITY),
+                None,
+            );
         });
         egui::ScrollArea::vertical().id_salt("sftp-jobs").auto_shrink(false).show(ui, |ui| {
             let jobs = self.transfers.jobs();
@@ -922,7 +930,7 @@ impl SftpColumn {
                         ui.visuals().warn_fg_color,
                         t!("sftp-edit-failed", error = error.as_str()),
                     );
-                    if ui.button(t!("sftp-edit-retry")).clicked() {
+                    if ui.add(components::button(t!("sftp-edit-retry"))).clicked() {
                         force = Some(index);
                     }
                     ui.response()
@@ -944,7 +952,7 @@ impl SftpColumn {
         let Some(dialog) = &mut self.dialog else { return };
         let mut close = false;
         let mut confirm = false;
-        let modal = egui::Modal::new(egui::Id::unique("sftp-dialog")).show(ctx, |ui| {
+        let modal = components::modal(ctx, egui::Id::unique("sftp-dialog")).show(ctx, |ui| {
             ui.set_width(style::DIALOG_S);
             match dialog {
                 Dialog::NewFolder { parent, name } => {
@@ -971,9 +979,17 @@ impl SftpColumn {
                     permissions_grid(ui, mode, octal);
                     ui.horizontal(|ui| {
                         ui.label(t!("sftp-uid"));
-                        ui.add(egui::TextEdit::singleline(uid).desired_width(style::FIELD_PORT));
+                        components::field(
+                            ui,
+                            egui::TextEdit::singleline(uid).desired_width(style::FIELD_PORT),
+                            None,
+                        );
                         ui.label(t!("sftp-gid"));
-                        ui.add(egui::TextEdit::singleline(gid).desired_width(style::FIELD_PORT));
+                        components::field(
+                            ui,
+                            egui::TextEdit::singleline(gid).desired_width(style::FIELD_PORT),
+                            None,
+                        );
                     });
                     ui.weak(t!("sftp-owner-note"));
                 }
@@ -991,8 +1007,8 @@ impl SftpColumn {
                     Dialog::Upload { .. } => t!("sftp-upload-title"),
                     _ => t!("sftp-apply"),
                 };
-                confirm |= ui.button(label).clicked();
-                close |= ui.button(t!("sftp-cancel")).clicked();
+                confirm |= ui.add(components::primary(label)).clicked();
+                close |= ui.add(components::button(t!("sftp-cancel"))).clicked();
             });
         });
         close |= modal.should_close();
@@ -1078,7 +1094,7 @@ impl Drop for SftpColumn {
 
 /// A single-line field focused when the dialog opens; `true` on Enter.
 fn text_field(ui: &mut egui::Ui, text: &mut String) -> bool {
-    let response = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY));
+    let response = components::field(ui, egui::TextEdit::singleline(text).desired_width(f32::INFINITY), None);
     // Read before focusing again: Enter is what took the focus away.
     let submitted = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
     if !submitted && !response.has_focus() && ui.memory(|memory| memory.focused().is_none()) {
@@ -1114,7 +1130,8 @@ fn permissions_grid(ui: &mut egui::Ui, mode: &mut u32, octal: &mut String) {
     });
     ui.horizontal(|ui| {
         ui.label(t!("sftp-octal"));
-        if ui.add(egui::TextEdit::singleline(octal).desired_width(style::FIELD_TINY)).changed()
+        if components::field(ui, egui::TextEdit::singleline(octal).desired_width(style::FIELD_TINY), None)
+            .changed()
             && let Ok(parsed) = u32::from_str_radix(octal.trim(), 8)
             && parsed <= 0o7777
         {

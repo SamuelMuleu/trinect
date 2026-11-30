@@ -7,8 +7,8 @@ mod fonts;
 mod form;
 mod grab;
 mod grid;
-mod icons;
 mod i18n;
+mod icons;
 mod keyboard;
 mod prefs;
 mod settings_view;
@@ -40,6 +40,7 @@ use crate::form::ConnectForm;
 use crate::grab::KeyboardGrab;
 use crate::grid::{GridAction, GridView};
 use crate::i18n::t;
+use crate::icons::Icon;
 use crate::prefs::{Language, Preferences};
 use crate::settings_view::SettingsView;
 use crate::sftp::SftpColumn;
@@ -591,15 +592,15 @@ impl ShellView {
         if let Some(id) = self.confirm_delete.clone() {
             let name = self.catalog.get(&id).map(|connection| connection.name.clone()).unwrap_or_default();
             let mut answer = None;
-            let modal = egui::Modal::new(egui::Id::unique("confirm-delete")).show(ctx, |ui| {
+            let modal = components::modal(ctx, egui::Id::unique("confirm-delete")).show(ctx, |ui| {
                 ui.heading(t!("app-delete-title"));
                 ui.label(t!("app-delete-question", name = name.as_str()));
                 ui.add_space(style::SPACE_2);
                 ui.horizontal(|ui| {
-                    if ui.button(t!("app-delete")).clicked() {
+                    if ui.add(components::button(t!("app-delete"))).clicked() {
                         answer = Some(true);
                     }
-                    if ui.button(t!("app-cancel")).clicked() {
+                    if ui.add(components::button(t!("app-cancel"))).clicked() {
                         answer = Some(false);
                     }
                 });
@@ -644,21 +645,22 @@ impl ShellView {
             FileDialog::Export(path) => (t!("app-export-title"), t!("app-export"), path),
         };
         let mut done = None;
-        let modal = egui::Modal::new(egui::Id::unique("catalog-file")).show(ctx, |ui| {
+        let modal = components::modal(ctx, egui::Id::unique("catalog-file")).show(ctx, |ui| {
             ui.set_width(style::DIALOG_M);
             ui.heading(title);
             ui.label(t!("app-catalog-file-hint"));
-            let field = ui.add(egui::TextEdit::singleline(path).desired_width(f32::INFINITY));
+            let field =
+                components::field(ui, egui::TextEdit::singleline(path).desired_width(f32::INFINITY), None);
             if ui.memory(|memory| memory.focused().is_none()) {
                 field.request_focus();
             }
             let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
-                if ui.button(action).clicked() || enter {
+                if ui.add(components::primary(action)).clicked() || enter {
                     done = Some(true);
                 }
-                if ui.button(t!("app-cancel")).clicked() {
+                if ui.add(components::button(t!("app-cancel"))).clicked() {
                     done = Some(false);
                 }
             });
@@ -699,15 +701,15 @@ impl ShellView {
         let connecting = matches!(self.state, State::Connecting { .. });
         let mut connect = false;
         let mut close = false;
-        let modal = egui::Modal::new(egui::Id::unique("quick-connect")).show(ctx, |ui| {
+        let modal = components::modal(ctx, egui::Id::unique("quick-connect")).show(ctx, |ui| {
             ui.heading(t!("app-quick-connect"));
             ui.weak(t!("app-quick-connect-hint"));
             ui.add_space(style::SPACE_2);
             connect = form.ui(ui);
             ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
-                connect |= ui.add_enabled(!connecting, egui::Button::new(t!("app-connect"))).clicked();
-                close = ui.button(t!("app-close")).clicked();
+                connect |= ui.add_enabled(!connecting, components::primary(t!("app-connect"))).clicked();
+                close = ui.add(components::button(t!("app-close"))).clicked();
             });
         });
         if close || (modal.should_close() && !connecting) {
@@ -723,13 +725,13 @@ impl ShellView {
             return;
         }
         let mut cancel = false;
-        egui::Modal::new(egui::Id::unique("connecting")).show(ctx, |ui| {
+        components::modal(ctx, egui::Id::unique("connecting")).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label(t!("app-connecting", name = name.as_str()));
             });
             ui.add_space(style::SPACE_2);
-            cancel = ui.button(t!("app-cancel")).clicked();
+            cancel = ui.add(components::button(t!("app-cancel"))).clicked();
         });
         if cancel {
             task.abort();
@@ -742,7 +744,7 @@ impl ShellView {
             return;
         };
         let mut trust = None;
-        let modal = egui::Modal::new(egui::Id::unique("host-key")).show(ctx, |ui| {
+        let modal = components::modal(ctx, egui::Id::unique("host-key")).show(ctx, |ui| {
             ui.heading(t!("app-host-key-title"));
             ui.label(t!(
                 "app-host-key-first",
@@ -754,10 +756,10 @@ impl ShellView {
             ui.label(t!("app-host-key-check"));
             ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
-                if ui.button(t!("app-host-key-trust")).clicked() {
+                if ui.add(components::button(t!("app-host-key-trust"))).clicked() {
                     trust = Some(true);
                 }
-                if ui.button(t!("app-cancel")).clicked() {
+                if ui.add(components::button(t!("app-cancel"))).clicked() {
                     trust = Some(false);
                 }
             });
@@ -800,7 +802,7 @@ impl ShellView {
                     let color =
                         if status.error { ui.visuals().warn_fg_color } else { ui.visuals().text_color() };
                     ui.colored_label(color, status.text);
-                    if ui.small_button("×").clicked() {
+                    if components::icon_button(ui, Icon::X, t!("app-close")).clicked() {
                         self.status = None;
                     }
                 });
@@ -895,9 +897,11 @@ fn session_ui(
         ui.horizontal(|ui| {
             ui.strong(&session.name);
             if let Some((vnc, view)) = &mut session.vnc {
-                ui.toggle_value(&mut view.actual_size, "1:1");
+                if ui.add(components::button("1:1").on(view.actual_size)).clicked() {
+                    view.actual_size = !view.actual_size;
+                }
                 monitor_picker(ui, view);
-                if ui.button("Ctrl+Alt+Del").clicked() {
+                if ui.add(components::button("Ctrl+Alt+Del")).clicked() {
                     send_ctrl_alt_del(vnc);
                 }
                 ui.separator();
@@ -910,10 +914,10 @@ fn session_ui(
                 ui.label(&ssh.label);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(t!("app-disconnect")).clicked() {
+                if ui.add(components::button(t!("app-disconnect"))).clicked() {
                     disconnect = true;
                 }
-                open_settings = ui.button(t!("app-settings")).clicked();
+                open_settings = ui.add(components::button(t!("app-settings"))).clicked();
             });
         });
     });
@@ -1039,7 +1043,7 @@ fn column_header(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
     ui.horizontal(|ui| {
         ui.strong(title);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("–").on_hover_text(t!("app-minimize-column")).clicked() {
+            if components::icon_button(ui, Icon::Minus, t!("app-minimize-column")).clicked() {
                 *minimized = true;
             }
         });
@@ -1048,7 +1052,7 @@ fn column_header(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
 
 fn minimized_strip(ui: &mut egui::Ui, title: &str, minimized: &mut bool) {
     ui.vertical_centered(|ui| {
-        if ui.small_button("+").on_hover_text(t!("app-show-column", column = title)).clicked() {
+        if components::icon_button(ui, Icon::Plus, t!("app-show-column", column = title)).clicked() {
             *minimized = false;
         }
         ui.add_space(style::SPACE_2);

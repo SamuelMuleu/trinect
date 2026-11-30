@@ -15,6 +15,7 @@ use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
 use crate::catalog::Connection;
+use crate::components;
 use crate::i18n::t;
 use crate::prefs::{Preferences, ThumbnailParams, ThumbnailQuality, ThumbnailRate};
 use crate::style;
@@ -120,7 +121,7 @@ impl GridView {
         egui::Panel::top("grid-toolbar").show(ui, |ui| {
             ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
-                if ui.button(t!("grid-back")).clicked()
+                if ui.add(components::button(t!("grid-back"))).clicked()
                     || ui.input(|input| input.key_pressed(egui::Key::Escape))
                 {
                     action = Some(GridAction::Back);

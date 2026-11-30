@@ -11,6 +11,7 @@ sftp-invalid-file-name = invalid file name
 sftp-opening = Opening SFTP…
 sftp-up-hint = Parent folder
 sftp-refresh = Refresh
+sftp-dismiss-error = Close the notice
 sftp-new-folder-button = + folder
 sftp-new-folder-hint = Create folder
 sftp-upload-button = upload
