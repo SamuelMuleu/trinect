@@ -39,7 +39,7 @@ Quando a largura não comporta as colunas visíveis lado a lado com o mínimo ú
 | Terminal | `alacritty_terminal`; abas na coluna, busca no histórico, links e IPs clicáveis, log em arquivo, fonte e histórico configuráveis |
 | SFTP | Fila com progresso, retomada, arrastar de e para o gerenciador de arquivos, `chmod` e `chown` |
 | Integrações | SFTP segue o `cd` do terminal (OSC 7), arrastar arquivo para o terminal cola o caminho, editar arquivo remoto no editor local, área de transferência sincronizada |
-| Várias máquinas | Grade de miniaturas ao vivo, ~1 quadro/s por padrão, qualidade ajustável |
+| Várias máquinas | Grade com a última imagem de cada tela, guardada ao fechar a sessão, sem abrir conexão; mural com várias telas ao vivo só quando o usuário escolhe, com taxa e qualidade ajustáveis |
 | Escala | Ajustar à coluna mantendo proporção; atalho para 1:1; seletor de monitor remoto |
 | Teclado | Captura total na tela VNC; tecla que libera configurável, Ctrl direito por padrão (F8 é "Cancelar" no app de caixa); todos os atalhos editáveis, com aviso de conflito e de tecla reservada |
 | Catálogo | Pastas com cor RGB, tags e busca; arquivo TOML sem segredos; exportar e importar; cadastro em lote por faixa de IPs |
