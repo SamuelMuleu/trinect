@@ -1,5 +1,6 @@
-//! Monospace fonts installed on the system, for the terminal, and the egui
-//! font family the terminal draws with.
+//! The fonts embedded in the binary (Inter and JetBrains Mono, both under
+//! the OFL), the monospace fonts installed on the system, for the terminal,
+//! and the egui font families the interface and the terminal draw with.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,6 +14,15 @@ use crate::i18n::t;
 /// monospace fonts for the characters it lacks.
 pub const TERMINAL_FAMILY: &str = "terminal";
 const USER_FONT: &str = "terminal-user";
+/// Families for the heavier Inter weights; the regular weight is egui's
+/// `Proportional`.
+pub const MEDIUM_FAMILY: &str = "inter-medium";
+pub const SEMIBOLD_FAMILY: &str = "inter-semibold";
+
+const INTER_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.otf");
+const INTER_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.otf");
+const INTER_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.otf");
+const JETBRAINS_MONO: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
 /// Monospace fonts with a large CJK or emoji set are left out: reading them
 /// is slow and they are rarely chosen for a terminal.
 const MAX_FONT_BYTES: u64 = 8 * 1024 * 1024;
@@ -88,10 +98,31 @@ fn regular_monospace_family(bytes: &[u8]) -> Option<String> {
     name(name_id::TYPOGRAPHIC_FAMILY).or_else(|| name(name_id::FAMILY))
 }
 
-/// Defines the terminal family with `font` first, or egui's monospace font
-/// alone when `font` is `None` or cannot be read.
-pub fn install(ctx: &egui::Context, font: Option<&MonoFont>) -> Result<(), String> {
+/// The embedded fonts first in every family, egui's own after them for the
+/// characters they lack.
+fn embedded() -> FontDefinitions {
     let mut definitions = FontDefinitions::default();
+    let proportional = definitions.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    let monospace = definitions.families.get(&FontFamily::Monospace).cloned().unwrap_or_default();
+    for (name, bytes, family) in [
+        ("inter-regular", INTER_REGULAR, FontFamily::Proportional),
+        ("inter-medium", INTER_MEDIUM, FontFamily::Name(MEDIUM_FAMILY.into())),
+        ("inter-semibold", INTER_SEMIBOLD, FontFamily::Name(SEMIBOLD_FAMILY.into())),
+        ("jetbrains-mono", JETBRAINS_MONO, FontFamily::Monospace),
+    ] {
+        definitions.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
+        let mut fonts =
+            if family == FontFamily::Monospace { monospace.clone() } else { proportional.clone() };
+        fonts.insert(0, name.into());
+        definitions.families.insert(family, fonts);
+    }
+    definitions
+}
+
+/// Defines the families with `font` first in the terminal one, or JetBrains
+/// Mono when `font` is `None` or cannot be read.
+pub fn install(ctx: &egui::Context, font: Option<&MonoFont>) -> Result<(), String> {
+    let mut definitions = embedded();
     let mut family = definitions.families.get(&FontFamily::Monospace).cloned().unwrap_or_default();
     let mut result = Ok(());
     if let Some(font) = font {
@@ -117,6 +148,16 @@ pub fn install(ctx: &egui::Context, font: Option<&MonoFont>) -> Result<(), Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_fonts_are_readable_and_cover_portuguese() {
+        for bytes in [INTER_REGULAR, INTER_MEDIUM, INTER_SEMIBOLD, JETBRAINS_MONO] {
+            let face = Face::parse(bytes, 0).expect("embedded font parses");
+            for c in "ãçéêíóõúÁÇÉ…“”·×→".chars() {
+                assert!(face.glyph_index(c).is_some(), "missing {c}");
+            }
+        }
+    }
 
     #[test]
     fn finds_monospace_fonts_when_the_system_has_them() {
