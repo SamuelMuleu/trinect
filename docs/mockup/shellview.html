@@ -163,6 +163,7 @@ kbd { font: 12px var(--mono); padding: 0 5px; border-radius: var(--r); border: 1
 @media (prefers-reduced-motion: reduce) { .dot.pulse, .spinner { animation: none; } }
 /* Estado sempre com palavra, não só com o ponto. */
 .state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; color: var(--text); }
+.chk-sum .dot { margin-right: 6px; }
 /* Serviços: o desenho do símbolo. Barra cheia = serviço cadastrado, na ordem SFTP, VNC, SSH. */
 .svc { display: inline-flex; gap: 2px; height: 12px; flex: none; vertical-align: -1px; }
 .svc i { display: block; height: 100%; border: 1px solid var(--border-strong); }
@@ -231,7 +232,20 @@ body.ctrl-held .tab-n { display: inline-grid; }
 
 /* Catálogo: uma barra de 44 com um campo, Grade e Lista e um botão principal. */
 .toolbar { display: flex; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--s4); border-bottom: 1px solid var(--border); flex: none; }
-.toolbar .search { flex: 1; max-width: 560px; margin-right: auto; }
+.toolbar .search { flex: 1; max-width: 560px; margin-right: auto; min-width: 120px; }
+/* Filtro de estado com largura fixa: trocar o valor não empurra Grade e Lista. */
+.state-filter { width: 176px; justify-content: flex-start; flex: none; }
+.state-filter .val { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.split { display: inline-flex; flex: none; }
+.split > .btn:first-child { border-radius: var(--r) 0 0 var(--r); }
+.split > .caret { width: 24px; border-radius: 0 var(--r) var(--r) 0; border-left: 1px solid var(--on-accent); }
+/* Janela estreita: botões da barra ficam só com o ícone; o filtro mostra só o valor. Nada muda de ordem. */
+.toolbar.compact [data-compact] { width: var(--h); padding: 0; }
+.toolbar.compact .lbl { display: none; }
+.toolbar.compact .state-filter { width: 128px; }
+.toolbar.compact .seg button { padding: 0 8px; }
+.subbar .check-prog { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--text-weak); }
+.subbar .check-prog .chk-sum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .subbar { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4) var(--s1); flex: none; min-height: 40px; }
 .crumb { display: flex; align-items: center; gap: var(--s2); font-weight: 600; color: var(--text-strong); font-size: 16px; white-space: nowrap; }
 .crumb .weak { font-weight: 400; font-size: 12px; }
@@ -319,7 +333,9 @@ body.ctrl-held .tab-n { display: inline-grid; }
 .tile .l1 b { color: var(--text-strong); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .tile .l2 { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 var(--s2) var(--s1); font-size: 12px; color: var(--text-weak); white-space: nowrap; min-width: 0; }
 .tile .l2 .mono { color: var(--text); flex: none; }
-.tile .l2 .age, .tile .l2 .state { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tile .l2 .st-slot { margin-left: auto; min-width: 0; overflow: hidden; display: flex; }
+.tile .l2 .state { min-width: 0; overflow: hidden; }
+.tile .l3 { height: 20px; padding: 0 var(--s2) var(--s1); font-size: 12px; color: var(--text-weak); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .l2 .state { color: var(--text-weak); }
 .tile .l2 .via-ico { display: grid; color: var(--text-weak); flex: none; }
 /* Sem tela (só SSH e SFTP): peça baixa, sem área de imagem, na mesma grade de colunas. */
@@ -635,6 +651,17 @@ fieldset.fieldset { margin: 0; min-width: 0; }
 .imp-table { display: grid; grid-template-columns: 20px 1.2fr 1fr .7fr 50px 1.4fr 1.5fr; gap: 6px 10px; align-items: center; font-size: 12px; border: 1px solid var(--border); border-radius: var(--r); padding: var(--s2) var(--s3); }
 .imp-table .skip { grid-column: 2 / -1; margin-top: -4px; font-size: 12px; color: var(--warn); }
 .check { display: flex; align-items: center; gap: var(--s2); font-size: 13px; color: var(--text); }
+/* Prévia de importação e de várias conexões: uma linha por máquina, com a situação à direita. */
+.imp-list { border: 1px solid var(--border); border-radius: var(--r); max-height: 236px; overflow-y: auto; }
+.imp-row { display: grid; grid-template-columns: 20px minmax(0, 1.4fr) 120px 24px minmax(0, 1fr) minmax(200px, 1.3fr); gap: var(--s2); align-items: center; min-height: 36px; padding: 0 var(--s3); border-bottom: 1px solid var(--border); font-size: 12px; }
+.imp-row.bk { grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr); }
+.imp-row:last-child { border-bottom: 0; }
+.imp-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-row .st { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.imp-row .st .field { height: var(--h-sm); font-size: 12px; width: 150px; flex: none; }
+.ign-row { display: flex; align-items: center; gap: var(--s2); min-height: 28px; font-size: 12px; }
+details.fieldset > summary { cursor: pointer; margin: 0; }
+.map-table { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 180px; gap: 6px var(--s3); align-items: center; font-size: 12px; }
 .fp { font: 12px var(--mono); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r); padding: var(--s2) var(--s3); color: var(--text-strong); word-break: break-all; }
 /* Editor e configurações: a mesma casca, seções à esquerda, uma por vez. */
 .settings { display: grid; grid-template-columns: 176px 1fr; flex: 1; min-height: 0; }
@@ -895,6 +922,7 @@ const PREFS_KEY = 'shellview-mockup-prefs';
 const prefs = Object.assign({ theme: 'dark', termTheme: 'follow', uiScale: 100, lang: 'pt-BR', home: 'grid', collapsed: [],
   termFont: 'JetBrains Mono', termSize: 13, history: 10000, logDir: '~/.local/share/shellview/logs', snapOnClose: true,
   capture: 'total', releaseKey: 'ControlRight', timeout: 10, reconnect: true, reopenTabs: true, downloadDir: '~/Downloads', downloadAsk: false, followSystem: false, sftpCols: ['size'],
+  autoCheck: true, checkEvery: 5, checkOnOpen: true, checkMax: 8,
   layout: { widths: { sftp: 280, ssh: 420 }, heights: { sftp: 340, ssh: 320 } } }, loadPrefs());
 if (prefs.theme === 'system') Object.assign(prefs, { theme: 'dark', followSystem: true });
 /* F8 era o padrão antigo e é "F8 Cancelar" no app de caixa: quem não trocou passa para o Ctrl direito, como no Remmina e no VirtualBox. */
@@ -932,6 +960,7 @@ const ui = {
   wall: null,               // { ids, rate, focus, state }: o mural, só existe quando o técnico pede
   editGroup: null,          // { mode: 'new', parent } | { mode: 'rename', path }: edição inline na lateral
   knownHosts: knownFromHistory(),
+  stateFilter: 'all',       // all | up | ssh | down | none: filtro por estado da última verificação
   noAsk: new Set(),         // conexões em que "Desconectar" não pergunta mais, até fechar o shellview
 };
 let nextSession = 1;
@@ -951,6 +980,7 @@ function undo(entry) {
   if (!u) return toast('Nada para desfazer.', 'info');
   u.toast?.remove();
   folders = u.folders; connections = u.list; commands = u.cmds;
+  u.restore?.forEach(([x, snap]) => Object.assign(x, snap));
   u.stateOf.forEach((st, x) => { Object.assign(x, st, { tags: [...st.tags] }); });
   ui.filter = u.filter;
   render();
@@ -1006,6 +1036,7 @@ function visibleConnections() {
     if (ui.filter === 'fav' && !conn.fav) return false;
     if (ui.filter === 'none' && conn.folder) return false;
     if (!SPECIAL[ui.filter] && !inFolder(conn, ui.filter)) return false;
+    if (ui.stateFilter !== 'all' && stateOf(conn) !== ui.stateFilter) return false;
     return terms.every(t => matchTerm(conn, t));
   });
 }
@@ -1037,68 +1068,175 @@ function ago(t) {
   return d === 1 ? 'ontem' : `há ${d} dias`;
 }
 
-/* Verificar estado: só por pedido, um grupo por vez, até 3 conexões ao mesmo tempo. Nunca periódico. */
-const CHECK_MAX = 3, CHECK_STALE = 10;
-const CHECK_STATE = { up: ['ok', 'Ligado'], ssh: ['warn', 'Só SSH responde'], down: ['err', 'Fora do ar'] };
+/* Estado das máquinas: verificação automática ao abrir e a cada N minutos, mais "Verificar tudo" e "Verificar estado" do grupo.
+   Cada teste só abre e fecha uma conexão TCP na porta de cada serviço (pelo salto, se houver); nenhum dado é enviado. */
+const CHECK_STATE = { up: ['ok', 'Ligado'], ssh: ['warn', 'Só SSH responde'], down: ['err', 'Fora do ar'], checking: ['warn pulse', 'Verificando'], none: ['off', 'Não verificado'] };
+const STATE_SHORT = { all: 'todos', up: 'ligado', ssh: 'só SSH', down: 'fora do ar', none: 'não verificado' };
 const CHECK_SIM = { pdv303: 'down', pdv501: 'down', pdv402: 'ssh', q204: 'down' };
 function directConns(path) { return connections.filter(x => x.folder === path); }
 function checkPorts(conn) { return [usesSsh(conn) ? conn.sshPort : null, conn.services.vnc && !conn.tunnel ? conn.vncPort : null].filter(Boolean); }
 function hm(t) { return new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
-function checkLabel(conn) {
-  const c = conn.check;
-  if (!c) return null;
-  const mins = Math.round((NOW - c.at) / 60e3), stale = mins >= CHECK_STALE;
-  const [cls, text] = CHECK_STATE[c.state];
-  const ports = Object.entries(c.ports).map(([p, ok]) => `porta ${p}: ${ok ? 'responde' : 'sem resposta'}`).join(', ');
-  return { cls, text, stale, when: stale ? `verificado há ${mins} min` : `verificado às ${hm(c.at)}`, tip: `${text}; ${ports}; verificado às ${hm(c.at)}${stale ? ` (há ${mins} min, pode ter mudado)` : ''}` };
+/* Estado para filtro e ordem: o da última verificação (o teste em andamento não muda o filtro). */
+function stateOf(conn) { return conn.check?.state || 'none'; }
+function checkStale() { return Math.max(10, 2 * (prefs.autoCheck && prefs.checkEvery || 5)); }
+function checkInfo(conn) {
+  const c = conn.check, j = jumpTarget(conn), t = teamOf(conn);
+  const how = [j ? `teste pelo salto ${j.label}` : '', t ? `catálogo da equipe ${t.name}${t.mode === 'ro' ? ', somente leitura' : ''}` : ''].filter(Boolean).join('; ');
+  const tail = how ? ` (${how})` : '';
+  if (conn.checkingNow) return { key: 'checking', tip: `Testando a${checkPorts(conn).length > 1 ? 's portas' : ' porta'} ${checkPorts(conn).join(' e ')}${tail}.` };
+  if (!c) return { key: 'none', tip: `Ainda não verificado${tail}.` };
+  const mins = Math.round((NOW - c.at) / 60e3), stale = mins >= checkStale();
+  const ports = Object.entries(c.ports).map(([p, ok]) => `porta ${p} ${ok ? 'responde' : 'sem resposta'}`).join(', ');
+  return { key: c.state, tip: `${CHECK_STATE[c.state][1]}: ${ports}. Verificado às ${hm(c.at)}${stale ? `, há ${mins} min: pode ter mudado` : ''}${tail}.` };
 }
-/* Estado de uma conexão: o da sessão aberta ou o da última verificação. Sempre ponto e palavra. */
-function stateHtml(conn) {
+/* Estado de uma conexão: o da sessão aberta, ou o da verificação. Sempre ponto e palavra; a hora vai na dica. */
+function stateInner(conn) {
   const s = openSessionOf(conn);
-  if (s) { const [cls, word] = sessionState(s); return `<span class="state">${stateMark(cls)}${word === 'Conectada' ? 'Sessão aberta' : word}</span>`; }
-  const l = checkLabel(conn);
-  return l ? `<span class="state" data-new title="${esc(l.tip)}"><span class="dot ${l.cls}"></span>${l.text}</span>` : '';
+  const { key, tip } = checkInfo(conn), [cls, text] = CHECK_STATE[key];
+  if (s) { const [scls, word] = sessionState(s); return `<span class="state" title="Estado da aba aberta. ${esc(tip)}">${stateMark(scls)}${word === 'Conectada' ? 'Sessão aberta' : word}</span>`; }
+  return `<span class="state" title="${esc(tip)}"><span class="dot ${cls}"></span>${text}</span>`;
 }
-function checkGroup(path) {
+function stateHtml(conn) { return `<span class="st-slot" data-new data-st="${conn.id}">${stateInner(conn)}</span>`; }
+/* Uma verificação por vez (tudo ou um grupo), até prefs.checkMax testes ao mesmo tempo. Pode cancelar. */
+function runChecks(list, label, auto = false) {
   closeMenu();
-  if (ui.checking) return toast(`Espere terminar a verificação de ${folderLabel(ui.checking.path)}.`, 'warn');
-  const list = directConns(path);
-  if (!list.length) return toast('Este grupo não tem conexões diretas; verifique um subgrupo.', 'warn');
-  const queue = [...list];
-  ui.checking = { path, total: list.length, done: 0, running: 0 };
+  if (ui.checking) return auto ? null : toast(`Espere terminar a verificação ${ui.checking.label}.`, 'warn');
+  if (!list.length) return toast('Nada para verificar aqui.', 'warn');
+  const ck = ui.checking = { label, auto, total: list.length, done: 0, running: 0, queue: [...list], list };
   const next = () => {
-    if (!ui.checking) return;
-    while (ui.checking.running < CHECK_MAX && queue.length) {
-      const conn = queue.shift();
-      ui.checking.running++;
-      const ms = 500 + [...conn.host].reduce((h, ch) => h * 5 + ch.charCodeAt(0), 0) % 700;
+    while (ui.checking === ck && ck.running < prefs.checkMax && ck.queue.length) {
+      const conn = ck.queue.shift();
+      ck.running++;
+      conn.checkingNow = true;
+      paintState(conn);
+      const ms = 400 + [...conn.host].reduce((h, ch) => h * 5 + ch.charCodeAt(0), 0) % 600;
       setTimeout(() => {
+        if (ui.checking !== ck) return;
         const state = CHECK_SIM[conn.id] || 'up';
-        const ports = Object.fromEntries(checkPorts(conn).map(p => [p, state === 'up' || (state === 'ssh' && p === conn.sshPort)]));
-        conn.check = { state, at: NOW, ports };
-        ui.checking.running--; ui.checking.done++;
-        if (ui.checking.done === ui.checking.total) ui.checking = null;
-        if (ui.view === 'catalog') renderCatalogBody();
+        conn.check = { state, at: NOW, ports: Object.fromEntries(checkPorts(conn).map(p => [p, state === 'up' || (state === 'ssh' && p === conn.sshPort)])) };
+        conn.checkingNow = false;
+        ck.running--; ck.done++;
+        paintState(conn);
+        if (ck.done === ck.total) return endChecks();
+        paintChecking();
         next();
       }, ms);
     }
   };
+  paintChecking();
   next();
-  if (ui.view === 'catalog') renderCatalogBody();
 }
-function checkSummary(path) {
+function checkAll(auto = false) { return runChecks([...connections], 'de todas as conexões', auto); }
+function checkGroup(path) { return runChecks(directConns(path), `de ${folderLabel(path)}`); }
+function cancelCheck() {
+  const ck = ui.checking;
+  if (!ck) return;
+  ui.checking = null;
+  ck.list.forEach(x => { x.checkingNow = false; });
+  toast(`Verificação cancelada: ${ck.done} de ${ck.total} prontas.`, 'info');
+  refreshStates();
+}
+function endChecks() { ui.checking = null; refreshStates(); }
+/* No fim, filtro, ordem e contagens se refazem de uma vez; durante, só o ponto de cada conexão muda (o foco não pula). */
+function refreshStates() {
+  renderNav();
+  paintChecking();
+  if (ui.view !== 'catalog') return;
+  const f = focusKey();
+  renderCatalogBody();
+  restoreFocus(f);
+}
+function paintState(conn) {
+  document.querySelectorAll(`[data-st="${CSS.escape(conn.id)}"]`).forEach(el => { el.innerHTML = stateInner(conn); });
+  document.querySelectorAll(`[data-gsum="${CSS.escape(conn.folder)}"]`).forEach(el => { el.outerHTML = groupSum(conn.folder); });
+}
+function paintChecking() {
+  const prog = document.getElementById('check-prog'), btn = document.getElementById('check-all');
+  if (prog) prog.innerHTML = checkProgress();
+  if (btn) btn.disabled = !!ui.checking;
+  document.querySelectorAll('.check-btn').forEach(b => { b.disabled = !!ui.checking; });
+}
+function checkProgress() {
+  const ck = ui.checking;
+  if (ck) return `<span class="chk-sum" role="status"><span class="dot warn pulse"></span>Verificando ${ck.done} de ${ck.total}, até ${prefs.checkMax} por vez</span><button class="btn ghost sm" onclick="cancelCheck()">Cancelar</button>`;
+  const at = Math.max(0, ...connections.filter(x => x.check).map(x => x.check.at));
+  return at ? `<span class="chk-sum" title="${esc(checkPlan())}">Verificado às ${hm(at)}${prefs.autoCheck && prefs.checkEvery ? `, de novo a cada ${prefs.checkEvery} min` : ''}</span>` : '';
+}
+function checkSummary(list) {
   const by = {};
-  directConns(path).filter(x => x.check).forEach(x => { by[x.check.state] = (by[x.check.state] || 0) + 1; });
-  const word = { up: ['ligado', 'ligados'], ssh: ['só com SSH', 'só com SSH'], down: ['fora do ar', 'fora do ar'] };
+  list.filter(x => x.check).forEach(x => { by[x.check.state] = (by[x.check.state] || 0) + 1; });
+  const word = { up: ['ligada', 'ligadas'], ssh: ['só com SSH', 'só com SSH'], down: ['fora do ar', 'fora do ar'] };
   return Object.entries(by).map(([k, n]) => `${n} ${word[k][n === 1 ? 0 : 1]}`).join(', ');
 }
+function groupSum(folder) {
+  const sum = checkSummary(directConns(folder));
+  return `<span class="chk-sum" data-gsum="${esc(folder)}">${sum}</span>`;
+}
 function groupCheckHtml(folder) {
-  const sp = '<span class="sp"></span>';
-  if (ui.checking?.path === folder) return `${sp}<span class="chk-sum" role="status"><span class="dot warn pulse"></span> Verificando ${ui.checking.done} de ${ui.checking.total}, até ${CHECK_MAX} por vez…</span>`;
-  const list = directConns(folder).filter(x => x.check);
-  const last = list.length ? Math.max(...list.map(x => x.check.at)) : 0, mins = Math.round((NOW - last) / 60e3);
-  const sum = list.length ? `<span class="chk-sum" title="Resultado da última verificação; não se atualiza sozinho">${checkSummary(folder)} · verificado ${mins >= 1 ? `há ${mins} min` : `às ${hm(last)}`}</span>` : '';
-  return `${sp}${sum}<button class="btn ghost sm check-btn" data-new title="Testa as portas 22 e 5900 de cada conexão deste grupo, até ${CHECK_MAX} por vez" onclick="event.stopPropagation();checkGroup('${esc(folder)}')" ${ui.checking ? 'disabled' : ''}>${icon('refresh', 's')}Verificar estado</button>`;
+  return `<span class="sp"></span>${groupSum(folder)}<button class="btn ghost sm check-btn" data-new title="Testa as portas de cada conexão deste grupo, até ${prefs.checkMax} por vez" onclick="event.stopPropagation();checkGroup('${esc(folder)}')" ${ui.checking ? 'disabled' : ''}>${icon('refresh', 's')}Verificar estado</button>`;
+}
+/* Custo dito com números: quantas conexões, quantos testes de porta por vez e por hora. */
+function checkPlan() {
+  const n = connections.length, ports = connections.reduce((a, x) => a + checkPorts(x).length, 0);
+  if (!prefs.autoCheck) return 'Nenhum teste automático: use "Verificar tudo" ou "Verificar estado" do grupo.';
+  if (!prefs.checkEvery) return prefs.checkOnOpen ? `Só ao abrir o shellview: ${n} conexões, cerca de ${ports} testes de porta.` : 'Nenhum teste automático: use "Verificar tudo" ou "Verificar estado" do grupo.';
+  return `${n} conexões a cada ${prefs.checkEvery} min: cerca de ${ports} testes de porta por vez, ${Math.round(ports * 60 / prefs.checkEvery)} por hora, até ${prefs.checkMax} ao mesmo tempo.`;
+}
+let checkTimer = null;
+function scheduleChecks() {
+  clearInterval(checkTimer);
+  if (prefs.autoCheck && prefs.checkEvery) checkTimer = setInterval(() => checkAll(true), prefs.checkEvery * 60e3);
+}
+function stateFilterMenu(e) {
+  const n = k => k === 'all' ? connections.length : connections.filter(x => stateOf(x) === k).length;
+  showMenu(e, `<div class="mh">Mostrar</div>${['all', 'up', 'ssh', 'down', 'none'].map(k => `<button role="menuitemradio" aria-checked="${ui.stateFilter === k}" onclick="setStateFilter('${k}')">${icon(ui.stateFilter === k ? 'check' : 'square', 's')}${k === 'all' ? '' : `<span class="dot ${CHECK_STATE[k][0]}"></span>`} ${k === 'all' ? 'Todos os estados' : CHECK_STATE[k][1]}<span class="sp"></span><span class="weak mono">${n(k)}</span></button>`).join('')}`);
+}
+function setStateFilter(k) {
+  ui.stateFilter = k;
+  if (ui.view !== 'catalog') { ui.view = 'catalog'; ui.active = null; return render(); }
+  renderNav();
+  const btn = document.getElementById('state-filter');
+  if (btn) btn.outerHTML = stateFilterBtn();
+  renderCatalogBody();
+  document.getElementById('state-filter')?.focus();
+}
+function stateFilterBtn() {
+  const k = ui.stateFilter;
+  return `<button class="btn state-filter" id="state-filter" data-new aria-haspopup="menu" title="Filtrar por estado: ${k === 'all' ? 'todos' : CHECK_STATE[k][1].toLowerCase()}" onclick="stateFilterMenu(event)">${k === 'all' ? icon('activity', 's') : `<span class="dot ${CHECK_STATE[k][0]}"></span>`}<span class="lbl">Estado: </span><span class="val">${STATE_SHORT[k]}</span>${icon('down', 's')}</button>`;
+}
+/* Abrir uma conexão que estava fora do ar avisa antes; dá para verificar de novo ou tentar mesmo assim. */
+function downPrompt(downs, ids, only) {
+  ui.pendingDown = { ids, only };
+  const one = downs.length === 1, c = downs[0], up = ids.length - downs.length;
+  modal(`<div class="dialog s" role="alertdialog" data-new aria-label="${one ? `${esc(c.name)} estava fora do ar` : `${downs.length} estavam fora do ar`}"><div class="dh"><span style="color:var(--danger);display:grid">${icon('alert')}</span> ${one ? `${esc(c.name)} estava fora do ar` : `${downs.length} estavam fora do ar`}</div>
+    <div class="db"><div>${one ? `Na verificação das ${hm(c.check.at)}, ${Object.keys(c.check.ports).map(p => `a porta ${p}`).join(' e ')} de <span class="mono strong">${esc(c.host)}</span> não respondeu.` : `Na última verificação não responderam: ${downs.map(x => esc(x.name)).join(', ')}.`} A conexão deve esperar ${prefs.timeout} s e falhar.</div>
+      <div id="down-res" class="pane-note" role="status"></div></div>
+    <div class="df"><button class="btn" autofocus style="margin-right:auto" onclick="ui.pendingDown=null;closeModal()">Cancelar</button><button class="btn" id="down-recheck" onclick="recheckDown()">${icon('refresh', 's')}Verificar de novo</button>${up ? `<button class="btn" onclick="openPending(true)">Abrir só ${pl(up, 'a que está no ar', `as ${up} no ar`).replace(/^\d+ /, '')}</button>` : ''}<button class="btn primary" onclick="openPending(false)">Tentar mesmo assim</button></div></div>`);
+}
+function openPending(skipDown) {
+  const p = ui.pendingDown;
+  ui.pendingDown = null;
+  closeModal();
+  if (!p) return;
+  const ids = skipDown ? p.ids.filter(id => connections.find(x => x.id === id)?.check?.state !== 'down') : p.ids;
+  ui.downOk = new Set(ids);
+  openMany(ids, p.only);
+  ui.downOk = null;
+}
+function recheckDown() {
+  const p = ui.pendingDown, downs = p.ids.map(id => connections.find(x => x.id === id)).filter(x => x?.check?.state === 'down');
+  const res = document.getElementById('down-res'), btn = document.getElementById('down-recheck');
+  btn.disabled = true;
+  res.innerHTML = `<span class="state"><span class="dot warn pulse"></span>Verificando ${pl(downs.length, 'conexão', 'conexões')}…</span>`;
+  downs.forEach(x => { x.checkingNow = true; paintState(x); });
+  setTimeout(() => {
+    downs.forEach(x => { const state = CHECK_SIM[x.id] || 'up'; x.checkingNow = false; x.check = { state, at: NOW, ports: Object.fromEntries(checkPorts(x).map(q => [q, state !== 'down'])) }; paintState(x); });
+    const still = downs.filter(x => x.check.state === 'down');
+    if (!still.length) return openPending(false);
+    btn.disabled = false;
+    res.innerHTML = `<span class="state"><span class="dot err"></span>Continua${still.length > 1 ? 'm' : ''} fora do ar às ${hm(NOW)}: ${still.map(x => esc(x.name)).join(', ')}.</span>`;
+    btn.focus();
+  }, 900);
 }
 
 /* Data da imagem guardada: dia e hora, para não confundir com o último acesso. */
@@ -1121,10 +1259,12 @@ function renderNav() {
     ['all', 'all', 'Todas as conexões', connections.length, false],
     ['fav', 'star', 'Favoritas', count(x => x.fav), true],
     ['recent', 'clock', 'Recentes', recentConnections().length, true],
+    ['down', 'alert', 'Fora do ar', count(x => stateOf(x) === 'down'), true],
   ];
+  /* "Fora do ar" é o atalho da lateral para o filtro de estado: todas as conexões, só as que não responderam. */
   document.getElementById('nav').innerHTML = items.map(([id, ic, label, n, isNew]) => {
-    const on = ui.view === 'catalog' && ui.filter === id;
-    return `<button class="nav-item ${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''} ${isNew ? 'data-new' : ''} title="${label}" onclick="setFilter('${id}')">${icon(ic)}<span>${label}</span><span class="count">${n}</span></button>`;
+    const on = ui.view === 'catalog' && (id === 'down' ? ui.filter === 'all' && ui.stateFilter === 'down' : ui.filter === id && (id !== 'all' || ui.stateFilter === 'all'));
+    return `<button class="nav-item ${on ? 'on' : ''}" ${on ? 'aria-current="true"' : ''} ${isNew ? 'data-new' : ''} title="${label}" onclick="${id === 'down' ? "ui.stateFilter='down';setFilter('all')" : id === 'all' ? "ui.stateFilter='all';setFilter('all')" : `setFilter('${id}')`}">${icon(ic)}<span>${label}</span><span class="count">${n}</span></button>`;
   }).join('');
 }
 /* Árvore de grupos: um item focável por vez (Tab entra no atual), setas andam, direita e esquerda abrem e fecham. */
@@ -1345,14 +1485,27 @@ function renderCatalog() {
     <div class="toolbar">
       <div class="search">${icon('search')}<input class="field" id="q" aria-label="Buscar ou conectar" aria-controls="catalog-body" placeholder="Buscar nome, host ou #tag, ou conectar a usuario@host" title="Termos separados por espaço precisam bater todos; #pdv filtra pela tag. usuario@host, host ou host:porta oferece conectar sem salvar." value="${esc(ui.query)}" spellcheck="false" autocomplete="off" oninput="searchInput(this.value)" onkeydown="searchKey(event)">
         <button class="clear" id="q-clear" data-new title="Limpar a busca (Esc)" ${ui.query ? '' : 'hidden'} onclick="clearSearch();document.getElementById('q').focus()">${icon('x', 's')}</button><kbd>Ctrl+K</kbd></div>
+      ${stateFilterBtn()}
+      <button class="btn" id="check-all" data-new data-compact title="Testa as portas de todas as conexões, até ${prefs.checkMax} por vez" aria-label="Verificar tudo" ${ui.checking ? 'disabled' : ''} onclick="checkAll()">${icon('refresh', 's')}<span class="lbl">Verificar tudo</span></button>
       ${viewSwitch()}
-      <button class="btn primary" title="Nova conexão (Ctrl+N)" onclick="openEditor()">${icon('plus')}Nova conexão</button>
-      <button class="btn icon" title="Importar, exportar e onde fica o catálogo" aria-label="Mais ações do catálogo" onclick="fileMenu(event)">${icon('more')}</button>
+      <span class="split" data-new><button class="btn primary" data-compact title="Nova conexão (Ctrl+N)" aria-label="Nova conexão" onclick="openEditor()">${icon('plus')}<span class="lbl">Nova conexão</span></button><button class="btn primary icon caret" title="Várias conexões ou importar" aria-label="Outras formas de cadastrar" aria-haspopup="menu" onclick="newMenu(event)">${icon('down', 's')}</button></span>
+      <button class="btn icon" title="Importar, exportar, verificar e onde fica o catálogo" aria-label="Mais ações do catálogo" onclick="fileMenu(event)">${icon('more')}</button>
     </div>
-    <div class="subbar"><div class="crumb">${swatch}${crumb}<span class="weak" id="shown"></span></div><div class="terms" id="terms" data-new></div></div>
+    <div class="subbar"><div class="crumb">${swatch}${crumb}<span class="weak" id="shown"></span></div><div class="terms" id="terms" data-new></div><div class="check-prog" id="check-prog" data-new>${checkProgress()}</div></div>
     <div class="content" id="catalog-body" tabindex="-1"></div>`;
+  fitToolbar();
+  toolbarObserver.disconnect();
+  toolbarObserver.observe(view.querySelector('.toolbar'));
   renderCatalogBody();
 }
+/* Barra estreita: abaixo de 240 px para a busca, os botões ficam só com ícone (com nome acessível e dica). */
+function fitToolbar() {
+  const bar = document.querySelector('#view > .toolbar');
+  if (!bar) return;
+  bar.classList.remove('compact');
+  bar.classList.toggle('compact', bar.querySelector('.search').offsetWidth < 240 || bar.scrollWidth > bar.clientWidth);
+}
+const toolbarObserver = new ResizeObserver(() => fitToolbar());
 /* Trocar Grade/Lista só troca o corpo: nada da barra muda de lugar. */
 function setHome(mode) {
   if (ui.home === mode) return;
@@ -1362,8 +1515,8 @@ function setHome(mode) {
 }
 function viewSwitch() {
   return `<div class="seg" id="view-seg" role="group" aria-label="Exibição" title="Grade com a última tela de cada conexão, ou lista compacta">
-    <button data-mode="grid" class="${ui.home === 'grid' ? 'on' : ''}" aria-pressed="${ui.home === 'grid'}" onclick="setHome('grid')">${icon('grid', 's')}Grade</button>
-    <button data-mode="list" class="${ui.home === 'list' ? 'on' : ''}" aria-pressed="${ui.home === 'list'}" onclick="setHome('list')">${icon('list', 's')}Lista</button></div>`;
+    <button data-mode="grid" class="${ui.home === 'grid' ? 'on' : ''}" aria-pressed="${ui.home === 'grid'}" aria-label="Grade" onclick="setHome('grid')">${icon('grid', 's')}<span class="lbl">Grade</span></button>
+    <button data-mode="list" class="${ui.home === 'list' ? 'on' : ''}" aria-pressed="${ui.home === 'list'}" aria-label="Lista" onclick="setHome('list')">${icon('list', 's')}<span class="lbl">Lista</span></button></div>`;
 }
 /* Conexão rápida mora na busca: usuario@host, host ou host:porta vira a primeira opção do resultado. */
 const QUICK = '__quick';
@@ -1435,10 +1588,10 @@ const tilesObserver = new ResizeObserver(() => {
 /* Colunas da lista: Host ganha o espaço; Estado só é largo se alguma conexão visível tem estado; Tags sai abaixo de 900 px. */
 function listNarrow() { return (document.getElementById('catalog-body')?.clientWidth || 1200) < 900; }
 function listColumns(list, flat) {
-  const hasState = list.some(x => openSessionOf(x) || x.check) || !!ui.checking;
+  const hasState = true;
   ui.listNarrow = listNarrow();
   const tags = !ui.listNarrow;
-  const template = ['24px', '24px', 'minmax(120px, 1.2fr)', 'minmax(150px, 1.6fr)', flat ? 'minmax(100px, 1fr)' : '', hasState ? 'minmax(104px, 1fr)' : '64px', tags ? 'minmax(80px, .7fr)' : '', '80px', '92px', '88px'].filter(Boolean).join(' ');
+  const template = ['24px', '24px', 'minmax(120px, 1.2fr)', 'minmax(150px, 1.6fr)', flat ? 'minmax(100px, 1fr)' : '', hasState ? 'minmax(128px, 1fr)' : '64px', tags ? 'minmax(80px, .7fr)' : '', '80px', '92px', '88px'].filter(Boolean).join(' ');
   return { template, tags };
 }
 /* Ordenar a lista: dentro de cada grupo, que continua na ordem dos grupos; Grupo só ordena na lista sem seções. */
@@ -1455,7 +1608,7 @@ function sortBy(key) {
 function stateRank(conn) {
   const s = openSessionOf(conn);
   if (s) return { ok: 0, 'warn pulse': 1 }[sessionState(s)[0]] ?? 2;
-  return conn.check ? { up: 3, ssh: 4, down: 5 }[conn.check.state] : 9;
+  return { up: 3, ssh: 4, down: 5, none: 9 }[stateOf(conn)];
 }
 function sortConns(items) {
   const srt = ui.sort;
@@ -1790,7 +1943,8 @@ function tileHtml(conn) {
       onclick="pick(event,'${conn.id}')" ondblclick="openConnection('${conn.id}')" oncontextmenu="rowMenu(event,'${conn.id}')" onfocus="focusItem(this)" title="${esc(conn.name)} · ${esc(conn.host)} · ${compact ? 'terminal e arquivos, sem tela · ' : ''}${conn.services.vnc && conn.snap ? `${snapWhen(conn.snap)}, não é a tela de agora` : 'último acesso ' + ago(conn.last)}${conn.notes ? ' · ' + esc(conn.notes) : ''}">
     ${compact ? '' : `<div class="thumb">${thumb}</div>`}
     <div class="l1"><button class="star ${conn.fav ? 'on' : ''}" tabindex="-1" aria-pressed="${conn.fav}" title="${conn.fav ? 'Tirar das favoritas' : 'Favoritar'}" aria-label="Favorita" onclick="event.stopPropagation();toggleFav('${conn.id}')">${icon('star', 's')}</button><b>${esc(conn.name)}</b>${missKey(conn)}${svcGlyph(conn)}<button class="btn sm open-btn" tabindex="-1" data-new onclick="event.stopPropagation();openConnection('${conn.id}')">${open ? 'Ir para a aba' : 'Abrir'}</button></div>
-    <div class="l2"><span class="uh" title="${esc(compact ? userHost(conn) : conn.host)}">${compact && conn.user ? `<span class="mono u">${esc(conn.user)}@</span>` : ''}<span class="mono h">${esc(conn.host)}</span></span>${jumpTarget(conn) ? `<span class="via-ico" role="img" aria-label="via ${esc(jumpTarget(conn).label)}" title="Passa pelo salto ${esc(jumpTarget(conn).label)}">${icon('route', 's')}</span>` : ''}${stateHtml(conn) || `<span class="age">${when}</span>`}</div>
+    <div class="l2"><span class="uh" title="${esc(compact ? userHost(conn) : conn.host)}">${compact && conn.user ? `<span class="mono u">${esc(conn.user)}@</span>` : ''}<span class="mono h">${esc(conn.host)}</span></span>${jumpTarget(conn) ? `<span class="via-ico" role="img" aria-label="via ${esc(jumpTarget(conn).label)}" title="Passa pelo salto ${esc(jumpTarget(conn).label)}">${icon('route', 's')}</span>` : ''}${stateHtml(conn)}</div>
+    ${compact ? '' : `<div class="l3" title="${conn.snap ? 'A grade mostra a última imagem guardada, não a tela de agora' : ''}">${conn.snap ? snapWhen(conn.snap) : 'sem imagem guardada'}</div>`}
   </div>`;
 }
 function fitTiles() {
@@ -2150,6 +2304,8 @@ function openMany(ids, only) {
   const conns = ids.map(id => connections.find(x => x.id === id)).filter(Boolean);
   const changed = conns.find(x => !openSessionOf(x) && keyChanged(x));
   if (changed) return keyChangedDialog(changed);
+  const downs = conns.filter(x => !openSessionOf(x) && x.check?.state === 'down' && !ui.downOk?.has(x.id));
+  if (downs.length) return downPrompt(downs, ids, only);
   const secret = conns.find(x => !openSessionOf(x) && needsSecret(x));
   if (secret) return secretPrompt(secret, ids, only);
   const keys = [...new Map(conns.filter(x => !openSessionOf(x)).flatMap(unknownKeys).map(k => [k.host, k])).values()];
@@ -3775,8 +3931,17 @@ function fsMenu(e, path, isDir) {
     <hr><button class="danger" onclick="confirmFsDelete('${p}')">${icon('trash', 's')} Excluir…</button>
     ${!isDir && !isEditable(name) ? '<div class="hint" style="padding-left:8px">Compactado ou grande: baixe para abrir.</div>' : ''}`);
 }
+function newMenu(e) {
+  showMenu(e, `<button onclick="openEditor()">${icon('plus', 's')} Uma conexão<span class="sp"></span><kbd>Ctrl+N</kbd></button>
+    <button data-new onclick="openBulk()">${icon('many', 's')} Várias conexões…</button>
+    <hr><button data-new onclick="openImport()">${icon('import', 's')} Importar de outro programa…</button>
+    <button onclick="openSshImport()">${icon('import', 's')} Importar do ~/.ssh/config…</button>`);
+}
 function fileMenu(e) {
-  showMenu(e, `<button onclick="importToml()">${icon('import', 's')} Importar catálogo TOML…</button>
+  showMenu(e, `<button data-new ${ui.checking ? 'disabled' : ''} onclick="checkAll()">${icon('refresh', 's')} Verificar tudo</button>
+    <button data-new ${ui.checking ? '' : 'disabled'} onclick="cancelCheck()">${icon('x', 's')} Cancelar a verificação</button><hr>
+    <button data-new onclick="openImport()">${icon('import', 's')} Importar de outro programa…</button>
+    <button onclick="importToml()">${icon('import', 's')} Importar catálogo TOML…</button>
     <button data-new onclick="openSshImport()">${icon('import', 's')} Importar do ~/.ssh/config…</button>
     <button onclick="exportCatalog()">${icon('export', 's')} Exportar catálogo…</button>
     <hr><button onclick="openSettings('dados')">${icon('settings', 's')} Onde fica o catálogo</button>`);
@@ -4291,6 +4456,247 @@ function showSaved(conn) {
   el?.focus({ preventScroll: true });
 }
 
+/* Importar de outro programa: escolher a fonte, (CSV: ligar colunas), prévia com caixa por entrada, resumo com Desfazer.
+   Nada é gravado antes de "Importar". Entradas SSH e VNC do mesmo host viram uma conexão com os dois serviços. */
+const IMPORT_SOURCES = {
+  remmina: { name: 'Remmina', what: 'arquivos .remmina', path: '~/.local/share/remmina/', pw: 'keyring',
+    pwNote: 'O Remmina guarda as senhas no chaveiro do sistema; o shellview lê de lá e grava no cofre.',
+    entries: [
+      { name: 'Loja 117 - PDV 304', host: '192.0.2.34', port: 5900, proto: 'VNC', group: 'Loja 117', pw: true },
+      { name: 'Loja 117 - PDV 304', host: '192.0.2.34', port: 22, proto: 'SSH', user: 'pdv', group: 'Loja 117', pw: true },
+      { name: 'Loja 117 - PDV 305', host: '192.0.2.35', port: 22, proto: 'SSH', user: 'pdv', group: 'Loja 117' },
+      { name: 'Servidor 117', host: '192.0.2.10', port: 22, proto: 'SSH', user: 'suporte', group: 'Loja 117' },
+      { name: 'Câmeras do depósito', host: '198.51.100.80', port: 5900, proto: 'VNC', group: 'Segurança', pw: true },
+      { name: 'Financeiro', host: '198.51.100.70', port: 3389, proto: 'RDP', group: 'Escritório' },
+    ] },
+  mremoteng: { name: 'mRemoteNG', what: 'confCons.xml', path: '%APPDATA%\\mRemoteNG\\confCons.xml', pw: 'master',
+    pwNote: 'O mRemoteNG cifra as senhas com uma senha mestra própria. Sem ela, as conexões entram sem senha e ela é pedida ao conectar.',
+    entries: [
+      { name: 'PDV 403', host: '192.0.2.143', port: 22, proto: 'SSH', user: 'pdv', group: 'Lojas/Loja 204', pw: true },
+      { name: 'PDV 403', host: '192.0.2.143', port: 5900, proto: 'VNC', group: 'Lojas/Loja 204', pw: true },
+      { name: 'PDV 401', host: '192.0.2.141', port: 22, proto: 'SSH', user: 'pdv', group: 'Lojas/Loja 204', pw: true },
+      { name: 'Backup', host: '198.51.100.50', port: 22, proto: 'SSH', user: 'backup', group: 'Servidores', pw: true },
+      { name: 'Switch do CPD', host: '198.51.100.3', port: 23, proto: 'Telnet', group: 'Rede' },
+      { name: 'Terminal fiscal', host: '198.51.100.71', port: 3389, proto: 'RDP', group: 'Escritório' },
+    ] },
+  putty: { name: 'PuTTY', what: 'sessões salvas', path: '~/.putty/sessions/ (no Windows, o registro HKCU\\Software\\SimonTatham\\PuTTY\\Sessions)', pw: 'none',
+    pwNote: 'O PuTTY não guarda senhas: elas são pedidas ao conectar.',
+    entries: [
+      { name: 'Default Settings', proto: 'Padrão' },
+      { name: 'pdv401', host: '192.0.2.141', port: 22, proto: 'SSH', user: 'pdv' },
+      { name: 'roteador-loja216', host: '192.0.2.193', port: 22, proto: 'SSH', user: 'admin' },
+      { name: 'nas-backup', host: '198.51.100.41', port: 2222, proto: 'SSH', user: 'admin' },
+      { name: 'balanca-serial', host: 'COM3', proto: 'Serial' },
+      { name: 'relogio-ponto', host: '198.51.100.90', port: 23, proto: 'Telnet' },
+    ] },
+  mobaxterm: { name: 'MobaXterm', what: 'MobaXterm.ini ou .mxtsessions', path: '%APPDATA%\\MobaXterm\\MobaXterm.ini', pw: 'master',
+    pwNote: 'O MobaXterm cifra as senhas com a senha mestra dele. Sem ela, as conexões entram sem senha e ela é pedida ao conectar.',
+    entries: [
+      { name: 'PDV 503', host: '192.0.2.203', port: 22, proto: 'SSH', user: 'pdv', group: 'Lojas/Loja 216', pw: true },
+      { name: 'PDV 503', host: '192.0.2.203', port: 5900, proto: 'VNC', group: 'Lojas/Loja 216' },
+      { name: 'PDV 504', host: '192.0.2.204', port: 22, proto: 'SSH', user: 'pdv', group: 'Lojas/Loja 216' },
+      { name: 'Firewall', host: '198.51.100.2', port: 22, proto: 'SSH', user: 'admin', group: 'Infra', pw: true },
+      { name: 'Área de trabalho do financeiro', host: '198.51.100.72', port: 3389, proto: 'RDP', group: 'Infra' },
+      { name: 'WSL Debian', proto: 'Local' },
+    ] },
+  csv: { name: 'Planilha CSV', what: 'uma linha por máquina', path: '~/Documentos/maquinas-loja-301.csv', pw: 'none',
+    pwNote: 'Planilha nunca traz senha: as senhas são pedidas ao conectar.',
+    head: ['Descrição', 'IP', 'Porta SSH', 'Login', 'Loja', 'Etiquetas', 'Acesso'],
+    rows: [
+      ['PDV 601', '192.0.2.221', '22', 'pdv', 'Loja 301', 'pdv, self', 'SSH+VNC'],
+      ['PDV 602', '192.0.2.222', '22', 'pdv', 'Loja 301', 'pdv', 'SSH+VNC'],
+      ['Consulta de preço 301', '192.0.2.229', '', '', 'Loja 301', 'quiosque', 'VNC'],
+      ['Servidor da loja 301', '192.0.2.220', '2222', 'suporte', 'Loja 301', 'servidor', 'SSH'],
+      ['PDV 301', '192.0.2.31', '22', 'pdv', 'Loja 117', 'pdv', 'SSH+VNC'],
+    ] },
+};
+const CSV_FIELDS = [['', '(ignorar)'], ['name', 'Nome'], ['host', 'Host'], ['port', 'Porta'], ['user', 'Usuário'], ['group', 'Grupo'], ['tags', 'Tags'], ['services', 'Serviços']];
+const IMPORT_WHY = { RDP: 'RDP não é suportado: o shellview abre VNC, SSH e SFTP.', Telnet: 'Telnet não é suportado: trafega sem cifra.', Serial: 'Conexão serial não é suportada.', Local: 'Terminal local, não é uma máquina remota.', Padrão: 'Configuração padrão do PuTTY, não é uma máquina.' };
+const IMPORT_STEPS = ['Origem', 'Colunas', 'Prévia', 'Resumo'];
+let imp = null;
+function openImport(src = 'remmina') {
+  closeMenu();
+  imp = { step: 1, src, path: IMPORT_SOURCES[src].path, dest: '', dupAll: 'skip', pw: false, master: '', map: ['name', 'host', 'port', 'user', 'group', 'tags', 'services'] };
+  renderImport();
+}
+function csvEntries() {
+  const s = IMPORT_SOURCES.csv, at = k => imp.map.indexOf(k);
+  return s.rows.map(r => {
+    const v = k => at(k) >= 0 ? r[at(k)].trim() : '', svc = v('services').toUpperCase() || 'SSH';
+    return { name: v('name') || v('host'), host: v('host'), port: +v('port') || 22, user: v('user'), group: v('group'), tags: v('tags').split(',').map(t => t.trim()).filter(Boolean), proto: 'CSV',
+      services: { sftp: svc.includes('SSH'), ssh: svc.includes('SSH'), vnc: svc.includes('VNC') } };
+  });
+}
+/* Junta SSH e VNC do mesmo host, separa o que não é suportado e marca duplicata por host e porta. */
+function importPlan() {
+  const src = IMPORT_SOURCES[imp.src], raw = imp.src === 'csv' ? csvEntries() : src.entries, rows = [], ignored = [];
+  for (const e of raw) {
+    if (IMPORT_WHY[e.proto]) { ignored.push({ ...e, why: IMPORT_WHY[e.proto] }); continue; }
+    const key = e.host;
+    let r = rows.find(x => x.host === key && x.group === (e.group || ''));
+    if (!r) rows.push(r = { key: rows.length, name: e.name, host: e.host, user: e.user || '', group: e.group || '', tags: e.tags || [], pw: false, sshPort: 22, vncPort: 5900,
+      services: { sftp: false, vnc: false, ssh: false }, merged: 0 });
+    else r.merged++;
+    if (e.services) Object.assign(r.services, e.services);
+    if (e.proto === 'SSH') Object.assign(r.services, { sftp: true, ssh: true });
+    if (e.proto === 'VNC') r.services.vnc = true;
+    if (e.proto === 'SSH' || (e.proto === 'CSV' && e.services.ssh)) r.sshPort = e.port || 22;
+    if (e.proto === 'VNC') r.vncPort = e.port || 5900;
+    if (e.user) r.user = e.user;
+    r.pw ||= !!e.pw;
+  }
+  rows.forEach(r => {
+    r.dup = connections.find(x => x.host === r.host && ((r.services.ssh && usesSsh(x) && x.sshPort === r.sshPort) || (r.services.vnc && x.services.vnc && x.vncPort === r.vncPort))) || null;
+    r.to = importGroup(r.group);
+  });
+  return { rows, ignored };
+}
+/* Pasta da origem vira grupo dentro do destino; se já existe um grupo seu com o mesmo nome, usa ele. */
+function importGroup(origin) {
+  if (!origin) return imp.dest;
+  const full = imp.dest ? `${imp.dest}/${origin}` : origin;
+  if (folders[full]) return full;
+  return ownFolders().find(f => f.split('/').pop() === origin.split('/').pop()) || full;
+}
+function renderImport() {
+  const m = imp, src = IMPORT_SOURCES[m.src], csv = m.src === 'csv';
+  const steps = IMPORT_STEPS.filter(l => csv || l !== 'Colunas'), cur = csv ? m.step : [1, 1, 2, 3][m.step - 1];
+  const stepper = `<div class="steps">${steps.map((l, i) => `<span class="${i + 1 === cur ? 'on' : i + 1 < cur ? 'done' : ''}"><span class="n">${i + 1 < cur ? icon('check', 's') : i + 1}</span>${l}</span>`).join('')}</div>`;
+  const body = [importStep1, importStep2, importStep3, importStep4][m.step - 1]();
+  const plan = m.step === 3 ? importPlan() : null, n = plan ? plan.rows.filter(r => importOn(r)).length : 0;
+  const next = m.step === 1 ? `<button class="btn primary" onclick="imp.step=${csv ? 2 : 3};renderImport()">Próximo: ${csv ? 'colunas' : 'prévia'}</button>`
+    : m.step === 2 ? `<button class="btn primary" ${imp.map.includes('host') ? '' : 'disabled'} onclick="imp.step=3;renderImport()">Próximo: prévia</button>`
+    : m.step === 3 ? `<button class="btn primary" id="imp-run" ${n && !(m.pw && src.pw === 'master' && !m.master) ? '' : 'disabled'} onclick="runImport()">Importar ${n}</button>`
+    : `<button class="btn primary" autofocus onclick="closeModal()">Fechar</button>`;
+  const back = m.step > 1 && m.step < 4 ? `<button class="btn" onclick="imp.step=${m.step === 3 && !csv ? 1 : m.step - 1};renderImport()">Voltar</button>` : '';
+  modal(`<div class="dialog l" data-new aria-label="Importar de outro programa"><div class="dh">${icon('import')} Importar de outro programa<button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db">${stepper}${body}</div>
+    <div class="df">${m.step === 4 ? '' : '<button class="btn" style="margin-right:auto" onclick="closeModal()">Cancelar</button>'}${back}${next}</div></div>`);
+}
+function importStep1() {
+  const m = imp;
+  return `<div class="pick-list" role="radiogroup" aria-label="Programa de origem">${Object.entries(IMPORT_SOURCES).map(([k, s]) => `<label class="check"><input type="radio" name="imp-src" value="${k}" ${m.src === k ? 'checked' : ''} onchange="imp.src='${k}';imp.path=IMPORT_SOURCES['${k}'].path;renderImport()"> <b class="strong">${esc(s.name)}</b><span class="weak">${esc(s.what)}</span></label>`).join('')}</div>
+    <div class="form"><label for="imp-path">Arquivo ou pasta</label><span class="inline"><input class="field mono" id="imp-path" style="flex:1" value="${esc(m.path)}" oninput="imp.path=this.value"><button class="btn" onclick="toast('No app, abre o seletor de arquivos já nesta pasta.','info')">Escolher…</button></span>
+      <span></span><div class="hint">Caminho padrão do ${esc(IMPORT_SOURCES[m.src].name)}. Nada é gravado antes da prévia.</div>
+      ${m.src === 'csv' ? `<span></span><div><button class="btn sm" onclick="toast('Modelo salvo em ~/Downloads/modelo-shellview.csv: nome;host;porta;usuario;grupo;tags;servicos.','ok')">${icon('download', 's')}Baixar modelo CSV</button></div>` : ''}</div>`;
+}
+function importStep2() {
+  const s = IMPORT_SOURCES.csv;
+  return `<div class="pane-note">Diga o que cada coluna da planilha é. Separador detectado: ponto e vírgula; ${pl(s.rows.length, 'linha', 'linhas')} além do cabeçalho.</div>
+    <div class="map-table">${s.head.map((h, i) => `<span class="mono strong">${esc(h)}</span><span class="mono weak">${esc(s.rows[0][i] || '')}</span><select class="field" aria-label="Coluna ${esc(h)}" onchange="imp.map[${i}]=this.value;renderImport()">${CSV_FIELDS.map(([v, l]) => `<option value="${v}" ${imp.map[i] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
+    ${imp.map.includes('host') ? '' : '<div class="err-text">Escolha qual coluna é o host.</div>'}`;
+}
+function importOn(r) { return r.on !== false && !(r.dup && (r.action || imp.dupAll) === 'skip'); }
+function importStep3() {
+  const m = imp, src = IMPORT_SOURCES[m.src], { rows, ignored } = importPlan();
+  const dups = rows.filter(r => r.dup).length, pwRows = rows.filter(r => r.pw).length;
+  const act = (r) => `<select class="field" aria-label="Duplicata ${esc(r.name)}" onchange="imp.acts=imp.acts||{};imp.acts[${r.key}]=this.value;renderImport()">${[['skip', 'Pular'], ['update', 'Atualizar'], ['copy', 'Importar como cópia']].map(([v, l]) => `<option value="${v}" ${(m.acts?.[r.key] || m.dupAll) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  rows.forEach(r => { r.action = m.acts?.[r.key]; r.on = m.off?.has(r.key) ? false : true; });
+  return `<div class="pane-note">${pl(rows.length + ignored.length, 'entrada lida', 'entradas lidas')} de <span class="mono">${esc(m.path)}</span>: ${pl(rows.length - dups, 'nova', 'novas')}, ${pl(dups, 'já no catálogo', 'já no catálogo')}, ${pl(ignored.length, 'ignorada', 'ignoradas')}.</div>
+    <div class="form"><label for="imp-dest" title="Cada pasta da origem vira um grupo aqui dentro; grupo seu com o mesmo nome é reaproveitado">Grupos em</label><select class="field" id="imp-dest" onchange="imp.dest=this.value;renderImport()"><option value="">Topo do catálogo</option>${ownFolders().map(f => `<option value="${esc(f)}" ${m.dest === f ? 'selected' : ''}>${esc(folderLabel(f))}</option>`).join('')}</select>
+      ${dups ? `<label for="imp-dupall">Duplicatas</label><select class="field" id="imp-dupall" style="width:220px" onchange="imp.dupAll=this.value;imp.acts={};renderImport()">${[['skip', 'Pular todas'], ['update', 'Atualizar todas'], ['copy', 'Importar todas como cópia']].map(([v, l]) => `<option value="${v}" ${m.dupAll === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
+    <div class="imp-list">${rows.map(r => `<label class="imp-row"><input type="checkbox" ${r.on ? 'checked' : ''} aria-label="Importar ${esc(r.name)}" onchange="imp.off=imp.off||new Set();imp.off[this.checked?'delete':'add'](${r.key});renderImport()">
+        <span class="nm"><b class="strong">${esc(r.name)}</b>${r.merged ? ' <span class="weak" title="SSH e VNC do mesmo host viraram uma conexão">· juntou SSH e VNC</span>' : ''}</span><span class="mono">${esc(r.host)}</span>${svcGlyph(r)}
+        <span class="weak gp" title="${folders[r.to] || !r.to ? '' : 'Grupo novo'}">${esc(folderLabel(r.to))}${folders[r.to] || !r.to ? '' : ' (novo)'}</span>
+        <span class="st">${r.dup ? `<span class="warn-text" title="Já existe: ${esc(r.dup.name)} (mesmo host e porta)">já existe</span>${act(r)}` : '<span class="weak">nova</span>'}</span></label>`).join('')}</div>
+    ${ignored.length ? `<details class="fieldset"><summary class="legend">Ignoradas (${ignored.length})</summary>${ignored.map(e => `<div class="ign-row"><b class="strong">${esc(e.name)}</b><span class="badge">${esc(e.proto)}</span><span class="weak">${esc(e.why)}</span></div>`).join('')}</details>` : ''}
+    <fieldset class="fieldset"><div class="legend">${icon('key', 's')} Senhas</div>
+      ${src.pw === 'none' || !pwRows ? `<div class="pane-note">${esc(src.pwNote)}</div>` : `<label class="check"><input type="checkbox" ${m.pw ? 'checked' : ''} onchange="imp.pw=this.checked;renderImport()"> Importar ${pl(pwRows, 'senha salva', 'senhas salvas')} para o cofre do sistema</label>
+      <div class="pane-note" style="margin-top:6px">${esc(src.pwNote)}</div>
+      ${src.pw === 'master' && m.pw ? `<div class="form" style="margin-top:8px"><label for="imp-master">Senha mestra do ${esc(src.name)}</label><input class="field" type="password" id="imp-master" autocomplete="off" oninput="imp.master=this.value;document.getElementById('imp-run').disabled=!this.value"></div>` : ''}`}</fieldset>`;
+}
+function runImport() {
+  const m = imp, src = IMPORT_SOURCES[m.src], { rows, ignored } = importPlan();
+  rows.forEach(r => { r.action = m.acts?.[r.key]; r.on = !m.off?.has(r.key); });
+  const entry = remember(`importar do ${src.name}`), res = { added: 0, updated: 0, skipped: 0, pw: 0, groups: new Set() };
+  entry.restore = [];
+  for (const r of rows) {
+    if (!r.on) { res.skipped++; continue; }
+    const how = r.dup ? r.action || m.dupAll : 'new', pw = r.pw && m.pw && (src.pw !== 'master' || m.master);
+    if (how === 'skip') { res.skipped++; continue; }
+    if (r.to && !folders[r.to]) r.to.split('/').reduce((acc, part) => { const p = acc ? `${acc}/${part}` : part; folders[p] ||= { color: 'cyan', open: true }; return p; }, '');
+    const data = { host: r.host, user: r.user, services: { ...r.services }, sshPort: r.sshPort, vncPort: r.vncPort, tunnel: r.services.ssh && r.services.vnc };
+    if (how === 'update' && !readOnly(r.dup)) { entry.restore.push([r.dup, { ...r.dup, services: { ...r.dup.services } }]); Object.assign(r.dup, data, pw ? { pwSaved: true } : {}); res.updated++; }
+    else {
+      connections.push({ id: 'i' + Date.now() + r.key, name: how === 'copy' ? `${r.name} (importada)` : r.name, hostname: r.host, folder: r.to, tags: r.tags, fav: false, last: null, snap: null,
+        auth: 'password', keyPath: '', notes: `Importada do ${src.name}.`, jump: '', pwSaved: !!pw, ...data });
+      res.added++;
+      res.groups.add(r.to);
+    }
+    if (pw) res.pw++;
+  }
+  m.result = { ...res, ignored: ignored.length, entry, first: [...res.groups][0] };
+  m.step = 4;
+  m.pw = false; m.master = '';
+  render();
+  renderImport();
+}
+function importStep4() {
+  const r = imp.result;
+  return `<div class="steplist">
+      <div><span class="okc">${icon('check', 's')}</span><span>${pl(r.added, 'conexão importada', 'conexões importadas')}${r.groups.size ? ` em ${[...r.groups].map(g => esc(folderLabel(g))).join(', ')}` : ''}</span><span></span></div>
+      ${r.updated ? `<div><span class="okc">${icon('check', 's')}</span><span>${pl(r.updated, 'atualizada', 'atualizadas')}</span><span></span></div>` : ''}
+      ${r.skipped ? `<div class="wait"><span class="dot off"></span><span>${pl(r.skipped, 'pulada', 'puladas')} (duplicata ou desmarcada)</span><span></span></div>` : ''}
+      ${r.ignored ? `<div class="wait"><span class="dot off"></span><span>${pl(r.ignored, 'ignorada', 'ignoradas')} (RDP, Telnet e outras sem suporte)</span><span></span></div>` : ''}
+      <div class="${r.pw ? '' : 'wait'}"><span class="${r.pw ? 'okc' : 'dot off'}">${r.pw ? icon('check', 's') : ''}</span><span>${r.pw ? `${pl(r.pw, 'senha guardada', 'senhas guardadas')} no cofre do sistema` : 'Nenhuma senha importada: pedidas ao conectar'}</span><span></span></div></div>
+    <div class="inline"><button class="btn" onclick="undoImport()">${icon('refresh', 's')}Desfazer a importação</button>${r.first !== undefined && r.added ? `<button class="btn" onclick="closeModal();setFilter(imp.result.first||'none')">Ver as importadas</button>` : ''}</div>`;
+}
+function undoImport() { const e = imp.result.entry; closeModal(); undo(e); toast('Importação desfeita.', 'info'); }
+
+/* Várias conexões de uma vez: faixa de IPs, nome por padrão com {n}, grupo, serviços e a credencial do grupo. Prévia antes de criar. */
+function openBulk() {
+  closeMenu();
+  const g = SPECIAL[ui.filter] || teamOf(ui.filter) ? 'Lojas/Loja 216' : ui.filter;
+  modal(`<form class="dialog l" data-new aria-label="Várias conexões" onsubmit="event.preventDefault();createBulk(this)" oninput="bulkPreview(this)" onchange="bulkPreview(this)">
+    <div class="dh">${icon('many')} Várias conexões<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="db"><div class="form">
+      <label for="bk-from">Faixa de IPs</label><span class="inline"><input class="field mono" id="bk-from" name="from" value="192.0.2.201" style="width:150px" aria-label="Primeiro IP"><span class="weak">até</span><input class="field mono" name="to" value="192.0.2.220" style="width:150px" aria-label="Último IP"></span>
+      <label for="bk-name">Nome</label><span class="inline"><input class="field" id="bk-name" name="pattern" value="PDV {n}" style="width:180px"><span class="weak">{n} começa em</span><input class="field mono" name="start" value="501" style="width:72px" aria-label="Primeiro número"></span>
+      <label for="bk-group">Grupo</label><select class="field" id="bk-group" name="folder">${ownFolders().map(f => `<option value="${esc(f)}" ${f === g ? 'selected' : ''}>${esc(folderLabel(f))}</option>`).join('')}</select>
+      <label>Serviços</label><div class="svc-pick" role="group" aria-label="Serviços">${['sftp', 'vnc', 'ssh'].map(k => `<label><input type="checkbox" name="${k}" checked>${k.toUpperCase()}</label>`).join('')}</div>
+      <label>Credencial</label><div id="bk-cred"></div>
+      <label for="bk-tags">Tags</label><input class="field" id="bk-tags" name="tags" value="pdv" placeholder="separadas por vírgula">
+    </div>
+    <div class="pane-note" id="bk-sum" role="status"></div>
+    <div class="imp-list" id="bk-list"></div></div>
+    <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit" id="bk-go">Criar</button></div></form>`);
+  bulkPreview(document.querySelector('#layer form'));
+}
+function bulkHosts(f) {
+  const a = f.from.value.trim().split('.'), b = f.to.value.trim().split('.');
+  if (a.length !== 4 || b.length !== 4 || a.slice(0, 3).join('.') !== b.slice(0, 3).join('.') || a.concat(b).some(x => !/^\d{1,3}$/.test(x) || +x > 255)) return { err: 'Use dois IPs da mesma rede /24, como 192.0.2.201 e 192.0.2.220.' };
+  const lo = +a[3], hi = +b[3];
+  if (hi < lo) return { err: 'O último IP precisa vir depois do primeiro.' };
+  if (hi - lo >= 254) return { err: 'No máximo 254 conexões por vez.' };
+  const start = +f.start.value || 1;
+  return { list: Array.from({ length: hi - lo + 1 }, (_, i) => { const host = `${a.slice(0, 3).join('.')}.${lo + i}`; return { host, name: f.pattern.value.replace('{n}', start + i), dup: connections.find(x => x.host === host) }; }) };
+}
+function bulkPreview(f) {
+  const g = groupCred(f.folder.value), r = bulkHosts(f), go = document.getElementById('bk-go');
+  document.getElementById('bk-cred').innerHTML = g ? `<div class="inh-row"><span>Herdado de <b class="strong">${esc(folderLabel(g.path))}</b>: <span class="mono">${esc(credText(g))}</span></span></div>`
+    : `<span class="inline"><input class="field" name="user" value="${esc(f.user?.value || 'pdv')}" style="width:160px" aria-label="Usuário"><span class="weak">senha pedida ao conectar</span></span>`;
+  if (r.err) { document.getElementById('bk-sum').innerHTML = `<span class="err-text">${r.err}</span>`; document.getElementById('bk-list').innerHTML = ''; go.disabled = true; go.textContent = 'Criar'; return; }
+  const n = r.list.filter(x => !x.dup).length, d = r.list.length - n;
+  document.getElementById('bk-sum').textContent = `${pl(r.list.length, 'endereço', 'endereços')}: ${pl(n, 'conexão nova', 'conexões novas')}${d ? `, ${d} já no catálogo ${d === 1 ? 'fica' : 'ficam'} de fora` : ''}.`;
+  document.getElementById('bk-list').innerHTML = r.list.map(x => `<div class="imp-row bk"><span class="nm"><b class="strong">${esc(x.name)}</b></span><span class="mono">${esc(x.host)}</span><span class="st">${x.dup ? `<span class="warn-text">já existe: ${esc(x.dup.name)}</span>` : '<span class="weak">nova</span>'}</span></div>`).join('');
+  go.disabled = !n;
+  go.textContent = `Criar ${n}`;
+}
+function createBulk(f) {
+  const r = bulkHosts(f);
+  if (r.err) return;
+  const g = groupCred(f.folder.value), services = { sftp: f.sftp.checked, vnc: f.vnc.checked, ssh: f.ssh.checked };
+  if (!services.sftp && !services.vnc && !services.ssh) return toast('Marque ao menos um serviço.', 'err');
+  const list = r.list.filter(x => !x.dup), entry = remember(`criar ${list.length} conexões`), tags = f.tags.value.split(',').map(t => t.trim()).filter(Boolean);
+  list.forEach((x, i) => connections.push({ id: 'b' + Date.now() + i, name: x.name, host: x.host, hostname: x.host, folder: f.folder.value, tags, fav: false, last: null, snap: null,
+    services, sshPort: 22, vncPort: 5900, tunnel: (services.ssh || services.sftp) && services.vnc, notes: '', pwSaved: false,
+    ...(g ? { inherit: true, user: g.user, auth: g.auth, keyPath: g.keyPath, jump: g.jump } : { inherit: false, user: f.user?.value.trim() || '', auth: 'password', keyPath: '', jump: '' }) }));
+  closeModal();
+  ui.query = ''; ui.stateFilter = 'all';
+  setFilter(f.folder.value);
+  toastUndo(`${pl(list.length, 'conexão criada', 'conexões criadas')} em ${folderLabel(f.folder.value)}.`, entry);
+}
+
 /* Importar do ~/.ssh/config: prévia, uma caixa por entrada, nada de senha. */
 const SSH_CONFIG = [
   { alias: '*', note: 'ServerAliveInterval 30' },
@@ -4395,7 +4801,14 @@ function openSettings(pane) {
       <span></span><div class="hint">Evite F8: o app de caixa usa "F8 Cancelar".</div></div>${shortcutTable()}`,
     comandos: commandsPane(),
     conexao: `<div class="form"><label for="p-timeout">Tempo limite</label><span class="inline">${inp('timeout', '64px', 'mono')} segundos</span><label>Ao perder a conexão</label>${chk('reconnect', 'Tentar de novo, até 5 vezes')}
-      <label data-new for="p-downloadDir">Pasta de downloads</label>${inp('downloadDir', '100%', 'mono')}<span></span>${chk('downloadAsk', 'Perguntar a pasta no duplo clique e em Baixar da seleção')}<span></span><div class="hint">O menu do arquivo tem as duas opções: "Baixar em ${esc(prefs.downloadDir)}" e "Baixar para…".</div></div>`,
+      <label data-new for="p-downloadDir">Pasta de downloads</label>${inp('downloadDir', '100%', 'mono')}<span></span>${chk('downloadAsk', 'Perguntar a pasta no duplo clique e em Baixar da seleção')}<span></span><div class="hint">O menu do arquivo tem as duas opções: "Baixar em ${esc(prefs.downloadDir)}" e "Baixar para…".</div></div>
+      <div data-new><h4>Estado das máquinas</h4><div class="form">
+        <label>Verificação</label>${chk('autoCheck', 'Verificar estado automaticamente')}
+        <label for="p-checkEvery">Repetir a cada</label>${sel('checkEvery', [[0, 'Não repetir'], [2, '2 min'], [5, '5 min'], [15, '15 min']], '160px').replace('<select', prefs.autoCheck ? '<select' : '<select disabled')}
+        <label>Ao abrir</label>${chk('checkOnOpen', 'Verificar ao abrir o shellview').replace('<input', prefs.autoCheck ? '<input' : '<input disabled')}
+        <label for="p-checkMax">Ao mesmo tempo</label><span class="inline">${sel('checkMax', [[2, '2'], [4, '4'], [8, '8'], [16, '16']], '80px')} testes</span>
+        <label>O que é testado</label><div class="note-box">Só abre e fecha uma conexão TCP na porta de cada serviço marcado (pelo salto, se houver). Nenhum dado é enviado.</div>
+        <label>Custo</label><div class="note-box" id="check-cost">${esc(checkPlan())}</div></div></div>`,
     equipe: `<p class="pane-note" data-new>Um arquivo TOML numa pasta compartilhada ou num repositório git. Aparece na lateral em seção própria. Senhas nunca vão nem vêm: cada pessoa guarda a sua no cofre do sistema. Só sincroniza quando você pede.</p>
         <div class="srcs">${teams.map(t => `<div class="team-src"><div><b class="strong">${esc(t.name)}</b> <span class="weak">· ${t.kind === 'git' ? 'repositório git' : 'pasta compartilhada'} · ${t.mode === 'ro' ? 'somente leitura' : 'pode editar'}</span>
             <div class="mono weak sel-ok" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.src)}</div>
@@ -4411,7 +4824,7 @@ function openSettings(pane) {
     dados: `<div data-new><h4>Catálogo</h4><div class="fp">~/.config/shellview/catalog.toml</div>
         <p class="pane-note" style="margin:6px 0 0">Grupos, conexões, tags, observações e comandos. Senhas ficam no cofre do sistema, nunca neste arquivo.</p>
         <div class="inline" style="margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="toast('No app, abre a pasta no gerenciador de arquivos.','info')">${icon('folder', 's')}Abrir a pasta</button><button class="btn" onclick="exportCatalog()">${icon('export', 's')}Exportar TOML…</button><button class="btn" onclick="importToml()">${icon('import', 's')}Importar TOML…</button></div></div>
-      <div data-new><h4>Importar de outro lugar</h4><button class="btn" onclick="openSshImport()">${icon('import', 's')}Importar do ~/.ssh/config…</button>
+      <div data-new><h4>Importar de outro lugar</h4><div class="inline" style="flex-wrap:wrap"><button class="btn" onclick="openSshImport()">${icon('import', 's')}Importar do ~/.ssh/config…</button><button class="btn" onclick="openImport()">${icon('import', 's')}Importar de outro programa…</button></div>
         <p class="pane-note" style="margin:6px 0 0">Mostra uma prévia antes de importar. Senhas nunca vêm do arquivo.</p></div>`,
   }[settingsPane];
   modal(`<div class="dialog wide" aria-label="Configurações"><div class="dh">${icon('settings')} Configurações<button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
@@ -4433,6 +4846,7 @@ function prefInput(e) {
 function setPref(key, value) {
   prefs[key] = value;
   savePrefs();
+  if (['autoCheck', 'checkEvery'].includes(key)) scheduleChecks();
   applyPrefs();
   if (document.querySelector('#layer nav[aria-label="Seções das configurações"]')) openSettings();
 }
@@ -4737,6 +5151,8 @@ for (const id of ['pdv301', 'fs01', 'pdv303']) {
 }
 render();
 nameIcons(document);
+scheduleChecks();
+if (prefs.autoCheck && prefs.checkOnOpen) setTimeout(() => checkAll(true), 300);
 </script>
 </body>
 </html>
