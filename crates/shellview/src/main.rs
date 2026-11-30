@@ -270,6 +270,9 @@ struct ShellView {
     /// The blocked connection of a changed host key.
     key_changed: Option<KeyChanged>,
     login_prompt: Option<credentials::LoginPrompt>,
+    /// While a dialog is open: the widget focused before it, to give the
+    /// focus back on closing.
+    focus_before_dialog: Option<Option<egui::Id>>,
     logins: HashMap<TabId, credentials::Attempt>,
     /// Passwords typed in the login prompt, by connection: they last until
     /// ShellView closes, and reach the vault only after a login works.
@@ -343,6 +346,7 @@ impl ShellView {
             host_key_questions: VecDeque::new(),
             key_changed: None,
             login_prompt: None,
+            focus_before_dialog: None,
             logins: HashMap::new(),
             session_passwords: HashMap::new(),
             notices,
@@ -956,27 +960,38 @@ impl ShellView {
                 .collect();
             let name = names.join(", ");
             let mut answer = None;
-            let modal = components::modal(ctx, egui::Id::unique("confirm-delete")).show(ctx, |ui| {
-                let count = ids.len();
-                ui.heading(t!("app-delete-title", count = count));
-                ui.label(t!("app-delete-question", count = count, name = name.as_str()));
-                if count > 1 {
-                    ui.label(names.join("\n"));
-                }
-                ui.add_space(style::SPACE_2);
-                ui.horizontal(|ui| {
-                    let cancel = ui.add(components::button(t!("app-cancel")));
-                    // Cancel takes the focus first, as `autofocus` in the mockup.
-                    if ui.memory(|memory| memory.focused().is_none()) {
-                        cancel.request_focus();
-                    }
-                    if cancel.clicked() {
-                        answer = Some(false);
-                    }
-                    if ui.add(components::button(t!("app-delete", count = count))).clicked() {
-                        answer = Some(true);
+            let count = ids.len();
+            let modal = components::dialog(ctx, egui::Id::unique("confirm-delete"), style::DIALOG_S, |ui| {
+                components::dialog_header(
+                    ui,
+                    Icon::Trash,
+                    &t!("app-delete-title", count = count),
+                    None,
+                    false,
+                );
+                components::dialog_body(ui, |ui| {
+                    ui.label(t!("app-delete-question", count = count, name = name.as_str()));
+                    if count > 1 {
+                        components::fingerprint_box(ui, &names.join("\n"));
                     }
                 });
+                components::dialog_footer(
+                    ui,
+                    |_| {},
+                    |ui| {
+                        let cancel = ui.add(components::button(t!("app-cancel")));
+                        // Cancel takes the focus first, as `autofocus` in the mockup.
+                        if ui.is_visible() && ui.memory(|memory| memory.focused().is_none()) {
+                            cancel.request_focus();
+                        }
+                        if cancel.clicked() {
+                            answer = Some(false);
+                        }
+                        if ui.add(components::danger(t!("app-delete", count = count))).clicked() {
+                            answer = Some(true);
+                        }
+                    },
+                );
             });
             if modal.should_close() && answer.is_none() {
                 answer = Some(false);
@@ -1147,6 +1162,32 @@ impl ShellView {
 
     /// A refused login of a catalog connection without a key file asks the
     /// password; a tried password was wrong, so it is dropped.
+    fn dialog_open(&self) -> bool {
+        self.editor.is_some()
+            || self.quick.is_some()
+            || self.confirm_delete.is_some()
+            || self.file_dialog.is_some()
+            || !self.host_key_questions.is_empty()
+            || self.key_changed.is_some()
+            || self.login_prompt.is_some()
+    }
+
+    /// Gives the focus back to the widget that had it when the first dialog
+    /// opened, once the last one closes. `before` is the focus at the start
+    /// of the frame, before a dialog could take it.
+    fn return_focus(&mut self, ctx: &egui::Context, before: Option<egui::Id>) {
+        match (self.focus_before_dialog, self.dialog_open()) {
+            (None, true) => self.focus_before_dialog = Some(before),
+            (Some(widget), false) => {
+                self.focus_before_dialog = None;
+                if let Some(widget) = widget {
+                    ctx.memory_mut(|memory| memory.request_focus(widget));
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn login_refused(&mut self, tab: TabId, password_tried: bool) {
         let Some(id) = self.sessions.get_mut(tab).and_then(|tab| tab.connection.clone()) else { return };
         let Some(connection) = self.catalog.get(&id) else { return };
@@ -1323,13 +1364,7 @@ impl ShellView {
             self.save_prefs_if_changed();
             return;
         }
-        let dialog_open = self.editor.is_some()
-            || self.quick.is_some()
-            || self.confirm_delete.is_some()
-            || self.file_dialog.is_some()
-            || !self.host_key_questions.is_empty()
-            || self.key_changed.is_some()
-            || self.login_prompt.is_some();
+        let dialog_open = self.dialog_open();
         let sessions = &self.sessions;
         let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, numbers, None);
         let state = |id: &str| {
@@ -1552,6 +1587,7 @@ impl eframe::App for ShellView {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let focused = ctx.memory(|memory| memory.focused());
         self.handle_messages(&ctx);
         self.sync_language();
         self.sync_theme(&ctx);
@@ -1573,6 +1609,7 @@ impl eframe::App for ShellView {
         if let Some(click) = click {
             self.tab_click(click);
         }
+        self.return_focus(&ctx, focused);
     }
 }
 
