@@ -936,8 +936,10 @@ impl ShellView {
 
     fn dialogs_ui(&mut self, ctx: &egui::Context) {
         if let Some(settings) = &mut self.settings {
-            let open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref());
+            let mut open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref());
+            // The window closes, as in the mockup, so its Undo is in reach.
             if let Some(old) = settings.take_restored() {
+                open = false;
                 let action =
                     notices::Action { label: t!("app-undo"), run: NoticeAction::RestorePrefs(Box::new(old)) };
                 self.notices.push(
