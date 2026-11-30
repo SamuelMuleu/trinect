@@ -539,6 +539,9 @@ impl SftpColumn {
 
     pub fn show(&mut self, ui: &mut egui::Ui) {
         let column = ui.max_rect();
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::same(style::SPACE_2 as i8))
+            .show(ui, |ui| self.path_bar(ui));
         if let Some(error) = self.error.clone() {
             ui.horizontal(|ui| {
                 if components::icon_button(ui, Icon::X, t!("sftp-dismiss-error")).clicked() {
@@ -568,42 +571,48 @@ impl SftpColumn {
         self.dialog_ui(ui.ctx());
     }
 
-    /// The tools of the SFTP column bar.
+    /// The tools of the SFTP column bar, right to left as in `sftpCol` of
+    /// the mockup: the menu holds what does not fit a 32 px bar.
     pub fn toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            let root = self.root.clone();
-            if components::icon_button(ui, Icon::Up, t!("sftp-up-hint")).clicked()
-                && let Some(root) = &root
-            {
-                self.set_root(sftp::parent(root));
-            }
-            if components::icon_button(ui, Icon::Refresh, t!("sftp-refresh")).clicked() {
-                self.refresh();
-            }
-            if ui
-                .small_button(t!("sftp-new-folder-button"))
-                .on_hover_text(t!("sftp-new-folder-hint"))
-                .clicked()
+        let more = components::icon_button(ui, Icon::More, t!("sftp-more"));
+        egui::Popup::menu(&more).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            if ui.button(t!("sftp-new-folder-hint")).clicked()
                 && let Some(dir) = self.target_dir()
             {
                 self.dialog = Some(Dialog::NewFolder { parent: dir, name: String::new() });
+                ui.close();
             }
-            if ui.small_button(t!("sftp-upload-button")).on_hover_text(t!("sftp-upload-hint")).clicked()
-                && let Some(dir) = self.target_dir()
-            {
-                self.dialog = Some(Dialog::Upload { dir, local: String::new() });
-            }
-            ui.toggle_value(&mut self.show_hidden, t!("sftp-hidden")).on_hover_text(t!("sftp-hidden-hint"));
+            ui.separator();
+            ui.checkbox(&mut self.show_hidden, t!("sftp-hidden-hint"));
             let can_follow = self.followed.is_some() || !self.follow_terminal;
             let follow = ui
-                .add_enabled(can_follow, egui::Checkbox::new(&mut self.follow_terminal, t!("sftp-follow")))
-                .on_hover_text(t!("sftp-follow-hint"))
+                .add_enabled(
+                    can_follow,
+                    egui::Checkbox::new(&mut self.follow_terminal, t!("sftp-follow-hint")),
+                )
                 .on_disabled_hover_text(t!("sftp-follow-unavailable"));
             if follow.changed() && self.follow_terminal {
                 // Picks up the terminal's directory on the next frame.
                 self.followed = None;
             }
         });
+        if components::icon_button(ui, Icon::Upload, t!("sftp-upload-hint")).clicked()
+            && let Some(dir) = self.target_dir()
+        {
+            self.dialog = Some(Dialog::Upload { dir, local: String::new() });
+        }
+        if components::icon_button(ui, Icon::Refresh, t!("sftp-refresh")).clicked() {
+            self.refresh();
+        }
+        if components::icon_button(ui, Icon::Up, t!("sftp-up-hint")).clicked()
+            && let Some(root) = self.root.clone()
+        {
+            self.set_root(sftp::parent(&root));
+        }
+    }
+
+    /// The remote folder field under the bar (`.path` of the mockup).
+    fn path_bar(&mut self, ui: &mut egui::Ui) {
         let path = components::field(
             ui,
             egui::TextEdit::singleline(&mut self.path_input)

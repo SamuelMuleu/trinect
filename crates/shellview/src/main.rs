@@ -2095,7 +2095,7 @@ impl SideColumn {
             }
             (0, _, Some(sftp)) => {
                 let bar = column_bar(ui, title, minimized, |ui, right| {
-                    if !right {
+                    if right {
                         sftp.toolbar(ui);
                     }
                 });
