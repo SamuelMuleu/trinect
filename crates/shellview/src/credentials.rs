@@ -158,7 +158,9 @@ impl LoginPrompt {
         }
         ui.end_row();
         if let Some(password) = &mut self.password {
-            label(ui, &t!("login-password"));
+            // With an error under the field the row grows; the label stays
+            // on the field line, as in the mockup.
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| label(ui, &t!("login-password")));
             let edit = egui::TextEdit::singleline(password).password(true).desired_width(FIELD_WIDTH);
             let field = components::field(ui, edit, self.error.as_deref());
             if focus {

@@ -1263,7 +1263,8 @@ impl ShellView {
                 components::danger_box(
                     ui,
                     &t!("app-key-changed-blocked"),
-                    &t!("app-key-changed-why", address = format!("{}:{}", key.host, key.port)),
+                    &format!("{}:{}", key.host, key.port),
+                    &t!("app-key-changed-why"),
                 );
                 for fingerprint in &key.recorded {
                     fingerprint_block(ui, &t!("app-key-changed-recorded"), fingerprint);
@@ -1317,7 +1318,7 @@ impl ShellView {
                     let field = components::field(
                         ui,
                         egui::TextEdit::singleline(typed)
-                            .hint_text(host.as_str())
+                            .hint_text(egui::RichText::new(host.as_str()).monospace())
                             .font(egui::FontId::monospace(style::TEXT_BODY))
                             .desired_width(ui.available_width()),
                         None,

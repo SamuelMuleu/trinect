@@ -938,8 +938,9 @@ pub fn note(ui: &mut Ui, text: &str) {
 }
 
 /// `.danger-box`: the alert icon and the text on `danger_bg` with a
-/// `danger` border; `bold` opens the text in strong weight.
-pub fn danger_box(ui: &mut Ui, bold: &str, text: &str) {
+/// `danger` border; `bold` opens the text in strong weight and `mono`, an
+/// address, follows it in the mono font.
+pub fn danger_box(ui: &mut Ui, bold: &str, mono: &str, text: &str) {
     let theme = theme::current(ui.ctx());
     Frame::new()
         .fill(theme.danger_bg.color32())
@@ -960,6 +961,7 @@ pub fn danger_box(ui: &mut Ui, bold: &str, text: &str) {
                 let mut job = egui::text::LayoutJob::default();
                 let color = theme.text_strong.color32();
                 job.append(bold, 0.0, egui::TextFormat::simple(style::strong(style::TEXT_CAPTION), color));
+                job.append(mono, 0.0, egui::TextFormat::simple(style::monospace(style::TEXT_CAPTION), color));
                 job.append(
                     text,
                     0.0,
