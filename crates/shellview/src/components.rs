@@ -58,13 +58,14 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, hint: impl Into<String>) -> Response
 }
 
 impl Button {
-    pub fn on(mut self, on: bool) -> Self {
-        self.on = on;
+    /// Draws `icon` before the text.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
         self
     }
 
-    pub fn small(mut self) -> Self {
-        self.small = true;
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
         self
     }
 
@@ -471,37 +472,6 @@ fn notice_width(available: f32, text: f32, action: Option<f32>, close: Option<f3
     let buttons: f32 = [action, close].into_iter().flatten().map(|width| style::NOTICE_GAP + width).sum();
     let content = style::SPACE_2 + style::ICON_SIZE_SMALL + style::NOTICE_GAP + text + buttons + 2.0;
     content.ceil().min(available)
-}
-
-/// A row of the sidebar as wide as the sidebar; the current one on
-/// `selection` at weight 600, with no colored strip.
-pub fn nav_item(ui: &mut Ui, text: impl Into<WidgetText>, current: bool) -> Response {
-    let theme = theme::current(ui.ctx());
-    let font = if current { style::strong(style::TEXT_BODY) } else { style::proportional(style::TEXT_BODY) };
-    let text = text.into();
-    let label = text.text().to_string();
-    let galley =
-        text.into_galley(ui, Some(TextWrapMode::Truncate), ui.available_width() - 2.0 * style::SPACE_2, font);
-    let size = vec2(ui.available_width(), style::ROW_HEIGHT);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    response.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), current, &label));
-    let hovered = response.hovered();
-    let c = |hex: theme::Hex| hex.color32();
-    let fill = if current {
-        c(theme.selection)
-    } else if hovered {
-        c(theme.hover)
-    } else {
-        Color32::TRANSPARENT
-    };
-    let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(style::RADIUS_M), fill);
-    high_contrast_outline(ui, &theme, rect, current);
-    let color = if current || hovered { theme.text_strong } else { theme.text };
-    let top = rect.center().y - galley.size().y / 2.0;
-    painter.galley(Pos2::new(rect.left() + style::SPACE_2, top), galley, c(color));
-    focus_ring(ui, &response, -style::STROKE_FOCUS);
-    response
 }
 
 /// The high contrast theme outlines tabs and sidebar items, and the

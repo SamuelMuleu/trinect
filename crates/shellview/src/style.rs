@@ -36,9 +36,6 @@ pub const ICON_SIZE: f32 = 16.0;
 /// Icon inside a tab and a notice.
 pub const ICON_SIZE_SMALL: f32 = 14.0;
 
-/// Type sizes in points: four steps on a base of 13.
-/// Sidebar section labels only, in small caps at weight 600.
-pub const TEXT_LABEL: f32 = 11.0;
 /// Support text, table headers, status bar and monospace.
 pub const TEXT_CAPTION: f32 = 12.0;
 pub const TEXT_BODY: f32 = 13.0;
@@ -69,7 +66,6 @@ pub const FIELD_PORT: f32 = 70.0;
 pub const FIELD_S: f32 = 200.0;
 pub const FIELD_M: f32 = 220.0;
 pub const FIELD_L: f32 = 250.0;
-pub const FIELD_SEARCH: f32 = 320.0;
 pub const FIELD_PATH: f32 = 420.0;
 pub const COMBO_WIDTH: f32 = 200.0;
 pub const COMBO_WIDE: f32 = 260.0;
@@ -81,8 +77,6 @@ pub const DIALOG_M: f32 = 480.0;
 /// Rows and trees.
 pub const TREE_INDENT: f32 = 14.0;
 pub const TREE_ROW_HEIGHT: f32 = 24.0;
-pub const CATALOG_ROW_HEIGHT: f32 = 52.0;
-pub const BADGE_PADDING: egui::Vec2 = vec2(6.0, 3.0);
 pub const SEARCH_BAR_HEIGHT: f32 = 30.0;
 
 /// Tab bar of the sessions.

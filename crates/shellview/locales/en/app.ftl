@@ -72,3 +72,19 @@ status-session = { $name }: { $state ->
     [lost] disconnected
    *[connected] connected
 }
+
+## Catalog: undo (main.rs)
+app-moved = { $count ->
+    [one] Connection moved to { $folder }.
+   *[other] { $count } connections moved to { $folder }.
+}
+app-group-moved = Group moved: { $name }.
+app-group-renamed = Group renamed: { $name }.
+app-group-deleted = Group { $name } deleted.
+app-deleted = { $count ->
+    [one] { $name } deleted.
+   *[other] { $count } connections deleted.
+}
+app-undo = Undo
+app-undone = Undone.
+app-nothing-to-undo = Nothing to undo.

@@ -72,3 +72,19 @@ status-session = { $name }: { $state ->
     [lost] desconectada
    *[connected] conectada
 }
+
+## Catálogo: desfazer (main.rs)
+app-moved = { $count ->
+    [one] Conexão movida para { $folder }.
+   *[other] { $count } conexões movidas para { $folder }.
+}
+app-group-moved = Grupo movido: { $name }.
+app-group-renamed = Grupo renomeado: { $name }.
+app-group-deleted = Grupo { $name } excluído.
+app-deleted = { $count ->
+    [one] { $name } excluída.
+   *[other] { $count } conexões excluídas.
+}
+app-undo = Desfazer
+app-undone = Desfeito.
+app-nothing-to-undo = Nada para desfazer.

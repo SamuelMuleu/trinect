@@ -23,7 +23,7 @@ pub enum Filter {
 }
 
 impl Filter {
-    fn admits(&self, connection: &Connection) -> bool {
+    pub fn admits(&self, connection: &Connection) -> bool {
         match self {
             Filter::All => true,
             Filter::Favorites => connection.favorite,
@@ -116,7 +116,7 @@ pub fn visible<'a>(
         .filter(|connection| filter.admits(connection) && connection.matches(query))
         .collect();
     if filter.is_flat() {
-        found.sort_by(|a, b| b.last_used.cmp(&a.last_used));
+        found.sort_by_key(|connection| std::cmp::Reverse(connection.last_used));
         found.truncate(RECENT_MAX);
     }
     let by_name = |a: &&Connection, b: &&Connection| natural_cmp(&a.name, &b.name);
@@ -258,10 +258,6 @@ impl UndoStack {
 
     pub fn undo(&mut self) -> Option<UndoStep> {
         self.steps.pop()
-    }
-
-    pub fn len(&self) -> usize {
-        self.steps.len()
     }
 
     /// Every connection deleted and still undoable, for the vault on exit.
@@ -441,7 +437,6 @@ mod tests {
             let dropped = stack.remember(catalog.clone(), vec![step.to_string()]);
             assert_eq!(dropped, if step == UNDO_MAX { vec!["0".to_string()] } else { vec![] });
         }
-        assert_eq!(stack.len(), UNDO_MAX);
         assert_eq!(stack.pending_deletes().len(), UNDO_MAX);
     }
 

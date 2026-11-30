@@ -317,17 +317,6 @@ impl Catalog {
         self.folder_colors.retain(|current, _| !is_within(current, folder));
         true
     }
-
-    /// Connections in `folder` (and below) matching `query`, by name.
-    pub fn filtered(&self, folder: &str, query: &str) -> Vec<&Connection> {
-        let mut found: Vec<&Connection> = self
-            .connections
-            .iter()
-            .filter(|connection| connection.in_folder(folder) && connection.matches(query))
-            .collect();
-        found.sort_by_key(|connection| (connection.folder.to_lowercase(), connection.name.to_lowercase()));
-        found
-    }
 }
 
 /// Writes through a temporary file in the same folder, so a crash never
@@ -442,7 +431,14 @@ mod tests {
             connections: vec![pdv("A", "Lojas/Loja 117", &[]), pdv("B", "Lojas/Loja 2280", &[])],
         };
         catalog.normalize();
-        let names = |folder| catalog.filtered(folder, "").iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        let names = |folder| {
+            catalog
+                .connections
+                .iter()
+                .filter(|c| c.in_folder(folder))
+                .map(|c| c.name.clone())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(names("Lojas"), ["A", "B"]);
         assert_eq!(names("Lojas/Loja 117"), ["A"]);
         assert_eq!(names(""), ["A", "B"]);

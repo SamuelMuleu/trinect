@@ -37,7 +37,8 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use crate::catalog::{Catalog, Connection, Services};
-use crate::catalog_view::{CatalogAction, CatalogView};
+use crate::catalog_list::UndoStack;
+use crate::catalog_view::{CatalogAction, CatalogView, RowState};
 use crate::connection_form::{ConnectionForm, FormResult};
 use crate::fonts::MonoFont;
 use crate::form::ConnectForm;
@@ -185,6 +186,8 @@ enum TabClick {
 enum NoticeAction {
     /// Opens the catalog connection again.
     Reopen(String),
+    /// Undoes the last catalog change.
+    Undo,
 }
 
 enum Screen {
@@ -218,7 +221,8 @@ struct ShellView {
     /// The tab the quick connection dialog waits on; the dialog stays open
     /// until it connects, to try again after a failure.
     quick_tab: Option<TabId>,
-    confirm_delete: Option<String>,
+    confirm_delete: Option<Vec<String>>,
+    undo: UndoStack,
     file_dialog: Option<FileDialog>,
     /// Host keys waiting for the user, one dialog at a time; each SSH
     /// handshake waits on its reply.
@@ -282,6 +286,7 @@ impl ShellView {
             quick: None,
             quick_tab: None,
             confirm_delete: None,
+            undo: UndoStack::default(),
             file_dialog: None,
             host_key_questions: VecDeque::new(),
             notices,
@@ -410,6 +415,12 @@ impl ShellView {
 
     fn open_connection(&mut self, ctx: &egui::Context, id: &str) {
         let Some(connection) = self.catalog.get(id).cloned() else { return };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|time| time.as_secs())
+            .ok();
+        self.catalog.upsert(Connection { last_used: now, ..connection.clone() });
+        self.save_catalog();
         let name = connection.name.clone();
         let id = Some(connection.id.clone());
         self.start_connect(ctx, name, id, PendingTarget::FromVault(Box::new(connection)));
@@ -621,8 +632,33 @@ impl ShellView {
     fn catalog_action(&mut self, ctx: &egui::Context, action: CatalogAction) {
         match action {
             CatalogAction::Open(id) => self.open_connection(ctx, &id),
+            CatalogAction::OpenMany(ids) => {
+                for id in ids {
+                    self.open_connection(ctx, &id);
+                }
+            }
+            CatalogAction::QuickConnect(target) => {
+                let vnc = target.is_vnc_port();
+                let port = target.port.map(|port| port.to_string());
+                let mut form = ConnectForm {
+                    address: match (&port, vnc) {
+                        (Some(port), true) => format!("{}::{port}", target.host),
+                        _ => target.host.clone(),
+                    },
+                    ..ConnectForm::default()
+                };
+                if !vnc && (!target.user.is_empty() || target.port.is_some()) {
+                    form.ssh_enabled = true;
+                    form.ssh_user = target.user.clone();
+                    if let Some(port) = port {
+                        form.ssh_port = port;
+                    }
+                }
+                self.quick = Some(form);
+            }
             CatalogAction::New => {
-                let connection = Connection { folder: self.catalog_view.folder.clone(), ..Connection::new() };
+                let connection =
+                    Connection { folder: self.catalog_view.current_folder(), ..Connection::new() };
                 self.editor = Some(ConnectionForm::new(connection, true));
             }
             CatalogAction::Edit(id) => {
@@ -639,47 +675,126 @@ impl ShellView {
                 };
                 let new_id = copy.id.clone();
                 self.catalog.upsert(copy);
-                self.catalog_view.selected = Some(new_id.clone());
+                self.catalog_view.select(new_id.clone());
                 self.save_catalog();
                 self.vault_task(ctx, move || vault::copy_all(&id, &new_id));
             }
-            CatalogAction::Delete(id) => self.confirm_delete = Some(id),
-            CatalogAction::Move(id, folder) => {
+            CatalogAction::Delete(ids) => self.confirm_delete = Some(ids),
+            CatalogAction::Move(ids, folder) => {
+                self.remember(ctx, Vec::new());
+                for connection in &mut self.catalog.connections {
+                    if ids.contains(&connection.id) {
+                        connection.folder = folder.clone();
+                    }
+                }
+                self.catalog.normalize();
+                self.save_catalog();
+                let target = if folder.is_empty() { t!("catalog-ungrouped") } else { folder };
+                self.notify_undo(t!("app-moved", count = ids.len(), folder = target));
+            }
+            CatalogAction::MoveGroup(path, target) => {
+                self.remember(ctx, Vec::new());
+                let moved = catalog_list::moved_path(&path, &target);
+                self.catalog.rename_folder(&path, &moved);
+                self.follow_group(&path, &moved);
+                self.save_catalog();
+                self.notify_undo(t!("app-group-moved", name = moved));
+            }
+            CatalogAction::Rename(id, name) => {
                 if let Some(connection) = self.catalog.get(&id) {
-                    let moved = Connection { folder, ..connection.clone() };
-                    self.catalog.upsert(moved);
+                    let renamed = Connection { name, ..connection.clone() };
+                    self.remember(ctx, Vec::new());
+                    self.catalog.upsert(renamed);
                     self.save_catalog();
                 }
             }
+            CatalogAction::RenameGroup(path, renamed) => {
+                self.remember(ctx, Vec::new());
+                self.catalog.rename_folder(&path, &renamed);
+                self.follow_group(&path, &renamed);
+                self.save_catalog();
+                self.notify_undo(t!("app-group-renamed", name = renamed));
+            }
+            CatalogAction::Favorite(ids, on) => {
+                for connection in &mut self.catalog.connections {
+                    if ids.contains(&connection.id) {
+                        connection.favorite = on;
+                    }
+                }
+                self.save_catalog();
+            }
+            CatalogAction::GroupColor(folder, color) => {
+                match color {
+                    Some(color) => self.catalog.folder_colors.insert(folder, catalog_list::to_hex(color)),
+                    None => self.catalog.folder_colors.remove(&folder),
+                };
+                self.save_catalog();
+            }
+            CatalogAction::Undo => self.undo_catalog(ctx),
             CatalogAction::NewFolder(folder) => {
                 self.catalog.folders.push(folder.clone());
                 self.catalog.normalize();
-                self.catalog_view.folder = catalog::clean_folder(&folder);
+                self.catalog_view.filter = catalog_list::Filter::Group(catalog::clean_folder(&folder));
                 self.save_catalog();
             }
             CatalogAction::DeleteFolder(folder) => {
+                let before = self.catalog.clone();
                 if self.catalog.remove_folder(&folder) {
-                    if catalog::is_within(&self.catalog_view.folder, &folder) {
-                        self.catalog_view.folder.clear();
-                    }
+                    let dropped = self.undo.remember(before, Vec::new());
+                    self.purge(ctx, dropped);
                     self.save_catalog();
+                    self.notify_undo(t!("app-group-deleted", name = folder));
                 }
             }
-            CatalogAction::QuickConnect => self.quick = Some(ConnectForm::default()),
             CatalogAction::Import => self.file_dialog = Some(FileDialog::Import(default_export_path())),
             CatalogAction::Export => self.file_dialog = Some(FileDialog::Export(default_export_path())),
             CatalogAction::Settings => self.screen = Screen::Settings(SettingsView::new(&self.prefs)),
             CatalogAction::Grid => {
-                let connections = self
-                    .catalog
-                    .filtered(&self.catalog_view.folder, &self.catalog_view.query)
-                    .into_iter()
-                    .cloned()
-                    .collect();
+                let connections = self.catalog_view.shown(&self.catalog).into_iter().cloned().collect();
                 let prompt = self.host_key_prompt(ctx);
                 let runtime = self.runtime.handle().clone();
                 self.screen = Screen::Grid(GridView::new(ctx, runtime, connections, &self.prefs, prompt));
             }
+        }
+    }
+
+    /// Keeps the catalog before a change for `Ctrl+Z`; `deleted` connections
+    /// keep their vault entries until the step leaves the stack.
+    fn remember(&mut self, ctx: &egui::Context, deleted: Vec<String>) {
+        let dropped = self.undo.remember(self.catalog.clone(), deleted);
+        self.purge(ctx, dropped);
+    }
+
+    fn purge(&self, ctx: &egui::Context, ids: Vec<String>) {
+        for id in ids {
+            self.vault_task(ctx, move || vault::delete_all(&id));
+        }
+    }
+
+    fn undo_catalog(&mut self, ctx: &egui::Context) {
+        let _ = ctx;
+        match self.undo.undo() {
+            Some(step) => {
+                self.catalog = step.before;
+                self.save_catalog();
+                self.notices.push(NoticeKind::Info, t!("app-undone"), None, Instant::now());
+            }
+            None => self.notices.push(NoticeKind::Info, t!("app-nothing-to-undo"), None, Instant::now()),
+        }
+    }
+
+    fn notify_undo(&mut self, text: String) {
+        let action = notices::Action { label: t!("app-undo"), run: NoticeAction::Undo };
+        self.notices.push(NoticeKind::Info, text, Some(action), Instant::now());
+    }
+
+    /// The sidebar keeps showing a group renamed or moved.
+    fn follow_group(&mut self, path: &str, renamed: &str) {
+        if let catalog_list::Filter::Group(folder) = &self.catalog_view.filter
+            && catalog::is_within(folder, path)
+        {
+            let rest = &folder[path.len()..];
+            self.catalog_view.filter = catalog_list::Filter::Group(format!("{renamed}{rest}"));
         }
     }
 
@@ -694,8 +809,13 @@ impl ShellView {
                 }
             }
         }
-        if let Some(id) = self.confirm_delete.clone() {
-            let name = self.catalog.get(&id).map(|connection| connection.name.clone()).unwrap_or_default();
+        if let Some(ids) = self.confirm_delete.clone() {
+            let names: Vec<String> = ids
+                .iter()
+                .filter_map(|id| self.catalog.get(id))
+                .map(|connection| connection.name.clone())
+                .collect();
+            let name = names.join(", ");
             let mut answer = None;
             let modal = components::modal(ctx, egui::Id::unique("confirm-delete")).show(ctx, |ui| {
                 ui.heading(t!("app-delete-title"));
@@ -716,9 +836,12 @@ impl ShellView {
             if let Some(delete) = answer {
                 self.confirm_delete = None;
                 if delete {
-                    self.catalog.remove(&id);
+                    self.remember(ctx, ids.clone());
+                    for id in &ids {
+                        self.catalog.remove(id);
+                    }
                     self.save_catalog();
-                    self.vault_task(ctx, move || vault::delete_all(&id));
+                    self.notify_undo(t!("app-deleted", count = ids.len(), name = name));
                 }
             }
         }
@@ -734,7 +857,7 @@ impl ShellView {
     ) {
         let id = connection.id.clone();
         self.catalog.upsert(connection);
-        self.catalog_view.selected = Some(id.clone());
+        self.catalog_view.select(id.clone());
         self.save_catalog();
         if changes.iter().any(|(_, change)| *change != Change::Keep) {
             self.vault_task(ctx, move || {
@@ -894,7 +1017,19 @@ impl ShellView {
             || !self.host_key_questions.is_empty();
         let sessions = &self.sessions;
         let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, numbers);
-        if let Some(action) = self.catalog_view.show(ui, &self.catalog, !dialog_open, tabs) {
+        let state = |id: &str| {
+            sessions
+                .iter()
+                .filter(|(_, tab)| tab.connection.as_deref() == Some(id))
+                .map(|(_, tab)| match tab_state(tab) {
+                    "connected" => RowState::Connected,
+                    "lost" => RowState::Failed,
+                    _ => RowState::Connecting,
+                })
+                .min_by_key(|state| state.rank())
+                .unwrap_or_default()
+        };
+        if let Some(action) = self.catalog_view.show(ui, &self.catalog, &state, !dialog_open, tabs) {
             self.catalog_action(&ctx, action);
         }
     }
@@ -960,6 +1095,8 @@ impl ShellView {
                 sessions = self.sessions.len()
             ),
         };
+        let hint = (self.sessions.active_mut().is_none() && matches!(self.screen, Screen::Catalog))
+            .then(|| self.catalog_view.hint());
         let mut clicked = None;
         let frame = egui::Frame::NONE
             .fill(theme.panel.color32())
@@ -983,15 +1120,28 @@ impl ShellView {
                         );
                     }
                 });
+                if hint.is_some() {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(hint.unwrap_or_default())
+                                .size(style::TEXT_CAPTION)
+                                .color(theme.text_weak.color32()),
+                        );
+                    });
+                }
             });
         if let Some(wait) = self.notices.next_change(now) {
             ui.ctx().request_repaint_after(wait);
         }
         let Some(clicked) = clicked else { return };
-        if let Some(NoticeAction::Reopen(id)) = self.notices.dismiss()
-            && clicked == components::NoticeClick::Action
-        {
-            self.open_connection(ui.ctx(), &id);
+        let run = self.notices.dismiss();
+        if clicked != components::NoticeClick::Action {
+            return;
+        }
+        match run {
+            Some(NoticeAction::Reopen(id)) => self.open_connection(ui.ctx(), &id),
+            Some(NoticeAction::Undo) => self.undo_catalog(ui.ctx()),
+            None => {}
         }
     }
 
@@ -1005,6 +1155,15 @@ impl ShellView {
 }
 
 impl eframe::App for ShellView {
+    /// Connections deleted and still undoable leave the vault now.
+    fn on_exit(&mut self) {
+        for id in self.undo.pending_deletes() {
+            if let Err(error) = vault::delete_all(&id) {
+                eprintln!("{error}");
+            }
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handle_messages(&ctx);

@@ -1,34 +1,84 @@
 # catalog
 
 ## Start screen (catalog_view.rs)
-catalog-search-hint = Search by name, host, folder or tag
-catalog-clear-search = Clear search
-catalog-settings = ⚙ Settings
-catalog-file-menu = File
+catalog-search-hint = Search name, host or #tag, or connect to user@host
+catalog-search-tooltip = Space-separated terms must all match; #pdv looks only at tags. user@host, host or host:port offers to connect without saving.
+catalog-clear-search = Clear the search
+catalog-settings = Settings
+catalog-more = Import and export
 catalog-import = Import catalog…
 catalog-export = Export catalog…
-catalog-grid = Grid
-catalog-grid-hint = Live thumbnails of the VNC connections listed
-catalog-quick-connect = Quick connect
-catalog-new-connection = + New connection
+catalog-grid-hint = Grid: live thumbnails of the VNC connections listed
+catalog-new-connection = New connection
+catalog-new-hint = New connection (Ctrl+N)
 catalog-all-connections = All connections
-catalog-all-connections-count = All connections  ({ $count })
-catalog-folder-row = ▸ { $name }  ({ $count })
+catalog-favorites = Favorites
+catalog-recent = Recent
+catalog-ungrouped = No group
+catalog-groups = Groups
+catalog-no-groups = No groups yet.
+catalog-rail-hint = Collapse the sidebar (Ctrl+B)
+catalog-rail-open-hint = Open the sidebar (Ctrl+B)
+catalog-count = { $count ->
+    [one] 1 connection
+   *[other] { $count } connections
+}
 catalog-shown-of-total = { $shown } of { $total }
-catalog-empty = No connections yet. Create the first one with “+ New connection”.
-catalog-nothing-found = Nothing found.
-catalog-new-folder = New folder
-catalog-new-folder-in = New folder in { $parent }
-catalog-new-subfolder = New subfolder
-catalog-delete-folder = Delete folder
-catalog-delete-folder-disabled = Move or delete the folder's connections first
-catalog-add-folder = + Folder
+catalog-connect-to = Connect to { $address } without saving
+catalog-connect-to-note = nothing here is saved · Enter
+catalog-quick-no-match = No catalog connection matches “{ $query }”.
+catalog-nothing-found = No connection with “{ $query }”
+catalog-nothing-found-hint = The search looks at name, host, group and tags. Several terms must all match; #tag looks only at tags.
+catalog-empty-title = No connections here
+catalog-empty-first = Add the first machine or import an exported catalog.
+catalog-empty-favorites = Star a connection to see it here.
+catalog-empty-recent = Connections you open show up here.
+catalog-empty-group = This group is empty. Add a connection to it or drag one here.
+catalog-pick-all = Select every visible one (Ctrl+A)
+catalog-sort-by = Sort by { $column }
+catalog-column-name = Name
+catalog-column-host = Host
+catalog-column-group = Group
+catalog-column-state = State
+catalog-column-tags = Tags
+catalog-column-services = Services
+catalog-column-last-used = Last used
+catalog-state-connected = connected
+catalog-state-connecting = connecting
+catalog-state-failed = did not connect
+catalog-service-off = no { $service }
+catalog-last-now = now
+catalog-last-minutes = { $count } min ago
+catalog-last-hours = { $count } h ago
+catalog-last-days = { $count ->
+    [one] yesterday
+   *[other] { $count } days ago
+}
+catalog-picked = { $count } selected
+catalog-open-many = Open { $count }
+catalog-delete-many = Delete { $count }…
+catalog-clear-picked = Clear the selection (Esc)
+catalog-favorite = Add to favorites
+catalog-unfavorite = Remove from favorites
+catalog-rename = Rename
+catalog-rename-f2 = Rename (F2)
+catalog-group-color = Group color
+catalog-group-color-reset = Use the theme color
+catalog-hint = ↑↓ choose · Enter opens · F2 renames · Ctrl+B sidebar
+catalog-hint-many = Enter opens all · Del deletes · Esc clears the selection
+catalog-hint-quick = Enter connects without saving · Esc clears the search
+catalog-new-folder = New group
+catalog-new-folder-in = New group in { $parent }
+catalog-new-subfolder = New subgroup
+catalog-delete-folder = Delete group
+catalog-delete-folder-disabled = Move or delete the group's connections first
 catalog-open = Open
 catalog-edit = Edit…
 catalog-duplicate = Duplicate
-catalog-move-to-folder = Move to folder
+catalog-move-to-folder = Move to
 catalog-delete = Delete…
-catalog-root = (root)
+catalog-root = No group
+catalog-wordmark = shellview
 
 ## Validation (catalog.rs)
 catalog-missing-name = enter a name
