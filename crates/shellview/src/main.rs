@@ -273,6 +273,8 @@ struct ShellView {
     /// While a dialog is open: the widget focused before it, to give the
     /// focus back on closing.
     focus_before_dialog: Option<Option<egui::Id>>,
+    /// The widget given the focus back last frame, asked once more.
+    focus_returning: Option<egui::Id>,
     logins: HashMap<TabId, credentials::Attempt>,
     /// Passwords typed in the login prompt, by connection: they last until
     /// ShellView closes, and reach the vault only after a login works.
@@ -347,6 +349,7 @@ impl ShellView {
             key_changed: None,
             login_prompt: None,
             focus_before_dialog: None,
+            focus_returning: None,
             logins: HashMap::new(),
             session_passwords: HashMap::new(),
             notices,
@@ -1174,14 +1177,20 @@ impl ShellView {
 
     /// Gives the focus back to the widget that had it when the first dialog
     /// opened, once the last one closes. `before` is the focus at the start
-    /// of the frame, before a dialog could take it.
+    /// of the frame, before a dialog could take it. The request repeats on
+    /// the next frame: egui keeps the closed dialog as the top modal layer
+    /// for one frame and takes the focus from widgets below it.
     fn return_focus(&mut self, ctx: &egui::Context, before: Option<egui::Id>) {
+        if let Some(widget) = self.focus_returning.take() {
+            ctx.memory_mut(|memory| memory.request_focus(widget));
+        }
         match (self.focus_before_dialog, self.dialog_open()) {
             (None, true) => self.focus_before_dialog = Some(before),
             (Some(widget), false) => {
                 self.focus_before_dialog = None;
                 if let Some(widget) = widget {
                     ctx.memory_mut(|memory| memory.request_focus(widget));
+                    self.focus_returning = Some(widget);
                 }
             }
             _ => {}
