@@ -81,3 +81,4 @@ settings-algorithm = Algorithm
 settings-fingerprint = Fingerprint
 settings-remove = Remove
 settings-remove-hint = The next connection asks again
+key-control-right = Right Ctrl

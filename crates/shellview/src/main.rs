@@ -1320,7 +1320,11 @@ fn session_ui(
                 ui.separator();
                 let capture = if grab.available() { t!("app-grab-full") } else { t!("app-grab-none") };
                 ui.label(format!("{}  ·  {}", vnc.name, vnc.security));
-                ui.weak(t!("app-grab-release", capture = capture, key = release_key.name()));
+                ui.weak(t!(
+                    "app-grab-release",
+                    capture = capture,
+                    key = crate::prefs::release_key_label(release_key)
+                ));
             }
             if let Some(ssh) = &session.ssh {
                 ui.separator();

@@ -1,6 +1,7 @@
 //! Draws a terminal tab and turns mouse and keyboard input into selection,
 //! scrolling, search and bytes for the shell.
 
+use crate::keyboard::ReleaseTap;
 use alacritty_terminal::Term;
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Boundary, Column, Direction, Line, Point, Side};
@@ -75,6 +76,7 @@ pub struct TabView {
     paste_pending: bool,
     wheel: f32,
     host_menu: Option<(Target, Pos2)>,
+    release_tap: ReleaseTap,
 }
 
 impl TabView {
@@ -256,7 +258,7 @@ impl TabView {
         };
         for event in events {
             match event {
-                egui::Event::Key { key, pressed: true, .. } if key == release_key => {
+                event if self.release_tap.fires(release_key, &event) => {
                     response.surrender_focus();
                     return;
                 }

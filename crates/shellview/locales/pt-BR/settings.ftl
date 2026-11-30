@@ -81,3 +81,4 @@ settings-algorithm = Algoritmo
 settings-fingerprint = Impressão digital
 settings-remove = Remover
 settings-remove-hint = A próxima conexão volta a perguntar
+key-control-right = Ctrl direito

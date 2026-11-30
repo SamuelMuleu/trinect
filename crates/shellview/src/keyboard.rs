@@ -1,4 +1,4 @@
-use eframe::egui::{Key, Modifiers};
+use eframe::egui::{Event, Key, Modifiers};
 use shellview_rfb::keysym;
 
 /// Keysym for keys that produce no text event: navigation, editing,
@@ -26,6 +26,7 @@ pub fn special_keysym(key: Key) -> Option<u32> {
         Key::F5 => keysym::function_key(5),
         Key::F6 => keysym::function_key(6),
         Key::F7 => keysym::function_key(7),
+        Key::F8 => keysym::function_key(8),
         Key::F9 => keysym::function_key(9),
         Key::F10 => keysym::function_key(10),
         Key::F11 => keysym::function_key(11),
@@ -61,6 +62,42 @@ pub fn modifier_changes(before: Modifiers, now: Modifiers) -> Vec<(u32, bool)> {
     .collect()
 }
 
+/// Tells when the release key asks for the keyboard back. A function key
+/// counts on press; right Ctrl counts when let go with nothing typed since it
+/// went down, so it still works as Ctrl in shortcuts.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ReleaseTap {
+    armed: bool,
+}
+
+impl ReleaseTap {
+    pub fn fires(&mut self, release_key: Key, event: &Event) -> bool {
+        let tapped = matches!(release_key, Key::ControlRight);
+        match event {
+            Event::Key { key, pressed, repeat, .. } if *key == release_key => {
+                if !tapped {
+                    return *pressed;
+                }
+                if *pressed {
+                    self.armed |= !repeat;
+                    false
+                } else {
+                    std::mem::take(&mut self.armed)
+                }
+            }
+            Event::Key { pressed: true, .. }
+            | Event::Text(_)
+            | Event::Copy
+            | Event::Cut
+            | Event::Paste(_) => {
+                self.armed = false;
+                false
+            }
+            _ => false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,5 +114,28 @@ mod tests {
         let ctrl = Modifiers { ctrl: true, ..Modifiers::NONE };
         assert_eq!(modifier_changes(Modifiers::NONE, ctrl), vec![(keysym::CONTROL_L, true)]);
         assert_eq!(modifier_changes(ctrl, ctrl), vec![]);
+    }
+
+    fn key(key: Key, pressed: bool) -> Event {
+        Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers: Modifiers::NONE }
+    }
+
+    #[test]
+    fn right_ctrl_releases_on_a_lone_tap() {
+        let mut tap = ReleaseTap::default();
+        assert!(!tap.fires(Key::ControlRight, &key(Key::ControlRight, true)));
+        assert!(tap.fires(Key::ControlRight, &key(Key::ControlRight, false)));
+
+        assert!(!tap.fires(Key::ControlRight, &key(Key::ControlRight, true)));
+        assert!(!tap.fires(Key::ControlRight, &Event::Copy));
+        assert!(!tap.fires(Key::ControlRight, &key(Key::ControlRight, false)));
+    }
+
+    #[test]
+    fn function_key_releases_on_press() {
+        let mut tap = ReleaseTap::default();
+        assert!(tap.fires(Key::F9, &key(Key::F9, true)));
+        assert!(!tap.fires(Key::F9, &key(Key::F9, false)));
+        assert!(!tap.fires(Key::F9, &key(Key::ControlRight, false)));
     }
 }

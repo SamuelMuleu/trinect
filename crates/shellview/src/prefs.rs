@@ -18,7 +18,7 @@ pub struct Preferences {
     pub theme: String,
     pub terminal_theme: String,
     /// Name of the key that gives the keyboard back to this machine, as
-    /// `egui::Key::name` writes it ("F8", "Pause").
+    /// `egui::Key::name` writes it ("ControlRight", "Pause").
     pub release_key: String,
     /// Tight JPEG quality 0..=9; `None` keeps Tight lossless.
     pub jpeg_quality: Option<u8>,
@@ -51,7 +51,7 @@ impl Default for Preferences {
             language: Language::System,
             theme: theme::SYSTEM.into(),
             terminal_theme: theme::SHELLVIEW_TERMINAL.into(),
-            release_key: egui::Key::F8.name().to_string(),
+            release_key: egui::Key::ControlRight.name().to_string(),
             jpeg_quality: None,
             compress_level: None,
             auto_reconnect: true,
@@ -169,17 +169,32 @@ impl ThumbnailQuality {
 }
 
 /// Keys offered for releasing the keyboard: ones remote desktops rarely
-/// need.
-pub const RELEASE_KEYS: [egui::Key; 6] =
-    [egui::Key::F8, egui::Key::F9, egui::Key::F10, egui::Key::F11, egui::Key::F12, egui::Key::Pause];
+/// need. F8 is out: the store checkout app answers it with "Cancel".
+pub const RELEASE_KEYS: [egui::Key; 6] = [
+    egui::Key::ControlRight,
+    egui::Key::F9,
+    egui::Key::F10,
+    egui::Key::F11,
+    egui::Key::F12,
+    egui::Key::Pause,
+];
+
+/// The name of a release key as the interface writes it.
+pub fn release_key_label(key: egui::Key) -> String {
+    match key {
+        egui::Key::ControlRight => crate::i18n::t!("key-control-right"),
+        key => key.name().to_string(),
+    }
+}
 
 impl Preferences {
     /// Only one of `RELEASE_KEYS`: a letter edited into the file would
-    /// stop reaching the remote screen.
+    /// stop reaching the remote screen, and the old default F8 becomes the
+    /// right Ctrl.
     pub fn release_key(&self) -> egui::Key {
         egui::Key::from_name(&self.release_key)
             .filter(|key| RELEASE_KEYS.contains(key))
-            .unwrap_or(egui::Key::F8)
+            .unwrap_or(egui::Key::ControlRight)
     }
 
     /// Size and history within their ranges, whatever the file says.
@@ -231,8 +246,13 @@ impl Preferences {
     /// A missing or unreadable file gives the defaults and the reason.
     pub fn load(path: &Path) -> (Self, Option<String>) {
         match std::fs::read_to_string(path) {
-            Ok(text) => match toml::from_str(&text) {
-                Ok(prefs) => (prefs, None),
+            Ok(text) => match toml::from_str::<Self>(&text) {
+                Ok(mut prefs) => {
+                    // A key no longer offered, F8 among them, is written
+                    // back as the one in use, so the next save keeps it.
+                    prefs.release_key = prefs.release_key().name().to_string();
+                    (prefs, None)
+                }
                 Err(error) => (Self::default(), Some(format!("{}: {error}", path.display()))),
             },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Self::default(), None),
@@ -285,12 +305,29 @@ mod tests {
             Preferences { theme: "apagado".into(), terminal_theme: "apagado".into(), ..defaults.clone() };
         assert!(unknown.app_theme().is_none());
         assert_eq!(unknown.terminal_theme().name, theme::SHELLVIEW_TERMINAL);
-        assert_eq!(defaults.release_key(), egui::Key::F8);
-        assert_eq!(Preferences { release_key: "A".into(), ..defaults.clone() }.release_key(), egui::Key::F8);
+        assert_eq!(defaults.release_key(), egui::Key::ControlRight);
+        assert_eq!(
+            Preferences { release_key: "A".into(), ..defaults.clone() }.release_key(),
+            egui::Key::ControlRight
+        );
 
         let wild = Preferences { terminal_font_size: 400.0, terminal_scrollback: usize::MAX, ..defaults };
         assert_eq!(wild.terminal().font_size, 32.0);
         assert_eq!(wild.terminal().scrollback, 100_000);
+    }
+
+    #[test]
+    fn saved_f8_moves_to_right_ctrl() {
+        let dir = std::env::temp_dir().join(format!("shellview-prefs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("preferences.toml");
+        for (saved, kept) in [("F8", "ControlRight"), ("Pause", "Pause"), ("ControlRight", "ControlRight")] {
+            std::fs::write(&path, format!("release_key = \"{saved}\"\n")).unwrap();
+            let (prefs, error) = Preferences::load(&path);
+            assert_eq!(error, None);
+            assert_eq!(prefs.release_key, kept);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

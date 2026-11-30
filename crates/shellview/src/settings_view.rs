@@ -11,6 +11,7 @@ use crate::fonts::MonoFont;
 use crate::i18n::t;
 use crate::prefs::{
     FONT_SIZES, Language, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, ThumbnailQuality, ThumbnailRate,
+    release_key_label,
 };
 use crate::style;
 use crate::theme::{self, AppTheme, Hex, TerminalTheme};
@@ -109,13 +110,16 @@ impl SettingsView {
             ui.end_row();
             ui.label(t!("settings-release-key"));
             let current = prefs.release_key();
-            egui::ComboBox::from_id_salt("release-key").selected_text(current.name()).show_ui(ui, |ui| {
-                for key in RELEASE_KEYS {
-                    if ui.selectable_label(key == current, key.name()).clicked() {
-                        prefs.release_key = key.name().to_string();
+            egui::ComboBox::from_id_salt("release-key").selected_text(release_key_label(current)).show_ui(
+                ui,
+                |ui| {
+                    for key in RELEASE_KEYS {
+                        if ui.selectable_label(key == current, release_key_label(key)).clicked() {
+                            prefs.release_key = key.name().to_string();
+                        }
                     }
-                }
-            });
+                },
+            );
             ui.end_row();
         });
     }

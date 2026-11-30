@@ -9,7 +9,7 @@ use shellview_rfb::{Changes, Input, Screen, Session, keysym};
 use crate::components;
 use crate::grab::KeyboardGrab;
 use crate::i18n::t;
-use crate::keyboard::{modifier_changes, shortcut_keysym, special_keysym};
+use crate::keyboard::{ReleaseTap, modifier_changes, shortcut_keysym, special_keysym};
 use crate::style;
 
 const WHEEL_UP: u8 = 1 << 3;
@@ -32,6 +32,7 @@ pub struct VncView {
     screens: Vec<Screen>,
     /// Gives the keyboard back to this machine.
     release_key: Key,
+    release_tap: ReleaseTap,
     /// Shown over the screen, e.g. while reconnecting.
     pub status: Option<String>,
     /// The client stopped reconnecting; the status gets a retry button.
@@ -61,6 +62,7 @@ impl VncView {
             monitor: None,
             screens: Vec::new(),
             release_key,
+            release_tap: ReleaseTap::default(),
             status: None,
             gave_up: false,
             last_pointer: None,
@@ -272,7 +274,7 @@ impl VncView {
             };
             match event {
                 egui::Event::ModifiersChanged(modifiers) => self.sync_modifiers(session, modifiers),
-                egui::Event::Key { key, pressed: true, .. } if key == self.release_key => {
+                event if self.release_tap.fires(self.release_key, &event) => {
                     response.surrender_focus();
                     self.release_keys(session);
                     return false;
@@ -460,7 +462,7 @@ mod tests {
             .unwrap();
 
         let ctx = egui::Context::default();
-        let mut view = VncView::new(Key::F8);
+        let mut view = VncView::new(Key::ControlRight);
         let mut grab = KeyboardGrab::unavailable();
         let center = Pos2::new(400.0, 300.0);
         let click = vec![
@@ -617,12 +619,55 @@ mod tests {
     }
 
     #[test]
-    fn super_key_is_forwarded_and_released_on_f8() {
+    fn super_key_is_forwarded_and_released_on_right_ctrl() {
         let sent = play(vec![
             frame(Modifiers::NONE, vec![key(Key::SuperLeft, true, Modifiers::NONE)]),
-            frame(Modifiers::NONE, vec![key(Key::F8, true, Modifiers::NONE)]),
+            frame(CTRL, vec![key(Key::ControlRight, true, CTRL)]),
+            frame(Modifiers::NONE, vec![key(Key::ControlRight, false, Modifiers::NONE)]),
+            frame(Modifiers::NONE, vec![Event::Text("x".into())]),
         ]);
-        assert_eq!(sent, vec![Sent::Key(keysym::SUPER_L, true), Sent::Key(keysym::SUPER_L, false)]);
+        // Ctrl reaches the screen while held and is let go with it; once
+        // released, typing stays on this machine.
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::SUPER_L, true),
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(keysym::CONTROL_L, false),
+                Sent::Key(keysym::SUPER_L, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn right_ctrl_in_a_shortcut_keeps_the_keyboard() {
+        let sent = play(vec![
+            frame(CTRL, vec![key(Key::ControlRight, true, CTRL), key(Key::A, true, CTRL)]),
+            frame(Modifiers::NONE, vec![key(Key::ControlRight, false, Modifiers::NONE)]),
+            frame(Modifiers::NONE, vec![Event::Text("x".into())]),
+        ]);
+        let (a, x) = (u32::from('a'), u32::from('x'));
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(a, true),
+                Sent::Key(a, false),
+                Sent::Key(keysym::CONTROL_L, false),
+                Sent::Key(x, true),
+                Sent::Key(x, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn f8_reaches_the_screen() {
+        let sent = play(vec![
+            frame(Modifiers::NONE, vec![key(Key::F8, true, Modifiers::NONE)]),
+            frame(Modifiers::NONE, vec![key(Key::F8, false, Modifiers::NONE)]),
+        ]);
+        let f8 = keysym::function_key(8);
+        assert_eq!(sent, vec![Sent::Key(f8, true), Sent::Key(f8, false)]);
     }
 
     #[test]
