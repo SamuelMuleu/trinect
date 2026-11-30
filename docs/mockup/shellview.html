@@ -80,6 +80,7 @@ body {
 /* Só o que o técnico copia é selecionável: hosts, caminhos, terminal e campos. */
 .mono, .term, input, textarea, .fp, .sel-ok { user-select: text; -webkit-user-select: text; }
 button, input, select, textarea { font: inherit; color: inherit; }
+b, strong { font-weight: 600; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -482,7 +483,6 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .ttab { height: var(--h-sm); display: flex; align-items: center; gap: 4px; padding: 0 0 0 var(--s2); font: 12px var(--mono); border-radius: var(--r); color: var(--text); cursor: pointer; border: 1px solid transparent; flex: none; }
 .ttab:hover { background: var(--hover); color: var(--text-strong); }
 .ttab.on { background: var(--selection); border-color: var(--accent); color: var(--text-strong); }
-.ttab .close { width: 22px; height: 22px; }
 .ttab .lbl { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term, .term-preview { background: var(--term-bg); color: var(--term-fg); font: var(--term-size, 13px)/1.45 var(--term-font, ""), var(--mono); }
 .term-preview { padding: 6px 10px; border-radius: var(--r); border: 1px solid var(--border); white-space: pre; overflow: hidden; }
@@ -504,7 +504,7 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 .steps > span { display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 var(--s2); border-radius: var(--r); color: var(--text-weak); }
 .steps > span.on { background: var(--selection); color: var(--text-strong); font-weight: 600; }
 .steps > span.done { color: var(--text); }
-.steps .n { width: 18px; height: 18px; border-radius: 50%; border: 1px solid currentColor; display: grid; place-items: center; font-size: 11px; }
+.steps .n { width: 18px; height: 18px; border-radius: 50%; border: 1px solid currentColor; display: grid; place-items: center; font-size: 12px; }
 .steps .n svg { width: 12px; height: 12px; }
 .pick-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .target-list { border: 1px solid var(--border); border-radius: var(--r); max-height: 252px; overflow-y: auto; }
@@ -536,7 +536,7 @@ textarea.field.danger { border-color: var(--danger); }
 .dialog .dh > svg { color: var(--text-weak); }
 .dialog .dh .btn { margin-left: auto; }
 .dialog .db { padding: var(--s4) var(--s6); overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
-.dialog .df { display: flex; justify-content: flex-end; align-items: center; gap: var(--s2); min-height: 48px; padding: var(--s2) var(--s4); border-top: 1px solid var(--border); flex: none; }
+.dialog .df { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s2); min-height: 48px; padding: var(--s2) var(--s4); border-top: 1px solid var(--border); flex: none; }
 .form { display: grid; grid-template-columns: 136px 1fr; gap: var(--s2) var(--s3); align-items: center; }
 .form > label { color: var(--text); font-size: 13px; }
 .form .hint { grid-column: 2; font-size: 12px; color: var(--text-weak); margin-top: -4px; }
@@ -1426,7 +1426,7 @@ function batchFav(on) {
 function batchTags() {
   const list = pickedConns(), have = [...new Set(list.flatMap(x => x.tags))].sort();
   modal(`<form class="dialog" onsubmit="event.preventDefault();applyBatchTags(this)">
-    <div class="dh">${icon('edit')} Tags de ${list.length} conexões<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="dh">${icon('edit')} Tags de ${list.length} conexões<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db"><div class="form"><label>Acrescentar</label><input class="field" name="add" placeholder="separadas por vírgula" autofocus></div>
       ${have.length ? `<div><div class="weak" style="font-size:12px;margin-bottom:6px">Tirar de todas</div><div class="pick-list">${have.map((t, i) => `<label class="check"><input type="checkbox" name="rm${i}" value="${esc(t)}"> #${esc(t)}<span class="sp"></span><span class="weak mono">${list.filter(x => x.tags.includes(t)).length} de ${list.length}</span></label>`).join('')}</div></div>` : ''}</div>
     <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit">Aplicar</button></div></form>`);
@@ -2491,7 +2491,7 @@ function permDialog(path) {
   const p = PERMS[path] || { mode: isDir ? 0o755 : 0o644, owner: s.conn.user || 'root', uid: s.conn.user === 'root' || !s.conn.user ? 0 : 1000 };
   const who = [['Dono', 6], ['Grupo', 3], ['Outros', 0]], what = [['Ler', 4], ['Gravar', 2], ['Executar', 1]];
   modal(`<form class="dialog" onsubmit="event.preventDefault();savePerms(this,'${esc(path)}')">
-    <div class="dh">${icon('shield')} Permissões e dono<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="dh">${icon('shield')} Permissões e dono<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db">
       <div class="fp">${esc(path)}</div>
       <div class="perm-grid" oninput="permFromBits(this.closest('form'))"><span></span>${what.map(([l]) => `<span class="th">${l}</span>`).join('')}
@@ -2528,7 +2528,7 @@ function savePerms(f, path) {
 const LOCAL_FILES = [['caixa.ini', 0.002], ['atualizacao-caixa-4.2.1.tar.gz', 86], ['coleta.sh', 0.003], ['certificado-nfce.pfx', 0.006]];
 function uploadDialog(dir) {
   modal(`<form class="dialog" onsubmit="event.preventDefault();uploadPicked(this,'${esc(dir)}')">
-    <div class="dh">${icon('upload')} Enviar para ${esc(dir)}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="dh">${icon('upload')} Enviar para ${esc(dir)}<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db"><div class="pane-note">No app esta janela é o seletor de arquivos do sistema. Também dá para arrastar arquivos do computador para a árvore.</div>
       <div class="mono weak" style="font-size:12px">~/Downloads</div>
       <div class="pick-list">${LOCAL_FILES.map(([n, mb], i) => `<label class="check"><input type="checkbox" name="f${i}" ${i === 0 ? 'checked' : ''}> ${icon('file', 's')} <span class="mono">${esc(n)}</span><span class="sp"></span><span class="weak mono">${mb >= 1 ? mb + ' MB' : Math.round(mb * 1000) + ' KB'}</span></label>`).join('')}</div></div>
@@ -2551,7 +2551,7 @@ function fsDownload(path) {
   if (!prefs.downloadAsk) return queueDownload(path, prefs.downloadDir);
   const dirs = [...new Set([prefs.downloadDir, ...LOCAL_DIRS])];
   modal(`<form class="dialog" data-new onsubmit="event.preventDefault();pickDownload(this,'${esc(path)}')">
-    <div class="dh">${icon('download')} Baixar ${esc(baseOf(path))}<button type="button" class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+    <div class="dh">${icon('download')} Baixar ${esc(baseOf(path))}<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db"><div class="pane-note"><span class="mono">${esc(path)}</span> · ${SIZES[baseOf(path)] || '1 KB'}</div>
       <div class="form"><label>Salvar em</label><span class="inline"><input class="field mono" name="dest" style="flex:1" value="${esc(prefs.downloadDir)}" list="dl-dirs" autofocus><datalist id="dl-dirs">${dirs.map(d => `<option value="${esc(d)}">`).join('')}</datalist><button type="button" class="btn" onclick="toast('No app, abre o seletor de pastas do sistema.','info')">Escolher…</button></span>
         <span></span><div style="display:flex;gap:4px;flex-wrap:wrap">${dirs.map(d => `<button type="button" class="btn sm" onclick="this.form.dest.value='${esc(d)}'">${esc(d)}</button>`).join('')}</div>
@@ -2902,7 +2902,7 @@ function renderMulti() {
     : m.step === 2 ? `<button class="btn primary" id="multi-next" ${m.cmd.trim() ? '' : 'disabled'} onclick="multi.step=3;renderMulti()">Próximo: revisar</button>`
     : m.step === 3 ? `<button class="btn ${danger ? 'danger' : 'primary'}" id="multi-go" ${danger && m.typed !== String(n) ? 'disabled' : ''} onclick="runMulti()">Executar em ${n} ${n === 1 ? 'máquina' : 'máquinas'}</button>`
     : `<button class="btn" onclick="multi.step=2;multi.results=[];renderMulti()">Outro comando</button><button class="btn primary" onclick="closeModal()">Fechar</button>`;
-  modal(`<div class="dialog l" data-new><div class="dh">${icon('many')} Executar em várias máquinas<button class="btn ghost sm icon" onclick="closeModal()">${icon('x', 's')}</button></div>
+  modal(`<div class="dialog l" data-new><div class="dh">${icon('many')} Executar em várias máquinas<button class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db">${stepper}${body}</div>
     <div class="df">${m.step === 4 ? '' : `<button type="button" class="btn" onclick="closeModal()" style="margin-right:auto">Cancelar</button>`}${back}${next}</div></div>`);
   if (m.step === 2) { const t = document.getElementById('multi-cmd'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
