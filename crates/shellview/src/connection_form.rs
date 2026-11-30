@@ -604,31 +604,30 @@ impl ConnectionForm {
     }
 
     fn footer_ui(&mut self, ui: &mut egui::Ui) -> Option<FormResult> {
-        let theme = theme::current(ui.ctx());
-        let (rect, _) = ui.allocate_exact_size(vec2(DIALOG_WIDTH, FOOTER_HEIGHT), Sense::hover());
-        ui.painter().hline(rect.x_range(), rect.top() + 0.5, Stroke::new(1.0, theme.border.color32()));
-        let inner = rect.shrink2(vec2(style::SPACE_4, style::SPACE_2));
-        let mut chosen = None;
-        let mut left = ui.new_child(
-            egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)),
+        let mut test = false;
+        let (cancel, save, save_connect) = components::dialog_footer(
+            ui,
+            |ui| test = ui.add(components::button(t!("editor-test")).icon(Icon::Activity)).clicked(),
+            |ui| {
+                (
+                    ui.add(components::button(t!("catalog-form-cancel"))).clicked(),
+                    ui.add(components::button(t!("catalog-form-save"))).clicked(),
+                    ui.add(components::primary(t!("editor-save-connect"))).clicked(),
+                )
+            },
         );
-        if left.add(components::button(t!("editor-test")).icon(Icon::Activity)).clicked() {
+        if test {
             self.start_test();
         }
-        let mut right = ui.new_child(
-            egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        right.spacing_mut().item_spacing.x = style::SPACE_2;
-        if right.add(components::primary(t!("editor-save-connect"))).clicked() {
-            chosen = Some(self.save(true));
+        if save_connect {
+            Some(self.save(true))
+        } else if save {
+            Some(self.save(false))
+        } else if cancel && self.request_close() {
+            Some(FormResult::Cancel)
+        } else {
+            None
         }
-        if right.add(components::button(t!("catalog-form-save"))).clicked() {
-            chosen = Some(self.save(false));
-        }
-        if right.add(components::button(t!("catalog-form-cancel"))).clicked() && self.request_close() {
-            chosen = Some(FormResult::Cancel);
-        }
-        chosen
     }
 
     fn start_test(&mut self) {
