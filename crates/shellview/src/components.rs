@@ -559,7 +559,7 @@ fn notice_width(available: f32, text: f32, action: Option<f32>, close: Option<f3
 
 /// The high contrast theme outlines tabs and sidebar items, and the
 /// selected one with a 2 point `accent` line inside.
-fn high_contrast_outline(ui: &Ui, theme: &AppTheme, rect: Rect, selected: bool) {
+pub fn high_contrast_outline(ui: &Ui, theme: &AppTheme, rect: Rect, selected: bool) {
     if !theme.is_high_contrast() {
         return;
     }

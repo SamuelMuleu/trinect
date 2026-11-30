@@ -836,13 +836,22 @@ impl CatalogView {
             } else {
                 (Pos2::new(cell.left() + CELL_PADDING, cell.center().y), Align2::LEFT_CENTER)
             };
-            ui.painter().with_clip_rect(cell).text(
+            let text_rect = ui.painter().with_clip_rect(cell).text(
                 anchor,
                 align,
                 text,
                 style::strong(style::TEXT_CAPTION),
                 color.color32(),
             );
+            if key.is_some() {
+                // The sort button around the label: 4 points each side, 24 high.
+                let button = Rect::from_center_size(
+                    text_rect.center(),
+                    vec2(text_rect.width() + 8.0, style::CONTROL_HEIGHT_SMALL),
+                )
+                .intersect(cell);
+                components::high_contrast_outline(ui, theme, button, false);
+            }
             if let Some(key) = key {
                 let response =
                     ui.interact(cell, ui.scope_id().with(("sort", label.as_str())), Sense::click());
@@ -996,6 +1005,11 @@ impl CatalogView {
                     );
                     let color = if connection.favorite { theme.warn.color32() } else { weak };
                     icons::paint(&painter, icon, Icon::Star, color);
+                    let button = Rect::from_center_size(
+                        cell.center(),
+                        vec2(style::CONTROL_HEIGHT_SMALL, style::CONTROL_HEIGHT_SMALL),
+                    );
+                    components::high_contrast_outline(ui, theme, button, false);
                 }
                 Column::Name => {
                     if let Some((Renaming::Connection(renaming), _)) = &self.renaming
