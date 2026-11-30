@@ -20,6 +20,8 @@ Uma conexão do catálogo tem um host e de um a três serviços, escolhidos no c
 
 SFTP, terminais e o túnel do VNC compartilham uma única conexão SSH.
 
+Quando a largura não comporta as colunas visíveis lado a lado com o mínimo útil de cada uma (SFTP 260 px, VNC 480 px, SSH 320 px), elas empilham de cima para baixo, na mesma ordem, cada uma com a largura toda, e a sessão rola. A troca é só pela largura, com folga de 48 px para não piscar. As larguras seguem um layout padrão global; uma conexão só guarda layout próprio quando o usuário fixa.
+
 ## Decisões
 
 | Tema | Decisão |
@@ -39,14 +41,15 @@ SFTP, terminais e o túnel do VNC compartilham uma única conexão SSH.
 | Integrações | SFTP segue o `cd` do terminal (OSC 7), arrastar arquivo para o terminal cola o caminho, editar arquivo remoto no editor local, área de transferência sincronizada |
 | Várias máquinas | Grade de miniaturas ao vivo, ~1 quadro/s por padrão, qualidade ajustável |
 | Escala | Ajustar à coluna mantendo proporção; atalho para 1:1; seletor de monitor remoto |
-| Teclado | Captura total na tela VNC; tecla de escape configurável (F8) |
-| Catálogo | Pastas, tags e busca; arquivo TOML sem segredos; exportar e importar |
+| Teclado | Captura total na tela VNC; tecla que libera configurável, Ctrl direito por padrão (F8 é "Cancelar" no app de caixa); todos os atalhos editáveis, com aviso de conflito e de tecla reservada |
+| Catálogo | Pastas com cor RGB, tags e busca; arquivo TOML sem segredos; exportar e importar; cadastro em lote por faixa de IPs |
 | Credenciais | Cofre do sistema: Secret Service no Linux, Credential Manager no Windows |
-| Status | Só ao abrir a conexão; nenhum tráfego em segundo plano |
-| Visual | Temas personalizáveis do app e do terminal |
+| Estado das máquinas | Automático: ao abrir e a cada 5 min (configurável ou desligável), até 8 testes ao mesmo tempo; cada teste só abre e fecha uma conexão TCP na porta de cada serviço, pelo salto quando houver; "Verificar tudo" e por grupo |
+| Visual | Temas Escuro, Claro, Nord, Alto contraste (texto a 7:1) e Dracula; temas personalizados com editor e verificação de contraste; tema do terminal com 16 cores ANSI |
 | Distribuição | GitHub Releases: AppImage, `.deb`, instalador Windows |
-| Atualização | Automática com verificação de assinatura no AppImage e no Windows; o `.deb` só avisa |
-| Importação de outros apps | Não há; o catálogo é próprio |
+| Atualização | Consulta o GitHub Releases (ligada por padrão, pode desligar), canal estável ou pré-lançamento; no AppImage e no Windows baixa e instala só com a assinatura conferida; o `.deb` mostra o comando do gerenciador de pacotes |
+| Privacidade | Sem telemetria. Por conta própria, só a verificação de atualização e o teste de porta do estado das máquinas acessam a rede |
+| Importação de outros apps | Remmina, mRemoteNG, PuTTY, MobaXterm e CSV, com prévia, duplicatas por host e porta e desfazer; RDP, Telnet e serial ficam de fora |
 
 ## Metas mensuráveis
 

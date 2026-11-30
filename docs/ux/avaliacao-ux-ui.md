@@ -397,3 +397,52 @@ Decisões tomadas nesta rodada, para o dono conferir:
 - Senha vazia não entra em conexão SSH por senha, nem na rápida; a senha do VNC na rápida pode ficar vazia.
 - Chave de host que mudou: só sai do bloqueio removendo a chave antiga, com o host digitado, e conferindo a nova.
 - No mockup, a senha "errada" simula a recusa do servidor; a dica aparece nas janelas de senha.
+
+### 9.2 Quinta rodada: correções, importação, estado automático, sessão responsiva e configurações (29/11/2026)
+
+Verificação em Chrome headless dirigido por CDP, com clique, arrasto e teclado reais, a 1440, 1280, 1100, 1024 e 800 px de largura, alturas 900 e 700. Cada bug da avaliação de uso foi reproduzido no mockup anterior antes da correção; o do "Baixar ~/Downloads" pedindo pasta só aparece com "Perguntar sempre" ligado, e o rótulo passou a dizer o que o item faz.
+
+| Medida | Resultado |
+| --- | --- |
+| Falhas de contraste em 45 telas e estados por tema, 1440×900, 1024×700 e 800×700 | 0 em Escuro, Claro, Nord e Dracula; 0 em Alto contraste com a meta AAA (texto 7:1, ícone e contorno 4,5:1) |
+| Pares de cor medidos por rodada de 225 telas | cerca de 66 mil |
+| Largura mínima da janela | 720 px (era 1024) |
+| Console | sem erro, no headless e no navegador embutido |
+
+Larguras mínimas úteis das colunas, que decidem quando a sessão empilha:
+
+| Coluna | Mínimo | Por quê |
+| --- | --- | --- |
+| VNC | 480 px | tela de 800×600 do caixa em escala 0,6; abaixo disso o texto de 13 px da tela remota cai para menos de 8 px |
+| SFTP | 260 px | nome com 150 px e a coluna Tamanho; caminho de `/home/pdv/logs` sem corte |
+| SSH | 320 px | cerca de 38 colunas de terminal: prompt e um comando curto numa linha, duas abas de 88 px na barra |
+
+Modo da sessão medido (largura da janela, lateral; colunas em px):
+
+| Janela | Lateral | 3 colunas | 2 colunas (VNC e SSH) |
+| --- | --- | --- | --- |
+| 1440 | fechada | lado a lado: SFTP 280, VNC 738, SSH 420 | lado a lado: VNC 991, SSH 420 |
+| 1440 | aberta | lado a lado: SFTP 280, VNC 506, SSH 420 | lado a lado: VNC 759, SSH 420 |
+| 1280 | fechada | lado a lado: SFTP 280, VNC 578, SSH 420 | lado a lado: VNC 831, SSH 420 |
+| 1280 | aberta | empilhado, 1048 de largura | lado a lado: VNC 599, SSH 420 |
+| 1100 | fechada | lado a lado: SFTP 280, VNC 480, SSH 338 | lado a lado: VNC 651, SSH 420 |
+| 1100 | aberta | empilhado, 868 | empilhado, 868 |
+| 1024 | fechada | empilhado, 1024 | lado a lado: VNC 575, SSH 420 |
+| 1024 | aberta | empilhado, 792 | empilhado, 792 |
+| 800 | fechada ou aberta | empilhado, 800 ou 568 | empilhado, 800 ou 568 |
+
+Empilhado, o SFTP fica com 340 px de altura, a tela VNC na proporção 4:3 limitada à área visível e o SSH com 320 px, que cresce se sobrar espaço; divisórias horizontais mudam SFTP e SSH, com mouse e com as setas. A folga de 48 px foi conferida redimensionando: 1100 lado a lado, 1050 empilha, 1080 continua empilhado, 1110 volta. F6 passa por SFTP, VNC e SSH nos dois modos.
+
+Decisões tomadas nesta rodada, para o dono conferir:
+
+- Avisos moram na barra de status, um por vez, com faixa lateral na cor do tipo; info some em 3 s, com ação em 6 s, erro fica. Na tela cheia aparecem centrados no topo. O fim de um download não avisa se a fila de transferências está à vista.
+- Captura total e Só ver viraram etiqueta na barra da coluna VNC, para a imagem não perder altura.
+- Abas de terminal encolhem até 88 px ("1 bash" inteiro); as que não cabem vão para um botão "+N".
+- Ligar uma coluna do SFTP que não cabe mostra "Alargar para N px" na própria coluna, sem aviso flutuante.
+- O menu do arquivo sempre tem "Baixar em <pasta>" (direto) e "Baixar para…" (pergunta); "Perguntar sempre" vale para o duplo clique e para Baixar da seleção.
+- Na Grade, o estado ocupa a linha do host e a data da imagem guardada ganhou linha própria.
+- Estado das máquinas: o filtro usa o resultado da última verificação; durante a verificação só o ponto de cada conexão muda, e filtro, ordem e contagens se refazem no fim, para o foco não pular.
+- Importação: SSH e VNC do mesmo host viram uma conexão; pasta da origem com o nome de um grupo existente cai nele (Remmina "Loja 117" vai para Lojas / Loja 117).
+- Alto contraste e Dracula trazem cores de grupo próprias. No Dracula, texto fraco, contorno forte e vermelho foram clareados (`#c6cbe6`, `#9a9fc6`, `#ffb0b0`) para passar 4,5:1 e 3:1 nas superfícies; o restante é a paleta oficial.
+- A licença Apache-2.0 aparece no Sobre com o cabeçalho e a nota de que o texto completo vem embutido no app; a MIT aparece inteira.
+- O seletor de cor usa gradiente na área de saturação e na faixa de matiz; no app é o `color_picker` do egui, desenhado com malha.
