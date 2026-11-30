@@ -1413,6 +1413,13 @@ impl CatalogView {
                 input.consume_key(Modifiers::NONE, Key::ArrowRight),
             )
         });
+        // In the search, Home and End move the text cursor.
+        let (first, last) = ctx.input_mut(|input| {
+            if in_search {
+                return (false, false);
+            }
+            (input.consume_key(Modifiers::NONE, Key::Home), input.consume_key(Modifiers::NONE, Key::End))
+        });
         let (enter, up, down, up_extend, down_extend, escape) = ctx.input_mut(|input| {
             (
                 input.consume_key(Modifiers::NONE, Key::Enter),
@@ -1426,7 +1433,9 @@ impl CatalogView {
         let index = visible.iter().position(|connection| Some(&connection.id) == self.selected.as_ref());
         let step = |index: usize| visible.get(index).map(|connection| connection.id.clone());
         let mut horizontal = None;
-        if let (false, Some(index)) = (self.quick_selected, index) {
+        if first || last {
+            horizontal = (!visible.is_empty()).then(|| if first { 0 } else { visible.len() - 1 });
+        } else if let (false, Some(index)) = (self.quick_selected, index) {
             if right {
                 horizontal = Some((index + 1).min(visible.len().saturating_sub(1)));
             } else if left {
@@ -1440,6 +1449,7 @@ impl CatalogView {
         };
         if up || down || up_extend || down_extend || horizontal.is_some() {
             let going_down = down || down_extend;
+            let was_quick = self.quick_selected;
             let next = match (self.quick_selected, index) {
                 _ if horizontal.is_some() => horizontal,
                 // Leaving the search lands on the cursor, as `searchKey` in the mockup.
@@ -1464,9 +1474,19 @@ impl CatalogView {
                 (false, Some(index)) if down || down_extend => {
                     Some((index + 1).min(visible.len().saturating_sub(1)))
                 }
+                (false, Some(0)) if up => None,
                 (false, Some(index)) => Some(index.saturating_sub(1)),
                 (false, None) => Some(0),
             };
+            // Up past the first item goes back to the search, as `moveSel`.
+            if up
+                && !in_search
+                && next.is_none()
+                && (was_quick || !self.quick_selected)
+                && let Some(id) = search_id
+            {
+                ctx.memory_mut(|memory| memory.request_focus(id));
+            }
             if (down || down_extend) && in_search {
                 ctx.memory_mut(|memory| memory.surrender_focus(search_id.unwrap_or(egui::Id::NULL)));
             }
@@ -1976,6 +1996,56 @@ mod tests {
             matches!(&accepted, Err(error) if error.kind() == std::io::ErrorKind::WouldBlock),
             "{accepted:?}"
         );
+    }
+
+    #[test]
+    fn home_end_and_up_to_the_search() {
+        let connections: Vec<Connection> = ["PDV 301", "PDV 302", "PDV 303"]
+            .into_iter()
+            .map(|name| Connection { name: name.into(), host: "192.0.2.31".into(), ..Connection::new() })
+            .collect();
+        let ids: Vec<String> = connections.iter().map(|connection| connection.id.clone()).collect();
+        let catalog = Catalog { connections, ..Catalog::default() };
+        for home in [Home::Grid, Home::List] {
+            let ctx = egui::Context::default();
+            let mut view = CatalogView { home, ..CatalogView::default() };
+            let key = |key| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            };
+            let frames = [
+                vec![],
+                vec![key(Key::End)],
+                vec![],
+                vec![key(Key::Home)],
+                vec![],
+                vec![key(Key::ArrowUp)],
+                vec![],
+            ];
+            let mut cursors = Vec::new();
+            for events in frames {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0))),
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    view.show(ui, &catalog, &mut Gallery::new(None), &|_| RowState::Closed, true, |_| {});
+                });
+                output.textures_delta.clear();
+                cursors.push(view.selected.clone());
+            }
+            assert_eq!(cursors[1].as_ref(), Some(&ids[2]), "{home:?}");
+            assert_eq!(cursors[3].as_ref(), Some(&ids[0]), "{home:?}");
+            assert_eq!(cursors[5].as_ref(), Some(&ids[0]), "{home:?}");
+            assert!(
+                ctx.memory(|memory| memory.focused().is_some()),
+                "{home:?}: Up on the first item focuses the search"
+            );
+        }
     }
 
     #[test]
