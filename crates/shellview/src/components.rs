@@ -179,7 +179,7 @@ pub fn field(ui: &mut Ui, edit: TextEdit<'_>, error: Option<&str>) -> Response {
     if let Some(error) = error {
         return ui
             .vertical(|ui| {
-                let response = field_box(ui, edit, true);
+                let response = field_box(ui, edit, true, Margin::symmetric(style::SPACE_2 as i8, 0));
                 ui.label(
                     egui::RichText::new(error)
                         .size(style::TEXT_CAPTION)
@@ -189,16 +189,99 @@ pub fn field(ui: &mut Ui, edit: TextEdit<'_>, error: Option<&str>) -> Response {
             })
             .inner;
     }
-    field_box(ui, edit, false)
+    field_box(ui, edit, false, Margin::symmetric(style::SPACE_2 as i8, 0))
 }
 
-fn field_box(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool) -> Response {
+/// A search field: a magnifier on the left and `key`, the shortcut that
+/// focuses it, on the right; `clear` sits left of the key while there is
+/// text. Returns the field and whether `clear` was clicked.
+pub fn search_field(
+    ui: &mut Ui,
+    edit: TextEdit<'_>,
+    key: &str,
+    clear: &str,
+    has_text: bool,
+) -> (Response, bool) {
+    let theme = theme::current(ui.ctx());
+    let key_width = key_size(ui, key).x;
+    let right = SEARCH_KEY_INSET
+        + key_width
+        + style::SPACE_1
+        + if has_text { style::CONTROL_HEIGHT_SMALL } else { 0.0 };
+    let margin = Margin { left: SEARCH_TEXT_INSET as i8, right: right as i8, top: 0, bottom: 0 };
+    let response = field_box(ui, edit, false, margin);
+    let rect = response.rect;
+    let y = rect.center().y;
+    let lens = Rect::from_center_size(
+        Pos2::new(rect.left() + style::SPACE_2 + style::ICON_SIZE_SMALL / 2.0, y),
+        Vec2::splat(style::ICON_SIZE_SMALL),
+    );
+    icons::paint(ui.painter(), lens, Icon::Search, theme.text_weak.color32());
+    let key_rect = Rect::from_min_size(
+        Pos2::new(rect.right() - SEARCH_KEY_INSET - key_width, y - KEY_HEIGHT / 2.0),
+        vec2(key_width, KEY_HEIGHT),
+    );
+    paint_key(ui, key_rect, key);
+    if !has_text {
+        return (response, false);
+    }
+    let size = style::CONTROL_HEIGHT_SMALL;
+    let button = Rect::from_center_size(
+        Pos2::new(key_rect.left() - style::SPACE_1 - size / 2.0, y),
+        Vec2::splat(size),
+    );
+    let cleared = ui.interact(button, response.id.with("clear"), Sense::click());
+    let color = if cleared.hovered() {
+        ui.painter().rect_filled(button, CornerRadius::same(style::RADIUS_M), theme.hover.color32());
+        theme.text_strong
+    } else {
+        theme.text_weak
+    };
+    icons::paint(ui.painter(), button.shrink(5.0), Icon::X, color.color32());
+    let clicked = cleared.on_hover_text(clear).clicked();
+    (response, clicked)
+}
+
+/// Space left of the search text, for the magnifier.
+const SEARCH_TEXT_INSET: f32 = 30.0;
+const SEARCH_KEY_INSET: f32 = 6.0;
+const KEY_HEIGHT: f32 = 18.0;
+
+fn key_size(ui: &Ui, key: &str) -> Vec2 {
+    let galley =
+        ui.painter().layout_no_wrap(key.to_string(), style::monospace(style::TEXT_CAPTION), Color32::WHITE);
+    vec2(galley.size().x + 2.0 * KEY_PADDING, KEY_HEIGHT)
+}
+
+const KEY_PADDING: f32 = 5.0;
+
+/// A key cap, as the `kbd` of the mockup.
+fn paint_key(ui: &Ui, rect: Rect, key: &str) {
+    let theme = theme::current(ui.ctx());
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        CornerRadius::same(style::RADIUS_M),
+        theme.panel.color32(),
+        Stroke::new(style::STROKE_THIN, theme.border_strong.color32()),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        key,
+        style::monospace(style::TEXT_CAPTION),
+        theme.text.color32(),
+    );
+}
+
+fn field_box(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool, margin: Margin) -> Response {
     let theme = theme::current(ui.ctx());
     let enabled = ui.is_enabled();
     let background = ui.painter().add(Shape::Noop);
     let text_color = if enabled { theme.text_strong } else { theme.text_weak };
     let response = ui.add(
-        edit.frame(Frame::NONE.inner_margin(Margin::symmetric(style::SPACE_2 as i8, 0)))
+        edit.frame(Frame::NONE.inner_margin(margin))
             .min_size(vec2(0.0, style::CONTROL_HEIGHT))
             .align(Align2::LEFT_CENTER)
             .text_color(text_color.color32()),
@@ -522,6 +605,16 @@ fn dashed_outline(ui: &Ui, rect: Rect, stroke: Stroke) {
     points.push(points[0]);
     ui.painter().extend(Shape::dashed_line(&points, stroke, DASH, DASH));
 }
+
+/// The swatch of "no group": a dashed square in place of a color.
+pub fn dashed_swatch(painter: &egui::Painter, rect: Rect, color: Color32) {
+    let stroke = Stroke::new(style::STROKE_THIN, color);
+    let mut points = icons::rounded_rect(rect.shrink(stroke.width / 2.0), f32::from(style::RADIUS_S));
+    points.push(points[0]);
+    painter.extend(Shape::dashed_line(&points, stroke, SWATCH_DASH, SWATCH_DASH));
+}
+
+const SWATCH_DASH: f32 = 2.0;
 
 /// A modal window over the `scrim` veil of the theme.
 pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {

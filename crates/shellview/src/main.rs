@@ -1069,16 +1069,20 @@ impl ShellView {
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         let now = Instant::now();
         let theme = theme::current(ui.ctx());
+        let on_catalog = self.sessions.active_mut().is_none() && matches!(self.screen, Screen::Catalog);
         let summary = match self.sessions.active_mut() {
             Some((_, tab)) => t!("status-session", name = tab.name.as_str(), state = tab_state(tab)),
-            None => t!(
-                "status-catalog",
-                connections = self.catalog.connections.len(),
-                sessions = self.sessions.len()
-            ),
+            None => {
+                on_catalog.then(|| self.catalog_view.status(&self.catalog)).flatten().unwrap_or_else(|| {
+                    t!(
+                        "status-catalog",
+                        connections = self.catalog.connections.len(),
+                        sessions = self.sessions.len()
+                    )
+                })
+            }
         };
-        let hint = (self.sessions.active_mut().is_none() && matches!(self.screen, Screen::Catalog))
-            .then(|| self.catalog_view.hint());
+        let hint = on_catalog.then(|| self.catalog_view.hint());
         let mut clicked = None;
         let frame = egui::Frame::NONE
             .fill(theme.panel.color32())
@@ -1094,23 +1098,21 @@ impl ShellView {
                         clicked =
                             components::notice(ui, notice.kind, &notice.text, action, &t!("notice-close"));
                     }
+                    // The hint shares the line; under it, it pushed the bar's text out of sight.
                     None => {
-                        ui.label(
-                            egui::RichText::new(summary)
+                        let caption = |text: String| {
+                            egui::RichText::new(text)
                                 .size(style::TEXT_CAPTION)
-                                .color(theme.text_weak.color32()),
-                        );
+                                .color(theme.text_weak.color32())
+                        };
+                        ui.label(caption(summary));
+                        if let Some(hint) = hint {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.add(egui::Label::new(caption(hint)).truncate());
+                            });
+                        }
                     }
                 });
-                if hint.is_some() {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            egui::RichText::new(hint.unwrap_or_default())
-                                .size(style::TEXT_CAPTION)
-                                .color(theme.text_weak.color32()),
-                        );
-                    });
-                }
             });
         if let Some(wait) = self.notices.next_change(now) {
             ui.ctx().request_repaint_after(wait);

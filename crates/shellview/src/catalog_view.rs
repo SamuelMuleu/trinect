@@ -112,8 +112,12 @@ pub struct CatalogView {
     last_query: String,
 }
 
-const ROW: f32 = 32.0;
 const RAIL: f32 = 44.0;
+/// Space between two rows of the list.
+const ROW_GAP: f32 = 1.0;
+const SECTION_HEIGHT: f32 = 32.0;
+/// Size of the "GROUPS" title over the groups.
+const SECTION_TITLE: f32 = 11.0;
 const SWATCH: f32 = 10.0;
 /// Space between a column's edge and its text.
 const CELL_PADDING: f32 = 4.0;
@@ -145,9 +149,42 @@ impl CatalogView {
             t!("catalog-hint-quick")
         } else if self.picked.len() > 1 {
             t!("catalog-hint-many")
+        } else if !self.query.trim().is_empty() {
+            t!("catalog-hint-search")
         } else {
             t!("catalog-hint")
         }
+    }
+
+    /// The left of the status bar when the catalog has something to say
+    /// about the selection or the search; `None` leaves the totals.
+    pub fn status(&self, catalog: &Catalog) -> Option<String> {
+        if self.picked.len() > 1 {
+            return Some(t!("catalog-status-picked", count = self.picked.len()));
+        }
+        if self.picked.len() == 1
+            && let Some(connection) = catalog.connections.iter().find(|c| self.picked.contains(&c.id))
+        {
+            let last = match connection.last_used {
+                Some(_) => last_used(connection.last_used),
+                None => t!("catalog-last-never"),
+            };
+            return Some(t!(
+                "catalog-status-one",
+                name = connection.name.as_str(),
+                host = user_host(connection),
+                last = last
+            ));
+        }
+        let query = self.query.trim();
+        (!query.is_empty()).then(|| {
+            t!(
+                "catalog-status-found",
+                shown = self.shown(catalog).len(),
+                total = catalog.connections.len(),
+                query = query
+            )
+        })
     }
 
     /// `keyboard` is false while a dialog is open over the screen;
@@ -277,6 +314,7 @@ impl CatalogView {
                 let columns = columns(ui.available_width(), flat);
                 self.header_ui(ui, &theme, &columns, &visible);
                 egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = ROW_GAP;
                     let mut section: Option<&str> = None;
                     for connection in &visible {
                         if !flat && section != Some(connection.folder.as_str()) {
@@ -333,17 +371,17 @@ impl CatalogView {
         let has_query = !self.query.is_empty();
         ui.horizontal(|ui| {
             let width = (ui.available_width() - buttons).max(120.0);
-            let search = components::field(
+            let (search, cleared) = components::search_field(
                 ui,
                 egui::TextEdit::singleline(&mut self.query)
                     .hint_text(t!("catalog-search-hint"))
-                    .desired_width(width - if has_query { style::CONTROL_HEIGHT } else { 0.0 }),
-                None,
-            )
-            .on_hover_text(t!("catalog-search-tooltip"));
-            if !self.query.is_empty()
-                && components::icon_button(ui, Icon::X, t!("catalog-clear-search")).clicked()
-            {
+                    .desired_width(width),
+                "Ctrl+K",
+                &t!("catalog-clear-search"),
+                has_query,
+            );
+            let search = search.on_hover_text(t!("catalog-search-tooltip"));
+            if cleared {
                 self.query.clear();
                 search.request_focus();
             }
@@ -382,6 +420,7 @@ impl CatalogView {
         action: &mut Option<CatalogAction>,
     ) {
         let theme = theme::current(ui.ctx());
+        ui.spacing_mut().item_spacing.y = ROW_GAP;
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(t!("catalog-wordmark")).font(style::strong(style::TEXT_SECTION)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -396,23 +435,21 @@ impl CatalogView {
             (Filter::All, Icon::All, t!("catalog-all-connections")),
             (Filter::Favorites, Icon::Star, t!("catalog-favorites")),
             (Filter::Recent, Icon::Clock, t!("catalog-recent")),
-            (Filter::Ungrouped, Icon::Folder, t!("catalog-ungrouped")),
         ] {
             let shown = count(filter.clone());
             let response =
                 side_row(ui, &theme, Lead::Icon(icon), &label, Some(shown), self.filter == filter, 0.0);
             if response.clicked() {
-                self.filter = filter.clone();
-            }
-            if filter == Filter::Ungrouped {
-                self.drop_target(ui, &response, catalog, "", action);
+                self.filter = filter;
             }
         }
         ui.add_space(style::SPACE_3);
         ui.horizontal(|ui| {
+            ui.add_space(style::SPACE_2);
             ui.label(
-                egui::RichText::new(t!("catalog-groups"))
-                    .size(style::TEXT_CAPTION)
+                egui::RichText::new(t!("catalog-groups").to_uppercase())
+                    .font(style::strong(SECTION_TITLE))
+                    .extra_letter_spacing(SECTION_TITLE * 0.04)
                     .color(theme.text_weak.color32()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -428,7 +465,18 @@ impl CatalogView {
                 for folder in &catalog.folders {
                     self.group_row_ui(ui, catalog, &theme, folder, color_of, action);
                 }
-                if catalog.folders.is_empty() && self.new_folder.is_none() {
+                let loose = count(Filter::Ungrouped);
+                if loose > 0 {
+                    let label = t!("catalog-ungrouped");
+                    let current = self.filter == Filter::Ungrouped;
+                    let response = side_row(ui, &theme, Lead::NoGroup, &label, Some(loose), current, 0.0)
+                        .on_hover_text(t!("catalog-ungrouped-hint"));
+                    if response.clicked() {
+                        self.filter = Filter::Ungrouped;
+                    }
+                    self.drop_target(ui, &response, catalog, "", action);
+                }
+                if catalog.folders.is_empty() && loose == 0 && self.new_folder.is_none() {
                     ui.label(
                         egui::RichText::new(t!("catalog-no-groups"))
                             .size(style::TEXT_CAPTION)
@@ -643,7 +691,8 @@ impl CatalogView {
         target: &QuickTarget,
         action: &mut Option<CatalogAction>,
     ) {
-        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW + 4.0), Sense::click());
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), style::ROW_HEIGHT + 4.0), Sense::click());
         let painter = ui.painter_at(rect);
         let fill = if self.quick_selected {
             theme.selection
@@ -742,8 +791,7 @@ impl CatalogView {
         columns: &[(Column, f32)],
         visible: &[&Connection],
     ) {
-        let (rect, _) =
-            ui.allocate_exact_size(vec2(ui.available_width(), style::CONTROL_HEIGHT_SMALL), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), style::ROW_HEIGHT), Sense::hover());
         let mut x = rect.left();
         for &(column, width) in columns {
             let cell = Rect::from_min_size(Pos2::new(x, rect.top()), vec2(width, rect.height()));
@@ -753,7 +801,7 @@ impl CatalogView {
                     let all = visible.iter().all(|connection| self.picked.contains(&connection.id));
                     let response = ui.interact(cell, ui.scope_id().with("pick-all"), Sense::click());
                     let response = response.on_hover_text(t!("catalog-pick-all"));
-                    checkbox(ui, theme, cell, all, response.hovered() || !self.picked.is_empty());
+                    checkbox(ui, theme, cell, all, true);
                     if response.clicked() {
                         self.picked = if all {
                             BTreeSet::new()
@@ -778,9 +826,14 @@ impl CatalogView {
                 text.push_str(if sort.ascending { " ↑" } else { " ↓" });
             }
             let color = if on { theme.text_strong } else { theme.text_weak };
+            let (anchor, align) = if column == Column::LastUsed {
+                (Pos2::new(cell.right() - CELL_PADDING, cell.center().y), Align2::RIGHT_CENTER)
+            } else {
+                (Pos2::new(cell.left() + CELL_PADDING, cell.center().y), Align2::LEFT_CENTER)
+            };
             ui.painter().with_clip_rect(cell).text(
-                Pos2::new(cell.left() + 4.0, cell.center().y),
-                Align2::LEFT_CENTER,
+                anchor,
+                align,
                 text,
                 style::strong(style::TEXT_CAPTION),
                 color.color32(),
@@ -815,12 +868,19 @@ impl CatalogView {
     ) {
         ui.add_space(style::SPACE_2);
         let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), style::ROW_HEIGHT), Sense::click());
+            ui.allocate_exact_size(vec2(ui.available_width(), SECTION_HEIGHT), Sense::click());
+        ui.add_space(style::SPACE_1);
         let closed = self.collapsed.contains(folder);
         let painter = ui.painter_at(rect);
         if response.hovered() {
-            painter.rect_filled(rect, CornerRadius::same(style::RADIUS_M), theme.hover.color32());
+            let band = Rect::from_center_size(rect.center(), vec2(rect.width(), style::CONTROL_HEIGHT_SMALL));
+            painter.rect_filled(band, CornerRadius::same(style::RADIUS_M), theme.hover.color32());
         }
+        painter.hline(
+            rect.x_range(),
+            rect.bottom() - style::STROKE_THIN / 2.0,
+            Stroke::new(style::STROKE_THIN, theme.border.color32()),
+        );
         let y = rect.center().y;
         let chevron = Rect::from_center_size(Pos2::new(rect.left() + 10.0, y), vec2(12.0, 12.0));
         icons::paint(
@@ -831,12 +891,7 @@ impl CatalogView {
         );
         let dot = Rect::from_center_size(Pos2::new(chevron.right() + 12.0, y), vec2(SWATCH, SWATCH));
         if folder.is_empty() {
-            painter.rect_stroke(
-                dot,
-                CornerRadius::same(style::RADIUS_S),
-                Stroke::new(1.0, theme.border_strong.color32()),
-                StrokeKind::Inside,
-            );
+            components::dashed_swatch(&painter, dot, theme.border_strong.color32());
         } else {
             painter.rect_filled(dot, CornerRadius::same(style::RADIUS_S), color_of(folder));
         }
@@ -853,7 +908,7 @@ impl CatalogView {
             Pos2::new(name.right() + style::SPACE_2, y),
             Align2::LEFT_CENTER,
             count.to_string(),
-            style::proportional(style::TEXT_CAPTION),
+            style::monospace(style::TEXT_CAPTION),
             theme.text_weak.color32(),
         );
         components::focus_ring(ui, &response, -style::STROKE_FOCUS);
@@ -881,7 +936,7 @@ impl CatalogView {
     ) {
         let id = &connection.id;
         let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click_and_drag());
+            ui.allocate_exact_size(vec2(ui.available_width(), style::ROW_HEIGHT), Sense::click_and_drag());
         let picked = self.picked.contains(id);
         let cursor = !self.quick_selected && self.selected.as_ref() == Some(id);
         if cursor && self.scroll_to_cursor {
@@ -930,14 +985,12 @@ impl CatalogView {
                 }
                 Column::Star => {
                     star_cell = cell;
-                    if connection.favorite || response.hovered() {
-                        let icon = Rect::from_center_size(
-                            cell.center(),
-                            vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL),
-                        );
-                        let color = if connection.favorite { theme.warn.color32() } else { weak };
-                        icons::paint(&painter, icon, Icon::Star, color);
-                    }
+                    let icon = Rect::from_center_size(
+                        cell.center(),
+                        vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL),
+                    );
+                    let color = if connection.favorite { theme.warn.color32() } else { weak };
+                    icons::paint(&painter, icon, Icon::Star, color);
                 }
                 Column::Name => {
                     if let Some((Renaming::Connection(renaming), _)) = &self.renaming
@@ -957,7 +1010,7 @@ impl CatalogView {
                     cell_text(
                         &clip,
                         cell,
-                        &connection.host,
+                        user_host(connection),
                         style::monospace(style::TEXT_CAPTION),
                         text_color,
                     );
@@ -974,23 +1027,20 @@ impl CatalogView {
                 Column::Tags => {
                     let tags =
                         connection.tags.iter().map(|tag| format!("#{tag}")).collect::<Vec<_>>().join(" ");
-                    cell_text(
-                        &clip,
-                        cell,
-                        tags,
-                        style::proportional(style::TEXT_CAPTION),
-                        theme.accent.color32(),
-                    );
+                    cell_text(&clip, cell, tags, style::proportional(style::TEXT_CAPTION), weak);
                 }
                 Column::Services => services_cell(&clip, theme, left, connection),
                 Column::LastUsed => {
-                    cell_text(
+                    let galley = elided(
                         &clip,
-                        cell,
                         last_used(connection.last_used),
                         style::proportional(style::TEXT_CAPTION),
                         weak,
+                        cell.width() - 2.0 * CELL_PADDING,
                     );
+                    let corner =
+                        Pos2::new(cell.right() - CELL_PADDING - galley.size().x, y - galley.size().y / 2.0);
+                    clip.galley(corner, galley, weak);
                 }
             }
         }
@@ -1489,6 +1539,15 @@ fn services_text(services: crate::catalog::Services) -> String {
     [name(services.sftp, "SFTP"), name(services.vnc, "VNC"), name(services.ssh, "SSH")].join(" · ")
 }
 
+/// `user@host` as the mockup's Host column, the SSH user when SSH is on.
+fn user_host(connection: &Connection) -> String {
+    if connection.services.ssh && !connection.ssh.user.is_empty() {
+        format!("{}@{}", connection.ssh.user, connection.host)
+    } else {
+        connection.host.clone()
+    }
+}
+
 fn last_used(last: Option<u64>) -> String {
     let Some(last) = last else { return "—".into() };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(last);
@@ -1509,6 +1568,8 @@ fn swatch(ui: &mut egui::Ui, color: Color32) {
 enum Lead {
     Icon(Icon),
     Swatch(Color32),
+    /// The dashed square of "no group".
+    NoGroup,
 }
 
 /// A sidebar row: icon or color square, name and count, `indent` from the
@@ -1556,6 +1617,10 @@ fn side_row(
         Lead::Swatch(swatch) => {
             let area = Rect::from_center_size(Pos2::new(lead_x, y), vec2(SWATCH, SWATCH));
             painter.rect_filled(area, CornerRadius::same(style::RADIUS_S), swatch);
+        }
+        Lead::NoGroup => {
+            let area = Rect::from_center_size(Pos2::new(lead_x, y), vec2(SWATCH, SWATCH));
+            components::dashed_swatch(&painter, area, theme.border_strong.color32());
         }
     }
     if !text.is_empty() {
@@ -1611,5 +1676,16 @@ mod tests {
         });
         output.textures_delta.clear();
         assert_eq!(texts, [(true, Some('…'), true), (false, Some('o'), true)]);
+    }
+
+    #[test]
+    fn host_column_shows_the_ssh_user() {
+        let mut connection = Connection { host: "192.0.2.31".into(), ..Connection::new() };
+        connection.ssh.user = "pdv".into();
+        assert_eq!(user_host(&connection), "192.0.2.31", "VNC only has no SSH user");
+        connection.services.ssh = true;
+        assert_eq!(user_host(&connection), "pdv@192.0.2.31");
+        connection.ssh.user.clear();
+        assert_eq!(user_host(&connection), "192.0.2.31");
     }
 }
