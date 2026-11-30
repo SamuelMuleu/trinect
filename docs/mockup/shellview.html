@@ -1341,6 +1341,7 @@ function paintPicked() {
   document.getElementById('catalog-body')?.classList.toggle('picking', ui.picked.size > 1);
   rovingCatalog();
   renderBatch();
+  updateStatus();
 }
 /* Um item do catálogo por vez entra na ordem do Tab: o selecionado, ou o primeiro. */
 function rovingCatalog() {
@@ -1874,6 +1875,12 @@ function quickGo(f) {
     ui.pendingOpen = { quick: conn, keys: [{ role: '', name: conn.host, host: conn.host, port: conn.sshPort }] };
     return hostKeyPrompt(ui.pendingOpen.keys);
   }
+  startQuick(conn);
+}
+/* A sessão aberta pela busca leva o texto junto: ao voltar, o catálogo aparece inteiro. */
+function startQuick(conn) {
+  ui.query = '';
+  if (ui.selected === QUICK) ui.selected = null;
   activate(startSession(conn).id);
 }
 /* only: 'vnc' abre só a tela, 'ssh' só o terminal; as outras colunas ficam minimizadas. */
@@ -3407,7 +3414,7 @@ function trustAndOpen() {
   closeModal();
   if (!pending) return;
   pending.keys.forEach(k => ui.knownHosts.add(k.host));
-  if (pending.quick) return activate(startSession(pending.quick).id);
+  if (pending.quick) return startQuick(pending.quick);
   openMany(pending.ids, pending.only);
 }
 
@@ -3677,7 +3684,7 @@ function importSsh(f) {
 }
 let settingsPane = 'aparencia';
 const SHORTCUTS = [
-  ['Geral', [['Ctrl+K', 'Buscar no catálogo ou conectar a um host'], ['Ctrl+N', 'Nova conexão'], ['Ctrl+,', 'Configurações'], ['Ctrl+B', 'Lateral: recolher no catálogo, mostrar ou esconder na sessão'], ['Ctrl+Z', 'Desfazer o último mover ou excluir'], ['F1', 'Esta folha de atalhos'], ['Esc', 'Fechar janela, menu ou busca']]],
+  ['Geral', [['Ctrl+K', 'Buscar no catálogo ou conectar a um host'], ['Ctrl+N', 'Nova conexão'], ['Ctrl+,', 'Configurações'], ['Ctrl+B', 'Lateral: recolher no catálogo, mostrar ou esconder na sessão'], ['Ctrl+Z', 'Desfazer o último mover ou excluir'], ['F1', 'Esta folha de atalhos'], ['Esc', 'Fechar janela ou menu; no catálogo, limpar a seleção e depois a busca']]],
   ['Catálogo', [['Setas', 'Mover foco e seleção (grade em 2D, lista em 1D)'], ['Home ou End', 'Primeira ou última conexão'], ['Ctrl+clique', 'Somar ou tirar da seleção'], ['Shift+clique', 'Selecionar o intervalo'], ['Ctrl+A', 'Selecionar todas as visíveis'], ['Enter', 'Abrir a selecionada, ou conectar ao host digitado na busca'], ['F2', 'Editar a conexão ou renomear o grupo'], ['Delete', 'Excluir a selecionada'], ['Menu ou Shift+F10', 'Menu da conexão ou do grupo em foco']]],
   ['Sessões', [['Ctrl+1 a Ctrl+9', 'Ir para a aba N'], ['Ctrl+Tab', 'Próxima aba'], ['Ctrl+W', 'Fechar a aba'], ['F6', 'Passar o foco para a próxima coluna'], ['Clique do meio', 'Fechar a aba']]],
   ['Terminal', [['Ctrl+T', 'Novo terminal na coluna SSH'], ['Ctrl+Shift+F', 'Buscar no histórico'], ['Enter ou Shift+Enter', 'Próxima e anterior ocorrência'], ['Ctrl+clique num IP', 'Conexão rápida àquele host']]],
@@ -3866,6 +3873,7 @@ addEventListener('keydown', e => {
     if (ui.fullscreen) { e.preventDefault(); return toggleFull(); }
     if (document.body.classList.contains('show-new')) return document.body.classList.remove('show-new');
     if (ui.view === 'catalog' && ui.picked.size > 1) return setSelected(ui.selected);
+    if (ui.view === 'catalog' && ui.query) { e.preventDefault(); return clearSearch(); }
     return;
   }
   if ((k === 'Enter' || k === ' ') && e.target.matches?.('[data-key-click]')) { e.preventDefault(); return e.target.click(); }
@@ -3957,10 +3965,15 @@ function updateStatus() {
     left.textContent = `Mural: ${ui.wall.ids.length} conexões ao vivo`;
     right.textContent = 'Clique amplia · duplo clique abre a sessão · F1 atalhos';
   } else {
-    const sel = connections.find(x => x.id === ui.selected), n = ui.sessions.length;
+    const sel = ui.picked.size === 1 && connections.find(x => x.id === ui.selected), n = ui.sessions.length;
+    const shown = visibleConnections().length, q = ui.query.trim();
+    const found = q ? `${shown} de ${connections.length} com "${q}"` : '';
     left.textContent = ui.picked.size > 1 ? `${ui.picked.size} selecionadas` : sel ? `${sel.name} · ${userHost(sel)} · último acesso ${ago(sel.last)}`
-      : `${connections.length} conexões · ${n ? `${n} ${n === 1 ? 'sessão aberta' : 'sessões abertas'}` : 'nenhuma sessão aberta'}${ui.wall ? ` · mural com ${ui.wall.ids.length} telas` : ''}`;
-    right.textContent = ui.selected === QUICK ? 'Enter conecta sem salvar · Esc limpa a busca' : 'Enter abre · F2 edita · Ctrl+K busca ou conecta · F1 atalhos';
+      : found || `${connections.length} conexões · ${n ? `${n} ${n === 1 ? 'sessão aberta' : 'sessões abertas'}` : 'nenhuma sessão aberta'}${ui.wall ? ` · mural com ${ui.wall.ids.length} telas` : ''}`;
+    right.textContent = ui.selected === QUICK ? 'Enter conecta sem salvar · Esc limpa a busca'
+      : ui.picked.size > 1 ? 'Esc limpa a seleção · Delete exclui · F1 atalhos'
+      : q ? `${sel ? 'Enter abre · ' : ''}Esc limpa a busca · F1 atalhos`
+      : `${sel ? 'Enter abre · F2 edita · ' : ''}Ctrl+K busca ou conecta · F1 atalhos`;
   }
 }
 function render() {
