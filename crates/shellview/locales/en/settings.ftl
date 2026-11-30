@@ -135,3 +135,38 @@ settings-about-description = Remote access client that brings VNC, SSH and SFTP 
 settings-about-version = Version
 settings-about-license = License
 settings-about-repository = Repository
+settings-theme-create = Create theme…
+settings-theme-edit = Edit theme
+settings-theme-follow-system = Follow the system theme
+theme-editor-title = Custom theme
+theme-editor-base = Base
+theme-editor-base-dark = Dark
+theme-editor-base-light = Light
+theme-editor-scrim-opacity = Scrim opacity
+theme-editor-group-surfaces = Surfaces
+theme-editor-group-lines = Lines
+theme-editor-group-text = Text
+theme-editor-group-accent = Accent
+theme-editor-group-states = States
+theme-editor-editing = Editing
+theme-editor-duplicate = Duplicate
+theme-editor-save = Save
+theme-editor-saved = Theme { $name } saved and applied.
+theme-editor-name-empty = Give the theme a name.
+theme-editor-contrast-ok = All { $count } pairs are above their minimum.
+theme-editor-contrast-fails = { $count ->
+    [one] 1 pair below its minimum
+   *[other] { $count } pairs below their minimum
+}
+theme-editor-confirm = { $count ->
+    [one] 1 pair stays below the minimum contrast. Save again to keep it anyway.
+   *[other] { $count } pairs stay below the minimum contrast. Save again to keep them anyway.
+}
+theme-editor-preview-all = All
+theme-editor-preview-stores = Stores
+theme-editor-preview-servers = Servers
+theme-editor-preview-new = New connection
+theme-editor-preview-search = Search
+theme-editor-preview-down = Down
+theme-editor-preview-ssh = SSH only
+theme-editor-preview-accent = Accent

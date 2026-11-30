@@ -25,7 +25,7 @@ impl Hex {
         Rgb { r: self.0[0], g: self.0[1], b: self.0[2] }
     }
 
-    fn parse(text: &str) -> Option<Self> {
+    pub fn parse(text: &str) -> Option<Self> {
         let digits = text.strip_prefix('#')?;
         if digits.len() != 6 {
             return None;
@@ -34,10 +34,16 @@ impl Hex {
     }
 }
 
+impl std::fmt::Display for Hex {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let [r, g, b] = self.0;
+        write!(f, "#{r:02x}{g:02x}{b:02x}")
+    }
+}
+
 impl Serialize for Hex {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let [r, g, b] = self.0;
-        serializer.serialize_str(&format!("#{r:02x}{g:02x}{b:02x}"))
+        serializer.serialize_str(&self.to_string())
     }
 }
 
@@ -466,6 +472,11 @@ fn contrast_pairs(theme: &AppTheme) -> Vec<(&'static str, Hex, Hex, f32)> {
         ("border_strong/background", theme.border_strong, theme.background, line),
         ("border_strong/surface", theme.border_strong, theme.surface, line),
     ]
+}
+
+/// How many pairs `AppTheme::contrast_failures` checks.
+pub fn pair_count() -> usize {
+    contrast_pairs(&AppTheme::builtin()[0]).len()
 }
 
 /// A pair of colors below its minimum contrast.

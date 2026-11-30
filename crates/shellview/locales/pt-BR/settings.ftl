@@ -135,3 +135,38 @@ settings-about-description = Cliente de acesso remoto que junta VNC, SSH e SFTP 
 settings-about-version = Versão
 settings-about-license = Licença
 settings-about-repository = Repositório
+settings-theme-create = Criar tema…
+settings-theme-edit = Editar tema
+settings-theme-follow-system = Acompanhar o tema do sistema
+theme-editor-title = Tema personalizado
+theme-editor-base = Base
+theme-editor-base-dark = Escura
+theme-editor-base-light = Clara
+theme-editor-scrim-opacity = Opacidade do véu
+theme-editor-group-surfaces = Superfícies
+theme-editor-group-lines = Linhas
+theme-editor-group-text = Texto
+theme-editor-group-accent = Destaque
+theme-editor-group-states = Estados
+theme-editor-editing = Editando
+theme-editor-duplicate = Duplicar
+theme-editor-save = Salvar
+theme-editor-saved = Tema { $name } salvo e aplicado.
+theme-editor-name-empty = Dê um nome ao tema.
+theme-editor-contrast-ok = Todos os { $count } pares passam do mínimo.
+theme-editor-contrast-fails = { $count ->
+    [one] 1 par abaixo do mínimo
+   *[other] { $count } pares abaixo do mínimo
+}
+theme-editor-confirm = { $count ->
+    [one] 1 par fica abaixo do mínimo de contraste. Salvar de novo grava assim mesmo.
+   *[other] { $count } pares ficam abaixo do mínimo de contraste. Salvar de novo grava assim mesmo.
+}
+theme-editor-preview-all = Todas
+theme-editor-preview-stores = Lojas
+theme-editor-preview-servers = Servidores
+theme-editor-preview-new = Nova conexão
+theme-editor-preview-search = Buscar
+theme-editor-preview-down = Fora do ar
+theme-editor-preview-ssh = Só SSH
+theme-editor-preview-accent = Destaque

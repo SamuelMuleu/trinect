@@ -25,6 +25,7 @@ mod tabs;
 mod target;
 mod terminal;
 mod theme;
+mod theme_editor;
 mod vault;
 mod vnc_view;
 
