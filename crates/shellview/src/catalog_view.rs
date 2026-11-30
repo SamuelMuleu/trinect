@@ -513,11 +513,13 @@ impl CatalogView {
                 ui.add_space(style::TREE_INDENT * depth);
                 let Some((_, text)) = &mut self.renaming else { return };
                 let field = components::field(ui, egui::TextEdit::singleline(text), None);
-                field.request_focus();
                 if ui.input(|input| input.key_pressed(Key::Escape)) {
                     finished = Some(None);
                 } else if field.lost_focus() {
                     finished = Some(Some(text.trim().to_string()));
+                } else {
+                    // After the check: focus asked first would hide that Enter let go of it.
+                    field.request_focus();
                 }
             });
             if let Some(name) = finished {
@@ -590,8 +592,11 @@ impl CatalogView {
         };
         ui.weak(label);
         let field = components::field(ui, egui::TextEdit::singleline(name), None);
-        field.request_focus();
-        let submitted = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
+        let lost = field.lost_focus();
+        if !lost {
+            field.request_focus();
+        }
+        let submitted = lost && ui.input(|input| input.key_pressed(Key::Enter));
         let cancelled = ui.input(|input| input.key_pressed(Key::Escape));
         if submitted && !name.trim().is_empty() {
             let path = if parent.is_empty() {
@@ -601,7 +606,7 @@ impl CatalogView {
             };
             *action = Some(CatalogAction::NewFolder(path));
         }
-        if submitted || cancelled || field.lost_focus() {
+        if submitted || cancelled || lost {
             self.new_folder = None;
         }
     }
@@ -1050,11 +1055,14 @@ impl CatalogView {
             let name_cell = column_rect(columns, rect, Column::Name);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(name_cell.shrink2(vec2(2.0, 2.0))));
             let field = child.add(egui::TextEdit::singleline(text).desired_width(name_cell.width() - 4.0));
-            field.request_focus();
+            let lost = field.lost_focus();
+            if !lost {
+                field.request_focus();
+            }
             let escape = child.input(|input| input.key_pressed(Key::Escape));
             if escape {
                 self.renaming = None;
-            } else if field.lost_focus() {
+            } else if lost {
                 let name = text.trim().to_string();
                 if !name.is_empty() && name != connection.name {
                     *action = Some(CatalogAction::Rename(id.clone(), name));
@@ -1305,6 +1313,9 @@ impl CatalogView {
                 (false, Some(index)) => Some(index.saturating_sub(1)),
                 (false, None) => Some(0),
             };
+            if (down || down_extend) && in_search {
+                ctx.memory_mut(|memory| memory.surrender_focus(search_id.unwrap_or(egui::Id::NULL)));
+            }
             if let Some(next) = next.and_then(step) {
                 self.quick_selected = false;
                 self.selected = Some(next.clone());
@@ -1687,5 +1698,44 @@ mod tests {
         assert_eq!(user_host(&connection), "pdv@192.0.2.31");
         connection.ssh.user.clear();
         assert_eq!(user_host(&connection), "192.0.2.31");
+    }
+
+    /// Enter in the rename field renames: asking for focus before reading
+    /// `lost_focus` used to hide that Enter had let go of it.
+    #[test]
+    fn enter_finishes_renaming() {
+        let ctx = egui::Context::default();
+        let connection =
+            Connection { name: "PDV 302".into(), host: "192.0.2.32".into(), ..Connection::new() };
+        let id = connection.id.clone();
+        let catalog = Catalog { connections: vec![connection], ..Catalog::default() };
+        let mut view = CatalogView::default();
+        view.renaming = Some((Renaming::Connection(id.clone()), "PDV 302".into()));
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let frames = [vec![], vec![egui::Event::Text(" b".into())], vec![key(Key::Enter)], vec![]];
+        let mut actions = Vec::new();
+        for events in frames {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0))),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                actions.push(view.show(ui, &catalog, &|_| RowState::Closed, true, |_| {}));
+            });
+            output.textures_delta.clear();
+        }
+        let renamed = actions.into_iter().flatten().find_map(|action| match action {
+            CatalogAction::Rename(renamed, name) => Some((renamed, name)),
+            _ => None,
+        });
+        assert_eq!(renamed, Some((id, "PDV 302 b".into())));
+        assert!(view.renaming.is_none());
     }
 }
