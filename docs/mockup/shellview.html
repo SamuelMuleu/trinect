@@ -818,7 +818,7 @@ connections.push(
 );
 function c(id, name, host, folder, tags, svc, fav, last) {
   const ssh = svc.includes('s'), vnc = svc.includes('v');
-  return { id, name, host, hostname: id, folder, tags, fav, last, snap: vnc ? last : null, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '',
+  return { id, name, host, hostname: id, folder, tags, fav, last, snap: vnc ? last : null, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '', pwSaved: true,
     services: { sftp: ssh, vnc, ssh }, vncPort: 5900, sshPort: 22, tunnel: ssh && vnc, auth: 'password', keyPath: '', notes: '', jump: '' };
 }
 function screenKind(conn) {
@@ -826,6 +826,15 @@ function screenKind(conn) {
   if (conn.tags.includes('pdv')) return 'pos';
   return 'desk';
 }
+
+/* Chaves de host conhecidas: toda conexão SSH já aberta (com último acesso) tem a chave gravada, e o salto dela também. */
+function knownFromHistory() {
+  return new Set(connections.filter(x => x.last && usesSsh(x)).flatMap(x => [x.host, jumpTarget(x)?.host]).filter(Boolean));
+}
+/* Simulado: o NAS foi reinstalado (ou alguém se passa por ele) e apresenta outra chave. */
+const KEY_CHANGED = new Map([['198.51.100.40', { at: '23/11/2026' }]]);
+/* Uma conexão sem usuário e sem senha guardada: ao conectar, o shellview pede o que falta. */
+Object.assign(connections.find(x => x.id === 'mon01'), { user: '', pwSaved: false });
 
 /* Preferências: no app ficam em ~/.config/shellview/settings.toml. */
 const PREFS_KEY = 'shellview-mockup-prefs';
@@ -862,7 +871,7 @@ const ui = {
   floats: [],               // sessões em outra janela: { sid, x, y, w, h, max }
   wall: null,               // { ids, rate, focus, state }: o mural, só existe quando o técnico pede
   editGroup: null,          // { mode: 'new', parent } | { mode: 'rename', path }: edição inline na lateral
-  knownHosts: new Set(['192.0.2.31', '192.0.2.141', '198.51.100.20']),
+  knownHosts: knownFromHistory(),
   noAsk: new Set(),         // conexões em que "Desconectar" não pergunta mais, até fechar o shellview
 };
 let nextSession = 1;
@@ -896,8 +905,19 @@ function readOnly(conn) { return teamOf(conn)?.mode === 'ro'; }
 function ownFolders() { return Object.keys(folders).filter(p => !p.startsWith('@')).sort(); }
 /* "@n2/CD Norte" aparece como "Suporte N2 / CD Norte". */
 function folderLabel(path) { const t = teamOf(path); return t ? [t.name, ...path.split('/').slice(1)].join(' / ') : path; }
-function needsSecret(conn) { return conn.team && conn.auth === 'password' && !conn.vaultOk && !conn.sessionSecret; }
-function missKey(conn) { return needsSecret(conn) ? `<span class="miss-key" data-new title="Senhas da equipe não são compartilhadas: ela é pedida ao conectar.">${icon('key', 's')}sem senha</span>` : ''; }
+/* Credencial incompleta: sem usuário, ou senha como autenticação e nenhuma no cofre. Vale para toda conexão com SSH. */
+function hasPassword(conn) { return conn.sessionSecret || (conn.team ? !!conn.vaultOk : conn.pwSaved !== false); }
+function missingCred(conn) {
+  if (!usesSsh(conn)) return [];
+  return [!conn.user ? 'user' : '', conn.auth === 'password' && !hasPassword(conn) ? 'pw' : ''].filter(Boolean);
+}
+function needsSecret(conn) { return missingCred(conn).length > 0; }
+function missKey(conn) {
+  const miss = missingCred(conn);
+  if (!miss.length) return '';
+  const tip = conn.team && miss.includes('pw') ? 'Senhas da equipe não são compartilhadas: ela é pedida ao conectar.' : `Falta ${miss.map(m => m === 'user' ? 'o usuário' : 'a senha').join(' e ')}: pedido ao conectar.`;
+  return `<span class="miss-key" data-new title="${tip}">${icon('key', 's')}${miss.includes('pw') ? 'sem senha' : 'sem usuário'}</span>`;
+}
 function recentConnections() { return connections.filter(x => x.last).sort((a, b) => b.last - a.last).slice(0, RECENT_MAX); }
 /* Termos separados por espaço combinam (E); #tag só olha as tags. */
 function searchTerms() { return ui.query.trim().toLowerCase().split(/\s+/).filter(Boolean); }
@@ -1792,19 +1812,26 @@ function askWall(ids) {
   modal(`<form class="dialog" data-new onsubmit="event.preventDefault();startWall(this)" onchange="wallCost(this)">
     <div class="dh">${icon('wall')} ${ui.wall ? 'Adicionar ao mural' : 'Abrir no mural'}<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db"><div class="pane-note">Cada tela marcada abre uma conexão VNC ao vivo, só para olhar. Tudo desconecta ao fechar o mural. ${ui.wall ? `Cabem mais ${room} (limite de ${WALL_MAX}).` : `O mural mostra até ${WALL_MAX} telas.`}</div>
-      <div class="pick-list" style="max-height:240px;overflow-y:auto">${vnc.map((x, i) => `<label class="check"><input type="checkbox" name="w" value="${x.id}" ${i < room ? 'checked' : ''}> <b class="strong">${esc(x.name)}</b><span class="sp"></span><span class="mono weak">${esc(x.host)}</span></label>`).join('')}</div>
+      <div class="pick-list" style="max-height:240px;overflow-y:auto">${vnc.map((x, i) => { const down = wallDown(x); return `<label class="check"><input type="checkbox" name="w" value="${x.id}" data-down="${down ? 1 : ''}" ${i < room && !down ? 'checked' : ''}> <b class="strong">${esc(x.name)}</b>${down ? `<span class="hint warn-text" data-new style="margin:0">${esc(down)}</span>` : ''}<span class="sp"></span><span class="mono weak">${esc(x.host)}</span></label>`; }).join('')}</div>
       ${skipped ? `<div class="pane-note">${skipped} sem tela (só SSH) ou já no mural ficaram de fora.</div>` : ''}
       ${ui.wall ? '' : `<div class="form"><label for="wall-rate">Taxa</label><select class="field" id="wall-rate" name="rate" style="width:160px">${WALL_RATES.map(r => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${String(r).replace('.', ',')} quadro/s</option>`).join('')}</select></div>`}
       <div class="note-box" id="wall-cost"></div></div>
     <div class="df"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" type="submit" id="wall-go">Abrir</button></div></form>`);
   wallCost(document.querySelector('#layer form'));
 }
+/* Fora do ar na última verificação, ou aba que não conectou: vem desmarcada e avisa se for marcada. */
+function wallDown(conn) {
+  const s = openSessionOf(conn);
+  if (s && sessionEnded(s)) return `aba: ${sessionState(s)[1].toLowerCase()}`;
+  return conn.check?.state === 'down' ? `fora do ar às ${hm(conn.check.at)}` : '';
+}
 function wallCost(f) {
   const n = f.querySelectorAll('input[name=w]:checked').length, total = n + (ui.wall?.ids.length || 0);
+  const down = f.querySelectorAll('input[name=w][data-down="1"]:checked').length;
   const rate = f.rate ? +f.rate.value : ui.wall.rate;
   const over = total > WALL_MAX;
   document.getElementById('wall-cost').innerHTML = over ? `<span class="err-text">${total} telas passam do limite de ${WALL_MAX}. Desmarque ${total - WALL_MAX}.</span>`
-    : `${total} ${total === 1 ? 'conexão aberta' : 'conexões abertas'} ao mesmo tempo, ${String(rate).replace('.', ',')} quadro/s cada: cerca de ${Math.round(total * rate * FRAME_KB)} KB/s de rede.`;
+    : `${total} ${total === 1 ? 'conexão aberta' : 'conexões abertas'} ao mesmo tempo, ${String(rate).replace('.', ',')} quadro/s cada: cerca de ${Math.round(total * rate * FRAME_KB)} KB/s de rede.${down ? `<div class="warn-text" style="margin-top:4px">${down} ${down === 1 ? 'marcada estava' : 'marcadas estavam'} fora do ar ou sem conectar: ${down === 1 ? 'a tela pode ficar' : 'as telas podem ficar'} em "Sem resposta".</div>` : ''}`;
   const go = document.getElementById('wall-go');
   go.disabled = !n || over;
   go.textContent = n ? `${ui.wall ? 'Adicionar' : 'Abrir'} ${n} ${n === 1 ? 'tela' : 'telas'}` : 'Abrir';
@@ -1953,7 +1980,7 @@ function quickConnect(text) {
 }
 const authSeg = mode => `<div class="seg" role="group" aria-label="Autenticação">${[['password', 'Senha'], ['key', 'Chave'], ['agent', 'Agente SSH']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${m === mode ? 'on' : ''}" aria-pressed="${m === mode}" onclick="quickAuth(this.form,'${m}')">${l}</button>`).join('')}</div>`;
 /* Host fora do catálogo: credencial antes de entrar; a chave de host desconhecida vem depois, na janela própria. */
-function quickPrompt(conn) {
+function quickPrompt(conn, error) {
   ui.pendingQuick = conn;
   const ssh = usesSsh(conn);
   modal(`<form class="dialog" data-new aria-label="Conexão rápida" onsubmit="event.preventDefault();quickGo(this)">
@@ -1962,14 +1989,16 @@ function quickPrompt(conn) {
       <div class="form">
         ${ssh ? `<label for="qk-user">Usuário</label><input class="field" id="qk-user" name="user" value="${esc(conn.user)}" required>
         <label>Autenticação</label><div><input type="hidden" name="auth" value="password">${authSeg('password')}</div>
-        <label data-auth="password" for="qk-pw">Senha</label><input data-auth="password" class="field" id="qk-pw" name="pw" type="password" autofocus>
+        <label data-auth="password" for="qk-pw">Senha</label><input data-auth="password" class="field" id="qk-pw" name="pw" type="password" required autofocus>
         <label data-auth="key" hidden for="qk-key">Arquivo da chave</label><input data-auth="key" hidden class="field mono" id="qk-key" name="keyPath" placeholder="~/.ssh/id_ed25519">
         <span data-auth="agent" hidden></span><div data-auth="agent" hidden class="note-box">Usa as chaves carregadas no agente SSH do sistema (ssh-agent).</div>`
-        : `<label for="qk-pw">Senha VNC</label><input class="field" id="qk-pw" name="pw" type="password" autofocus>`}
+        : `<label for="qk-pw">Senha VNC</label><input class="field" id="qk-pw" name="pw" type="password" placeholder="em branco se o servidor não pede" autofocus>`}
+        ${ssh ? SIM_NOTE : ''}
       </div>
       <div class="pane-note" style="display:flex;align-items:center;gap:6px">${icon('lock', 's')} Nada daqui é salvo. Para guardar, use "Salvar no catálogo" depois de entrar.</div>
     </div>
     <div class="df"><button type="button" class="btn" onclick="ui.pendingQuick=null;closeModal()">Cancelar</button><button class="btn primary" type="submit">Conectar</button></div></form>`);
+  if (error) { const f = document.querySelector('#layer form'); f.dataset.tries = conn.tries - 1; rejectPassword(f, conn.host); }
 }
 function quickAuth(f, mode) {
   f.auth.value = mode;
@@ -1979,7 +2008,7 @@ function quickAuth(f, mode) {
 function quickGo(f) {
   const conn = ui.pendingQuick;
   if (!conn) return closeModal();
-  if (f.user) Object.assign(conn, { user: f.user.value.trim(), auth: f.auth.value, keyPath: f.keyPath.value.trim() });
+  if (f.user) Object.assign(conn, { user: f.user.value.trim(), auth: f.auth.value, keyPath: f.keyPath.value.trim(), pwTry: f.pw.value });
   ui.pendingQuick = null;
   closeModal();
   if (usesSsh(conn) && !ui.knownHosts.has(conn.host)) {
@@ -1990,6 +2019,8 @@ function quickGo(f) {
 }
 /* A sessão aberta pela busca leva o texto junto: ao voltar, o catálogo aparece inteiro. */
 function startQuick(conn) {
+  /* A chave de host vem antes da senha: só depois dela o servidor recusa o login. */
+  if (conn.auth === 'password' && conn.pwTry === BAD_PW) { conn.pwTry = ''; conn.tries = (conn.tries || 0) + 1; return quickPrompt(conn, true); }
   ui.query = '';
   if (ui.selected === QUICK) ui.selected = null;
   activate(startSession(conn).id);
@@ -2010,6 +2041,8 @@ function openConnection(id, only) {
 /* Abre uma aba por conexão; chaves de host novas (salto e destino) são perguntadas de uma vez. */
 function openMany(ids, only) {
   const conns = ids.map(id => connections.find(x => x.id === id)).filter(Boolean);
+  const changed = conns.find(x => !openSessionOf(x) && keyChanged(x));
+  if (changed) return keyChangedDialog(changed);
   const secret = conns.find(x => !openSessionOf(x) && needsSecret(x));
   if (secret) return secretPrompt(secret, ids, only);
   const keys = [...new Map(conns.filter(x => !openSessionOf(x)).flatMap(unknownKeys).map(k => [k.host, k])).values()];
@@ -3020,13 +3053,18 @@ function runSaved(id) {
 let multi = null;
 const MULTI_STEPS = ['Destinos', 'Comando', 'Revisão', 'Resultado'];
 function sshConns(ids) { return ids.map(id => connections.find(x => x.id === id) || ui.sessions.find(s => s.conn.id === id)?.conn).filter(x => x && x.services.ssh); }
-function multiSource(src) {
-  if (src === 'sessions') return [...new Set(ui.sessions.filter(s => s.conn.services.ssh).map(s => s.conn.id))];
+/* Sessão que não conectou ou parou de tentar aparece na lista, desmarcada e sem caixa, com o motivo. */
+function sessionBlock(id) {
+  const s = ui.sessions.find(x => x.conn.id === id);
+  return s && sessionEnded(s) ? sessionState(s)[1].toLowerCase() : '';
+}
+function multiSource(src, all) {
+  if (src === 'sessions') return [...new Set(ui.sessions.filter(s => s.conn.services.ssh && (all || !sessionEnded(s))).map(s => s.conn.id))];
   return connections.filter(x => x.services.ssh && inFolder(x, src)).map(x => x.id);
 }
 function openMulti({ source = 'sessions', ids } = {}) {
   closeMenu();
-  multi = { step: 1, source, picked: new Set(ids || multiSource(source)), cmd: '', mode: 'serial', stopOnFail: true, typed: '', results: [] };
+  multi = { step: 1, source, picked: new Set((ids || multiSource(source)).filter(id => !sessionBlock(id))), cmd: '', mode: 'serial', stopOnFail: true, typed: '', results: [] };
   renderMulti();
 }
 function renderMulti() {
@@ -3046,7 +3084,7 @@ function renderMulti() {
   if (m.step === 3) document.getElementById('multi-typed')?.focus();
 }
 function multiStep1() {
-  const m = multi, ids = multiSource(m.source), rows = sshConns(ids);
+  const m = multi, ids = multiSource(m.source, true), rows = sshConns(ids);
   const groups = Object.keys(folders).sort().filter(g => connections.some(x => x.services.ssh && inFolder(x, g)));
   const extra = [...m.picked].filter(id => !ids.includes(id));
   return `<div class="pick-head"><label for="multi-src">Escolher em</label>
@@ -3054,8 +3092,8 @@ function multiStep1() {
       <span style="flex:1"></span>
       <button class="btn sm" onclick="multiSource(multi.source).forEach(id=>multi.picked.add(id));renderMulti()">${m.source === 'sessions' ? 'Todas as abertas' : 'Todas do grupo'}</button>
       <button class="btn sm" onclick="multi.picked.clear();renderMulti()">Nenhuma</button></div>
-    ${rows.length ? `<div class="target-list">${rows.map(x => `<label class="target-row"><input type="checkbox" ${m.picked.has(x.id) ? 'checked' : ''} onchange="multi.picked[this.checked?'add':'delete']('${x.id}');renderMulti()">
-      <b class="strong">${esc(x.name)}</b><span class="mono weak">${esc(x.host)}</span><span class="mono">${esc(x.user || 'root')}</span></label>`).join('')}</div>`
+    ${rows.length ? `<div class="target-list">${rows.map(x => { const why = m.source === 'sessions' ? sessionBlock(x.id) : ''; return `<label class="target-row" ${why ? `title="A sessão ${why}: não entra no envio"` : ''}><input type="checkbox" ${why ? 'disabled' : m.picked.has(x.id) ? 'checked' : ''} onchange="multi.picked[this.checked?'add':'delete']('${x.id}');renderMulti()">
+      <b class="strong">${esc(x.name)}</b><span class="mono weak">${esc(x.host)}</span><span class="${why ? 'err-text' : 'mono'}">${why ? esc(why) : esc(x.user || 'root')}</span></label>`; }).join('')}</div>`
       : '<div class="empty" style="padding:24px">Nenhuma conexão com SSH aqui.</div>'}
     <div class="pane-note">${m.picked.size} ${m.picked.size === 1 ? 'máquina marcada' : 'máquinas marcadas'}${extra.length ? `, ${extra.length} de fora desta lista` : ''}. Só conexões com SSH aparecem.</div>`;
 }
@@ -3517,7 +3555,7 @@ function unknownKeys(conn) {
   if (!usesSsh(conn)) return [];
   const list = [], j = jumpTarget(conn);
   if (j && !ui.knownHosts.has(j.host)) list.push({ role: 'Salto', name: j.label, host: j.host, port: j.port });
-  if (!ui.knownHosts.has(conn.host) && !OPEN_FAIL.has(conn.id)) list.push({ role: j ? 'Destino' : '', name: conn.name, host: conn.host, port: conn.sshPort });
+  if (!ui.knownHosts.has(conn.host) && !KEY_CHANGED.has(conn.host) && !OPEN_FAIL.has(conn.id)) list.push({ role: j ? 'Destino' : '', name: conn.name, host: conn.host, port: conn.sshPort });
   return list;
 }
 function fingerprint(host) {
@@ -3526,21 +3564,68 @@ function fingerprint(host) {
   for (let i = 0; i < 43; i++) { h = (h * 31 + host.charCodeAt(i % host.length) + i) % 9973; out += abc[h % 64]; }
   return 'SHA256:' + out;
 }
+/* Pede só o que falta (usuário, senha ou os dois). Senha recusada: erro no campo, nada é guardado, dá para tentar de novo. */
+const BAD_PW = 'errada';
+const SIM_NOTE = `<span></span><div class="hint" data-new>Simulação: a senha "${BAD_PW}" mostra a recusa do servidor.</div>`;
 function secretPrompt(conn, ids, only) {
+  const miss = missingCred(conn), team = teamOf(conn), what = miss.map(m => m === 'user' ? 'o usuário' : 'a senha').join(' e ');
   modal(`<form class="dialog" data-new onsubmit="event.preventDefault();saveSecret(this,'${conn.id}')">
-    <div class="dh">${icon('key')} Senha de ${esc(conn.name)}</div>
-    <div class="db"><div>Esta conexão vem do catálogo da equipe ${esc(teamOf(conn).name)}. Senhas nunca são compartilhadas: cada um guarda a sua no próprio cofre.</div>
-      <div class="form"><label>Usuário</label><span class="mono strong">${esc(conn.user)}@${esc(conn.host)}</span><label for="sp-pw">Senha</label><input class="field" id="sp-pw" type="password" name="pw" required autofocus>
-        <span></span><label class="check"><input type="checkbox" name="keep" checked> Guardar no meu cofre</label></div></div>
+    <div class="dh">${icon('key')} Entrar em ${esc(conn.name)}</div>
+    <div class="db"><div>${team && miss.includes('pw') ? `Esta conexão vem do catálogo da equipe ${esc(team.name)}. Senhas nunca são compartilhadas: cada um guarda a sua no próprio cofre.` : `Falta ${what} para entrar em <span class="mono strong">${esc(conn.host)}:${conn.sshPort}</span>.`}</div>
+      <div class="form">
+        ${miss.includes('user') ? `<label for="sp-user">Usuário</label><input class="field" id="sp-user" name="user" required autofocus spellcheck="false">` : `<label>Usuário</label><span class="mono strong">${esc(conn.user)}@${esc(conn.host)}</span>`}
+        ${miss.includes('pw') ? `<label for="sp-pw">Senha</label><input class="field" id="sp-pw" type="password" name="pw" required ${miss.includes('user') ? '' : 'autofocus'}>
+          <span></span><label class="check"><input type="checkbox" name="keep" checked> Guardar a senha no ${team ? 'meu ' : ''}cofre</label>` : ''}
+        ${miss.includes('user') && !team ? '<span></span><div class="hint">O usuário fica salvo na conexão.</div>' : ''}
+        ${miss.includes('pw') ? SIM_NOTE : ''}</div></div>
     <div class="df"><button type="button" class="btn" onclick="ui.pendingSecret=null;closeModal()">Cancelar</button><button class="btn primary" type="submit">Conectar</button></div></form>`);
   ui.pendingSecret = { ids, only };
 }
+function rejectPassword(f, host) {
+  const tries = +(f.dataset.tries || 0) + 1;
+  f.dataset.tries = tries;
+  f.pw.value = '';
+  markError(f.pw, `${host} recusou o usuário ou a senha${tries > 1 ? ` (${tries}ª tentativa)` : ''}. Nada foi guardado. Confira e tente de novo.`);
+  f.pw.focus();
+}
 function saveSecret(f, id) {
   const conn = connections.find(x => x.id === id), pending = ui.pendingSecret;
-  if (f.keep.checked) conn.vaultOk = true; else conn.sessionSecret = true; // vale até fechar o shellview
+  if (f.pw && f.pw.value === BAD_PW) return rejectPassword(f, conn.host);
+  if (f.user) conn.user = f.user.value.trim();
+  if (f.pw) { if (!f.keep.checked) conn.sessionSecret = true; else if (conn.team) conn.vaultOk = true; else conn.pwSaved = true; } // sem guardar, vale até fechar o shellview
   ui.pendingSecret = null;
   closeModal();
   if (pending) openMany(pending.ids, pending.only);
+}
+/* Chave de host que mudou: bloqueia. Seguir exige remover a chave antiga, digitando o host, e depois conferir a nova. */
+function keyChanged(conn) { return usesSsh(conn) && KEY_CHANGED.has(conn.host) && ui.knownHosts.has(conn.host); }
+function keyChangedDialog(conn) {
+  const k = KEY_CHANGED.get(conn.host);
+  modal(`<div class="dialog" role="alertdialog" data-new aria-label="A chave de host de ${esc(conn.name)} mudou"><div class="dh"><span style="color:var(--danger);display:grid">${icon('alert')}</span> A chave de host de ${esc(conn.name)} mudou</div>
+    <div class="db">
+      <div class="danger-box">${icon('alert', 's')}<span><b>Conexão bloqueada.</b> <span class="mono">${esc(conn.host)}:${conn.sshPort}</span> apresentou uma chave diferente da gravada. Pode ser o servidor reinstalado ou alguém se passando por ele para ler senhas e comandos.</span></div>
+      <div><div class="weak" style="font-size:12px">Gravada em ${k.at} (ssh-ed25519)</div><div class="fp" style="margin-top:4px">${fingerprint(conn.host + '#antiga')}</div></div>
+      <div><div class="weak" style="font-size:12px">Apresentada agora (ssh-ed25519)</div><div class="fp" style="margin-top:4px">${fingerprint(conn.host)}</div></div>
+      <div class="pane-note">Confirme a chave nova com quem administra ${esc(conn.name)}. Só depois de confirmar, remova a chave antiga; a nova será pedida para conferência.</div>
+    </div>
+    <div class="df"><button class="btn ghost" style="margin-right:auto" onclick="toast('Detalhes copiados: host, as duas impressões digitais e o horário.','ok')">${icon('copy', 's')}Copiar detalhes</button><button class="btn" onclick="forgetKeyDialog('${conn.id}')">Remover a chave antiga…</button><button class="btn" autofocus onclick="closeModal()">Fechar</button></div></div>`);
+}
+function forgetKeyDialog(id) {
+  const conn = connections.find(x => x.id === id);
+  modal(`<form class="dialog s" role="alertdialog" data-new aria-label="Remover a chave antiga de ${esc(conn.name)}" onsubmit="event.preventDefault();forgetKey('${id}',this)">
+    <div class="dh">${icon('key')} Remover a chave antiga</div>
+    <div class="db"><div>Remova só se quem administra ${esc(conn.name)} confirmou que a chave mudou.</div>
+      <div class="form"><label for="fk-host">Digite o host</label><input class="field mono" id="fk-host" name="host" placeholder="${esc(conn.host)}" autocomplete="off" spellcheck="false" oninput="document.getElementById('fk-go').disabled=this.value.trim()!=='${esc(conn.host)}'"></div></div>
+    <div class="df"><button type="button" class="btn" autofocus onclick="closeModal()">Cancelar</button><button class="btn danger" id="fk-go" type="submit" disabled>Remover a chave antiga</button></div></form>`);
+}
+function forgetKey(id, f) {
+  const conn = connections.find(x => x.id === id);
+  if (f.host.value.trim() !== conn.host) return;
+  ui.knownHosts.delete(conn.host);
+  KEY_CHANGED.delete(conn.host);
+  closeModal();
+  toast(`Chave antiga de ${conn.name} removida. Ao conectar, confira a nova.`, 'info');
+  openConnection(id);
 }
 /* Chave de host desconhecida: o foco começa em Cancelar e Enter não aceita a chave sem leitura (D1). */
 function hostKeyPrompt(keys) {
@@ -3602,7 +3687,7 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
           <label for="e-sshPort">Porta</label><input class="field mono" id="e-sshPort" name="sshPort" style="width:80px" value="${conn.sshPort}">
           <label for="e-user">Usuário</label><input class="field" id="e-user" name="user" value="${esc(conn.user)}">
           <label>Autenticação</label><div><input type="hidden" name="auth" value="${conn.auth}"><div class="seg" role="group" aria-label="Autenticação">${[['password', 'Senha'], ['key', 'Chave'], ['agent', 'Agente SSH']].map(([m, l]) => `<button type="button" data-mode="${m}" onclick="this.form.auth.value='${m}';editorSync(this.form)">${l}</button>`).join('')}</div></div>
-          <label data-auth="password" for="e-pw">Senha</label><input data-auth="password" id="e-pw" class="field" type="password" placeholder="${keep}">
+          <label data-auth="password" for="e-pw">Senha</label><input data-auth="password" id="e-pw" name="pw" class="field" type="password" placeholder="${editing && !hasPassword(editing) ? 'nenhuma no cofre: pedida ao conectar' : keep}">
           <label data-auth="key" for="e-key">Arquivo da chave</label><span data-auth="key" class="inline"><input class="field mono" id="e-key" name="keyPath" style="flex:1" placeholder="~/.ssh/id_ed25519" value="${esc(conn.keyPath)}"><button type="button" class="btn" name="pickKey" onclick="toast('No app, abre o seletor de arquivos em ~/.ssh.','info')">Escolher…</button></span>
           <label data-auth="key" for="e-keypw">Senha da chave</label><input data-auth="key" id="e-keypw" class="field" type="password" placeholder="${id ? keep : 'em branco se a chave não tiver senha'}">
           <span data-auth="agent"></span><div data-auth="agent" class="note-box">Usa as chaves carregadas no agente SSH do sistema (SSH_AUTH_SOCK). Nenhuma senha ou chave fica guardada no shellview.</div>
@@ -3714,6 +3799,8 @@ function saveEditor(f, id, sessionId, go) {
   const data = { name: f.name.value.trim() || f.host.value.trim(), host: f.host.value.trim(), inherit, forwards: sshOn ? forwards : [], folder: f.folder.value, tags: f.tags.value.split(',').map(t => t.trim()).filter(Boolean),
     notes: f.notes.value.trim(), services, sshPort: +f.sshPort.value, vncPort: +f.vncPort.value, user: f.user.value.trim(),
     auth: f.auth.value, keyPath: f.keyPath.value.trim(), jump: sshOn ? jump : '', tunnel: sshOn && services.vnc && f.tunnel.checked };
+  const old = id && connections.find(x => x.id === id);
+  data.pwSaved = !!f.pw.value || (old ? hasPassword(old) : false);
   if (sessionId) {
     const s = ui.sessions.find(x => x.id === sessionId);
     Object.assign(s.conn, data, { id: 'n' + Date.now(), quick: false, fav: false });
@@ -3747,10 +3834,12 @@ function testConnection(f) {
     if (!el) return;
     const tunnel = k === 'VNC' && f.tunnel.checked && !f.tunnel.disabled;
     const ok = !down && !(k === 'VNC' && !tunnel && host.endsWith('.62'));
-    const short = !ok ? (down ? 'sem resposta em 5 s' : 'porta fechada') : k === 'SSH' ? (ui.knownHosts.has(host) ? 'respondeu, login aceito' : 'respondeu, chave nova') : `respondeu${tunnel ? ' pelo túnel' : ''}`;
+    const changed = k === 'SSH' && KEY_CHANGED.has(host) && ui.knownHosts.has(host);
+    const short = changed ? 'chave de host MUDOU' : !ok ? (down ? 'sem resposta em 5 s' : 'porta fechada') : k === 'SSH' ? (ui.knownHosts.has(host) ? 'respondeu, login aceito' : 'respondeu, chave nova') : `respondeu${tunnel ? ' pelo túnel' : ''}`;
     const full = !ok ? short : k === 'SSH' ? `OpenSSH 9.2, ${ui.knownHosts.has(host) ? 'chave conhecida' : 'chave nova: será pedida ao conectar'}, login de ${f.user.value || 'root'} aceito` : `RFB 3.8${tunnel ? ', pelo túnel SSH' : ''}`;
     el.title = `${k} porta ${port}: ${full}`;
-    el.innerHTML = `<span class="dot ${ok ? 'ok' : 'err'}"></span>${k} ${port}: ${esc(short)}`;
+    if (changed) el.title = `${k} porta ${port}: a chave apresentada não é a gravada; a conexão será bloqueada`;
+    el.innerHTML = `<span class="dot ${ok && !changed ? 'ok' : 'err'}"></span>${k} ${port}: ${esc(short)}`;
   }, 500 + i * 500));
 }
 
