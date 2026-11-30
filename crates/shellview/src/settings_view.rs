@@ -732,11 +732,18 @@ fn import_theme(prefs: &mut Preferences, path: &str) -> (bool, String) {
 fn recorded(ui: &egui::Ui) -> Option<Option<KeyboardShortcut>> {
     ui.input_mut(|input| {
         let position = input.events.iter().position(|event| {
-            matches!(event, egui::Event::Key { key, pressed: true, repeat: false, .. } if *key != egui::Key::Tab)
+            matches!(event, egui::Event::Key { key, pressed: true, repeat: false, .. }
+                if *key != egui::Key::Tab && !is_modifier(*key))
         })?;
         let egui::Event::Key { key, modifiers, .. } = input.events.remove(position) else { unreachable!() };
         Some((key != egui::Key::Escape).then(|| KeyboardShortcut::new(modifiers, key)))
     })
+}
+
+/// egui also reports Ctrl, Shift and Alt pressed alone; the recording
+/// waits for the key they go with.
+fn is_modifier(key: egui::Key) -> bool {
+    ["Control", "Shift", "Alt", "Meta", "Super"].iter().any(|prefix| key.name().starts_with(prefix))
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
