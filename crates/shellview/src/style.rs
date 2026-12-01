@@ -70,6 +70,7 @@ pub const COMBO_WIDE: f32 = 260.0;
 /// Dialog widths; the settings window is `SETTINGS_WIDTH`.
 pub const DIALOG_S: f32 = 420.0;
 pub const DIALOG_M: f32 = 480.0;
+pub const DIALOG_L: f32 = 760.0;
 
 /// Rows and trees.
 pub const TREE_INDENT: f32 = 14.0;

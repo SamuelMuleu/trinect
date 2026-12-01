@@ -257,6 +257,7 @@ import-dup-all-update = Atualizar todas
 import-dup-all-copy = Importar todas como cópia
 import-merged = juntou SSH e VNC
 import-new = nova
+import-row-check = Importar { $name }
 import-new-group = (novo)
 import-exists = já existe
 import-exists-hint = Já existe: { $name } (mesmo host e porta)
