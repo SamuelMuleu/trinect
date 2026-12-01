@@ -104,6 +104,8 @@ impl ConnectForm {
                 vnc_port: 5900,
                 vnc_password: None,
                 tunnel: false,
+                jump: None,
+                forwards: Vec::new(),
                 ssh: Some(self.ssh_config(host)?),
             });
         }
@@ -116,6 +118,8 @@ impl ConnectForm {
             vnc_port,
             vnc_password: non_empty(&self.vnc_password),
             tunnel: ssh.is_some(),
+            jump: None,
+            forwards: Vec::new(),
             ssh,
         })
     }

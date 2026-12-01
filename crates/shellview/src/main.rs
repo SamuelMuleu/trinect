@@ -17,6 +17,7 @@ mod import_view;
 mod keyboard;
 mod notices;
 mod port_check;
+mod ports;
 mod prefs;
 mod session_layout;
 mod settings_view;
@@ -149,6 +150,14 @@ struct OpenSession {
     terminal: Option<TerminalColumn>,
     sftp: Option<SftpColumn>,
     columns: Columns,
+    /// The forwards, the `auto` ones started on connect; `None` without SSH.
+    ports: Option<ports::Ports>,
+    /// The host of the SSH login, where a `-R` listens.
+    host: String,
+    /// The jump the SSH login goes through.
+    jump: Option<target::Jump>,
+    /// Through the SSH tunnel, the VNC port and the SSH port, with VNC.
+    vnc_route: Option<(bool, u16, u16)>,
 }
 
 /// Which session columns are minimized.
@@ -651,6 +660,10 @@ impl ShellView {
                     let Some(tab) = self.sessions.get_mut(id) else { continue };
                     let mut session = session;
                     session.columns.defaults = self.prefs.layout;
+                    let failed = session.ports.as_ref().map(ports::Ports::errors).unwrap_or_default();
+                    if !failed.is_empty() {
+                        self.notices.error(failed.join(" "), Instant::now());
+                    }
                     tab.state = TabState::Open(session);
                     let connection = tab.connection.clone();
                     if let Some(attempt) = self.logins.remove(&id)
@@ -1612,6 +1625,9 @@ impl ShellView {
                     address: None,
                     columns: None,
                     ended: true,
+                    jump: None,
+                    vnc: None,
+                    ports: None,
                 };
                 if session_head(ui, head).close {
                     *click = Some(TabClick::Close(id));
@@ -1645,6 +1661,13 @@ impl ShellView {
         let terminal = self.prefs.terminal();
         let (disconnect, open_settings, action, stop) =
             session_ui(ui, id, session, grab, self.prefs.release_key(), &terminal);
+        let connection = tab.connection.clone();
+        let editable = connection.as_ref().is_some_and(|id| self.catalog.get(id).is_some());
+        let jump = session.jump.as_ref().map(|jump| jump.label.as_str());
+        let edit = match &mut session.ports {
+            Some(ports) => ports.dialog(&ctx, &session.name, &session.host, jump, editable).is_some(),
+            None => false,
+        };
         if stop {
             self.fail(id, failure::Stage::Lost, t!("failure-stopped"));
             return;
@@ -1661,6 +1684,9 @@ impl ShellView {
         }
         if disconnect {
             *click = Some(TabClick::Close(id));
+        }
+        if edit && let Some(connection) = connection {
+            self.catalog_action(&ctx, CatalogAction::Edit(connection));
         }
     }
 
@@ -1940,8 +1966,17 @@ fn session_ui(
         address: Some(&session.address),
         columns: Some((session.services, &mut session.columns)),
         ended: false,
+        jump: session.jump.as_ref(),
+        vnc: session
+            .vnc_route
+            .as_ref()
+            .map(|(tunnel, vnc, ssh)| (*tunnel, *vnc, *ssh, session.host.as_str())),
+        ports: session.ports.as_ref().map(|ports| (ports.active(), ports.forwards.len())),
     };
-    let HeadClick { close: disconnect, settings: open_settings } = session_head(ui, head);
+    let HeadClick { close: disconnect, settings: open_settings, ports: open_ports } = session_head(ui, head);
+    if open_ports && let Some(ports) = &mut session.ports {
+        ports.open = true;
+    }
     let mut stop = false;
     if let Some((vnc, view)) = &mut session.vnc
         && let Some(status) = view.status.clone()
@@ -2405,6 +2440,13 @@ struct Head<'a> {
     columns: Option<(Services, &'a mut Columns)>,
     /// Nothing is connected: "Close the tab" instead of "Disconnect".
     ended: bool,
+    /// The jump: label, host and port, for "via X".
+    jump: Option<&'a target::Jump>,
+    /// The VNC route: `Some(true)` through the SSH tunnel, `Some(false)`
+    /// direct, with the VNC port, the SSH port and the host.
+    vnc: Option<(bool, u16, u16, &'a str)>,
+    /// Active forwards, when the session has SSH.
+    ports: Option<(usize, usize)>,
 }
 
 /// What a click on the session header asks for.
@@ -2412,6 +2454,7 @@ struct Head<'a> {
 struct HeadClick {
     close: bool,
     settings: bool,
+    ports: bool,
 }
 
 /// The 40 point header of a session (`.session-head` of the mockup):
@@ -2419,7 +2462,7 @@ struct HeadClick {
 fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
     let theme = theme::current(ui.ctx());
     let mut click = HeadClick::default();
-    let Head { tab, state, name, address, mut columns, ended } = head;
+    let Head { tab, state, name, address, mut columns, ended, jump, vnc, ports } = head;
     egui::Panel::top(egui::Id::unique(("session-head", tab)))
         .exact_size(style::SESSION_HEAD_HEIGHT)
         .resizable(false)
@@ -2446,6 +2489,52 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                             .size(style::TEXT_CAPTION)
                             .color(theme.text_weak.color32()),
                     );
+                }
+                if let Some(jump) = jump {
+                    let label = jump.label.as_str();
+                    meta_item(ui, Icon::Route, &t!("session-via", jump = label)).on_hover_text(t!(
+                        "session-jump-hint",
+                        jump = label,
+                        host = jump.host.as_str(),
+                        port = jump.port
+                    ));
+                }
+                if let Some((tunnel, vnc_port, ssh_port, host)) = vnc {
+                    let (icon, text, hint) = match (tunnel, jump) {
+                        (true, Some(jump)) => (
+                            Icon::Lock,
+                            t!("session-vnc-tunnel"),
+                            t!(
+                                "session-vnc-tunnel-jump-hint",
+                                vnc = vnc_port,
+                                host = host,
+                                ssh = ssh_port,
+                                jump = jump.label.as_str()
+                            ),
+                        ),
+                        (true, None) => (
+                            Icon::Lock,
+                            t!("session-vnc-tunnel"),
+                            t!("session-vnc-tunnel-hint", vnc = vnc_port, host = host, ssh = ssh_port),
+                        ),
+                        (false, _) => (
+                            Icon::Alert,
+                            t!("session-vnc-direct"),
+                            t!("session-vnc-direct-hint", vnc = vnc_port, host = host),
+                        ),
+                    };
+                    meta_item(ui, icon, &text).on_hover_text(hint);
+                }
+                if let Some((active, total)) = ports {
+                    let label = if total == 0 {
+                        t!("session-ports")
+                    } else {
+                        t!("session-ports-active", count = active)
+                    };
+                    click.ports = ui
+                        .add(components::ghost(label).icon(Icon::Plug).small())
+                        .on_hover_text(t!("session-ports-hint"))
+                        .clicked();
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let way_out = if ended {
@@ -2481,6 +2570,19 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
             });
         });
     click
+}
+
+/// `.meta-i` of the session header: a 14 point icon and weak text.
+fn meta_item(ui: &mut egui::Ui, icon: Icon, text: &str) -> egui::Response {
+    let color = theme::current(ui.ctx()).text_weak.color32();
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.x = style::SPACE_1;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+        icons::paint(ui.painter(), rect, icon, color);
+        ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).color(color));
+    })
+    .response
+    .interact(egui::Sense::hover())
 }
 
 /// The 32 point bar of a session column: title, minimize at the right,
@@ -2753,7 +2855,18 @@ async fn open_session(
         .as_ref()
         .filter(|_| target.services.sftp)
         .map(|ssh| SftpColumn::new(Arc::clone(&ssh.link), tokio::runtime::Handle::current(), ctx));
+    let ports = match &ssh {
+        Some(ssh) => Some(ports::Ports::connect(Arc::clone(&ssh.link), &target.forwards).await),
+        None => None,
+    };
     Ok(OpenSession {
+        ports,
+        host: target.host.clone(),
+        jump: target.jump.clone(),
+        vnc_route: target
+            .services
+            .vnc
+            .then(|| (target.tunnel, target.vnc_port, target.ssh.as_ref().map_or(22, |config| config.port))),
         name: target.name,
         address,
         services: target.services,

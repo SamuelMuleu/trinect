@@ -183,3 +183,41 @@ app-check-scope-all = de todas as conexões
 app-check-scope-group = de { $group }
 app-check-empty = Nada para verificar aqui.
 app-check-cancelled = Verificação cancelada: { $done } de { $total } prontas.
+
+session-jump-hint = SSH, SFTP e o túnel do VNC passam pelo salto { $jump } ({ $host }:{ $port }). Se o salto cair, esta sessão cai junto.
+session-vnc-tunnel = VNC pelo túnel SSH
+session-vnc-tunnel-hint = A tela VNC (porta { $vnc } em { $host }) passa cifrada dentro da conexão SSH (porta { $ssh }). Nenhuma porta VNC fica exposta na rede.
+session-vnc-tunnel-jump-hint = A tela VNC (porta { $vnc } em { $host }) passa cifrada dentro da conexão SSH (porta { $ssh }), que por sua vez passa pelo salto { $jump }. Nenhuma porta VNC fica exposta na rede.
+session-vnc-direct = VNC direto, sem cifra
+session-vnc-direct-hint = VNC direto na porta { $vnc } de { $host }, sem a cifra do SSH. Use só em rede confiável.
+session-ports = Portas
+session-ports-active = Portas · { $count } { $count ->
+    [one] ativa
+   *[other] ativas
+}
+session-ports-hint = Encaminhamentos de porta desta sessão
+ports-title = Portas de { $name }
+ports-route = Tudo passa cifrado pela conexão SSH com { $host }. Ao desconectar, todos param.
+ports-route-jump = Tudo passa cifrado pela conexão SSH com { $host }, que passa pelo salto { $jump }. Ao desconectar, todos param.
+ports-empty = Nenhum encaminhamento. Os fixos ficam no cadastro da conexão.
+ports-active = ativo
+ports-starting = iniciando
+ports-stopped = parado
+ports-local = local
+ports-remote = remoto
+ports-stop = Parar
+ports-start = Iniciar
+ports-remove = Tirar { $forward } da lista
+ports-adhoc = Avulso, só nesta sessão
+ports-adhoc-mark = · só nesta sessão
+ports-kind-local = Local -L
+ports-kind-remote = Remoto -R
+ports-port = porta
+ports-range = Portas vão de 1 a 65535.
+ports-no-host = Informe o host de destino.
+ports-fixed = Os fixos, que iniciam ao conectar, ficam no cadastro.
+ports-edit = Editar a conexão…
+ports-tip-local = Local: a porta { $listen } deste computador leva a { $host }:{ $port } visto de { $name }.
+ports-tip-remote = Remoto: a porta { $listen } de { $name } leva a { $host }:{ $port } visto deste computador.
+ports-start-failed = Encaminhamento { $forward } não iniciou: { $error }.
+session-via = via { $jump }

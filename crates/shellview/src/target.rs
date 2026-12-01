@@ -79,6 +79,9 @@ pub struct Target {
     /// The SSH login, when SFTP, the terminal or the tunnel need it.
     pub ssh: Option<shellview_ssh::Config>,
     pub tunnel: bool,
+    /// The jump the SSH login goes through, for the session header.
+    pub jump: Option<Jump>,
+    pub forwards: Vec<crate::catalog::Forward>,
 }
 
 /// The saved secrets of one connection.
@@ -142,6 +145,8 @@ impl Target {
             vnc_password: secrets.vnc_password,
             ssh,
             tunnel: connection.tunnels_vnc(),
+            jump: if needs_ssh { jump } else { None },
+            forwards: if needs_ssh { connection.ssh.forwards.clone() } else { Vec::new() },
         };
         target.apply(prefs);
         Ok(target)
