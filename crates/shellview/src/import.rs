@@ -364,7 +364,8 @@ pub fn parse_putty_reg(text: &str) -> Vec<Entry> {
 }
 
 /// `MobaXterm.ini` or `.mxtsessions`: `[Bookmarks*]` sections with
-/// `SubRep=` as the group and `Name=#109#0%host%port%user%...`.
+/// `SubRep=` as the group and `Name=#109#0%host%port%user%...`, where
+/// `109` is the icon (the user may change it) and `0` the session type.
 pub fn parse_mobaxterm(text: &str) -> Vec<Entry> {
     let mut entries = Vec::new();
     let mut group = String::new();
@@ -386,14 +387,16 @@ pub fn parse_mobaxterm(text: &str) -> Vec<Entry> {
         }
         let Some(rest) = value.strip_prefix('#') else { continue };
         let fields: Vec<&str> = rest.split('%').collect();
-        let code = fields[0].split('#').next().unwrap_or_default();
-        // Session type codes of MobaXterm; the others are not opened.
-        let protocol = match code {
-            "109" => Protocol::Ssh,
-            "128" => Protocol::Vnc,
-            "91" => Protocol::Unsupported("RDP".into()),
-            "98" => Protocol::Unsupported("Telnet".into()),
-            "131" => Protocol::Unsupported("Serial".into()),
+        let kind = fields[0].split('#').nth(1).unwrap_or_default();
+        // Position of the session type in MobaXterm's session dialog.
+        let protocol = match kind {
+            "0" => Protocol::Ssh,
+            "5" => Protocol::Vnc,
+            "1" => Protocol::Unsupported("Telnet".into()),
+            "4" => Protocol::Unsupported("RDP".into()),
+            "6" => Protocol::Unsupported("FTP".into()),
+            "7" => Protocol::Unsupported("SFTP".into()),
+            "8" => Protocol::Unsupported("Serial".into()),
             other => Protocol::Unsupported(format!("#{other}")),
         };
         let mut entry = Entry::new(name, fields.get(1).copied().unwrap_or_default(), protocol);
@@ -887,8 +890,11 @@ mod tests {
         assert_eq!(
             summary(&entries),
             vec![
-                (s("PDV 503"), s("192.0.2.203"), Some(22), Protocol::Ssh, s("pdv"), s("Lojas/Loja 216")),
-                (s("PDV 503"), s("192.0.2.203"), Some(5900), Protocol::Vnc, s(""), s("Lojas/Loja 216")),
+                (s("router"), s("192.0.2.1"), Some(23), Protocol::Unsupported(s("Telnet")), s(""), s("")),
+                (s("web-01"), s("192.0.2.20"), Some(22), Protocol::Ssh, s("deploy"), s("Lab/Rack A")),
+                (s("web-01 tela"), s("192.0.2.20"), Some(5900), Protocol::Vnc, s(""), s("Lab/Rack A")),
+                // The icon 131 was changed by the user; the type 0 still says SSH.
+                (s("db-01"), s("192.0.2.21"), Some(2222), Protocol::Ssh, s("postgres"), s("Lab/Rack A")),
                 (
                     s("Financeiro"),
                     s("198.51.100.72"),
