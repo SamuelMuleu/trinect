@@ -14,6 +14,8 @@ use tokio::sync::Semaphore;
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::catalog::Connection;
+use crate::prefs::Preferences;
+use crate::target::Jump;
 
 /// Tests running at the same time, as `prefs.checkMax` of the mockup.
 pub const MAX_PARALLEL: usize = 8;
@@ -40,18 +42,21 @@ pub struct CheckResult {
 }
 
 /// What one test of a connection reaches.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Probe {
     pub id: String,
     pub host: String,
     pub ssh_port: Option<u16>,
     pub other_port: Option<u16>,
+    /// Tested through this jump, logging in with its saved secrets; an
+    /// unknown jump host key counts as not answering, since nobody is asked.
+    pub jump: Option<(Jump, Preferences)>,
 }
 
 impl Probe {
     /// The SSH port when the connection uses SSH (the VNC tunnel goes
     /// through it), and the VNC port when VNC is reached directly.
-    pub fn of(connection: &Connection) -> Self {
+    pub fn of(connection: &Connection, catalog: &[Connection], prefs: &Preferences) -> Self {
         let services = connection.services;
         let tunnel = services.vnc && connection.vnc.tunnel;
         Self {
@@ -59,6 +64,7 @@ impl Probe {
             host: connection.host.clone(),
             ssh_port: (services.ssh || services.sftp || tunnel).then_some(connection.ssh.port),
             other_port: (services.vnc && !connection.vnc.tunnel).then_some(connection.vnc.port),
+            jump: Jump::resolve(&connection.ssh.jump, catalog).map(|jump| (jump, prefs.clone())),
         }
     }
 
@@ -78,12 +84,26 @@ pub fn state_of(ssh: Option<bool>, other: Option<bool>) -> CheckState {
     }
 }
 
-/// Opens and closes one TCP connection.
-pub async fn tcp_probe(host: String, port: u16) -> bool {
-    matches!(
-        tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((host.as_str(), port))).await,
-        Ok(Ok(_))
-    )
+/// Opens and closes one TCP connection, from here or from the jump.
+pub async fn tcp_probe(probe: Probe, port: u16) -> bool {
+    let Some((jump, prefs)) = probe.jump else {
+        return matches!(
+            tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((probe.host.as_str(), port))).await,
+            Ok(Ok(_))
+        );
+    };
+    let Ok(Ok(config)) = tokio::task::spawn_blocking(move || jump.config(&prefs)).await else {
+        return false;
+    };
+    let config = shellview_ssh::Config { connect_timeout: CONNECT_TIMEOUT, ..config };
+    let refuse: shellview_ssh::HostKeyPrompt = std::sync::Arc::new(|_| Box::pin(async { false }));
+    let Ok(via) = shellview_ssh::Connection::open(&config, refuse).await else {
+        return false;
+    };
+    let opened =
+        matches!(tokio::time::timeout(CONNECT_TIMEOUT, via.tunnel(&probe.host, port)).await, Ok(Ok(_)));
+    via.close().await;
+    opened
 }
 
 pub enum Event {
@@ -95,7 +115,7 @@ pub enum Event {
 /// one after the other. Returns when all are done or `events` is gone.
 pub async fn run_round<P, F>(probes: Vec<Probe>, max: usize, probe_port: P, events: Sender<Event>)
 where
-    P: Fn(String, u16) -> F + Send + Sync + 'static,
+    P: Fn(Probe, u16) -> F + Send + Sync + 'static,
     F: Future<Output = bool> + Send,
 {
     let permits = Arc::new(Semaphore::new(max.max(1)));
@@ -111,7 +131,7 @@ where
         tasks.spawn(async move {
             let mut answered = Vec::new();
             for port in probe.ports() {
-                answered.push((port, probe_port(probe.host.clone(), port).await));
+                answered.push((port, probe_port(probe.clone(), port).await));
             }
             drop(permit);
             let find = |port: Option<u16>| port.map(|p| answered.iter().any(|&(q, ok)| q == p && ok));
@@ -193,11 +213,18 @@ impl Checker {
     }
 
     /// Starts a round unless one is running; false when it did not start.
-    pub fn start(&mut self, runtime: &Handle, connections: &[&Connection], scope: Scope) -> bool {
+    pub fn start(
+        &mut self,
+        runtime: &Handle,
+        connections: &[&Connection],
+        catalog: &[Connection],
+        prefs: &Preferences,
+        scope: Scope,
+    ) -> bool {
         if self.round.is_some() || connections.is_empty() {
             return false;
         }
-        let probes: Vec<Probe> = connections.iter().map(|c| Probe::of(c)).collect();
+        let probes: Vec<Probe> = connections.iter().map(|c| Probe::of(c, catalog, prefs)).collect();
         let (sender, events) = mpsc::channel();
         let total = probes.len();
         let task = runtime.spawn(run_round(probes, MAX_PARALLEL, tcp_probe, sender));
@@ -284,7 +311,7 @@ mod tests {
     use tokio::net::TcpListener;
 
     fn probe(id: &str, port: u16) -> Probe {
-        Probe { id: id.into(), host: "127.0.0.1".into(), ssh_port: Some(port), other_port: None }
+        Probe { id: id.into(), host: "127.0.0.1".into(), ssh_port: Some(port), other_port: None, jump: None }
     }
 
     #[test]
@@ -309,12 +336,12 @@ mod tests {
         let mut connection = named("a", "192.0.2.1");
         connection.services = crate::catalog::Services { sftp: false, vnc: true, ssh: false };
         connection.vnc.tunnel = true;
-        assert_eq!(Probe::of(&connection).ports(), vec![22]);
+        assert_eq!(Probe::of(&connection, &[], &Preferences::default()).ports(), vec![22]);
         connection.vnc.tunnel = false;
-        assert_eq!(Probe::of(&connection).ports(), vec![5900]);
+        assert_eq!(Probe::of(&connection, &[], &Preferences::default()).ports(), vec![5900]);
         connection.services.ssh = true;
         connection.ssh.port = 2222;
-        assert_eq!(Probe::of(&connection).ports(), vec![2222, 5900]);
+        assert_eq!(Probe::of(&connection, &[], &Preferences::default()).ports(), vec![2222, 5900]);
     }
 
     #[test]
@@ -358,8 +385,8 @@ mod tests {
     async fn round_never_passes_the_limit() {
         let (port, peak) = fake_server().await;
         // Holds the connection a while so the tests overlap.
-        let slow_probe = |host: String, port: u16| async move {
-            let stream = TcpStream::connect((host.as_str(), port)).await;
+        let slow_probe = |probe: Probe, port: u16| async move {
+            let stream = TcpStream::connect((probe.host.as_str(), port)).await;
             tokio::time::sleep(Duration::from_millis(150)).await;
             drop(stream);
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -386,8 +413,8 @@ mod tests {
         let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let closed_port = closed.local_addr().unwrap().port();
         drop(closed);
-        assert!(tcp_probe("127.0.0.1".into(), port).await);
-        assert!(!tcp_probe("127.0.0.1".into(), closed_port).await);
+        assert!(tcp_probe(probe("c", 0), port).await);
+        assert!(!tcp_probe(probe("c", 0), closed_port).await);
     }
 
     #[test]
@@ -401,8 +428,8 @@ mod tests {
         down.id = "down".into();
         down.ssh.port = 1;
         let mut checker = Checker::default();
-        assert!(checker.start(runtime.handle(), &[&up, &down], Scope::All));
-        assert!(!checker.start(runtime.handle(), &[&up], Scope::All));
+        assert!(checker.start(runtime.handle(), &[&up, &down], &[], &Preferences::default(), Scope::All));
+        assert!(!checker.start(runtime.handle(), &[&up], &[], &Preferences::default(), Scope::All));
         let deadline = Instant::now() + Duration::from_secs(5);
         let round = loop {
             if let Some(round) = checker.poll() {
@@ -421,5 +448,40 @@ mod tests {
             view.summary([up.id.as_str(), down.id.as_str()].into_iter()),
             vec![(CheckState::Up, 1), (CheckState::Down, 1)]
         );
+    }
+
+    /// Needs the containers of `shellview-ssh/tests/jump.rs`: the target is
+    /// named by a container name only the jump resolves.
+    #[tokio::test]
+    #[ignore = "needs the shellview-f3 containers"]
+    async fn probe_goes_through_the_jump() {
+        let dir = std::env::temp_dir().join(format!("shellview-probe-jump-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../shellview-ssh/tests/fixtures/keys/id_ed25519");
+        let prefs = Preferences { known_hosts: Some(dir.join("known_hosts")), ..Preferences::default() };
+        let mut jump = Connection::new();
+        jump.host = "127.0.0.1".into();
+        jump.ssh = crate::catalog::SshSettings {
+            port: 2223,
+            user: "pdv".into(),
+            key_file: Some(key),
+            ..Default::default()
+        };
+        // The probe never asks about host keys, so the jump's is learned first.
+        let config = Jump::resolve(&jump.id, std::slice::from_ref(&jump)).unwrap().config(&prefs).unwrap();
+        let accept: shellview_ssh::HostKeyPrompt = Arc::new(|_| Box::pin(async { true }));
+        shellview_ssh::Connection::open(&config, accept).await.unwrap();
+
+        let mut target = Connection::new();
+        target.host = "shellview-f3-target".into();
+        target.services.ssh = true;
+        target.ssh.jump = jump.id.clone();
+        let catalog = [jump, target.clone()];
+        let through = Probe::of(&target, &catalog, &prefs);
+        assert!(tcp_probe(through.clone(), 22).await);
+        assert!(!tcp_probe(through, 23).await);
+        let direct = Probe::of(&target, &[], &prefs);
+        assert!(!tcp_probe(direct, 22).await);
     }
 }

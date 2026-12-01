@@ -5,6 +5,70 @@ use crate::catalog::{Connection, Services};
 use crate::prefs::Preferences;
 use crate::vault::Secret;
 
+/// The host a connection is reached through: a catalog connection with SSH
+/// or a typed `user@host:port`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Jump {
+    pub label: String,
+    /// The catalog connection, whose saved secrets log in to the jump.
+    pub id: Option<String>,
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    pub key_file: Option<std::path::PathBuf>,
+}
+
+impl Jump {
+    /// `None` for a direct connection, an unknown id or an unreadable address.
+    pub fn resolve(spec: &str, catalog: &[Connection]) -> Option<Self> {
+        let spec = spec.trim();
+        if spec.is_empty() {
+            return None;
+        }
+        if let Some(via) = catalog.iter().find(|c| c.id == spec) {
+            return Some(Self {
+                label: via.name.clone(),
+                id: Some(via.id.clone()),
+                host: via.host.clone(),
+                port: via.ssh.port,
+                user: via.ssh.user.clone(),
+                key_file: via.ssh.key_file.clone(),
+            });
+        }
+        let (user, address) = spec.rsplit_once('@').map_or(("", spec), |(user, rest)| (user, rest));
+        let (host, port) = match address.rsplit_once(':') {
+            Some((host, port)) => (host, port.parse().ok()?),
+            None => (address, crate::catalog::DEFAULT_SSH_PORT),
+        };
+        (!host.is_empty() && port > 0).then(|| Self {
+            label: spec.to_string(),
+            id: None,
+            host: host.to_string(),
+            port,
+            user: user.to_string(),
+            key_file: None,
+        })
+    }
+
+    /// The login to the jump; reads the vault for a catalog jump, so call it
+    /// off the UI thread.
+    pub fn config(&self, prefs: &Preferences) -> Result<shellview_ssh::Config, String> {
+        let secrets = self.id.as_deref().map(|id| Secrets::load(id).0).unwrap_or_default();
+        let base = shellview_ssh::Config::new(&self.host, &self.user).map_err(|error| error.to_string())?;
+        let mut config = shellview_ssh::Config {
+            port: self.port,
+            password: secrets.ssh_password,
+            key_file: self.key_file.as_deref().map(|key| prefs.resolve_key(key)),
+            key_passphrase: secrets.ssh_key_passphrase,
+            ..base
+        };
+        if let Some(path) = prefs.known_hosts_path() {
+            config.known_hosts = path;
+        }
+        Ok(config)
+    }
+}
+
 pub struct Target {
     pub name: String,
     pub host: String,
@@ -49,6 +113,7 @@ impl Target {
         connection: &Connection,
         prefs: &Preferences,
         secrets: Secrets,
+        jump: Option<Jump>,
     ) -> Result<Self, String> {
         let needs_ssh = connection.services.uses_ssh_login();
         let ssh = if needs_ssh {
@@ -59,6 +124,10 @@ impl Target {
                 password: secrets.ssh_password,
                 key_file: connection.ssh.key_file.as_deref().map(|key| prefs.resolve_key(key)),
                 key_passphrase: secrets.ssh_key_passphrase,
+                jump: match &jump {
+                    Some(jump) => Some(Box::new(jump.config(prefs)?)),
+                    None => None,
+                },
                 ..base
             })
         } else {
@@ -98,7 +167,12 @@ mod tests {
             name: "PDV 301".into(),
             host: "192.0.2.10".into(),
             services: Services { sftp: false, vnc: true, ssh: true },
-            ssh: SshSettings { user: "root".into(), port: 2222, key_file: Some("id_ed25519".into()) },
+            ssh: SshSettings {
+                user: "root".into(),
+                port: 2222,
+                key_file: Some("id_ed25519".into()),
+                ..SshSettings::default()
+            },
             ..Connection::new()
         };
         let prefs = Preferences {
@@ -107,7 +181,7 @@ mod tests {
             ..Preferences::default()
         };
         let secrets = Secrets { vnc_password: Some("v".into()), ..Secrets::default() };
-        let target = Target::from_connection(&connection, &prefs, secrets).unwrap();
+        let target = Target::from_connection(&connection, &prefs, secrets, None).unwrap();
         assert!(target.tunnel);
         assert_eq!(target.vnc_password.as_deref(), Some("v"));
         let ssh = target.ssh.unwrap();
@@ -116,7 +190,30 @@ mod tests {
         assert_eq!(ssh.key_file.unwrap(), std::path::Path::new("/chaves/id_ed25519"));
 
         let vnc_only = Connection { services: Services::default(), ..connection };
-        let target = Target::from_connection(&vnc_only, &prefs, Secrets::default()).unwrap();
+        let target = Target::from_connection(&vnc_only, &prefs, Secrets::default(), None).unwrap();
         assert!(!target.tunnel && target.ssh.is_none());
+    }
+
+    #[test]
+    fn jump_from_the_catalog_or_typed() {
+        let via = Connection {
+            id: "b1".into(),
+            name: "Bastião".into(),
+            host: "10.0.0.1".into(),
+            ssh: SshSettings { port: 2200, user: "ops".into(), ..SshSettings::default() },
+            ..Connection::new()
+        };
+        let jump = Jump::resolve("b1", std::slice::from_ref(&via)).unwrap();
+        assert_eq!(
+            (jump.label.as_str(), jump.host.as_str(), jump.port, jump.id.as_deref()),
+            ("Bastião", "10.0.0.1", 2200, Some("b1"))
+        );
+        let typed = Jump::resolve("root@salto.lan:2222", &[]).unwrap();
+        assert_eq!(
+            (typed.user.as_str(), typed.host.as_str(), typed.port, typed.id),
+            ("root", "salto.lan", 2222, None)
+        );
+        assert_eq!(Jump::resolve("salto.lan", &[]).unwrap().port, 22);
+        assert!(Jump::resolve("", &[]).is_none() && Jump::resolve("x:porta", &[]).is_none());
     }
 }

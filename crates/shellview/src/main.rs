@@ -131,7 +131,7 @@ fn config_dir() -> Option<PathBuf> {
 /// from the vault first.
 enum PendingTarget {
     Ready(Box<Target>),
-    FromVault(Box<Connection>),
+    FromVault(Box<Connection>, Option<target::Jump>),
 }
 
 /// The SSH connection of a session, kept for the terminal and SFTP.
@@ -506,7 +506,8 @@ impl ShellView {
         self.save_catalog();
         let name = connection.name.clone();
         let id = Some(connection.id.clone());
-        self.start_connect(ctx, name, id, PendingTarget::FromVault(Box::new(connection)));
+        let jump = target::Jump::resolve(&connection.ssh.jump, &self.catalog.connections);
+        self.start_connect(ctx, name, id, PendingTarget::FromVault(Box::new(connection), jump));
     }
 
     /// Opens a tab for the session and shows it. `target` is ready (quick
@@ -537,7 +538,10 @@ impl ShellView {
                     self.login_prompt = Some(credentials::LoginPrompt::user(connection, Some(id)));
                     return;
                 }
-                Some(connection) => PendingTarget::FromVault(Box::new(connection.clone())),
+                Some(connection) => PendingTarget::FromVault(
+                    Box::new(connection.clone()),
+                    target::Jump::resolve(&connection.ssh.jump, &self.catalog.connections),
+                ),
                 None => return,
             },
             None => match tab.form.as_ref().map(ConnectForm::target) {
@@ -585,7 +589,7 @@ impl ShellView {
         let prefs = self.prefs.clone();
         let runtime = self.runtime.handle().clone();
         let typed_password = match &target {
-            PendingTarget::FromVault(connection) => self.session_passwords.get(&connection.id).cloned(),
+            PendingTarget::FromVault(connection, _) => self.session_passwords.get(&connection.id).cloned(),
             PendingTarget::Ready(_) => None,
         };
         move |tab| {
@@ -594,12 +598,12 @@ impl ShellView {
                     PendingTarget::Ready(target) => Ok((*target, None)),
                     // The vault error is kept for the failure message: a missing
                     // password then explains a refused login.
-                    PendingTarget::FromVault(connection) => tokio::task::spawn_blocking(move || {
+                    PendingTarget::FromVault(connection, jump) => tokio::task::spawn_blocking(move || {
                         let (mut secrets, vault_error) = Secrets::load(&connection.id);
                         if typed_password.is_some() {
                             secrets.ssh_password = typed_password;
                         }
-                        Target::from_connection(&connection, &prefs, secrets)
+                        Target::from_connection(&connection, &prefs, secrets, jump)
                             .map(|target| (target, vault_error))
                     })
                     .await
@@ -1499,7 +1503,13 @@ impl ShellView {
                 port_check::Scope::Group(folder) => connection.folder == *folder,
             })
             .collect();
-        if !self.checker.start(self.runtime.handle(), &connections, scope) {
+        if !self.checker.start(
+            self.runtime.handle(),
+            &connections,
+            &self.catalog.connections,
+            &self.prefs,
+            scope,
+        ) {
             self.notices.push(NoticeKind::Warn, t!("app-check-empty"), None, Instant::now());
         }
     }
@@ -1511,7 +1521,13 @@ impl ShellView {
         let now = Instant::now();
         if self.checker.schedule.due(now) && !self.checker.is_running() {
             let connections: Vec<&Connection> = self.catalog.connections.iter().collect();
-            self.checker.start(self.runtime.handle(), &connections, port_check::Scope::All);
+            self.checker.start(
+                self.runtime.handle(),
+                &connections,
+                &self.catalog.connections,
+                &self.prefs,
+                port_check::Scope::All,
+            );
         }
         self.catalog_view.checks = self.checker.view();
         if self.checker.is_running() {

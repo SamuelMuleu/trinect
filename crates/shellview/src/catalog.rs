@@ -102,12 +102,41 @@ pub struct SshSettings {
     /// Relative paths are taken from the SSH keys folder of the preferences.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_file: Option<PathBuf>,
+    /// The jump host (ProxyJump): the id of a catalog connection with SSH,
+    /// or a typed `user@host:port`. Empty for a direct connection.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub jump: String,
+    /// Port forwards of every session of this connection.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forwards: Vec<Forward>,
 }
 
 impl Default for SshSettings {
     fn default() -> Self {
-        Self { port: DEFAULT_SSH_PORT, user: String::new(), key_file: None }
+        Self {
+            port: DEFAULT_SSH_PORT,
+            user: String::new(),
+            key_file: None,
+            jump: String::new(),
+            forwards: Vec::new(),
+        }
     }
+}
+
+/// One `-L` or `-R` forward kept with the connection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Forward {
+    /// `true` for `-R`: the port listens on the server.
+    #[serde(default)]
+    pub remote: bool,
+    pub listen: u16,
+    pub host: String,
+    pub port: u16,
+    /// Starts when the session connects; otherwise from the Ports dialog.
+    #[serde(default)]
+    pub auto: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 impl Connection {
