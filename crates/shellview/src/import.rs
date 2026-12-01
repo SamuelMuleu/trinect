@@ -6,6 +6,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use crate::catalog::{self, Catalog, Connection, DEFAULT_SSH_PORT, DEFAULT_VNC_PORT, Services};
+use crate::i18n::t;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
@@ -89,7 +90,14 @@ pub fn read(source: Source, path: &Path) -> Result<Vec<Entry>, String> {
     let text = read_text;
     match source {
         Source::SshConfig => Ok(parse_ssh_config(&text(path)?)),
-        Source::MRemoteNg => Ok(parse_mremoteng(&text(path)?)),
+        Source::MRemoteNg => {
+            let text = text(path)?;
+            // With full file encryption the nodes are one base64 block.
+            if text.contains("FullFileEncryption=\"true\"") {
+                return Err(t!("import-mremoteng-encrypted"));
+            }
+            Ok(parse_mremoteng(&text))
+        }
         Source::MobaXterm => Ok(parse_mobaxterm(&text(path)?)),
         Source::Csv => {
             let table = parse_csv(&text(path)?);
@@ -216,7 +224,10 @@ pub fn parse_remmina(text: &str) -> Vec<Entry> {
     };
     let mut entry = Entry::new(name, &host, protocol);
     entry.port = port;
-    entry.user = value("username").to_string();
+    // Remmina before 1.4 named the SSH fields with an `ssh_` prefix.
+    entry.user =
+        if value("username").is_empty() { value("ssh_username") } else { value("username") }.to_string();
+    entry.key_file = Some(value("ssh_privatekey")).filter(|key| !key.is_empty()).map(PathBuf::from);
     entry.group = value("group").to_string();
     if host.is_empty() {
         return Vec::new();
@@ -838,6 +849,20 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn remmina_before_1_4_names_the_ssh_user_with_a_prefix() {
+        let entries = parse_remmina(
+            "[remmina]\nname=lab\nprotocol=SSH\nserver=192.0.2.9\nssh_username=ops\nssh_privatekey=/home/u/.ssh/id_ed25519\n",
+        );
+        assert_eq!(entries[0].user, "ops");
+        assert_eq!(entries[0].key_file, Some(PathBuf::from("/home/u/.ssh/id_ed25519")));
+    }
+
+    #[test]
+    fn mremoteng_fully_encrypted_file_is_an_error() {
+        assert!(read(Source::MRemoteNg, &fixture("confCons-encrypted.xml")).is_err());
     }
 
     #[test]

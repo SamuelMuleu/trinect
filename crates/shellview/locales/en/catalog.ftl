@@ -273,6 +273,7 @@ import-copy-name = { $name } (imported)
 import-notes = Imported from { $source }.
 import-read-failed = Could not read: { $error }
 import-nothing = No entry found in { $path }.
+import-mremoteng-encrypted = the file is fully encrypted; in mRemoteNG turn off "Encrypt complete connection file" and save again
 import-undone = Import undone.
 import-applied = { $count ->
     [one] 1 connection imported
