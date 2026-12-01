@@ -818,11 +818,12 @@ impl ShellView {
             CatalogAction::New => {
                 let connection =
                     Connection { folder: self.catalog_view.current_folder(), ..Connection::new() };
-                self.editor = Some(ConnectionForm::new(connection, true));
+                self.editor = Some(ConnectionForm::new(connection, true, &self.catalog.connections));
             }
             CatalogAction::Edit(id) => {
                 if let Some(connection) = self.catalog.get(&id) {
-                    self.editor = Some(ConnectionForm::new(connection.clone(), false));
+                    self.editor =
+                        Some(ConnectionForm::new(connection.clone(), false, &self.catalog.connections));
                 }
             }
             CatalogAction::Duplicate(id) => {

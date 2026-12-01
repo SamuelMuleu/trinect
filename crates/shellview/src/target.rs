@@ -27,7 +27,8 @@ impl Jump {
         }
         if let Some(via) = catalog.iter().find(|c| c.id == spec) {
             return Some(Self {
-                label: via.name.clone(),
+                // The mockup names a catalog jump by its host (`promptHost`).
+                label: via.host.clone(),
                 id: Some(via.id.clone()),
                 host: via.host.clone(),
                 port: via.ssh.port,
@@ -206,7 +207,7 @@ mod tests {
         let jump = Jump::resolve("b1", std::slice::from_ref(&via)).unwrap();
         assert_eq!(
             (jump.label.as_str(), jump.host.as_str(), jump.port, jump.id.as_deref()),
-            ("Bastião", "10.0.0.1", 2200, Some("b1"))
+            ("10.0.0.1", "10.0.0.1", 2200, Some("b1"))
         );
         let typed = Jump::resolve("root@salto.lan:2222", &[]).unwrap();
         assert_eq!(

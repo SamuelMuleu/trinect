@@ -1,5 +1,5 @@
 //! Editor of one catalog connection, in the sections of the mockup:
-//! General, SSH and SFTP, VNC. Passwords typed here go to the vault; the
+//! General, SSH and SFTP, Ports, VNC. Passwords typed here go to the vault; the
 //! fields start empty and an empty field keeps what is saved. Closing with
 //! changes asks first, and "Test connection" probes the ports without
 //! saving anything.
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Sense, Stroke, vec2};
 
-use crate::catalog::{Connection, clean_folder, parse_tags};
+use crate::catalog::{Connection, Forward, clean_folder, parse_tags};
 use crate::components;
 use crate::i18n::t;
 use crate::icons::{self, Icon};
@@ -33,16 +33,18 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 pub enum Pane {
     General,
     Ssh,
+    Ports,
     Vnc,
 }
 
 impl Pane {
-    const ALL: [Pane; 3] = [Pane::General, Pane::Ssh, Pane::Vnc];
+    const ALL: [Pane; 4] = [Pane::General, Pane::Ssh, Pane::Ports, Pane::Vnc];
 
     fn label(self) -> String {
         match self {
             Pane::General => t!("editor-pane-general"),
             Pane::Ssh => t!("editor-pane-ssh"),
+            Pane::Ports => t!("editor-pane-ports"),
             Pane::Vnc => "VNC".into(),
         }
     }
@@ -65,6 +67,8 @@ pub enum Field {
     SshPort,
     User,
     KeyFile,
+    Jump,
+    Forwards,
     VncPort,
 }
 
@@ -72,7 +76,8 @@ impl Field {
     fn pane(self) -> Pane {
         match self {
             Field::Host | Field::Services => Pane::General,
-            Field::SshPort | Field::User | Field::KeyFile => Pane::Ssh,
+            Field::SshPort | Field::User | Field::KeyFile | Field::Jump => Pane::Ssh,
+            Field::Forwards => Pane::Ports,
             Field::VncPort => Pane::Vnc,
         }
     }
@@ -88,13 +93,100 @@ struct Draft {
     tags: String,
     key_file: String,
     auth: Auth,
+    jump: JumpPick,
+    /// The typed `user@host:port` of [`JumpPick::Other`].
+    jump_other: String,
+    forwards: Vec<ForwardRow>,
+}
+
+/// The choice of "Jump host": none, a catalog connection or a typed address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum JumpPick {
+    Direct,
+    Catalog(String),
+    Other,
+}
+
+/// One row of the forwards table, with the ports as typed.
+#[derive(Debug, Clone, PartialEq)]
+struct ForwardRow {
+    remote: bool,
+    listen: String,
+    host: String,
+    port: String,
+    auto: bool,
+    note: String,
+}
+
+impl ForwardRow {
+    fn new() -> Self {
+        Self {
+            remote: false,
+            listen: String::new(),
+            host: "127.0.0.1".into(),
+            port: String::new(),
+            auto: true,
+            note: String::new(),
+        }
+    }
+}
+
+/// A connection that can be the jump of another: it has SSH and no jump of
+/// its own, as `hops` in the mockup.
+#[derive(Debug, Clone)]
+pub struct Hop {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+}
+
+impl Hop {
+    pub fn list(catalog: &[Connection], except: &str) -> Vec<Hop> {
+        catalog
+            .iter()
+            .filter(|c| c.id != except && c.services.uses_ssh_login() && c.ssh.jump.is_empty())
+            .map(|c| Hop {
+                id: c.id.clone(),
+                name: c.name.clone(),
+                address: if c.ssh.user.is_empty() {
+                    c.host.clone()
+                } else {
+                    format!("{}@{}", c.ssh.user, c.host)
+                },
+            })
+            .collect()
+    }
 }
 
 impl Draft {
-    fn new(connection: Connection) -> Self {
+    fn new(connection: Connection, hops: &[Hop]) -> Self {
         let key_file =
             connection.ssh.key_file.as_ref().map(|path| path.display().to_string()).unwrap_or_default();
+        let jump_spec = connection.ssh.jump.trim();
+        let (jump, jump_other) = if jump_spec.is_empty() {
+            (JumpPick::Direct, String::new())
+        } else if hops.iter().any(|hop| hop.id == jump_spec) {
+            (JumpPick::Catalog(jump_spec.to_string()), String::new())
+        } else {
+            (JumpPick::Other, jump_spec.to_string())
+        };
+        let forwards = connection
+            .ssh
+            .forwards
+            .iter()
+            .map(|f| ForwardRow {
+                remote: f.remote,
+                listen: f.listen.to_string(),
+                host: f.host.clone(),
+                port: f.port.to_string(),
+                auto: f.auto,
+                note: f.note.clone(),
+            })
+            .collect();
         Self {
+            jump,
+            jump_other,
+            forwards,
             vnc_port: connection.vnc.port.to_string(),
             ssh_port: connection.ssh.port.to_string(),
             tags: connection.tags.join(", "),
@@ -141,6 +233,36 @@ impl Draft {
                 Auth::Key => Some(PathBuf::from(key_file)),
                 Auth::Password | Auth::Agent => None,
             };
+            connection.ssh.jump = match &self.jump {
+                JumpPick::Direct => String::new(),
+                JumpPick::Catalog(id) => id.clone(),
+                JumpPick::Other => {
+                    let typed = self.jump_other.trim();
+                    if crate::target::Jump::resolve(typed, &[]).is_none() {
+                        errors.push((Field::Jump, t!("editor-jump-invalid")));
+                    }
+                    typed.to_string()
+                }
+            };
+            let mut forwards = Vec::new();
+            for (index, row) in self.forwards.iter().enumerate() {
+                let host = row.host.trim();
+                match (parse_port(&row.listen), parse_port(&row.port)) {
+                    (Some(listen), Some(port)) if !host.is_empty() => forwards.push(Forward {
+                        remote: row.remote,
+                        listen,
+                        host: host.to_string(),
+                        port,
+                        auto: row.auto,
+                        note: row.note.clone(),
+                    }),
+                    _ => {
+                        errors.push((Field::Forwards, t!("editor-forward-invalid", number = index + 1)));
+                        break;
+                    }
+                }
+            }
+            connection.ssh.forwards = forwards;
         } else {
             connection.vnc.tunnel = false;
         }
@@ -184,6 +306,7 @@ pub enum FormResult {
 }
 
 pub struct ConnectionForm {
+    hops: Vec<Hop>,
     initial: Draft,
     draft: Draft,
     is_new: bool,
@@ -198,9 +321,12 @@ pub struct ConnectionForm {
 }
 
 impl ConnectionForm {
-    pub fn new(connection: Connection, is_new: bool) -> Self {
-        let draft = Draft::new(connection);
+    /// `catalog` gives the connections that can be the jump.
+    pub fn new(connection: Connection, is_new: bool, catalog: &[Connection]) -> Self {
+        let hops = Hop::list(catalog, &connection.id);
+        let draft = Draft::new(connection, &hops);
         Self {
+            hops,
             initial: draft.clone(),
             draft,
             is_new,
@@ -355,6 +481,7 @@ impl ConnectionForm {
                         match self.pane {
                             Pane::General => self.general_ui(ui, folders),
                             Pane::Ssh => self.ssh_ui(ui),
+                            Pane::Ports => self.ports_ui(ui),
                             Pane::Vnc => self.vnc_ui(ui),
                         }
                     });
@@ -516,8 +643,176 @@ impl ConnectionForm {
                         ui.end_row();
                     }
                 }
+                self.jump_rows(ui);
             });
         });
+    }
+
+    /// "Jump host": a catalog connection with SSH and no jump of its own, or
+    /// a typed address.
+    fn jump_rows(&mut self, ui: &mut egui::Ui) {
+        form_label(ui, &t!("editor-jump"));
+        let hop_label = |hop: &Hop| format!("{} ({})", hop.name, hop.address);
+        let shown = match &self.draft.jump {
+            JumpPick::Direct => t!("editor-jump-direct"),
+            JumpPick::Catalog(id) => {
+                self.hops.iter().find(|hop| &hop.id == id).map(hop_label).unwrap_or_else(|| id.clone())
+            }
+            JumpPick::Other => t!("editor-jump-other"),
+        };
+        let before = self.draft.jump.clone();
+        egui::ComboBox::from_id_salt("editor-jump").selected_text(shown).width(ui.available_width()).show_ui(
+            ui,
+            |ui| {
+                ui.selectable_value(&mut self.draft.jump, JumpPick::Direct, t!("editor-jump-direct"));
+                for hop in &self.hops {
+                    ui.selectable_value(
+                        &mut self.draft.jump,
+                        JumpPick::Catalog(hop.id.clone()),
+                        hop_label(hop),
+                    );
+                }
+                ui.selectable_value(&mut self.draft.jump, JumpPick::Other, t!("editor-jump-other"));
+            },
+        );
+        ui.end_row();
+        if self.draft.jump != before {
+            self.errors.retain(|(f, _)| *f != Field::Jump);
+        }
+        if self.draft.jump == JumpPick::Other {
+            ui.label("");
+            let error = self.error(Field::Jump).map(str::to_string);
+            let response = components::field(
+                ui,
+                egui::TextEdit::singleline(&mut self.draft.jump_other)
+                    .hint_text(t!("editor-jump-other-hint"))
+                    .font(egui::TextStyle::Monospace)
+                    .desired_width(f32::INFINITY),
+                error.as_deref(),
+            );
+            if before != JumpPick::Other || (self.focus_pane && error.is_some()) {
+                response.request_focus();
+                self.focus_pane = false;
+            }
+            if response.changed() {
+                self.errors.retain(|(f, _)| *f != Field::Jump);
+            }
+            ui.end_row();
+        }
+        let hint = match &self.draft.jump {
+            JumpPick::Direct => None,
+            JumpPick::Catalog(id) => self
+                .hops
+                .iter()
+                .find(|hop| &hop.id == id)
+                .map(|hop| t!("editor-jump-hint-catalog", name = hop.name.clone())),
+            JumpPick::Other => Some(t!("editor-jump-hint-other")),
+        };
+        if let Some(hint) = hint {
+            ui.label("");
+            ui.label(egui::RichText::new(hint).size(style::TEXT_CAPTION).weak());
+            ui.end_row();
+        }
+    }
+
+    /// The forwards of the connection: `-L` listens here, `-R` on the server.
+    fn ports_ui(&mut self, ui: &mut egui::Ui) {
+        let uses_ssh = self.draft.connection.services.uses_ssh_login();
+        if !uses_ssh {
+            pane_note(ui, &t!("editor-ssh-off"));
+        }
+        ui.add_enabled_ui(uses_ssh, |ui| {
+            pane_note(ui, &t!("editor-ports-note"));
+            let before = self.draft.forwards.clone();
+            if self.draft.forwards.is_empty() {
+                note_box(ui, &t!("editor-forwards-empty"));
+            } else {
+                self.forward_table(ui);
+                pane_note(ui, &t!("editor-forwards-legend"));
+            }
+            if self.draft.forwards != before {
+                self.errors.retain(|(f, _)| *f != Field::Forwards);
+            }
+            if let Some(error) = self.error(Field::Forwards) {
+                ui.label(
+                    egui::RichText::new(error)
+                        .size(style::TEXT_CAPTION)
+                        .color(theme::current(ui.ctx()).danger.color32()),
+                );
+            }
+            if ui.add(components::button(t!("editor-forward-add")).icon(Icon::Plus)).clicked() {
+                self.draft.forwards.push(ForwardRow::new());
+                self.focus_pane = true;
+            }
+        });
+    }
+
+    fn forward_table(&mut self, ui: &mut egui::Ui) {
+        let focus_last = std::mem::take(&mut self.focus_pane);
+        let count = self.draft.forwards.len();
+        let mut remove = None;
+        egui::Grid::new("editor-forwards").num_columns(6).spacing(vec2(style::SPACE_2, style::SPACE_2)).show(
+            ui,
+            |ui| {
+                for header in [
+                    t!("editor-forward-type"),
+                    t!("editor-forward-listen"),
+                    t!("editor-forward-host"),
+                    t!("catalog-form-port"),
+                    t!("editor-forward-auto"),
+                ] {
+                    ui.label(egui::RichText::new(header).size(style::TEXT_CAPTION).weak());
+                }
+                ui.label("");
+                ui.end_row();
+                for (index, row) in self.draft.forwards.iter_mut().enumerate() {
+                    let kind =
+                        if row.remote { t!("editor-forward-remote") } else { t!("editor-forward-local") };
+                    egui::ComboBox::from_id_salt(("editor-forward-kind", index))
+                        .selected_text(kind)
+                        .width(112.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut row.remote, false, t!("editor-forward-local"));
+                            ui.selectable_value(&mut row.remote, true, t!("editor-forward-remote"));
+                        });
+                    let listen = components::field(
+                        ui,
+                        egui::TextEdit::singleline(&mut row.listen)
+                            .hint_text("15432")
+                            .font(egui::TextStyle::Monospace)
+                            .desired_width(style::FIELD_PORT + 10.0),
+                        None,
+                    );
+                    if focus_last && index + 1 == count {
+                        listen.request_focus();
+                    }
+                    components::field(
+                        ui,
+                        egui::TextEdit::singleline(&mut row.host)
+                            .font(egui::TextStyle::Monospace)
+                            .desired_width(120.0),
+                        None,
+                    );
+                    components::field(
+                        ui,
+                        egui::TextEdit::singleline(&mut row.port)
+                            .hint_text("5432")
+                            .font(egui::TextStyle::Monospace)
+                            .desired_width(style::FIELD_PORT + 10.0),
+                        None,
+                    );
+                    ui.checkbox(&mut row.auto, t!("editor-forward-start"));
+                    let hint = t!("editor-forward-remove", number = index + 1);
+                    if components::icon_button(ui, Icon::Trash, hint).clicked() {
+                        remove = Some(index);
+                    }
+                    ui.end_row();
+                }
+            },
+        );
+        if let Some(index) = remove {
+            self.draft.forwards.remove(index);
+        }
     }
 
     fn vnc_ui(&mut self, ui: &mut egui::Ui) {
@@ -541,8 +836,13 @@ impl ConnectionForm {
                 );
                 ui.end_row();
                 ui.label("");
-                let hint =
-                    if uses_ssh { t!("editor-tunnel-hint") } else { t!("catalog-form-tunnel-disabled") };
+                let hint = if !uses_ssh {
+                    t!("catalog-form-tunnel-disabled")
+                } else if self.draft.jump != JumpPick::Direct {
+                    t!("editor-tunnel-hint-jump")
+                } else {
+                    t!("editor-tunnel-hint")
+                };
                 ui.label(egui::RichText::new(hint).size(style::TEXT_CAPTION).weak());
                 ui.end_row();
             });
@@ -879,7 +1179,7 @@ mod tests {
         connection.host = "192.0.2.10".into();
         connection.services = Services { sftp: false, vnc: false, ssh: true };
         connection.ssh.user = "root".into();
-        ConnectionForm::new(connection, false)
+        ConnectionForm::new(connection, false, &[])
     }
 
     #[test]
@@ -916,6 +1216,39 @@ mod tests {
         let connection = form.draft.finish().unwrap();
         assert_eq!(connection.name, "192.0.2.10");
         assert_eq!(connection.ssh.key_file, None);
+    }
+
+    #[test]
+    fn jump_and_forwards_round_trip_and_bad_ones_open_their_pane() {
+        let mut via = Connection::new();
+        via.name = "Salto".into();
+        via.host = "198.51.100.1".into();
+        via.services.ssh = true;
+        via.ssh.user = "pdv".into();
+        let mut connection = ssh_form().draft.connection;
+        connection.ssh.jump = via.id.clone();
+        connection.ssh.forwards = vec![Forward {
+            remote: true,
+            listen: 15432,
+            host: "127.0.0.1".into(),
+            port: 5432,
+            auto: true,
+            note: String::new(),
+        }];
+        let mut form = ConnectionForm::new(connection.clone(), false, std::slice::from_ref(&via));
+        assert_eq!(form.draft.jump, JumpPick::Catalog(via.id.clone()));
+        assert_eq!(form.draft.finish().unwrap().ssh, connection.ssh);
+
+        form.draft.jump = JumpPick::Other;
+        form.draft.jump_other = " root@salto.lan:2222 ".into();
+        assert_eq!(form.draft.finish().unwrap().ssh.jump, "root@salto.lan:2222");
+        form.draft.jump_other = "x:porta".into();
+        form.draft.forwards.push(ForwardRow::new());
+        assert!(matches!(form.save(false), FormResult::Open));
+        let fields: Vec<Field> = form.errors.iter().map(|(field, _)| *field).collect();
+        assert_eq!(fields, [Field::Jump, Field::Forwards]);
+        assert_eq!(form.pane, Pane::Ssh);
+        assert!(Hop::list(std::slice::from_ref(&via), &via.id).is_empty());
     }
 
     #[test]

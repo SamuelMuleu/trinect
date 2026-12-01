@@ -271,7 +271,27 @@ impl CatalogView {
             theme.text.color32(),
             host_rect.right() - x,
         );
+        let jump = crate::target::Jump::resolve(&connection.ssh.jump, &catalog.connections);
+        let host = if jump.is_some() {
+            elided(
+                &host_clip,
+                connection.host.clone(),
+                style::monospace(style::TEXT_MONO),
+                theme.text.color32(),
+                host_rect.right() - x - 18.0,
+            )
+        } else {
+            host
+        };
+        let host_right = x + host.size().x;
         host_clip.galley(Pos2::new(x, y - host.size().y / 2.0), host, theme.text.color32());
+        if let Some(jump) = jump {
+            let icon = Rect::from_min_size(Pos2::new(host_right + 6.0, y - 6.0), vec2(12.0, 12.0));
+            icons::paint(&host_clip, icon, Icon::Route, theme.text_weak.color32());
+            if response.hovered() && icon.contains(ui.ctx().pointer_hover_pos().unwrap_or_default()) {
+                response.clone().on_hover_text(t!("catalog-via-tile", label = jump.label.clone()));
+            }
+        }
         state_cell(&painter.with_clip_rect(l2), theme, Pos2::new(state_left, y), state);
 
         let border = if picked {

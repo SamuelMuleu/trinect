@@ -1464,13 +1464,32 @@ impl CatalogView {
                     );
                 }
                 Column::Host => {
-                    cell_text(
+                    let jump = crate::target::Jump::resolve(&connection.ssh.jump, &catalog.connections);
+                    let room = cell.width() - 2.0 * CELL_PADDING;
+                    let host = elided(
                         &clip,
-                        cell,
                         user_host(connection),
                         style::monospace(style::TEXT_CAPTION),
                         text_color,
+                        if jump.is_some() { room * 0.6 } else { room },
                     );
+                    let left = cell.left() + CELL_PADDING;
+                    let host_width = host.size().x;
+                    clip.galley(Pos2::new(left, y - host.size().y / 2.0), host, text_color);
+                    if let Some(jump) = jump {
+                        let x = left + host_width + 6.0;
+                        let badge = via_badge(&clip, theme, Pos2::new(x, y), &jump.label, cell.right() - x);
+                        if response.hovered()
+                            && badge.contains(ui.ctx().pointer_hover_pos().unwrap_or_default())
+                        {
+                            response.clone().on_hover_text(t!(
+                                "catalog-via-hint",
+                                label = jump.label.clone(),
+                                host = jump.host.clone(),
+                                port = jump.port
+                            ));
+                        }
+                    }
                 }
                 Column::Group => {
                     let label = if connection.folder.is_empty() {
@@ -2007,6 +2026,19 @@ fn checkbox(ui: &egui::Ui, theme: &AppTheme, cell: Rect, on: bool, shown: bool) 
 }
 
 /// Paints one line of a column, cut with an ellipsis where the cell ends.
+/// "via X" after the host: the `route` icon and the jump, weak, as `.via`.
+fn via_badge(painter: &egui::Painter, theme: &AppTheme, left_center: Pos2, label: &str, room: f32) -> Rect {
+    let color = theme.text_weak.color32();
+    let icon = Rect::from_min_size(left_center - vec2(0.0, 6.0), vec2(12.0, 12.0));
+    icons::paint(painter, icon, Icon::Route, color);
+    let text =
+        elided(painter, format!("via {label}"), style::proportional(style::TEXT_CAPTION), color, room - 15.0);
+    let corner = Pos2::new(icon.right() + 3.0, left_center.y - text.size().y / 2.0);
+    let rect = Rect::from_min_size(corner, text.size()).union(icon);
+    painter.galley(corner, text, color);
+    rect
+}
+
 fn cell_text(
     painter: &egui::Painter,
     cell: Rect,
