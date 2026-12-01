@@ -5,6 +5,7 @@
 //! drops for all of them.
 
 mod agent;
+mod exec;
 mod forward;
 pub mod known_hosts;
 pub mod sftp;
@@ -24,6 +25,7 @@ use russh::{ChannelStream, MethodKind, MethodSet};
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;
 
+pub use exec::Exec;
 pub use forward::{Direction, Forwarding};
 pub use known_hosts::HostKeyStatus;
 pub use sftp::{Entry, EntryKind, Sftp, Stamp};
