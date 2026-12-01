@@ -377,4 +377,49 @@ mod tests {
         assert_eq!(seconds(Duration::from_millis(840), true), "0,8 s");
         assert_eq!(seconds(Duration::from_millis(840), false), "0.8 s");
     }
+
+    /// Three OpenSSH containers, the third stopped. Ignored by default; to
+    /// run:
+    ///
+    /// ```sh
+    /// docker build -t shellview-sshd crates/shellview-ssh/tests/docker
+    /// for n in 4 5 6; do docker run -d --name sv-multi-$n -p 127.0.0.1:222$n:22 shellview-sshd; done
+    /// docker stop sv-multi-6
+    /// cargo test -p shellview multi_run -- --ignored
+    /// ```
+    #[tokio::test]
+    #[ignore]
+    async fn three_machines_one_down() {
+        let keys = std::env::temp_dir().join(format!("shellview-multi-{}", std::process::id()));
+        std::fs::create_dir_all(&keys).unwrap();
+        let scratch = keys.clone();
+        let key = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../shellview-ssh/tests/fixtures/keys/id_ed25519");
+        let exec = move |index: usize| {
+            let config = shellview_ssh::Config {
+                port: 2224 + index as u16,
+                use_agent: false,
+                key_file: Some(key.clone()),
+                known_hosts: keys.join("known_hosts"),
+                ..shellview_ssh::Config::new("127.0.0.1", "pdv").unwrap()
+            };
+            async move {
+                let accept: shellview_ssh::HostKeyPrompt = Arc::new(|_| Box::pin(async { true }));
+                let link =
+                    shellview_ssh::Connection::open(&config, accept).await.map_err(|e| e.to_string())?;
+                let result = link.exec("uptime; df -h / | tail -n 1", None).await.map_err(|e| e.to_string());
+                link.close().await;
+                result
+            }
+        };
+        let runs = machines(3);
+        run_batch(Arc::clone(&runs), vec![0, 1, 2], plan(Order::Parallel, false), exec, || {}).await;
+        let runs = runs.lock().unwrap();
+        for run in &runs[..2] {
+            assert_eq!(run.state, RunState::Ok, "{}", run.output);
+            assert!(run.output.contains("load average"), "{}", run.output);
+        }
+        assert_eq!(runs[2].state, RunState::Failed(Failure::Connect), "{}", runs[2].output);
+        std::fs::remove_dir_all(scratch).unwrap();
+    }
 }
