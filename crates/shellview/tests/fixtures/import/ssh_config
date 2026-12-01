@@ -2,7 +2,7 @@
 Host *
     ServerAliveInterval 30
 
-Host bastiao-loja117
+Host bastiao-sala117
     HostName 192.0.2.5
     User suporte
     Port 2222

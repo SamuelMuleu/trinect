@@ -1,0 +1,7 @@
+[remmina]
+name=Sala 117 - Estação 304
+protocol=SSH
+server=192.0.2.34:22
+username=operador
+group=Sala 117
+password=.

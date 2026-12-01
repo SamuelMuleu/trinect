@@ -64,7 +64,7 @@ pub struct Entry {
     pub port: Option<u16>,
     pub protocol: Protocol,
     pub user: String,
-    /// Folder in the source, "Lojas/Loja 204".
+    /// Folder in the source, "Salas/Sala 204".
     pub group: String,
     pub tags: Vec<String>,
     pub key_file: Option<PathBuf>,
@@ -787,7 +787,7 @@ pub fn ip_range(from: &str, to: &str) -> Result<Vec<Ipv4Addr>, RangeError> {
     Ok((a[3]..=b[3]).map(|last| Ipv4Addr::new(a[0], a[1], a[2], last)).collect())
 }
 
-/// "PDV {n}" with `{n}` counting from `start`.
+/// "Estação {n}" with `{n}` counting from `start`.
 pub fn bulk_name(pattern: &str, start: u32, index: usize) -> String {
     pattern.replace("{n}", &(start as usize + index).to_string())
 }
@@ -822,7 +822,7 @@ mod tests {
             summary(&entries),
             vec![
                 (s("*"), s("*"), None, Protocol::Wildcard, s(""), s("")),
-                (s("bastiao-loja117"), s("192.0.2.5"), Some(2222), Protocol::Ssh, s("suporte"), s("")),
+                (s("bastiao-sala117"), s("192.0.2.5"), Some(2222), Protocol::Ssh, s("suporte"), s("")),
                 (s("backup-01"), s("198.51.100.50"), Some(22), Protocol::Ssh, s("backup"), s("")),
                 (s("gw"), s("198.51.100.1"), Some(2200), Protocol::Ssh, s("admin"), s("")),
                 (s("gw-escritorio"), s("198.51.100.1"), Some(2200), Protocol::Ssh, s("admin"), s("")),
@@ -837,8 +837,22 @@ mod tests {
         assert_eq!(
             summary(&entries),
             vec![
-                (s("Loja 117 - PDV 304"), s("192.0.2.34"), Some(22), Protocol::Ssh, s("pdv"), s("Loja 117")),
-                (s("Loja 117 - PDV 304"), s("192.0.2.34"), Some(5900), Protocol::Vnc, s(""), s("Loja 117")),
+                (
+                    s("Sala 117 - Estação 304"),
+                    s("192.0.2.34"),
+                    Some(22),
+                    Protocol::Ssh,
+                    s("operador"),
+                    s("Sala 117")
+                ),
+                (
+                    s("Sala 117 - Estação 304"),
+                    s("192.0.2.34"),
+                    Some(5900),
+                    Protocol::Vnc,
+                    s(""),
+                    s("Sala 117")
+                ),
                 (
                     s("Financeiro"),
                     s("198.51.100.70"),
@@ -871,8 +885,15 @@ mod tests {
         assert_eq!(
             summary(&entries),
             vec![
-                (s("PDV 403"), s("192.0.2.143"), Some(22), Protocol::Ssh, s("pdv"), s("Lojas/Loja 204")),
-                (s("PDV 403"), s("192.0.2.143"), Some(5900), Protocol::Vnc, s(""), s("Lojas/Loja 204")),
+                (
+                    s("Estação 403"),
+                    s("192.0.2.143"),
+                    Some(22),
+                    Protocol::Ssh,
+                    s("operador"),
+                    s("Salas/Sala 204")
+                ),
+                (s("Estação 403"), s("192.0.2.143"), Some(5900), Protocol::Vnc, s(""), s("Salas/Sala 204")),
                 (
                     s("Backup & cópia"),
                     s("198.51.100.50"),
@@ -904,7 +925,7 @@ mod tests {
                     s("")
                 ),
                 (s("Default Settings"), s(""), None, Protocol::Defaults, s(""), s("")),
-                (s("pdv401"), s("192.0.2.141"), Some(22), Protocol::Ssh, s("pdv"), s("")),
+                (s("estacao401"), s("192.0.2.141"), Some(22), Protocol::Ssh, s("operador"), s("")),
             ]
         );
     }
@@ -953,13 +974,13 @@ mod tests {
         assert_eq!(
             summary(&entries),
             vec![
-                (s("PDV 601"), s("192.0.2.221"), Some(22), Protocol::Ssh, s("pdv"), s("Loja 301")),
-                (s("PDV 601"), s("192.0.2.221"), None, Protocol::Vnc, s("pdv"), s("Loja 301")),
-                (s("Consulta; preço"), s("192.0.2.229"), None, Protocol::Vnc, s(""), s("Loja 301")),
-                (s("Servidor"), s("192.0.2.220"), Some(2222), Protocol::Ssh, s("suporte"), s("Loja 301")),
+                (s("Estação 601"), s("192.0.2.221"), Some(22), Protocol::Ssh, s("operador"), s("Sala 301")),
+                (s("Estação 601"), s("192.0.2.221"), None, Protocol::Vnc, s("operador"), s("Sala 301")),
+                (s("Consulta; preço"), s("192.0.2.229"), None, Protocol::Vnc, s(""), s("Sala 301")),
+                (s("Servidor"), s("192.0.2.220"), Some(2222), Protocol::Ssh, s("suporte"), s("Sala 301")),
             ]
         );
-        assert_eq!(entries[0].tags, vec![s("pdv"), s("self")]);
+        assert_eq!(entries[0].tags, vec![s("estacao"), s("balcao")]);
     }
 
     #[test]
@@ -975,10 +996,10 @@ mod tests {
     fn existing() -> Catalog {
         let mut connection = Connection::new();
         connection.id = s("old");
-        connection.name = s("PDV 403 antigo");
+        connection.name = s("Estação 403 antigo");
         connection.host = s("192.0.2.143");
         connection.services = Services { sftp: true, vnc: false, ssh: true };
-        Catalog { folders: vec![s("Loja 204")], connections: vec![connection], ..Catalog::default() }
+        Catalog { folders: vec![s("Sala 204")], connections: vec![connection], ..Catalog::default() }
     }
 
     #[test]
@@ -1016,9 +1037,9 @@ mod tests {
         let outcome =
             apply(&mut catalog, &rows, &[(true, OnDuplicate::Copy), (true, OnDuplicate::Skip)], "", &labels);
         assert_eq!((outcome.added, outcome.updated, outcome.skipped), (2, 0, 0));
-        assert_eq!(catalog.connections[1].name, "PDV 403 (cópia)");
-        // "Lojas/Loja 204" reuses the existing "Loja 204".
-        assert_eq!(catalog.connections[1].folder, "Loja 204");
+        assert_eq!(catalog.connections[1].name, "Estação 403 (cópia)");
+        // "Salas/Sala 204" reuses the existing "Sala 204".
+        assert_eq!(catalog.connections[1].folder, "Sala 204");
         assert!(catalog.connections[1].vnc.tunnel);
         assert_eq!(catalog.connections[2].folder, "Servidores");
 
@@ -1033,7 +1054,7 @@ mod tests {
         assert_eq!((outcome.added, outcome.updated, outcome.skipped), (0, 1, 1));
         assert_eq!(catalog.connections.len(), 1);
         assert!(catalog.connections[0].services.vnc);
-        assert_eq!(catalog.connections[0].name, "PDV 403 antigo");
+        assert_eq!(catalog.connections[0].name, "Estação 403 antigo");
     }
 
     #[test]
@@ -1047,6 +1068,6 @@ mod tests {
         assert_eq!(ip_range("192.0.2.9", "192.0.2.1"), Err(RangeError::Order));
         assert_eq!(ip_range("192.0.2.0", "192.0.2.255"), Err(RangeError::TooMany));
         assert_eq!(ip_range("x", "192.0.2.1"), Err(RangeError::Network));
-        assert_eq!(bulk_name("PDV {n}", 501, 2), "PDV 503");
+        assert_eq!(bulk_name("Estação {n}", 501, 2), "Estação 503");
     }
 }
