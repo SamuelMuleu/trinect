@@ -1157,7 +1157,8 @@ impl ShellView {
                 self.save_catalog();
                 self.notify_undo(t!(
                     "import-applied",
-                    count = outcome.added + outcome.updated,
+                    added = outcome.added,
+                    updated = outcome.updated,
                     source = source
                 ));
                 wizard.applied(outcome);

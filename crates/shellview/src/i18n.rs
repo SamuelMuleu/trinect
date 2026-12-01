@@ -352,6 +352,20 @@ mod tests {
     }
 
     #[test]
+    fn import_notice_counts_added_and_updated_apart() {
+        let notice = |locale, added: usize, updated: usize| {
+            let mut args = FluentArgs::new();
+            args.set("added", added);
+            args.set("updated", updated);
+            args.set("source", "PuTTY");
+            text_in(locale, "import-applied", Some(&args)).replace(['\u{2068}', '\u{2069}'], "")
+        };
+        assert_eq!(notice(Locale::PtBr, 2, 0), "2 conexões importadas do PuTTY.");
+        assert_eq!(notice(Locale::PtBr, 1, 1), "1 conexão importada e 1 atualizada do PuTTY.");
+        assert_eq!(notice(Locale::En, 0, 3), "0 connections imported and 3 updated from PuTTY.");
+    }
+
+    #[test]
     fn system_locale_picks_portuguese_or_english() {
         assert_eq!(Locale::from_tag("pt-BR"), Locale::PtBr);
         assert_eq!(Locale::from_tag("pt_PT.UTF-8"), Locale::PtBr);

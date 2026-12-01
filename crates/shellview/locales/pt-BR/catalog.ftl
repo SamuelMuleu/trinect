@@ -291,9 +291,13 @@ import-read-failed = Não foi possível ler: { $error }
 import-nothing = Nenhuma entrada encontrada em { $path }.
 import-mremoteng-encrypted = o arquivo está cifrado por inteiro; no mRemoteNG desligue "Encrypt complete connection file" e salve de novo
 import-undone = Importação desfeita.
-import-applied = { $count ->
+import-applied = { $added ->
     [1] 1 conexão importada
-   *[other] { $count } conexões importadas
+   *[other] { $added } conexões importadas
+}{ $updated ->
+    [0] {""}
+    [1] {" "}e 1 atualizada
+   *[other] {" "}e { $updated } atualizadas
 } do { $source }.
 bulk-title = Várias conexões
 bulk-range = Faixa de IPs

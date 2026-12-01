@@ -275,9 +275,13 @@ import-read-failed = Could not read: { $error }
 import-nothing = No entry found in { $path }.
 import-mremoteng-encrypted = the file is fully encrypted; in mRemoteNG turn off "Encrypt complete connection file" and save again
 import-undone = Import undone.
-import-applied = { $count ->
+import-applied = { $added ->
     [one] 1 connection imported
-   *[other] { $count } connections imported
+   *[other] { $added } connections imported
+}{ $updated ->
+    [0] {""}
+    [one] {" "}and 1 updated
+   *[other] {" "}and { $updated } updated
 } from { $source }.
 bulk-title = Several connections
 bulk-range = IP range
