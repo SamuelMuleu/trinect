@@ -309,3 +309,27 @@ bulk-created = { $count ->
     [one] 1 connection created
    *[other] { $count } connections created
 } in { $group }.
+catalog-state-checking = Checking
+catalog-state-up = Up
+catalog-state-ssh-only = Only SSH answers
+catalog-state-down = Down
+catalog-state-unchecked = Not checked
+catalog-state-filter = State:
+catalog-state-filter-hint = Filter by state
+catalog-state-show = Show
+catalog-state-all = All states
+catalog-state-all-short = all
+catalog-state-up-short = up
+catalog-state-ssh-short = SSH only
+catalog-state-down-short = down
+catalog-state-unchecked-short = not checked
+catalog-check-all = Check all
+catalog-check-all-hint = Tests the ports of every connection, up to { $max } at a time
+catalog-check-group = Check state
+catalog-check-group-hint = Tests the ports of each connection in this group, up to { $max } at a time
+catalog-check-progress = Checking { $done } of { $total }, up to { $max } at a time
+catalog-check-cancel = Cancel
+catalog-checked-at = Checked at { $time }, again every { $minutes } min
+catalog-sum-up = { $count } up
+catalog-sum-ssh = { $count } SSH only
+catalog-sum-down = { $count } down

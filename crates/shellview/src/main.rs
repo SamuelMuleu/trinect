@@ -16,6 +16,7 @@ mod import;
 mod import_view;
 mod keyboard;
 mod notices;
+mod port_check;
 mod prefs;
 mod session_layout;
 mod settings_view;
@@ -252,6 +253,8 @@ struct KeyChanged {
 
 struct ShellView {
     runtime: Runtime,
+    /// The TCP test of each machine, on open, every 5 minutes and on request.
+    checker: port_check::Checker,
     sessions: Tabs<Tab>,
     /// The tab shown in the last frame, to release the keyboard and set the
     /// window title when it changes.
@@ -336,6 +339,7 @@ impl ShellView {
         }
         Self {
             runtime,
+            checker: port_check::Checker::default(),
             sessions: Tabs::default(),
             shown: None,
             ctrl: CtrlHold::default(),
@@ -908,6 +912,14 @@ impl ShellView {
             }
             CatalogAction::Export => self.file_dialog = Some(FileDialog::Export(default_export_path())),
             CatalogAction::Settings => self.settings = Some(SettingsView::new(&self.prefs)),
+            CatalogAction::CheckAll => self.check(port_check::Scope::All),
+            CatalogAction::CheckGroup(folder) => self.check(port_check::Scope::Group(folder)),
+            CatalogAction::CancelCheck => {
+                if let Some((done, total)) = self.checker.cancel() {
+                    let text = t!("app-check-cancelled", done = done, total = total);
+                    self.notices.push(NoticeKind::Info, text, None, Instant::now());
+                }
+            }
         }
     }
 
@@ -1471,6 +1483,44 @@ impl ShellView {
         }
     }
 
+    /// Starts a round by hand; one round at a time.
+    fn check(&mut self, scope: port_check::Scope) {
+        if let Some(round) = &self.checker.round {
+            let what = scope_text(&round.scope);
+            self.notices.push(NoticeKind::Warn, t!("app-check-busy", what = what), None, Instant::now());
+            return;
+        }
+        let connections: Vec<&Connection> = self
+            .catalog
+            .connections
+            .iter()
+            .filter(|connection| match &scope {
+                port_check::Scope::All => true,
+                port_check::Scope::Group(folder) => connection.folder == *folder,
+            })
+            .collect();
+        if !self.checker.start(self.runtime.handle(), &connections, scope) {
+            self.notices.push(NoticeKind::Warn, t!("app-check-empty"), None, Instant::now());
+        }
+    }
+
+    /// Takes the results that arrived and starts the automatic round when
+    /// due; an automatic round over a running one is skipped.
+    fn check_tick(&mut self, ctx: &egui::Context) {
+        self.checker.poll();
+        let now = Instant::now();
+        if self.checker.schedule.due(now) && !self.checker.is_running() {
+            let connections: Vec<&Connection> = self.catalog.connections.iter().collect();
+            self.checker.start(self.runtime.handle(), &connections, port_check::Scope::All);
+        }
+        self.catalog_view.checks = self.checker.view();
+        if self.checker.is_running() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        } else {
+            ctx.request_repaint_after(self.checker.schedule.wait(now));
+        }
+    }
+
     /// The Catalog tab: the catalog or the grid.
     fn home_ui(&mut self, ui: &mut egui::Ui, click: &mut Option<TabClick>, numbers: bool) {
         let ctx = ui.ctx().clone();
@@ -1703,6 +1753,7 @@ impl eframe::App for ShellView {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.check_tick(&ctx);
         let focused = ctx.memory(|memory| memory.focused());
         self.handle_messages(&ctx);
         self.sync_language();
@@ -2609,6 +2660,16 @@ fn fingerprint_block(ui: &mut egui::Ui, caption: &str, fingerprint: &str) {
 
 /// A host and port inside a sentence: mono in the strong text color, as
 /// `.mono.strong` in the mockup.
+/// "de todas as conexões" or "de Lojas", for the notice of a busy check.
+fn scope_text(scope: &port_check::Scope) -> String {
+    match scope {
+        port_check::Scope::All => t!("app-check-scope-all"),
+        port_check::Scope::Group(folder) => {
+            t!("app-check-scope-group", group = folder.replace(catalog::FOLDER_SEPARATOR, " / "))
+        }
+    }
+}
+
 fn mono_strong(ui: &mut egui::Ui, text: &str) {
     let color = theme::current(ui.ctx()).text_strong.color32();
     ui.label(egui::RichText::new(text).font(egui::FontId::monospace(style::TEXT_BODY)).color(color));

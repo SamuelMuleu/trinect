@@ -178,3 +178,8 @@ login-refused = { $host } refused the user or the password{ $tries ->
 }. Nothing was kept. Check and try again.
 app-settings-restored = Settings restored.
 app-layout-restored = Default layout restored.
+app-check-busy = Wait for the check { $what } to end.
+app-check-scope-all = of every connection
+app-check-scope-group = of { $group }
+app-check-empty = Nothing to check here.
+app-check-cancelled = Check cancelled: { $done } of { $total } done.

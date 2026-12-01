@@ -14,6 +14,7 @@ use crate::catalog_list::{self, Filter, QuickTarget, Sort, SortKey};
 use crate::components;
 use crate::i18n::t;
 use crate::icons::{self, Icon};
+use crate::port_check::{self, CheckState, CheckView};
 use crate::shortcuts::{self, Action};
 use crate::snapshot::Gallery;
 use crate::style;
@@ -44,9 +45,15 @@ pub enum CatalogAction {
     Bulk,
     Export,
     Settings,
+    /// Tests the ports of every connection.
+    CheckAll,
+    /// Tests the ports of the connections right in this group.
+    CheckGroup(String),
+    CancelCheck,
 }
 
-/// What the State column says of a connection, from its open tab.
+/// What the State column says of a connection: the state of its open
+/// tab, or else the one of the port check. `Closed` is not checked yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RowState {
     #[default]
@@ -54,16 +61,84 @@ pub enum RowState {
     Connected,
     Connecting,
     Failed,
+    Checking,
+    Up,
+    SshOnly,
+    Down,
 }
 
 impl RowState {
-    /// Order of the State column: open sessions first.
+    /// Order of the State column: open sessions first, then up, SSH only
+    /// and down, as `sortRank` of the mockup.
     pub fn rank(self) -> u8 {
         match self {
             RowState::Connected => 0,
             RowState::Connecting => 1,
             RowState::Failed => 2,
-            RowState::Closed => 9,
+            RowState::Up => 3,
+            RowState::SshOnly => 4,
+            RowState::Down => 5,
+            RowState::Checking | RowState::Closed => 9,
+        }
+    }
+
+    pub fn is_session(self) -> bool {
+        matches!(self, RowState::Connected | RowState::Connecting | RowState::Failed)
+    }
+
+    fn of_check(state: Option<CheckState>) -> Self {
+        match state {
+            Some(CheckState::Up) => RowState::Up,
+            Some(CheckState::SshOnly) => RowState::SshOnly,
+            Some(CheckState::Down) => RowState::Down,
+            None => RowState::Closed,
+        }
+    }
+}
+
+/// The state filter of the toolbar; it reads the last check, so a check
+/// in progress changes neither the filter nor the order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StateFilter {
+    #[default]
+    All,
+    Up,
+    SshOnly,
+    Down,
+    Unchecked,
+}
+
+impl StateFilter {
+    const ALL: [StateFilter; 5] =
+        [StateFilter::All, StateFilter::Up, StateFilter::SshOnly, StateFilter::Down, StateFilter::Unchecked];
+
+    fn admits(self, state: Option<CheckState>) -> bool {
+        match self {
+            StateFilter::All => true,
+            StateFilter::Up => state == Some(CheckState::Up),
+            StateFilter::SshOnly => state == Some(CheckState::SshOnly),
+            StateFilter::Down => state == Some(CheckState::Down),
+            StateFilter::Unchecked => state.is_none(),
+        }
+    }
+
+    fn row_state(self) -> RowState {
+        match self {
+            StateFilter::All => RowState::Closed,
+            StateFilter::Up => RowState::Up,
+            StateFilter::SshOnly => RowState::SshOnly,
+            StateFilter::Down => RowState::Down,
+            StateFilter::Unchecked => RowState::Closed,
+        }
+    }
+
+    fn short(self) -> String {
+        match self {
+            StateFilter::All => t!("catalog-state-all-short"),
+            StateFilter::Up => t!("catalog-state-up-short"),
+            StateFilter::SshOnly => t!("catalog-state-ssh-short"),
+            StateFilter::Down => t!("catalog-state-down-short"),
+            StateFilter::Unchecked => t!("catalog-state-unchecked-short"),
         }
     }
 }
@@ -105,6 +180,9 @@ pub enum Home {
 #[derive(Default)]
 pub struct CatalogView {
     pub home: Home,
+    /// The port check of this frame, set by the app before `show`.
+    pub checks: CheckView,
+    pub state_filter: StateFilter,
     /// Where each tile was drawn last frame, in the order the keys walk.
     tile_rects: Vec<(String, Rect)>,
     pub query: String,
@@ -140,6 +218,9 @@ const SECTION_HEIGHT: f32 = 32.0;
 /// Size of the "GROUPS" title over the groups.
 const SECTION_TITLE: f32 = 11.0;
 const SWATCH: f32 = 10.0;
+/// `.state-filter` of the mockup, and its width in a compact toolbar.
+const STATE_FILTER_WIDTH: f32 = 176.0;
+const STATE_FILTER_COMPACT: f32 = 128.0;
 /// Each tree level steps in by this, as `.folder-row` of the mockup.
 const TREE_STEP: f32 = 16.0;
 /// Room of the open and close arrow before a group's color square.
@@ -159,7 +240,9 @@ impl CatalogView {
     }
 
     pub fn shown<'a>(&self, catalog: &'a Catalog) -> Vec<&'a Connection> {
-        catalog_list::visible(catalog, &self.filter, &self.query, self.sort, |_| 0)
+        let mut shown = catalog_list::visible(catalog, &self.filter, &self.query, self.sort, |_| 0);
+        shown.retain(|connection| self.state_filter.admits(self.checks.state(&connection.id)));
+        shown
     }
 
     /// Picks only `id`, as after saving or duplicating it.
@@ -255,8 +338,21 @@ impl CatalogView {
             .frame(egui::Frame::NONE.fill(theme.panel.color32()))
             .show(ui, tab_bar);
 
-        let state_rank = |connection: &Connection| state(&connection.id).rank();
-        let visible = catalog_list::visible(catalog, &self.filter, &self.query, self.sort, state_rank);
+        let checks = self.checks.clone();
+        let session = state;
+        // The session of an open tab wins; without one, the check running
+        // now, or else the last result.
+        let state = |id: &str| match session(id) {
+            open if open.is_session() => open,
+            _ if checks.running.contains(id) => RowState::Checking,
+            _ => RowState::of_check(checks.state(id)),
+        };
+        let state_rank = |connection: &Connection| match session(&connection.id) {
+            open if open.is_session() => open.rank(),
+            _ => RowState::of_check(checks.state(&connection.id)).rank(),
+        };
+        let mut visible = catalog_list::visible(catalog, &self.filter, &self.query, self.sort, state_rank);
+        visible.retain(|connection| self.state_filter.admits(checks.state(&connection.id)));
         let quick = catalog_list::quick_target(&self.query, catalog, visible.len());
         if self.query != self.last_query {
             self.last_query = self.query.clone();
@@ -281,7 +377,7 @@ impl CatalogView {
                 bottom: style::SPACE_2 as i8,
             }))
             .show(ui, |ui| {
-                search_id = Some(self.toolbar_ui(ui, &mut action));
+                search_id = Some(self.toolbar_ui(ui, catalog, &mut action));
                 ui.add_space(style::SPACE_2);
                 ui.horizontal(|ui| {
                     let title = match &self.filter {
@@ -302,6 +398,9 @@ impl CatalogView {
                         t!("catalog-shown-of-total", shown = visible.len(), total = total)
                     };
                     ui.label(egui::RichText::new(shown).color(theme.text_weak.color32()));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        check_progress_ui(ui, &theme, &checks, &mut action);
+                    });
                 });
             });
 
@@ -334,7 +433,7 @@ impl CatalogView {
                 }
                 if self.home == Home::Grid {
                     order =
-                        self.grid_ui(ui, catalog, gallery, &theme, &visible, state, &color_of, &mut action);
+                        self.grid_ui(ui, catalog, gallery, &theme, &visible, &state, &color_of, &mut action);
                     return;
                 }
                 let flat = self.filter.is_flat();
@@ -382,7 +481,12 @@ impl CatalogView {
     }
 
     /// The search field that also connects, then New, Grid and "…".
-    fn toolbar_ui(&mut self, ui: &mut egui::Ui, action: &mut Option<CatalogAction>) -> egui::Id {
+    fn toolbar_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: &Catalog,
+        action: &mut Option<CatalogAction>,
+    ) -> egui::Id {
         let keys = shortcuts::current(ui.ctx());
         let new_label = t!("catalog-new-connection");
         let compact = ui.available_width() < 520.0;
@@ -414,7 +518,22 @@ impl CatalogView {
                 text + style::ICON_SIZE + style::BUTTON_GAP + 2.0 * style::BUTTON_PADDING
             })
             .sum();
-        let buttons = view_width + new_width + style::CONTROL_HEIGHT + 3.0 * style::SPACE_2;
+        let check_label = t!("catalog-check-all");
+        let check_width = if compact {
+            style::CONTROL_HEIGHT
+        } else {
+            let font = egui::FontId::new(style::TEXT_BODY, style::medium());
+            let text = ui.painter().layout_no_wrap(check_label.clone(), font, Color32::WHITE).size().x;
+            text + style::ICON_SIZE + style::BUTTON_GAP + 2.0 * style::BUTTON_PADDING
+        };
+        let filter_width = if compact { STATE_FILTER_COMPACT } else { STATE_FILTER_WIDTH };
+        let buttons = filter_width
+            + check_width
+            + view_width
+            + new_width
+            + style::CONTROL_HEIGHT
+            // The enabled scope of "Verificar tudo" adds its own gap.
+            + 6.0 * style::SPACE_2;
         let has_query = !self.query.is_empty();
         ui.horizontal(|ui| {
             // As the mockup's `.toolbar .search`: grows up to 560 points and
@@ -435,6 +554,22 @@ impl CatalogView {
                 search.request_focus();
             }
             ui.add_space(style::SPACE_2 + (ui.available_width() - buttons).max(0.0));
+            self.state_filter_ui(ui, catalog, filter_width);
+            let max = port_check::MAX_PARALLEL;
+            let running = self.checks.progress.is_some();
+            let check = ui
+                .add_enabled_ui(!running, |ui| {
+                    if compact {
+                        components::icon_button(ui, Icon::Refresh, check_label.clone())
+                    } else {
+                        ui.add(components::button(check_label.clone()).icon(Icon::Refresh))
+                    }
+                })
+                .inner
+                .on_hover_text(t!("catalog-check-all-hint", max = max));
+            if check.clicked() {
+                *action = Some(CatalogAction::CheckAll);
+            }
             // Switching only swaps the body: nothing on this bar moves.
             let homes = [Home::Grid, Home::List];
             let options = [(Some(Icon::Grid), &view_labels[0]), (Some(Icon::List), &view_labels[1])]
@@ -525,11 +660,25 @@ impl CatalogView {
             (Filter::Recent, Icon::Clock, t!("catalog-recent")),
         ] {
             let shown = count(filter.clone());
-            let response =
-                side_row(ui, &theme, Lead::Icon(icon), &label, Some(shown), self.filter == filter, 0.0);
+            let on =
+                self.filter == filter && (filter != Filter::All || self.state_filter == StateFilter::All);
+            let response = side_row(ui, &theme, Lead::Icon(icon), &label, Some(shown), on, 0.0);
             if response.clicked() {
+                if filter == Filter::All {
+                    self.state_filter = StateFilter::All;
+                }
                 self.filter = filter;
             }
+        }
+        // The shortcut of the sidebar for the state filter, as "Fora do ar"
+        // of the mockup: every connection, only those that did not answer.
+        let down =
+            catalog.connections.iter().filter(|c| self.checks.state(&c.id) == Some(CheckState::Down)).count();
+        let on = self.filter == Filter::All && self.state_filter == StateFilter::Down;
+        let label = t!("catalog-state-down");
+        if side_row(ui, &theme, Lead::Icon(Icon::Alert), &label, Some(down), on, 0.0).clicked() {
+            self.filter = Filter::All;
+            self.state_filter = StateFilter::Down;
         }
         ui.add_space(style::SPACE_3);
         ui.horizontal(|ui| {
@@ -778,11 +927,22 @@ impl CatalogView {
             (Filter::Recent, Icon::Clock, t!("catalog-recent")),
             (Filter::Ungrouped, Icon::Folder, t!("catalog-ungrouped")),
         ] {
-            let response = side_row(ui, &theme, Lead::Icon(icon), "", None, self.filter == filter, 0.0)
-                .on_hover_text(label);
+            let on =
+                self.filter == filter && (filter != Filter::All || self.state_filter == StateFilter::All);
+            let response = side_row(ui, &theme, Lead::Icon(icon), "", None, on, 0.0).on_hover_text(label);
             if response.clicked() {
+                if filter == Filter::All {
+                    self.state_filter = StateFilter::All;
+                }
                 self.filter = filter;
             }
+        }
+        let on = self.filter == Filter::All && self.state_filter == StateFilter::Down;
+        let response = side_row(ui, &theme, Lead::Icon(Icon::Alert), "", None, on, 0.0)
+            .on_hover_text(t!("catalog-state-down"));
+        if response.clicked() {
+            self.filter = Filter::All;
+            self.state_filter = StateFilter::Down;
         }
         ui.separator();
         for folder in catalog.folders.iter().filter(|folder| !folder.contains(FOLDER_SEPARATOR)) {
@@ -1015,6 +1175,128 @@ impl CatalogView {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// The "Estado: todos" button and its menu, with the count of each.
+    fn state_filter_ui(&mut self, ui: &mut egui::Ui, catalog: &Catalog, width: f32) {
+        let theme = theme::current(ui.ctx());
+        let (rect, response) = ui.allocate_exact_size(vec2(width, style::CONTROL_HEIGHT), Sense::click());
+        let response = response.on_hover_text(t!("catalog-state-filter-hint"));
+        let painter = ui.painter();
+        let fill = if response.hovered() { theme.hover } else { theme.raised };
+        let radius = CornerRadius::same(style::RADIUS_M);
+        painter.rect_filled(rect, radius, fill.color32());
+        painter.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(style::STROKE_THIN, theme.border.color32()),
+            StrokeKind::Inside,
+        );
+        let y = rect.center().y;
+        let lead = Rect::from_min_size(
+            Pos2::new(rect.left() + style::BUTTON_PADDING, y - style::ICON_SIZE / 2.0),
+            vec2(style::ICON_SIZE, style::ICON_SIZE),
+        );
+        let text = theme.text_strong.color32();
+        if self.state_filter == StateFilter::All {
+            icons::paint(painter, lead, Icon::Activity, text);
+        } else {
+            let dot = Pos2::new(lead.left() + style::STATE_DOT / 2.0, y);
+            state_dot(painter, &theme, dot, self.state_filter.row_state());
+        }
+        let chevron = Rect::from_center_size(
+            Pos2::new(rect.right() - style::BUTTON_PADDING - style::ICON_SIZE_SMALL / 2.0, y),
+            vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL),
+        );
+        icons::paint(painter, chevron, Icon::Down, text);
+        let label = format!("{} {}", t!("catalog-state-filter"), self.state_filter.short());
+        let font = egui::FontId::new(style::TEXT_BODY, style::medium());
+        let left = lead.right() + style::BUTTON_GAP;
+        let galley = elided(painter, label, font, text, chevron.left() - style::BUTTON_GAP - left);
+        painter.galley(Pos2::new(left, y - galley.size().y / 2.0), galley, text);
+        components::focus_ring(ui, &response, style::FOCUS_OFFSET);
+        let checks = &self.checks;
+        let mut chosen = None;
+        egui::Popup::menu(&response).show(|ui| {
+            ui.label(
+                egui::RichText::new(t!("catalog-state-show"))
+                    .size(style::TEXT_CAPTION)
+                    .color(theme.text_weak.color32()),
+            );
+            for filter in StateFilter::ALL {
+                let count = catalog.connections.iter().filter(|c| filter.admits(checks.state(&c.id))).count();
+                let name = match filter {
+                    StateFilter::All => t!("catalog-state-all"),
+                    other => state_text(other.row_state()),
+                };
+                let icon = if self.state_filter == filter { Icon::Check } else { Icon::Square };
+                let item = ui.add(components::ghost(format!("{name}    {count}")).icon(icon));
+                if item.clicked() {
+                    chosen = Some(filter);
+                }
+            }
+        });
+        if let Some(filter) = chosen {
+            self.state_filter = filter;
+        }
+    }
+
+    /// "2 ligadas, 1 fora do ar" and "Verificar estado" at the right of a
+    /// named group header; the counts cover the connections right in it.
+    #[allow(clippy::too_many_arguments)]
+    fn group_check_ui(
+        &self,
+        ui: &mut egui::Ui,
+        catalog: &Catalog,
+        theme: &AppTheme,
+        rect: Rect,
+        min_left: f32,
+        folder: &str,
+        action: &mut Option<CatalogAction>,
+    ) {
+        let label = t!("catalog-check-group");
+        let galley = ui.painter().layout_no_wrap(
+            label.clone(),
+            egui::FontId::new(style::TEXT_CAPTION, style::medium()),
+            Color32::WHITE,
+        );
+        let width = galley.size().x + 2.0 * style::SPACE_2;
+        let button = Rect::from_min_size(
+            Pos2::new(rect.right() - width, rect.center().y - style::CONTROL_HEIGHT_SMALL / 2.0),
+            vec2(width, style::CONTROL_HEIGHT_SMALL),
+        );
+        let running = self.checks.progress.is_some();
+        let hint = t!("catalog-check-group-hint", max = port_check::MAX_PARALLEL);
+        let clicked = ui
+            .put(button, |ui: &mut egui::Ui| {
+                ui.add_enabled(!running, components::ghost(label).small()).on_hover_text(hint)
+            })
+            .clicked();
+        if clicked {
+            *action = Some(CatalogAction::CheckGroup(folder.to_string()));
+        }
+        let ids = catalog.connections.iter().filter(|c| c.folder == folder).map(|c| c.id.as_str());
+        let summary = self
+            .checks
+            .summary(ids)
+            .into_iter()
+            .map(|(state, count)| match state {
+                CheckState::Up => t!("catalog-sum-up", count = count),
+                CheckState::SshOnly => t!("catalog-sum-ssh", count = count),
+                CheckState::Down => t!("catalog-sum-down", count = count),
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let right = button.left() - style::SPACE_2;
+        if summary.is_empty() || right <= min_left {
+            return;
+        }
+        let painter = ui.painter_at(rect);
+        let font = style::proportional(style::TEXT_CAPTION);
+        let galley = elided(&painter, summary, font, theme.text_weak.color32(), right - min_left);
+        let top = rect.center().y - galley.size().y / 2.0;
+        painter.galley(Pos2::new(right - galley.size().x, top), galley, theme.text_weak.color32());
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn section_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1063,13 +1345,24 @@ impl CatalogView {
             style::strong(style::TEXT_BODY),
             theme.text_strong.color32(),
         );
-        painter.text(
+        let count_rect = painter.text(
             Pos2::new(name.right() + style::SPACE_2, y),
             Align2::LEFT_CENTER,
             count.to_string(),
             style::monospace(style::TEXT_CAPTION),
             theme.text_weak.color32(),
         );
+        if !folder.is_empty() {
+            self.group_check_ui(
+                ui,
+                catalog,
+                theme,
+                rect,
+                count_rect.right() + style::SPACE_6,
+                folder,
+                action,
+            );
+        }
         components::focus_ring(ui, &response, -style::STROKE_FOCUS);
         if response.clicked() {
             if closed {
@@ -1739,35 +2032,36 @@ fn elided(
 }
 
 fn state_cell(painter: &egui::Painter, theme: &AppTheme, left: Pos2, state: RowState) {
-    let (color, text) = match state {
-        RowState::Closed => {
-            painter.text(
-                left,
-                Align2::LEFT_CENTER,
-                "—",
-                style::proportional(style::TEXT_CAPTION),
-                theme.text_weak.color32(),
-            );
-            return;
-        }
-        RowState::Connected => (theme.ok, state_text(state)),
-        RowState::Connecting => (theme.warn, state_text(state)),
-        RowState::Failed => (theme.danger, state_text(state)),
-    };
     let center = Pos2::new(left.x + style::STATE_DOT / 2.0, left.y);
-    if state == RowState::Failed {
-        let rect = Rect::from_center_size(center, vec2(12.0, 12.0));
-        icons::paint(painter, rect, Icon::Alert, color.color32());
-    } else {
-        painter.circle_filled(center, style::STATE_DOT / 2.0, color.color32());
-    }
+    state_dot(painter, theme, center, state);
     painter.text(
         Pos2::new(left.x + style::STATE_DOT + 6.0, left.y),
         Align2::LEFT_CENTER,
-        text,
+        state_text(state),
         style::proportional(style::TEXT_CAPTION),
         theme.text.color32(),
     );
+}
+
+/// `.dot` of the mockup: filled in the color of the state, an outline in
+/// `border_strong` when not checked, the alert sign for a failed tab.
+fn state_dot(painter: &egui::Painter, theme: &AppTheme, center: Pos2, state: RowState) {
+    let color = match state {
+        RowState::Closed => {
+            let stroke = Stroke::new(style::STROKE_THIN, theme.border_strong.color32());
+            painter.circle_stroke(center, style::STATE_DOT / 2.0 - style::STROKE_THIN / 2.0, stroke);
+            return;
+        }
+        RowState::Connected | RowState::Up => theme.ok,
+        RowState::Connecting | RowState::Checking | RowState::SshOnly => theme.warn,
+        RowState::Failed => {
+            let rect = Rect::from_center_size(center, vec2(12.0, 12.0));
+            icons::paint(painter, rect, Icon::Alert, theme.danger.color32());
+            return;
+        }
+        RowState::Down => theme.danger,
+    };
+    painter.circle_filled(center, style::STATE_DOT / 2.0, color.color32());
 }
 
 fn state_text(state: RowState) -> String {
@@ -1775,7 +2069,43 @@ fn state_text(state: RowState) -> String {
         RowState::Connected => t!("catalog-state-connected"),
         RowState::Connecting => t!("catalog-state-connecting"),
         RowState::Failed => t!("catalog-state-failed"),
-        RowState::Closed => "—".into(),
+        RowState::Checking => t!("catalog-state-checking"),
+        RowState::Up => t!("catalog-state-up"),
+        RowState::SshOnly => t!("catalog-state-ssh-only"),
+        RowState::Down => t!("catalog-state-down"),
+        RowState::Closed => t!("catalog-state-unchecked"),
+    }
+}
+
+/// Right of the line under the toolbar, as `#check-prog` of the mockup:
+/// the round in progress with Cancel, or the time of the last one.
+fn check_progress_ui(
+    ui: &mut egui::Ui,
+    theme: &AppTheme,
+    checks: &CheckView,
+    action: &mut Option<CatalogAction>,
+) {
+    let weak =
+        |text: String| egui::RichText::new(text).size(style::TEXT_CAPTION).color(theme.text_weak.color32());
+    if let Some((done, total)) = checks.progress {
+        if ui.add(components::ghost(t!("catalog-check-cancel")).small()).clicked() {
+            *action = Some(CatalogAction::CancelCheck);
+        }
+        ui.label(weak(t!(
+            "catalog-check-progress",
+            done = done,
+            total = total,
+            max = port_check::MAX_PARALLEL
+        )));
+        let (rect, _) = ui.allocate_exact_size(vec2(style::STATE_DOT, style::STATE_DOT), Sense::hover());
+        state_dot(ui.painter(), theme, rect.center(), RowState::Checking);
+    } else if let Some(at) = checks.last_at {
+        let time = chrono::TimeZone::timestamp_opt(&chrono::Local, at as i64, 0)
+            .single()
+            .map(|time| time.format("%H:%M").to_string())
+            .unwrap_or_default();
+        let minutes = port_check::EVERY.as_secs() / 60;
+        ui.label(weak(t!("catalog-checked-at", time = time, minutes = minutes)));
     }
 }
 

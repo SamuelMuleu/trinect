@@ -11,7 +11,6 @@ const WITH_ACTION: Duration = Duration::from_secs(6);
 pub enum Kind {
     Info,
     Ok,
-    #[expect(dead_code, reason = "the catalog warns from phase R2 on")]
     Warn,
     Error,
 }

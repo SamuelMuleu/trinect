@@ -222,10 +222,8 @@ impl CatalogView {
         let show_open = (response.hovered() || picked || cursor) && self.picked.len() <= 1;
         let mut open_clicked = false;
         if show_open {
-            let label = match state {
-                RowState::Closed => t!("catalog-tile-open"),
-                _ => t!("catalog-tile-go-to-tab"),
-            };
+            let label =
+                if state.is_session() { t!("catalog-tile-go-to-tab") } else { t!("catalog-tile-open") };
             let galley =
                 painter.layout_no_wrap(label.clone(), style::proportional(style::TEXT_CAPTION), weak);
             let button_width = galley.size().x + 2.0 * style::SPACE_2;
@@ -251,14 +249,9 @@ impl CatalogView {
         // Second line: host (with the user when there is no screen) and state.
         let l2 = Rect::from_min_size(Pos2::new(inner.left(), l1.bottom()), vec2(inner.width(), LINE_2));
         let y = l2.top() + (LINE_2 - style::SPACE_1) / 2.0;
-        let state_width = match state {
-            RowState::Closed => painter.layout_no_wrap("—".into(), caption.clone(), weak).size().x,
-            _ => {
-                style::STATE_DOT
-                    + 6.0
-                    + painter.layout_no_wrap(state_text(state), caption.clone(), weak).size().x
-            }
-        };
+        let state_width = style::STATE_DOT
+            + 6.0
+            + painter.layout_no_wrap(state_text(state), caption.clone(), weak).size().x;
         let state_left = (l2.right() - style::SPACE_2 - state_width).max(l2.left() + style::SPACE_2);
         let host_rect = Rect::from_x_y_ranges(l2.left() + style::SPACE_2..=state_left - 6.0, l2.y_range());
         let host_clip = painter.with_clip_rect(host_rect);

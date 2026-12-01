@@ -178,3 +178,8 @@ login-refused = { $host } recusou o usuário ou a senha{ $tries ->
 }. Nada foi guardado. Confira e tente de novo.
 app-settings-restored = Configurações restauradas.
 app-layout-restored = Layout padrão restaurado.
+app-check-busy = Espere terminar a verificação { $what }.
+app-check-scope-all = de todas as conexões
+app-check-scope-group = de { $group }
+app-check-empty = Nada para verificar aqui.
+app-check-cancelled = Verificação cancelada: { $done } de { $total } prontas.
