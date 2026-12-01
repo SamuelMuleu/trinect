@@ -161,6 +161,8 @@ impl Ports {
             return;
         }
         draft.error = None;
+        draft.listen.clear();
+        draft.port.clear();
         let forward = Forward { remote: draft.remote, listen, host, port, auto: false, note: String::new() };
         self.forwards.push(RunningForward { forward, adhoc: true, state: State::Stopped });
         self.start(self.forwards.len() - 1, ctx);
@@ -227,9 +229,16 @@ impl Ports {
                         ui.spacing_mut().item_spacing.x = style::SPACE_2;
                         let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
                         ui.painter().circle_filled(dot.center(), 4.0, color.color32());
-                        ui.add_sized(
+                        ui.allocate_ui_with_layout(
                             egui::vec2(96.0, 18.0),
-                            egui::Label::new(egui::RichText::new(label).size(style::TEXT_CAPTION)).truncate(),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.set_min_width(96.0);
+                                ui.add(
+                                    egui::Label::new(egui::RichText::new(label).size(style::TEXT_CAPTION))
+                                        .truncate(),
+                                )
+                            },
                         );
                         let kind = if forward.remote { "-R" } else { "-L" };
                         ui.label(egui::RichText::new(kind).monospace().size(style::TEXT_CAPTION).weak());
