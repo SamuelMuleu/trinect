@@ -25,6 +25,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, WeakUnboundedSender,
 use self::log::SessionLog;
 pub use self::view::Action;
 use self::view::TabView;
+use crate::catalog::SavedCommand;
 use crate::components;
 use crate::i18n::t;
 use crate::icons::Icon;
@@ -312,6 +313,10 @@ pub struct TerminalColumn {
     error: Option<String>,
     /// "+" was clicked in the bar; the tab opens with the size of the body.
     new_tab: bool,
+    /// Saved commands for this connection, set by the app every frame.
+    pub saved: Vec<SavedCommand>,
+    /// What the bar asked this frame, returned by `show`.
+    request: Option<Action>,
 }
 
 /// Narrowest terminal tab: "1 bash" whole, with its close button.
@@ -404,6 +409,8 @@ impl TerminalColumn {
             settings: None,
             error: None,
             new_tab: false,
+            saved: Vec::new(),
+            request: None,
         }
     }
 
@@ -467,21 +474,53 @@ impl TerminalColumn {
         }
     }
 
-    /// Log and search at the right of the column bar, drawn right to left.
+    /// Commands, "Em várias…", log and search at the right of the column
+    /// bar, drawn right to left.
     pub fn tools_ui(&mut self, ui: &mut egui::Ui) {
+        if let Some(tab) = self.tabs.get_mut(self.active) {
+            if components::icon_button(ui, Icon::Search, t!("terminal-search-shortcut")).clicked() {
+                tab.view.open_search();
+            }
+            let logging = tab.log_path.is_some();
+            let hover = match &tab.log_path {
+                Some(path) => t!("terminal-log-recording", path = path.display().to_string()),
+                None => t!("terminal-log-hint"),
+            };
+            let log = components::ghost(t!("terminal-log")).icon(Icon::Log).small().on(logging);
+            if ui.add(log).on_hover_text(hover).clicked() {
+                self.error = tab.set_log(&self.session_name, !logging).err();
+            }
+        }
+        let many = components::ghost(t!("terminal-multi")).icon(Icon::Many).small();
+        if ui.add(many).on_hover_text(t!("terminal-multi-hint")).clicked() {
+            self.request = Some(Action::Multi);
+        }
+        let button = ui.add(components::ghost(t!("terminal-commands")).icon(Icon::Command).small());
+        let button = button.on_hover_text(t!("terminal-commands-hint"));
+        let mut picked = None;
+        egui::Popup::menu(&button).show(|ui| {
+            picked = commands_menu(ui, &self.saved);
+        });
+        match picked {
+            Some(MenuPick::Edit) => self.request = Some(Action::EditCommands),
+            Some(MenuPick::Command(saved)) if saved.paste => self.type_command(&saved.command, false),
+            Some(MenuPick::Command(saved)) if saved.needs_confirm() => {
+                self.request = Some(Action::ConfirmSaved(saved))
+            }
+            Some(MenuPick::Command(saved)) => self.type_command(&saved.command, true),
+            None => {}
+        }
+    }
+
+    /// Writes `command` at the prompt of the active tab; `run` adds Enter.
+    pub fn type_command(&mut self, command: &str, run: bool) {
         let Some(tab) = self.tabs.get_mut(self.active) else { return };
-        if components::icon_button(ui, Icon::Search, t!("terminal-search-shortcut")).clicked() {
-            tab.view.open_search();
+        let mut bytes = command.as_bytes().to_vec();
+        if run {
+            bytes.push(b'\r');
         }
-        let logging = tab.log_path.is_some();
-        let hover = match &tab.log_path {
-            Some(path) => t!("terminal-log-recording", path = path.display().to_string()),
-            None => t!("terminal-log-hint"),
-        };
-        let log = components::ghost(t!("terminal-log")).icon(Icon::Log).small().on(logging);
-        if ui.add(log).on_hover_text(hover).clicked() {
-            self.error = tab.set_log(&self.session_name, !logging).err();
-        }
+        let _ = tab.commands.send(Command::Write(bytes));
+        tab.view.focus_next_frame();
     }
 
     /// Draws the active terminal; the tabs are in the column bar.
@@ -497,6 +536,7 @@ impl TerminalColumn {
             }
             self.settings = Some(settings.clone());
         }
+        let request = self.request.take();
         let new_tab = std::mem::take(&mut self.new_tab) || (self.tabs.is_empty() && self.next_number == 1);
         if let Some(error) = &self.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);
@@ -537,7 +577,7 @@ impl TerminalColumn {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             ui.add_space(style::SPACE_3);
             ui.weak(t!("terminal-no-tabs"));
-            return None;
+            return request;
         };
         tab.resize(size, pixels);
         let status = tab.status();
@@ -563,8 +603,67 @@ impl TerminalColumn {
                 style::OVERLAY_TEXT,
             );
         }
-        action
+        request.or(action)
     }
+}
+
+enum MenuPick {
+    Command(SavedCommand),
+    Edit,
+}
+
+/// `commandsMenu` of the mockup: the commands by scope, each with its line
+/// under the name, then "Editar comandos…".
+fn commands_menu(ui: &mut egui::Ui, saved: &[SavedCommand]) -> Option<MenuPick> {
+    let theme = crate::theme::current(ui.ctx());
+    let mut picked = None;
+    let mut scopes: Vec<&str> = Vec::new();
+    for command in saved {
+        if !scopes.contains(&command.scope.as_str()) {
+            scopes.push(&command.scope);
+        }
+    }
+    for scope in scopes {
+        let heading = if scope.is_empty() { t!("terminal-commands-all") } else { scope.replace('/', " / ") };
+        ui.label(egui::RichText::new(heading).size(style::TEXT_CAPTION).color(theme.text_weak.color32()));
+        for command in saved.iter().filter(|x| x.scope == scope) {
+            let icon = if command.paste {
+                Icon::Clipboard
+            } else if command.needs_confirm() {
+                Icon::Alert
+            } else {
+                Icon::Terminal
+            };
+            let mut job = egui::text::LayoutJob::default();
+            let strong =
+                egui::TextFormat::simple(style::proportional(style::TEXT_BODY), theme.text.color32());
+            job.append(&command.name, 0.0, strong);
+            let line = if command.paste {
+                t!("terminal-commands-paste", command = command.command.as_str())
+            } else {
+                command.command.clone()
+            };
+            let weak =
+                egui::TextFormat::simple(style::monospace(style::TEXT_CAPTION), theme.text_weak.color32());
+            job.append(&format!("\n{line}"), 0.0, weak);
+            let hint = if command.paste {
+                t!("terminal-commands-paste-hint", command = command.command.as_str())
+            } else {
+                command.command.clone()
+            };
+            if ui.add(components::ghost(job).icon(icon)).on_hover_text(hint).clicked() {
+                picked = Some(MenuPick::Command(command.clone()));
+            }
+        }
+    }
+    if saved.is_empty() {
+        ui.weak(t!("terminal-commands-none"));
+    }
+    ui.separator();
+    if ui.add(components::ghost(t!("terminal-commands-edit")).icon(Icon::Edit)).clicked() {
+        picked = Some(MenuPick::Edit);
+    }
+    picked
 }
 
 /// A path dragged from the SFTP tree and released over `area`; outlines the

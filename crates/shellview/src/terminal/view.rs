@@ -34,6 +34,12 @@ const WHEEL_LINES: f32 = 3.0;
 pub enum Action {
     /// Open a quick connection to a host clicked in the terminal.
     QuickConnect(Target),
+    /// A saved command that asks before it runs.
+    ConfirmSaved(crate::catalog::SavedCommand),
+    /// "Em várias…" in the bar, from this session.
+    Multi,
+    /// "Editar comandos…" in the commands menu.
+    EditCommands,
 }
 
 pub struct TermFont {

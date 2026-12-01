@@ -49,7 +49,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use crate::catalog::{Catalog, Connection, Services};
+use crate::catalog::{Catalog, Connection, SavedCommand, Services};
 use crate::catalog_list::UndoStack;
 use crate::catalog_view::{CatalogAction, CatalogView, RowState};
 use crate::connection_form::{ConnectionForm, FormResult};
@@ -250,6 +250,14 @@ enum NoticeAction {
     RestoreLayout(prefs::Layout),
 }
 
+struct ConfirmCommand {
+    tab: TabId,
+    command: SavedCommand,
+    /// Name and `user@host:port` of the session, for the question.
+    name: String,
+    address: String,
+}
+
 /// Import or export of the catalog, with the file path being typed.
 enum FileDialog {
     Import(String),
@@ -321,6 +329,8 @@ struct ShellView {
     wall_shown: bool,
     wall_ask: Option<wall::WallAsk>,
     multi: Option<multi_view::MultiWizard>,
+    /// A saved command waiting for "Confirmar o comando".
+    confirm_command: Option<ConfirmCommand>,
     /// Installed monospace fonts, once read in the background.
     fonts: Option<Vec<MonoFont>>,
     /// The terminal font family installed in egui.
@@ -381,6 +391,7 @@ impl ShellView {
             wall_shown: false,
             wall_ask: None,
             multi: None,
+            confirm_command: None,
             undo: UndoStack::default(),
             file_dialog: None,
             import: None,
@@ -715,6 +726,61 @@ impl ShellView {
                 self.notices.push(notices::Kind::Ok, text, None, Instant::now())
             }
             None => {}
+        }
+    }
+
+    /// `runSaved` of the mockup: a dangerous or marked command asks first.
+    fn confirm_command_ui(&mut self, ctx: &egui::Context) {
+        let Some(ask) = &self.confirm_command else { return };
+        let words = multi_run::danger_words(&ask.command.command);
+        let mut close = false;
+        let mut run = false;
+        let modal = components::dialog(ctx, egui::Id::unique("confirm-command"), style::DIALOG_M, |ui| {
+            if components::dialog_header(ui, Icon::Alert, &t!("terminal-confirm-title"), None, true) {
+                close = true;
+            }
+            components::dialog_body(ui, |ui| {
+                let question = t!(
+                    "terminal-confirm-question",
+                    command = ask.command.name.as_str(),
+                    name = ask.name.as_str()
+                );
+                ui.label(question);
+                ui.weak(egui::RichText::new(&ask.address).font(style::monospace(style::TEXT_CAPTION)));
+                components::fingerprint_box(ui, &ask.command.command);
+                if words.is_empty() {
+                    components::note(ui, &t!("terminal-confirm-marked"));
+                } else {
+                    let bold = t!("terminal-confirm-contains");
+                    components::danger_box(ui, &bold, &words.join(", "), &t!("terminal-confirm-danger"));
+                }
+            });
+            components::dialog_footer(
+                ui,
+                |_| {},
+                |ui| {
+                    if ui.add(components::button(t!("app-cancel"))).clicked() {
+                        close = true;
+                    }
+                    let label = t!("terminal-confirm-run", name = ask.name.as_str());
+                    if ui.add(components::danger(label)).clicked() {
+                        run = true;
+                    }
+                },
+            );
+        });
+        if modal.should_close() {
+            close = true;
+        }
+        if !(run || close) {
+            return;
+        }
+        let ask = self.confirm_command.take().expect("dialog shown");
+        if run
+            && let Some(Tab { state: TabState::Open(session), .. }) = self.sessions.get_mut(ask.tab)
+            && let Some(column) = &mut session.terminal
+        {
+            column.type_command(&ask.command.command, true);
         }
     }
 
@@ -1141,6 +1207,7 @@ impl ShellView {
     fn dialogs_ui(&mut self, ctx: &egui::Context) {
         self.wall_ask_ui(ctx);
         self.multi_ui(ctx);
+        self.confirm_command_ui(ctx);
         if let Some(settings) = &mut self.settings {
             let mut open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref());
             // The window closes, as in the mockup, so its Undo is in reach.
@@ -1813,6 +1880,12 @@ impl ShellView {
         }
         let Some(grab) = &mut self.grab else { return };
         let terminal = self.prefs.terminal();
+        let folder = tab.connection.as_ref().and_then(|id| self.catalog.get(id)).map(|c| c.folder.as_str());
+        if let Some(column) = &mut session.terminal {
+            let applies =
+                |x: &&SavedCommand| folder.map_or(x.scope.is_empty(), |folder| x.applies_to(folder));
+            column.saved = self.catalog.commands.iter().filter(applies).cloned().collect();
+        }
         let (disconnect, open_settings, action, stop) =
             session_ui(ui, id, session, grab, self.prefs.release_key(), &terminal);
         let connection = tab.connection.clone();
@@ -1831,10 +1904,29 @@ impl ShellView {
             grab.set_active(false);
             self.settings = Some(SettingsView::new(&self.prefs));
         }
-        if let Some(terminal::Action::QuickConnect(target)) = action
-            && let Err(error) = quick_connect_window(&target)
-        {
-            self.notices.error(error, Instant::now());
+        match action {
+            Some(terminal::Action::QuickConnect(target)) => {
+                if let Err(error) = quick_connect_window(&target) {
+                    self.notices.error(error, Instant::now());
+                }
+            }
+            Some(terminal::Action::ConfirmSaved(command)) => {
+                let (name, address) = (session.name.clone(), session.address.clone());
+                self.confirm_command = Some(ConfirmCommand { tab: id, command, name, address });
+            }
+            Some(terminal::Action::Multi) => {
+                let sessions = self.open_sessions();
+                let ids = connection.clone().map(|id| vec![id]);
+                let source = multi_view::Source::Sessions;
+                self.multi = Some(multi_view::MultiWizard::new(source, ids, &self.catalog, &sessions));
+            }
+            Some(terminal::Action::EditCommands) if self.settings.is_none() => {
+                if let Some(grab) = &mut self.grab {
+                    grab.set_active(false);
+                }
+                self.settings = Some(SettingsView::new(&self.prefs));
+            }
+            Some(terminal::Action::EditCommands) | None => {}
         }
         if disconnect {
             *click = Some(TabClick::Close(id));
