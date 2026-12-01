@@ -329,6 +329,20 @@ impl Catalog {
         self.teams.iter().find(|team| team.id == id)
     }
 
+    /// `folderLabel` of the mockup: `CD Norte / Caixas`, or for a team
+    /// group `Suporte N2 / CD Norte`, with the team name for `@id`.
+    pub fn folder_label(&self, folder: &str) -> String {
+        match self.team_of(folder) {
+            Some(team) => std::iter::once(team.name.as_str())
+                .chain(
+                    crate::team::inner_folder(folder).split(FOLDER_SEPARATOR).filter(|part| !part.is_empty()),
+                )
+                .collect::<Vec<_>>()
+                .join(" / "),
+            None => folder.replace(FOLDER_SEPARATOR, " / "),
+        }
+    }
+
     /// A group of a read-only team catalog: nothing in it changes here.
     pub fn read_only(&self, folder: &str) -> bool {
         self.team_of(folder).is_some_and(crate::team::Source::read_only)

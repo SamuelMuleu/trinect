@@ -101,7 +101,8 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 }
 
 /// The connections shown: those the filter admits and the query finds,
-/// in sections per group (groups by name, ungrouped last) unless the list
+/// in sections per group (groups by name, ungrouped after them and team
+/// groups last, as the sidebar) unless the list
 /// is flat. Inside a section, `sort` orders, and the name breaks ties.
 /// `state` ranks a connection for the State column, lowest first.
 pub fn visible<'a>(
@@ -137,7 +138,11 @@ pub fn visible<'a>(
         let section = if flat {
             Ordering::Equal
         } else {
-            a.folder.is_empty().cmp(&b.folder.is_empty()).then_with(|| natural_cmp(&a.folder, &b.folder))
+            let team = |c: &Connection| crate::team::team_id(&c.folder).is_some();
+            team(a)
+                .cmp(&team(b))
+                .then_with(|| a.folder.is_empty().cmp(&b.folder.is_empty()))
+                .then_with(|| natural_cmp(&a.folder, &b.folder))
         };
         let sorted = section.then_with(|| column(a, b));
         if sort.is_some() || !flat { sorted.then_with(|| by_name(a, b)) } else { sorted }
@@ -420,6 +425,29 @@ mod tests {
         assert!(target("@host", 0).is_none());
         assert!(QuickTarget::parse("h:5901").unwrap().is_vnc_port());
         assert!(!QuickTarget::parse("h:22").unwrap().is_vnc_port());
+    }
+
+    #[test]
+    fn team_sections_come_last_with_the_team_name() {
+        let mut catalog = catalog();
+        catalog.teams = vec![crate::team::Source {
+            id: "n2".into(),
+            name: "Suporte N2".into(),
+            kind: crate::team::Kind::Folder,
+            source: String::new(),
+            mode: crate::team::Mode::Ro,
+            synced: None,
+        }];
+        let team = Catalog {
+            connections: vec![connection("Coletor", "198.51.100.111", "CD Norte/Docas")],
+            ..Catalog::default()
+        };
+        crate::team::attach(&mut catalog, "n2", &team);
+        assert_eq!(catalog.folder_label("@n2/CD Norte/Docas"), "Suporte N2 / CD Norte / Docas");
+        assert_eq!(catalog.folder_label("Lojas/Caixas"), "Lojas / Caixas");
+        let shown = visible(&catalog, &Filter::All, "", None, |_| 0);
+        assert_eq!(shown.last().map(|c| c.folder.as_str()), Some("@n2/CD Norte/Docas"));
+        assert!(shown.iter().rev().skip(1).all(|c| crate::team::team_id(&c.folder).is_none()));
     }
 
     #[test]

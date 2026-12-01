@@ -58,6 +58,10 @@ pub enum CatalogAction {
     SyncTeam(String),
     /// A drop a team catalog refused, with the reason to show.
     Denied(String),
+    /// "Copiar para o meu catálogo" of a team connection.
+    CopyToMine(String),
+    /// Puts the host on the clipboard and says so.
+    CopyHost(String),
 }
 
 /// What the State column says of a connection: the state of its open
@@ -397,7 +401,7 @@ impl CatalogView {
                         Filter::Ungrouped => t!("catalog-ungrouped"),
                         Filter::Group(folder) => {
                             swatch(ui, color_of(folder));
-                            folder.replace(FOLDER_SEPARATOR, " / ")
+                            catalog.folder_label(folder)
                         }
                     };
                     ui.label(egui::RichText::new(title).strong().color(theme.text_strong.color32()));
@@ -933,6 +937,20 @@ impl CatalogView {
         } else if response.clicked() {
             self.filter = Filter::Group(folder.to_string());
         }
+        if let Some(team) = catalog.team_of(folder) {
+            if team.read_only() {
+                let lock = Rect::from_center_size(
+                    Pos2::new(response.rect.right() - style::SPACE_2 - 22.0, response.rect.center().y),
+                    vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL),
+                );
+                icons::paint(ui.painter(), lock, Icon::Lock, theme.text_weak.color32());
+            }
+            let hint = if team.read_only() { t!("team-group-ro-hint") } else { t!("team-group-rw-hint") };
+            let response = response.on_hover_text(hint);
+            self.drop_target(ui, &response, catalog, folder, action);
+            response.context_menu(|ui| team_group_menu(ui, catalog, team, folder, action));
+            return;
+        }
         response.dnd_set_drag_payload(Payload::Group(folder.to_string()));
         self.drop_target(ui, &response, catalog, folder, action);
         response.context_menu(|ui| {
@@ -1439,8 +1457,7 @@ impl CatalogView {
         } else {
             painter.rect_filled(dot, CornerRadius::same(style::RADIUS_S), color_of(folder));
         }
-        let label =
-            if folder.is_empty() { t!("catalog-ungrouped") } else { folder.replace(FOLDER_SEPARATOR, " / ") };
+        let label = if folder.is_empty() { t!("catalog-ungrouped") } else { catalog.folder_label(folder) };
         let name = painter.text(
             Pos2::new(dot.right() + style::SPACE_2, y),
             Align2::LEFT_CENTER,
@@ -1598,7 +1615,7 @@ impl CatalogView {
                     let label = if connection.folder.is_empty() {
                         t!("catalog-ungrouped")
                     } else {
-                        connection.folder.replace(FOLDER_SEPARATOR, " / ")
+                        catalog.folder_label(&connection.folder)
                     };
                     cell_text(&clip, cell, label, style::proportional(style::TEXT_CAPTION), text_color);
                 }
@@ -1672,7 +1689,8 @@ impl CatalogView {
         action: &mut Option<CatalogAction>,
     ) {
         let id = &connection.id;
-        if response.drag_started() {
+        // A read-only team connection stays where it is, as in the mockup.
+        if response.drag_started() && !catalog.read_only(&connection.folder) {
             let ids = if picked { self.picked.iter().cloned().collect() } else { vec![id.clone()] };
             response.dnd_set_drag_payload(Payload::Connections(ids));
         }
@@ -1729,6 +1747,10 @@ impl CatalogView {
         action: &mut Option<CatalogAction>,
     ) {
         let id = &connection.id;
+        if let Some(team) = catalog.team_of(&connection.folder).filter(|team| team.read_only()) {
+            read_only_menu(ui, team, connection, action);
+            return;
+        }
         if ui.add(components::ghost(t!("catalog-open")).icon(Icon::Open)).clicked() {
             *action = Some(CatalogAction::Open(id.clone()));
         }
@@ -2072,12 +2094,98 @@ enum BatchAction {
     Delete,
 }
 
+/// `.mh` of a menu: a weak head line, with an icon when given.
+fn menu_head(ui: &mut egui::Ui, icon: Option<Icon>, text: &str) {
+    let theme = theme::current(ui.ctx());
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = style::SPACE_2;
+        ui.add_space(style::SPACE_2);
+        if let Some(icon) = icon {
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL), Sense::hover());
+            icons::paint(ui.painter(), rect, icon, theme.text_weak.color32());
+        }
+        ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).color(theme.text_weak.color32()));
+    });
+}
+
+/// The menu of a read-only team connection (`connMenu` of the mockup):
+/// what reads it, and the copy that makes it the user's own.
+fn read_only_menu(
+    ui: &mut egui::Ui,
+    team: &crate::team::Source,
+    connection: &Connection,
+    action: &mut Option<CatalogAction>,
+) {
+    let id = &connection.id;
+    menu_head(ui, Some(Icon::Lock), &t!("team-menu-head", team = team.name.as_str()));
+    if ui.add(components::ghost(t!("catalog-open")).icon(Icon::Open)).clicked() {
+        *action = Some(CatalogAction::Open(id.clone()));
+    }
+    if ui.add(components::ghost(t!("team-copy-host")).icon(Icon::Copy)).clicked() {
+        *action = Some(CatalogAction::CopyHost(connection.host.clone()));
+    }
+    if ui.add(components::ghost(t!("team-view-data")).icon(Icon::Info)).clicked() {
+        *action = Some(CatalogAction::Edit(id.clone()));
+    }
+    let favorite = if connection.favorite { t!("catalog-unfavorite") } else { t!("catalog-favorite") };
+    if ui.add(components::ghost(favorite).icon(Icon::Star)).clicked() {
+        *action = Some(CatalogAction::Favorite(vec![id.clone()], !connection.favorite));
+    }
+    ui.separator();
+    if ui.add(components::ghost(t!("team-copy-to-mine")).icon(Icon::Copy)).clicked() {
+        *action = Some(CatalogAction::CopyToMine(id.clone()));
+    }
+    components::note(ui, &t!("team-ro-menu-hint"));
+}
+
+/// `teamFolderMenu` of the mockup: what reads the group, the sync of its
+/// team and the permission; renaming, moving and deleting stay out.
+fn team_group_menu(
+    ui: &mut egui::Ui,
+    catalog: &Catalog,
+    team: &crate::team::Source,
+    folder: &str,
+    action: &mut Option<CatalogAction>,
+) {
+    let inside: Vec<&Connection> = catalog.connections.iter().filter(|c| c.in_folder(folder)).collect();
+    let direct = catalog.connections.iter().any(|c| c.folder == folder);
+    menu_head(ui, None, &catalog.folder_label(folder));
+    let open_all = components::ghost(t!("team-open-all", count = inside.len())).icon(Icon::Open);
+    if ui.add_enabled(!inside.is_empty(), open_all).clicked() {
+        *action = Some(CatalogAction::OpenMany(inside.iter().map(|c| c.id.clone()).collect()));
+    }
+    let check = components::ghost(t!("team-check-group")).icon(Icon::Refresh);
+    if ui.add_enabled(direct, check).clicked() {
+        *action = Some(CatalogAction::CheckGroup(folder.to_string()));
+    }
+    let multi = components::ghost(t!("multi-group-menu")).icon(Icon::Many);
+    if ui.add_enabled(inside.iter().any(|c| c.services.ssh), multi).clicked() {
+        *action = Some(CatalogAction::Multi(folder.to_string()));
+    }
+    let wall = components::ghost(t!("team-wall-group")).icon(Icon::Wall);
+    if ui.add_enabled(inside.iter().any(|c| c.services.vnc), wall).clicked() {
+        let ids = inside.iter().filter(|c| c.services.vnc).map(|c| c.id.clone()).collect();
+        *action = Some(CatalogAction::Wall(ids));
+    }
+    ui.separator();
+    let sync = components::ghost(t!("team-sync-now", team = team.name.as_str())).icon(Icon::Refresh);
+    if ui.add(sync).clicked() {
+        *action = Some(CatalogAction::SyncTeam(team.id.clone()));
+    }
+    let (text, hint) = if team.read_only() {
+        (t!("team-ro-short"), t!("team-ro-group-hint"))
+    } else {
+        (t!("team-rw-short"), t!("team-rw-group-hint"))
+    };
+    ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).weak()).on_hover_text(hint);
+}
+
 /// The groups a selection can move to, with "No group" first.
 fn move_menu(ui: &mut egui::Ui, catalog: &Catalog, enabled: impl Fn(&str) -> bool) -> Option<String> {
     let mut chosen = None;
     for folder in std::iter::once("").chain(catalog.folders.iter().map(String::as_str)) {
-        let label =
-            if folder.is_empty() { t!("catalog-ungrouped") } else { folder.replace(FOLDER_SEPARATOR, " / ") };
+        let label = if folder.is_empty() { t!("catalog-ungrouped") } else { catalog.folder_label(folder) };
         if ui.add_enabled(enabled(folder), egui::Button::new(label)).clicked() {
             chosen = Some(folder.to_string());
         }

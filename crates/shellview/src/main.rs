@@ -1137,8 +1137,11 @@ impl ShellView {
             }
             CatalogAction::Edit(id) => {
                 if let Some(connection) = self.catalog.get(&id) {
-                    self.editor =
-                        Some(ConnectionForm::new(connection.clone(), false, &self.catalog.connections));
+                    let mut form = ConnectionForm::new(connection.clone(), false, &self.catalog.connections);
+                    if let Some(team) = self.catalog.team_of(&connection.folder) {
+                        form = form.with_team(team.name.clone(), team.read_only());
+                    }
+                    self.editor = Some(form);
                 }
             }
             CatalogAction::Duplicate(id) => {
@@ -1159,6 +1162,27 @@ impl ShellView {
                 self.catalog_view.select(new_id.clone());
                 self.save_catalog();
                 self.vault_task(ctx, move || vault::copy_all(&id, &new_id));
+            }
+            CatalogAction::CopyToMine(id) => {
+                let Some(original) = self.catalog.get(&id) else { return };
+                let Some(source) = self.catalog.team_of(&original.folder) else { return };
+                let copy = Connection {
+                    id: catalog::new_id(),
+                    folder: String::new(),
+                    notes: team_copy_notes(&original.notes, &source.name),
+                    ..original.clone()
+                };
+                let (new_id, name) = (copy.id.clone(), copy.name.clone());
+                self.remember(ctx, Vec::new());
+                self.catalog.upsert(copy);
+                self.catalog_view.select(new_id.clone());
+                self.save_catalog();
+                self.vault_task(ctx, move || vault::copy_all(&id, &new_id));
+                self.notify_undo(t!("team-copied-to-mine", name = name));
+            }
+            CatalogAction::CopyHost(host) => {
+                ctx.copy_text(host.clone());
+                self.notices.push(NoticeKind::Ok, t!("team-copied-host", host = host), None, Instant::now());
             }
             CatalogAction::Delete(ids) => self.confirm_delete = Some(ids),
             CatalogAction::Move(ids, folder) => {
@@ -1536,7 +1560,15 @@ impl ShellView {
         }
         self.save_prefs_if_changed();
         if let Some(editor) = &mut self.editor {
-            match editor.show(ctx, &self.catalog.folders) {
+            // As `folderOpts` of the mockup: read-only team groups only when it is already there.
+            let folders: Vec<(String, String)> = self
+                .catalog
+                .folders
+                .iter()
+                .filter(|folder| !self.catalog.read_only(folder) || *folder == editor.folder())
+                .map(|folder| (folder.clone(), self.catalog.folder_label(folder)))
+                .collect();
+            match editor.show(ctx, &folders) {
                 FormResult::Open => {}
                 FormResult::Cancel => self.editor = None,
                 FormResult::Save { connection, changes, connect } => {

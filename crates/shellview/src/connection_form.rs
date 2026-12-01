@@ -318,6 +318,9 @@ pub struct ConnectionForm {
     test: Option<ConnectionTest>,
     /// Focus goes to the first field of the pane on the next frame.
     focus_pane: bool,
+    /// The team catalog the connection comes from, and whether it is
+    /// read-only there.
+    team: Option<(String, bool)>,
 }
 
 impl ConnectionForm {
@@ -336,7 +339,19 @@ impl ConnectionForm {
             unsaved: false,
             test: None,
             focus_pane: true,
+            team: None,
         }
+    }
+
+    /// A connection of the team catalog `name`: the editor says so and,
+    /// when `read_only`, only shows the data.
+    pub fn with_team(mut self, name: String, read_only: bool) -> Self {
+        self.team = Some((name, read_only));
+        self
+    }
+
+    fn read_only(&self) -> bool {
+        self.team.as_ref().is_some_and(|(_, read_only)| *read_only)
     }
 
     pub fn is_dirty(&self) -> bool {
@@ -377,8 +392,14 @@ impl ConnectionForm {
         self.errors.iter().find(|(f, _)| *f == field).map(|(_, text)| text.as_str())
     }
 
-    /// Shows the editor in a modal; `folders` feeds the group picker.
-    pub fn show(&mut self, ctx: &egui::Context, folders: &[String]) -> FormResult {
+    /// The group the connection had when the editor opened.
+    pub fn folder(&self) -> &str {
+        &self.initial.connection.folder
+    }
+
+    /// Shows the editor in a modal; `folders`, each path with its label,
+    /// feeds the group picker.
+    pub fn show(&mut self, ctx: &egui::Context, folders: &[(String, String)]) -> FormResult {
         let theme = theme::current(ctx);
         let mut result = FormResult::Open;
         let mut close = false;
@@ -391,7 +412,13 @@ impl ConnectionForm {
                 ui.set_width(DIALOG_WIDTH);
                 ui.set_height(DIALOG_HEIGHT);
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                let title = if self.is_new { t!("catalog-form-new") } else { t!("catalog-form-edit") };
+                let title = if self.read_only() {
+                    t!("team-form-title")
+                } else if self.is_new {
+                    t!("catalog-form-new")
+                } else {
+                    t!("catalog-form-edit")
+                };
                 let subtitle = (!self.is_new).then(|| self.initial.connection.name.clone());
                 let icon = if self.is_new { Icon::Plus } else { Icon::Edit };
                 close |= components::dialog_header(ui, icon, &title, subtitle.as_deref(), true);
@@ -469,7 +496,7 @@ impl ConnectionForm {
         }
     }
 
-    fn pane_ui(&mut self, ui: &mut egui::Ui, folders: &[String], height: f32) {
+    fn pane_ui(&mut self, ui: &mut egui::Ui, folders: &[(String, String)], height: f32) {
         let width = DIALOG_WIDTH - NAV_WIDTH;
         ui.allocate_ui_with_layout(vec2(width, height), egui::Layout::top_down(egui::Align::Min), |ui| {
             egui::ScrollArea::vertical().id_salt("editor-pane").auto_shrink(false).show(ui, |ui| {
@@ -478,12 +505,22 @@ impl ConnectionForm {
                     .show(ui, |ui| {
                         ui.set_width(width - 2.0 * style::SPACE_6 - style::SPACE_2);
                         ui.spacing_mut().item_spacing = vec2(style::SPACE_2, style::SPACE_2);
-                        match self.pane {
+                        if let Some((team, read_only)) = &self.team {
+                            let (icon, text) = if *read_only {
+                                (Icon::Lock, t!("team-form-ro", team = team.as_str()))
+                            } else {
+                                (Icon::Users, t!("team-form-rw", team = team.as_str()))
+                            };
+                            components::note_box(ui, icon, &text);
+                            ui.add_space(style::SPACE_2);
+                        }
+                        // The `fieldset disabled` of the mockup: the data shows, nothing edits.
+                        ui.add_enabled_ui(!self.read_only(), |ui| match self.pane {
                             Pane::General => self.general_ui(ui, folders),
                             Pane::Ssh => self.ssh_ui(ui),
                             Pane::Ports => self.ports_ui(ui),
                             Pane::Vnc => self.vnc_ui(ui),
-                        }
+                        });
                     });
             });
         });
@@ -519,7 +556,7 @@ impl ConnectionForm {
         ui.end_row();
     }
 
-    fn general_ui(&mut self, ui: &mut egui::Ui, folders: &[String]) {
+    fn general_ui(&mut self, ui: &mut egui::Ui, folders: &[(String, String)]) {
         form_grid(ui, "editor-general", |ui| {
             self.text_row(ui, &t!("catalog-form-name"), None, true, |draft| {
                 egui::TextEdit::singleline(&mut draft.connection.name)
@@ -534,14 +571,18 @@ impl ConnectionForm {
             });
             form_label(ui, &t!("editor-group"));
             let folder = &mut self.draft.connection.folder;
-            let shown = if folder.is_empty() { t!("editor-no-group") } else { folder.clone() };
+            let shown = match folders.iter().find(|(path, _)| path == folder) {
+                _ if folder.is_empty() => t!("editor-no-group"),
+                Some((_, label)) => label.clone(),
+                None => folder.clone(),
+            };
             egui::ComboBox::from_id_salt("editor-folder")
                 .selected_text(shown)
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
                     ui.selectable_value(folder, String::new(), t!("editor-no-group"));
-                    for name in folders {
-                        ui.selectable_value(folder, name.clone(), name);
+                    for (path, label) in folders {
+                        ui.selectable_value(folder, path.clone(), label);
                     }
                 });
             ui.end_row();

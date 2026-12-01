@@ -915,6 +915,27 @@ pub fn dialog_footer<R>(ui: &mut Ui, left: impl FnOnce(&mut Ui), mut right: impl
     right(&mut row(ui, start))
 }
 
+/// `.note-box` with an icon: 12 px text on the panel color, as the team
+/// notes of the editor.
+pub fn note_box(ui: &mut Ui, icon: Icon, text: &str) {
+    let theme = theme::current(ui.ctx());
+    Frame::new()
+        .fill(theme.panel.color32())
+        .stroke(Stroke::new(style::STROKE_THIN, theme.border.color32()))
+        .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
+        .inner_margin(egui::Margin::symmetric(style::SPACE_3 as i8, style::SPACE_2 as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = style::SPACE_2;
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(style::ICON_SIZE_SMALL), Sense::hover());
+                icons::paint(ui.painter(), rect, icon, theme.text.color32());
+                let text = egui::RichText::new(text).size(style::TEXT_CAPTION).color(theme.text.color32());
+                ui.add(egui::Label::new(text).wrap_mode(egui::TextWrapMode::Wrap));
+            });
+        });
+}
+
 /// `.fp`: a fingerprint in mono on the page color, wrapped anywhere.
 pub fn fingerprint_box(ui: &mut Ui, fingerprint: &str) {
     let theme = theme::current(ui.ctx());
