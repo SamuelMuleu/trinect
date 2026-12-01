@@ -49,6 +49,8 @@ pub enum CatalogAction {
     CheckAll,
     /// Tests the ports of the connections right in this group.
     CheckGroup(String),
+    /// Open the picked connections in the wall.
+    Wall(Vec<String>),
     CancelCheck,
 }
 
@@ -1662,6 +1664,9 @@ impl CatalogView {
         if ui.button(t!("catalog-open-many", count = count)).clicked() {
             chosen = Some(BatchAction::Open);
         }
+        if self.picked_have_vnc(catalog) && ui.button(t!("wall-batch")).clicked() {
+            chosen = Some(BatchAction::Wall);
+        }
         ui.menu_button(t!("catalog-move-to-folder"), |ui| {
             if let Some(folder) = move_menu(ui, catalog, |_| true) {
                 chosen = Some(BatchAction::Move(folder));
@@ -1686,6 +1691,7 @@ impl CatalogView {
         let ids: Vec<String> = self.picked.iter().cloned().collect();
         match batch {
             BatchAction::Open => CatalogAction::OpenMany(ids),
+            BatchAction::Wall => CatalogAction::Wall(ids),
             BatchAction::Move(folder) => CatalogAction::Move(ids, folder),
             BatchAction::Favorite(on) => CatalogAction::Favorite(ids, on),
             BatchAction::Delete => CatalogAction::Delete(ids),
@@ -1714,6 +1720,14 @@ impl CatalogView {
             {
                 chosen = Some(BatchAction::Delete);
             }
+            if self.picked_have_vnc(catalog)
+                && ui
+                    .add(components::button(t!("wall-batch")).icon(Icon::Wall))
+                    .on_hover_text(t!("wall-batch-hint", max = crate::wall::WALL_MAX))
+                    .clicked()
+            {
+                chosen = Some(BatchAction::Wall);
+            }
             let more = components::icon_button(ui, Icon::More, t!("catalog-more"));
             egui::Popup::menu(&more).show(|ui| {
                 if ui.button(t!("catalog-favorite")).clicked() {
@@ -1732,6 +1746,16 @@ impl CatalogView {
         if let Some(chosen) = chosen {
             *action = Some(self.batch_action(chosen));
         }
+    }
+
+    fn picked_have_vnc(&self, catalog: &Catalog) -> bool {
+        self.picked.iter().filter_map(|id| catalog.get(id)).any(|connection| connection.services.vnc)
+    }
+
+    /// Drops the picked set after a batch action that leaves the catalog.
+    pub fn clear_selection(&mut self) {
+        self.picked.clear();
+        self.selected = None;
     }
 
     fn clear_picked(&mut self) {
@@ -1941,6 +1965,7 @@ impl CatalogView {
 #[derive(Debug, Clone)]
 enum BatchAction {
     Open,
+    Wall,
     Move(String),
     Favorite(bool),
     Delete,

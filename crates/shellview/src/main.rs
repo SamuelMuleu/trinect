@@ -32,6 +32,7 @@ mod theme;
 mod theme_editor;
 mod vault;
 mod vnc_view;
+mod wall;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -227,6 +228,8 @@ enum FailureClick {
 /// What a click on the tab bar asks for.
 enum TabClick {
     Catalog,
+    Wall,
+    CloseWall,
     Activate(TabId),
     Close(TabId),
     /// Show or hide the groups sidebar beside the session.
@@ -310,6 +313,11 @@ struct ShellView {
     /// The groups sidebar beside the sessions, off until Ctrl+B or the
     /// button before the tabs.
     session_side: bool,
+    /// Live screens, only while the user keeps the wall open.
+    wall: Option<wall::WallView>,
+    /// The wall tab is shown in place of the Catalog.
+    wall_shown: bool,
+    wall_ask: Option<wall::WallAsk>,
     /// Installed monospace fonts, once read in the background.
     fonts: Option<Vec<MonoFont>>,
     /// The terminal font family installed in egui.
@@ -366,6 +374,9 @@ impl ShellView {
             quick: None,
             quick_tab: None,
             confirm_delete: None,
+            wall: None,
+            wall_shown: false,
+            wall_ask: None,
             undo: UndoStack::default(),
             file_dialog: None,
             import: None,
@@ -637,6 +648,105 @@ impl ShellView {
                 ctx.request_repaint();
             })
         }
+    }
+
+    /// The Open in the wall dialog for the picked connections that have VNC
+    /// and are not on the wall yet.
+    fn ask_wall(&mut self, ids: &[String]) {
+        let wall = self.wall.as_ref();
+        let candidates: Vec<_> = ids
+            .iter()
+            .filter_map(|id| self.catalog.get(id))
+            .filter(|connection| {
+                connection.services.vnc && !wall.is_some_and(|wall| wall.contains(&connection.id))
+            })
+            .map(|connection| {
+                let down = self
+                    .checker
+                    .results
+                    .get(&connection.id)
+                    .filter(|result| result.state == port_check::CheckState::Down);
+                let down = down.map(|result| {
+                    let at = chrono::DateTime::from_timestamp(result.at as i64, 0)
+                        .map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
+                        .unwrap_or_default();
+                    t!("wall-down-at", at = at)
+                });
+                (connection.id.clone(), connection.name.clone(), connection.host.clone(), down)
+            })
+            .collect();
+        if candidates.is_empty() {
+            let text = if wall.is_some() { t!("wall-already-in") } else { t!("wall-no-vnc") };
+            self.notices.error(text, Instant::now());
+            return;
+        }
+        let skipped = ids.len() - candidates.len();
+        let rate = wall.map_or_else(wall::WallRate::default, wall::WallView::rate);
+        self.wall_ask = Some(wall::WallAsk::new(candidates, skipped, wall.map(wall::WallView::len), rate));
+    }
+
+    fn wall_ask_ui(&mut self, ctx: &egui::Context) {
+        let Some(ask) = &mut self.wall_ask else { return };
+        let Some(open) = ask.show(ctx) else { return };
+        let ask = self.wall_ask.take().expect("dialog shown");
+        if !open {
+            return;
+        }
+        let connections: Vec<_> = ask
+            .checked()
+            .iter()
+            .filter_map(|id| self.catalog.get(id).cloned())
+            .map(|connection| {
+                let jump = target::Jump::resolve(&connection.ssh.jump, &self.catalog.connections);
+                (connection, jump)
+            })
+            .collect();
+        let prompt = self.host_key_prompt(ctx);
+        let wall = self
+            .wall
+            .get_or_insert_with(|| wall::WallView::new(self.runtime.handle().clone(), prompt, ask.rate));
+        wall.add(ctx, connections, &self.prefs);
+        self.catalog_view.clear_selection();
+        self.sessions.show_catalog();
+        self.wall_shown = true;
+    }
+
+    fn close_wall(&mut self) {
+        let count = self.wall.take().map_or(0, |wall| wall.len());
+        self.wall_shown = false;
+        if count > 0 {
+            self.notices.push(NoticeKind::Info, t!("wall-closed", count = count), None, Instant::now());
+        }
+    }
+
+    fn wall_ui(&mut self, ui: &mut egui::Ui, click: &mut Option<TabClick>, numbers: bool) {
+        let ctx = ui.ctx().clone();
+        tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, None, click);
+        let others: Vec<_> = self
+            .catalog
+            .connections
+            .iter()
+            .filter(|connection| connection.services.vnc)
+            .map(|connection| (connection.id.clone(), connection.name.clone(), connection.host.clone()))
+            .collect();
+        let Some(wall) = &mut self.wall else { return };
+        match wall.show(ui, &self.prefs, &others) {
+            Some(wall::WallAction::Close) => self.close_wall(),
+            Some(wall::WallAction::Open(id)) => self.open_connection(&ctx, &id),
+            Some(wall::WallAction::Add(ids)) => self.ask_wall(&ids),
+            None => {}
+        }
+    }
+
+    /// The wall's tab after the Catalog: its title, hover text and whether
+    /// it is shown.
+    fn wall_tab(&self) -> Option<WallTab> {
+        self.wall.as_ref().map(|wall| WallTab {
+            title: t!("wall-tab", count = wall.len()),
+            hint: t!("wall-tab-hint", summary = wall.summary()),
+            close: t!("wall-tab-close", count = wall.len()),
+            active: self.wall_shown && self.sessions.active().is_none(),
+        })
     }
 
     /// Hands the question to the UI thread and waits for the answer; closing
@@ -932,6 +1042,7 @@ impl ShellView {
             CatalogAction::Settings => self.settings = Some(SettingsView::new(&self.prefs)),
             CatalogAction::CheckAll => self.check(port_check::Scope::All),
             CatalogAction::CheckGroup(folder) => self.check(port_check::Scope::Group(folder)),
+            CatalogAction::Wall(ids) => self.ask_wall(&ids),
             CatalogAction::CancelCheck => {
                 if let Some((done, total)) = self.checker.cancel() {
                     let text = t!("app-check-cancelled", done = done, total = total);
@@ -990,6 +1101,7 @@ impl ShellView {
     }
 
     fn dialogs_ui(&mut self, ctx: &egui::Context) {
+        self.wall_ask_ui(ctx);
         if let Some(settings) = &mut self.settings {
             let mut open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref());
             // The window closes, as in the mockup, so its Undo is in reach.
@@ -1314,6 +1426,7 @@ impl ShellView {
             || !self.host_key_questions.is_empty()
             || self.key_changed.is_some()
             || self.login_prompt.is_some()
+            || self.wall_ask.is_some()
     }
 
     /// Gives the focus back to the widget that had it when the first dialog
@@ -1555,8 +1668,9 @@ impl ShellView {
     fn home_ui(&mut self, ui: &mut egui::Ui, click: &mut Option<TabClick>, numbers: bool) {
         let ctx = ui.ctx().clone();
         let dialog_open = self.dialog_open();
+        let wall_tab = self.wall_tab();
         let sessions = &self.sessions;
-        let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, numbers, None);
+        let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, wall_tab.as_ref(), numbers, None);
         let state = |id: &str| {
             sessions
                 .iter()
@@ -1598,7 +1712,7 @@ impl ShellView {
                 self.catalog_action(&ctx, action);
             }
         }
-        tab_bar_panel(ui, &self.sessions, numbers, Some(self.session_side), click);
+        tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, Some(self.session_side), click);
         let Some(tab) = self.sessions.get_mut(id) else { return };
         let session = match &mut tab.state {
             TabState::Connecting(_) => {
@@ -1698,6 +1812,12 @@ impl ShellView {
         let on_catalog = self.sessions.active_mut().is_none() && true;
         let summary = match self.sessions.active_mut() {
             Some((_, tab)) => t!("status-session", name = tab.name.as_str(), state = tab_state(tab)),
+            None if self.wall_shown && self.wall.is_some() => {
+                t!(
+                    "wall-status",
+                    summary = self.wall.as_ref().map(wall::WallView::summary).unwrap_or_default()
+                )
+            }
             None => {
                 on_catalog.then(|| self.catalog_view.status(&self.catalog)).flatten().unwrap_or_else(|| {
                     t!(
@@ -1776,7 +1896,15 @@ impl ShellView {
 
     fn tab_click(&mut self, click: TabClick) {
         match click {
-            TabClick::Catalog => self.sessions.show_catalog(),
+            TabClick::Catalog => {
+                self.sessions.show_catalog();
+                self.wall_shown = false;
+            }
+            TabClick::Wall => {
+                self.sessions.show_catalog();
+                self.wall_shown = true;
+            }
+            TabClick::CloseWall => self.close_wall(),
             TabClick::Activate(id) => self.sessions.activate(id),
             TabClick::Close(id) => self.close_tab(id),
             TabClick::Sidebar => self.session_side = !self.session_side,
@@ -1813,6 +1941,7 @@ impl eframe::App for ShellView {
         self.status_bar(ui);
         let mut click = None;
         match self.sessions.active() {
+            None if self.wall_shown && self.wall.is_some() => self.wall_ui(ui, &mut click, numbers),
             None => self.home_ui(ui, &mut click, numbers),
             Some(id) => self.session_tab_ui(ui, id, &mut click, numbers),
         }
@@ -1847,6 +1976,7 @@ fn tab_state(tab: &Tab) -> &'static str {
 fn tab_bar_panel(
     ui: &mut egui::Ui,
     sessions: &Tabs<Tab>,
+    wall: Option<WallTab>,
     numbers: bool,
     side: Option<bool>,
     click: &mut Option<TabClick>,
@@ -1855,12 +1985,25 @@ fn tab_bar_panel(
         .exact_size(style::TAB_BAR_HEIGHT)
         .resizable(false)
         .frame(egui::Frame::NONE.fill(theme::current(ui.ctx()).panel.color32()))
-        .show(ui, |ui| *click = tab_bar(ui, sessions, numbers, side));
+        .show(ui, |ui| *click = tab_bar(ui, sessions, wall.as_ref(), numbers, side));
 }
 
-/// The tabs: Catalog, fixed on the left, then one per session in the order
-/// they opened.
-fn tab_bar(ui: &mut egui::Ui, sessions: &Tabs<Tab>, numbers: bool, side: Option<bool>) -> Option<TabClick> {
+struct WallTab {
+    title: String,
+    hint: String,
+    close: String,
+    active: bool,
+}
+
+/// The tabs: Catalog, fixed on the left, the wall while it is open, then
+/// one per session in the order they opened.
+fn tab_bar(
+    ui: &mut egui::Ui,
+    sessions: &Tabs<Tab>,
+    wall: Option<&WallTab>,
+    numbers: bool,
+    side: Option<bool>,
+) -> Option<TabClick> {
     let theme = theme::current(ui.ctx());
     let mut click = None;
     egui::ScrollArea::horizontal().auto_shrink(false).show(ui, |ui| {
@@ -1877,7 +2020,7 @@ fn tab_bar(ui: &mut egui::Ui, sessions: &Tabs<Tab>, numbers: bool, side: Option<
                 ui,
                 components::BarTab {
                     title: &catalog,
-                    active: sessions.active().is_none(),
+                    active: sessions.active().is_none() && !wall.is_some_and(|wall| wall.active),
                     mark: components::TabMark::Icon(Icon::Home),
                     number: None,
                     close: None,
@@ -1885,6 +2028,24 @@ fn tab_bar(ui: &mut egui::Ui, sessions: &Tabs<Tab>, numbers: bool, side: Option<
             );
             if home.response.clicked() {
                 click = Some(TabClick::Catalog);
+            }
+            if let Some(wall) = wall {
+                let shown = components::bar_tab(
+                    ui,
+                    components::BarTab {
+                        title: &wall.title,
+                        active: wall.active,
+                        mark: components::TabMark::Icon(Icon::Wall),
+                        number: None,
+                        close: Some(&wall.close),
+                    },
+                );
+                let response = shown.response.on_hover_text(&wall.hint);
+                if shown.close {
+                    click = Some(TabClick::CloseWall);
+                } else if response.clicked() {
+                    click = Some(TabClick::Wall);
+                }
             }
             let close = t!("tabs-close");
             for (index, (id, tab)) in sessions.iter().enumerate() {
