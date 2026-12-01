@@ -9,8 +9,9 @@ use std::time::Duration;
 
 use common::*;
 use russh::MethodKind;
-use shellview_ssh::{Config, Connection, Error, Link};
+use shellview_ssh::{Config, Connection, Direction, Error, Link};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 
 #[tokio::test]
 async fn password_auth_and_tunnel() {
@@ -179,4 +180,31 @@ async fn host_key_question_is_not_cut_by_the_timeout() {
         })
     });
     Connection::open(&config, slow).await.unwrap();
+}
+
+// The jump itself is covered against OpenSSH in tests/jump.rs: the
+// in-process russh server garbles a second SSH handshake run through its
+// direct-tcpip channel.
+#[tokio::test]
+async fn local_forward_carries_sockets_until_dropped() {
+    let port = start_server("host_a", ALL_METHODS).await;
+    let echo = start_echo().await;
+    let dir = TempDir::new("forward");
+    let config = Config { password: Some(PASSWORD.into()), ..config(port, &dir) };
+    let connection = Connection::open(&config, accept_all()).await.unwrap();
+
+    let listen = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    let forward = connection.forward(Direction::Local, listen, "127.0.0.1", echo).await.unwrap();
+    assert!(matches!(
+        connection.forward(Direction::Local, listen, "127.0.0.1", echo).await,
+        Err(Error::PortInUse(busy)) if busy == listen
+    ));
+    let mut socket = TcpStream::connect(("127.0.0.1", listen)).await.unwrap();
+    socket.write_all(b"ping").await.unwrap();
+    let mut reply = [0u8; 4];
+    socket.read_exact(&mut reply).await.unwrap();
+    assert_eq!(&reply, b"ping");
+    drop(forward);
+    tokio::task::yield_now().await;
+    assert!(TcpStream::connect(("127.0.0.1", listen)).await.is_err());
 }

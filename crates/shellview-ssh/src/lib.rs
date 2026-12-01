@@ -5,6 +5,7 @@
 //! drops for all of them.
 
 mod agent;
+mod forward;
 pub mod known_hosts;
 pub mod sftp;
 mod shell;
@@ -23,6 +24,7 @@ use russh::{ChannelStream, MethodKind, MethodSet};
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;
 
+pub use forward::{Direction, Forwarding};
 pub use known_hosts::HostKeyStatus;
 pub use sftp::{Entry, EntryKind, Sftp, Stamp};
 pub use shell::{PtySize, ShellReader, ShellWriter};
@@ -59,6 +61,10 @@ pub enum Error {
     NoKnownHostsPath,
     #[error("o servidor recusou abrir {0}")]
     Refused(String),
+    #[error("salto {via}: {source}")]
+    Jump { via: String, source: Box<Error> },
+    #[error("porta {0} já em uso")]
+    PortInUse(u16),
     #[error("autenticação recusada para {user}; tentado: {}", tried.join("; "))]
     AuthFailed { user: String, tried: Vec<String> },
 }
@@ -71,6 +77,7 @@ impl Error {
             // A status reply is the server's answer, such as permission denied.
             Error::Sftp(russh_sftp::client::error::Error::Status(_)) => false,
             Error::Io(_) | Error::Ssh(_) | Error::Timeout(_) | Error::Refused(_) | Error::Sftp(_) => true,
+            Error::Jump { source, .. } => source.is_retryable(),
             _ => false,
         }
     }
@@ -91,6 +98,9 @@ pub struct Config {
     /// Covers TCP connect, key exchange and authentication, but not the time
     /// the user takes to answer the host key question.
     pub connect_timeout: Duration,
+    /// The host this one is reached through (ProxyJump): the TCP connection
+    /// to `host:port` becomes a channel of the connection to the jump.
+    pub jump: Option<Box<Config>>,
 }
 
 impl Config {
@@ -106,6 +116,7 @@ impl Config {
             use_agent: true,
             known_hosts: known_hosts::default_path().ok_or(Error::NoKnownHostsPath)?,
             connect_timeout: Duration::from_secs(10),
+            jump: None,
         })
     }
 }
@@ -128,6 +139,7 @@ struct ClientHandler {
     port: u16,
     known_hosts: PathBuf,
     prompt: HostKeyPrompt,
+    remote_forwards: forward::RemoteMap,
     /// Set once the user is asked, which lifts the handshake timeout.
     asked: Arc<AtomicBool>,
 }
@@ -164,6 +176,20 @@ impl client::Handler for ClientHandler {
             }
         }
     }
+
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: russh::Channel<Msg>,
+        _connected_address: &str,
+        connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Error> {
+        forward::accept_remote(&self.remote_forwards, channel, connected_port, reply).await;
+        Ok(())
+    }
 }
 
 /// An authenticated SSH connection. Clones share it; it closes when the last
@@ -171,18 +197,47 @@ impl client::Handler for ClientHandler {
 #[derive(Clone)]
 pub struct Connection {
     handle: Arc<Handle<ClientHandler>>,
+    remote_forwards: forward::RemoteMap,
+    /// Keeps the connection to the jump host open while this one lives.
+    via: Option<Box<Connection>>,
 }
 
 impl Connection {
     pub async fn open(config: &Config, prompt: HostKeyPrompt) -> Result<Self, Error> {
         let target = format!("{}:{}", config.host, config.port);
-        let tcp = tokio::time::timeout(
-            config.connect_timeout,
-            TcpStream::connect((config.host.as_str(), config.port)),
-        )
-        .await
-        .map_err(|_| Error::Timeout(target.clone()))??;
-        tcp.set_nodelay(true)?;
+        let Some(jump) = &config.jump else {
+            let tcp = tokio::time::timeout(
+                config.connect_timeout,
+                TcpStream::connect((config.host.as_str(), config.port)),
+            )
+            .await
+            .map_err(|_| Error::Timeout(target.clone()))??;
+            tcp.set_nodelay(true)?;
+            return Self::over(tcp, config, prompt, None).await;
+        };
+        let jump_error = |source: Error| Error::Jump {
+            via: format!("{}:{}", jump.host, jump.port),
+            source: Box::new(source),
+        };
+        let via = Box::pin(Self::open(jump, Arc::clone(&prompt))).await.map_err(jump_error)?;
+        let channel = tokio::time::timeout(config.connect_timeout, via.tunnel(&config.host, config.port))
+            .await
+            .map_err(|_| Error::Timeout(target.clone()))??;
+        Self::over(channel, config, prompt, Some(via)).await
+    }
+
+    /// Key exchange and authentication over a stream already open to the
+    /// server: a TCP socket, or a channel of the jump connection.
+    async fn over<S>(
+        stream: S,
+        config: &Config,
+        prompt: HostKeyPrompt,
+        via: Option<Connection>,
+    ) -> Result<Self, Error>
+    where
+        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+    {
+        let target = format!("{}:{}", config.host, config.port);
         let ssh_config = Arc::new(client::Config {
             // Two missed keepalives a second apart end the connection, so a
             // dead link is noticed while the VNC watchdog is still waiting.
@@ -192,14 +247,16 @@ impl Connection {
             ..client::Config::default()
         });
         let asked = Arc::new(AtomicBool::new(false));
+        let remote_forwards = forward::RemoteMap::default();
         let handler = ClientHandler {
             host: config.host.clone(),
             port: config.port,
             known_hosts: config.known_hosts.clone(),
             prompt,
+            remote_forwards: remote_forwards.clone(),
             asked: Arc::clone(&asked),
         };
-        let handshake = client::connect_stream(ssh_config, tcp, handler);
+        let handshake = client::connect_stream(ssh_config, stream, handler);
         tokio::pin!(handshake);
         let mut handle = match tokio::time::timeout(config.connect_timeout, &mut handshake).await {
             Ok(result) => result?,
@@ -211,11 +268,11 @@ impl Connection {
         tokio::time::timeout(config.connect_timeout, authenticate(&mut handle, config))
             .await
             .map_err(|_| Error::Timeout(target))??;
-        Ok(Self { handle: Arc::new(handle) })
+        Ok(Self { handle: Arc::new(handle), remote_forwards, via: via.map(Box::new) })
     }
 
     pub fn is_closed(&self) -> bool {
-        self.handle.is_closed()
+        self.handle.is_closed() || self.via.as_ref().is_some_and(|via| via.is_closed())
     }
 
     /// Whether both are clones of the same connection.
@@ -234,6 +291,9 @@ impl Connection {
     pub async fn close(&self) {
         // A connection that is already gone has nothing left to close.
         let _ = self.handle.disconnect(russh::Disconnect::ByApplication, "", "en").await;
+        if let Some(via) = &self.via {
+            Box::pin(via.close()).await;
+        }
     }
 
     /// Opens a direct-tcpip channel to `host:port` as seen from the server.
