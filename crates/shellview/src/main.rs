@@ -29,6 +29,7 @@ mod snapshot;
 mod style;
 mod tabs;
 mod target;
+mod team;
 mod terminal;
 mod theme;
 mod theme_editor;
@@ -200,6 +201,28 @@ enum Message {
     /// A vault operation in the background ended.
     Vault(Result<(), String>),
     Fonts(Vec<MonoFont>),
+    /// A team sync ended: the team id, its part of the catalog when the
+    /// sync started, and what came of it.
+    TeamSynced(String, Box<Catalog>, Result<team::Synced, String>),
+}
+
+/// Conflicts of a team sync, answered one at a time.
+struct TeamConflicts {
+    team: String,
+    list: Vec<team::Conflict>,
+    next: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConflictChoice {
+    Mine,
+    Theirs,
+    Copy,
+}
+
+fn team_copy_notes(notes: &str, team: &str) -> String {
+    let copied = t!("team-copied-note", team = team);
+    if notes.is_empty() { copied } else { format!("{notes} {copied}") }
 }
 
 /// A session tab: connecting, then open.
@@ -297,6 +320,9 @@ struct ShellView {
     quick_tab: Option<TabId>,
     confirm_delete: Option<Vec<String>>,
     undo: UndoStack,
+    /// The team being synced; one at a time, as `ui.syncing` of the mockup.
+    team_syncing: Option<String>,
+    team_conflicts: Option<TeamConflicts>,
     file_dialog: Option<FileDialog>,
     import: Option<import_view::ImportWizard>,
     bulk: Option<import_view::BulkForm>,
@@ -351,10 +377,16 @@ impl ShellView {
             Some(dir) => {
                 let (prefs, error) = Preferences::load(&dir.join(PREFERENCES_FILE));
                 problems.extend(error);
-                let catalog = Catalog::load(&dir.join(CATALOG_FILE)).unwrap_or_else(|error| {
+                let mut catalog = Catalog::load(&dir.join(CATALOG_FILE)).unwrap_or_else(|error| {
                     problems.push(error);
                     Catalog::default()
                 });
+                for source in catalog.teams.clone() {
+                    match team::load_local(&team::dir(dir, &source.id)) {
+                        Ok(part) => team::attach(&mut catalog, &source.id, &part),
+                        Err(error) => problems.push(error),
+                    }
+                }
                 (prefs, catalog)
             }
             None => (Preferences::default(), Catalog::default()),
@@ -393,6 +425,8 @@ impl ShellView {
             multi: None,
             confirm_command: None,
             undo: UndoStack::default(),
+            team_syncing: None,
+            team_conflicts: None,
             file_dialog: None,
             import: None,
             bulk: None,
@@ -480,9 +514,17 @@ impl ShellView {
         self.themes = Some(wanted);
     }
 
+    /// `catalog.toml` keeps only this person's connections; each team part
+    /// goes to its own `local.toml`.
     fn save_catalog(&mut self) {
         let Some(dir) = &self.config_dir else { return };
-        if let Err(error) = self.catalog.save(&dir.join(CATALOG_FILE)) {
+        let teams = self.catalog.teams.iter().map(|source| {
+            team::save_local(&team::dir(dir, &source.id), &team::part(&self.catalog, &source.id))
+        });
+        let saved = std::iter::once(self.catalog.personal().save(&dir.join(CATALOG_FILE)))
+            .chain(teams)
+            .collect::<Result<(), String>>();
+        if let Err(error) = saved {
             self.notices.error(t!("app-catalog-not-saved", error = error), Instant::now());
         }
     }
@@ -864,6 +906,7 @@ impl ShellView {
     fn handle_messages(&mut self, ctx: &egui::Context) {
         while let Ok(message) = self.rx.try_recv() {
             match message {
+                Message::TeamSynced(id, before, result) => self.team_synced(ctx, id, *before, result),
                 Message::Connected(id, session) => {
                     // A tab closed while connecting drops the session here.
                     let Some(tab) = self.sessions.get_mut(id) else { continue };
@@ -1028,7 +1071,54 @@ impl ShellView {
         numbers
     }
 
+    /// Keeps read-only team connections and groups as they are, as
+    /// `readOnly` of the mockup; `None` when nothing is left to do.
+    fn read_only_guard(&mut self, action: CatalogAction) -> Option<CatalogAction> {
+        let catalog = &self.catalog;
+        let read_only = |id: &String| catalog.get(id).is_some_and(|c| catalog.read_only(&c.folder));
+        let warn = |notices: &mut Notices<NoticeAction>, text: String| {
+            notices.push(NoticeKind::Warn, text, None, Instant::now())
+        };
+        let keep = |ids: Vec<String>, notices: &mut Notices<NoticeAction>| -> Vec<String> {
+            let (fixed, free): (Vec<String>, Vec<String>) = ids.into_iter().partition(|id| read_only(id));
+            if !fixed.is_empty() {
+                warn(notices, t!("team-ro-left-out", count = fixed.len()));
+            }
+            free
+        };
+        match action {
+            CatalogAction::Delete(ids) => {
+                let ids = keep(ids, &mut self.notices);
+                (!ids.is_empty()).then_some(CatalogAction::Delete(ids))
+            }
+            CatalogAction::Move(ids, folder) => {
+                let ids = keep(ids, &mut self.notices);
+                (!ids.is_empty()).then_some(CatalogAction::Move(ids, folder))
+            }
+            CatalogAction::Rename(ref id, _) if read_only(id) => {
+                warn(&mut self.notices, t!("team-ro-connection"));
+                None
+            }
+            CatalogAction::RenameGroup(ref folder, _)
+            | CatalogAction::DeleteFolder(ref folder)
+            | CatalogAction::MoveGroup(ref folder, _)
+            | CatalogAction::GroupColor(ref folder, _)
+            | CatalogAction::NewFolder(ref folder)
+                if catalog.read_only(folder) =>
+            {
+                warn(&mut self.notices, t!("team-ro-group"));
+                None
+            }
+            CatalogAction::Denied(reason) => {
+                warn(&mut self.notices, reason);
+                None
+            }
+            action => Some(action),
+        }
+    }
+
     fn catalog_action(&mut self, ctx: &egui::Context, action: CatalogAction) {
+        let Some(action) = self.read_only_guard(action) else { return };
         match action {
             CatalogAction::Open(id) => self.open_connection(ctx, &id),
             CatalogAction::OpenMany(ids) => {
@@ -1038,8 +1128,11 @@ impl ShellView {
             }
             CatalogAction::QuickConnect(target) => self.quick = Some(ConnectForm::quick(&target)),
             CatalogAction::New => {
-                let connection =
-                    Connection { folder: self.catalog_view.current_folder(), ..Connection::new() };
+                let mut folder = self.catalog_view.current_folder();
+                if self.catalog.read_only(&folder) {
+                    folder.clear();
+                }
+                let connection = Connection { folder, ..Connection::new() };
                 self.editor = Some(ConnectionForm::new(connection, true, &self.catalog.connections));
             }
             CatalogAction::Edit(id) => {
@@ -1050,11 +1143,17 @@ impl ShellView {
             }
             CatalogAction::Duplicate(id) => {
                 let Some(original) = self.catalog.get(&id) else { return };
-                let copy = Connection {
+                let mut copy = Connection {
                     id: catalog::new_id(),
                     name: t!("app-copy-of", name = original.name.as_str()),
                     ..original.clone()
                 };
+                // A copy of a read-only team connection is the user's own.
+                if let Some(source) = self.catalog.team_of(&original.folder).filter(|s| s.read_only()) {
+                    copy.name = original.name.clone();
+                    copy.notes = team_copy_notes(&original.notes, &source.name);
+                    copy.folder.clear();
+                }
                 let new_id = copy.id.clone();
                 self.catalog.upsert(copy);
                 self.catalog_view.select(new_id.clone());
@@ -1113,6 +1212,8 @@ impl ShellView {
                 self.save_catalog();
             }
             CatalogAction::Undo => self.undo_catalog(ctx),
+            CatalogAction::SyncTeam(id) => self.sync_team(ctx, &id),
+            CatalogAction::Denied(_) => {}
             CatalogAction::NewFolder(folder) => {
                 self.catalog.folders.push(folder.clone());
                 self.catalog.normalize();
@@ -1154,6 +1255,188 @@ impl ShellView {
                 }
             }
         }
+    }
+
+    /// Syncing is always the user's call: there is no periodic sync.
+    fn sync_team(&mut self, ctx: &egui::Context, id: &str) {
+        let Some(dir) = &self.config_dir else { return };
+        let Some(source) = self.catalog.teams.iter().find(|source| source.id == id).cloned() else { return };
+        if self.team_syncing.is_some() {
+            return;
+        }
+        let local = team::part(&self.catalog, id);
+        let team_dir = team::dir(dir, id);
+        self.team_syncing = Some(id.to_string());
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        self.runtime.spawn_blocking(move || {
+            let result = team::sync(&source, &team_dir, &local);
+            let _ = tx.send(Message::TeamSynced(source.id, Box::new(local), result));
+            ctx.request_repaint();
+        });
+    }
+
+    fn team_synced(
+        &mut self,
+        ctx: &egui::Context,
+        id: String,
+        before: Catalog,
+        result: Result<team::Synced, String>,
+    ) {
+        self.team_syncing = None;
+        let now = Instant::now();
+        let Some(index) = self.catalog.teams.iter().position(|source| source.id == id) else { return };
+        let name = self.catalog.teams[index].name.clone();
+        let synced = match result {
+            Ok(synced) => synced,
+            Err(error) => {
+                self.notices.error(t!("team-sync-failed", team = name, error = error), now);
+                return;
+            }
+        };
+        if team::part(&self.catalog, &id) != before {
+            let text = t!("team-changed-during-sync", team = name);
+            self.notices.push(NoticeKind::Warn, text, None, now);
+            return;
+        }
+        team::attach(&mut self.catalog, &id, &synced.merge.merged);
+        if !synced.merge.conflicts.is_empty() {
+            self.save_catalog();
+            self.team_conflicts = Some(TeamConflicts { team: id, list: synced.merge.conflicts, next: 0 });
+            return;
+        }
+        self.catalog.teams[index].synced = Some(port_check::unix_now());
+        // The steps before the sync would bring back what it replaced.
+        let pending = self.undo.pending_deletes();
+        self.purge(ctx, pending);
+        self.undo = UndoStack::default();
+        self.save_catalog();
+        let at = chrono::Local::now().format("%H:%M").to_string();
+        let text = match (synced.received, synced.published) {
+            (0, false) => t!("team-synced-none", team = name, at = at),
+            (received, published) => {
+                t!(
+                    "team-synced",
+                    team = name,
+                    at = at,
+                    received = received,
+                    sent = if published { "yes" } else { "no" }
+                )
+            }
+        };
+        self.notices.push(NoticeKind::Ok, text, None, now);
+    }
+
+    fn add_team(&mut self, ctx: &egui::Context, source: team::Source) {
+        let id = source.id.clone();
+        self.catalog.teams.push(source);
+        self.save_catalog();
+        self.sync_team(ctx, &id);
+    }
+
+    /// The team connections leave the app; nothing changes at the source.
+    fn remove_team(&mut self, id: &str) {
+        team::detach(&mut self.catalog, id);
+        self.catalog.teams.retain(|source| source.id != id);
+        if let catalog_list::Filter::Group(folder) = &self.catalog_view.filter
+            && team::team_id(folder) == Some(id)
+        {
+            self.catalog_view.filter = catalog_list::Filter::All;
+        }
+        self.undo = UndoStack::default();
+        self.save_catalog();
+        if let Some(dir) = &self.config_dir
+            && let Err(error) = std::fs::remove_dir_all(team::dir(dir, id))
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            self.notices.error(error.to_string(), Instant::now());
+        }
+    }
+
+    /// `conflictDialog` of the mockup, one conflict at a time; once all are
+    /// settled, the sync runs again and sends the result.
+    fn team_conflict_ui(&mut self, ctx: &egui::Context) {
+        let Some(pending) = &self.team_conflicts else { return };
+        let conflict = &pending.list[pending.next];
+        let Some(source) = self.catalog.teams.iter().find(|source| source.id == pending.team) else {
+            self.team_conflicts = None;
+            return;
+        };
+        let either = conflict.mine.as_ref().or(conflict.theirs.as_ref()).expect("a conflict has a side");
+        let address = |side: &Option<Connection>| match side {
+            Some(c) => format!("{}@{}:{}", c.ssh.user, c.host, c.ssh.port),
+            None => t!("team-conflict-deleted"),
+        };
+        let (mut choice, mut copy) = (None, false);
+        components::dialog(ctx, egui::Id::unique("team-conflict"), style::DIALOG_M, |ui| {
+            components::dialog_header(
+                ui,
+                Icon::Alert,
+                &t!("team-conflict-title", name = either.name.as_str()),
+                None,
+                false,
+            );
+            components::dialog_body(ui, |ui| {
+                ui.label(t!("team-conflict-text", team = source.name.as_str()));
+                egui::Grid::new("team-conflict-sides").num_columns(2).spacing(style::GRID_SETTINGS).show(
+                    ui,
+                    |ui| {
+                        ui.weak(t!("team-conflict-mine"));
+                        mono_strong(ui, &address(&conflict.mine));
+                        ui.end_row();
+                        ui.weak(t!("team-conflict-theirs"));
+                        mono_strong(ui, &address(&conflict.theirs));
+                        ui.end_row();
+                    },
+                );
+            });
+            components::dialog_footer(
+                ui,
+                |ui| {
+                    copy = ui.add(components::button(t!("team-copy-to-mine")).icon(Icon::Copy)).clicked();
+                },
+                |ui| {
+                    if ui.add(components::button(t!("team-use-theirs"))).clicked() {
+                        choice = Some(ConflictChoice::Theirs);
+                    }
+                    let keep = ui.add(components::primary(t!("team-keep-mine")));
+                    if keep.clicked() {
+                        choice = Some(ConflictChoice::Mine);
+                    }
+                },
+            );
+        });
+        let Some(choice) = choice.or(copy.then_some(ConflictChoice::Copy)) else { return };
+        let (team_id, team_name) = (pending.team.clone(), source.name.clone());
+        let conflict = conflict.clone();
+        let mut part = team::part(&self.catalog, &team_id);
+        if choice != ConflictChoice::Mine {
+            if choice == ConflictChoice::Copy {
+                let copy = Connection {
+                    id: catalog::new_id(),
+                    folder: String::new(),
+                    notes: team_copy_notes(&either.notes, &team_name),
+                    ..either.clone()
+                };
+                self.catalog.upsert(copy);
+            }
+            part.remove(&conflict.id);
+            part.connections.extend(conflict.theirs.clone());
+            team::attach(&mut self.catalog, &team_id, &part);
+        }
+        let pending = self.team_conflicts.as_mut().expect("shown");
+        pending.next += 1;
+        if pending.next < pending.list.len() {
+            return;
+        }
+        let pending = self.team_conflicts.take().expect("shown");
+        self.save_catalog();
+        if let Some(dir) = &self.config_dir
+            && let Err(error) = team::settle(&team::dir(dir, &team_id), &pending.list)
+        {
+            self.notices.error(error, Instant::now());
+            return;
+        }
+        self.sync_team(ctx, &team_id);
     }
 
     /// Keeps the catalog before a change for `Ctrl+Z`; `deleted` connections
@@ -1208,9 +1491,12 @@ impl ShellView {
         self.wall_ask_ui(ctx);
         self.multi_ui(ctx);
         self.confirm_command_ui(ctx);
+        self.team_conflict_ui(ctx);
         if let Some(settings) = &mut self.settings {
+            settings.team_syncing = self.team_syncing.clone();
             let commands = self.catalog.commands.clone();
             let mut open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref(), &mut self.catalog);
+            let team_request = settings.take_team_request();
             let (changed, deleted) = settings.take_command_changes();
             // The window closes, as in the mockup, so its Undo is in reach.
             if let Some(old) = settings.take_restored() {
@@ -1240,6 +1526,12 @@ impl ShellView {
             }
             if changed {
                 self.save_catalog();
+            }
+            match team_request {
+                Some(settings_view::TeamRequest::Add(source)) => self.add_team(ctx, source),
+                Some(settings_view::TeamRequest::Sync(id)) => self.sync_team(ctx, &id),
+                Some(settings_view::TeamRequest::Remove(id)) => self.remove_team(&id),
+                None => {}
             }
         }
         self.save_prefs_if_changed();
@@ -1326,6 +1618,11 @@ impl ShellView {
         changes: Vec<(Secret, Change)>,
     ) {
         let id = connection.id.clone();
+        let fixed = |folder: &str| self.catalog.read_only(folder);
+        if fixed(&connection.folder) || self.catalog.get(&id).is_some_and(|old| fixed(&old.folder)) {
+            self.notices.error(t!("team-ro-connection"), Instant::now());
+            return;
+        }
         self.catalog.upsert(connection);
         self.catalog_view.select(id.clone());
         self.save_catalog();
@@ -1372,10 +1669,10 @@ impl ShellView {
             return;
         }
         let (kind, text) = match dialog {
-            FileDialog::Export(path) => match self.catalog.save(Path::new(path.trim())) {
+            FileDialog::Export(path) => match self.catalog.personal().save(Path::new(path.trim())) {
                 Ok(()) => (
                     NoticeKind::Ok,
-                    t!("app-exported", count = self.catalog.connections.len(), path = path.trim()),
+                    t!("app-exported", count = self.catalog.personal().connections.len(), path = path.trim()),
                 ),
                 Err(error) => (NoticeKind::Error, t!("app-export-failed", error = error)),
             },
@@ -1545,6 +1842,7 @@ impl ShellView {
             || self.key_changed.is_some()
             || self.login_prompt.is_some()
             || self.wall_ask.is_some()
+            || self.team_conflicts.is_some()
     }
 
     /// Gives the focus back to the widget that had it when the first dialog
@@ -1801,6 +2099,7 @@ impl ShellView {
                 .min_by_key(|state| state.rank())
                 .unwrap_or_default()
         };
+        self.catalog_view.team_syncing = self.team_syncing.clone();
         if let Some(action) =
             self.catalog_view.show(ui, &self.catalog, &mut self.gallery, &state, !dialog_open, tabs)
         {

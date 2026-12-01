@@ -54,6 +54,10 @@ pub enum CatalogAction {
     /// "Executar em várias" with the SSH connections of a group.
     Multi(String),
     CancelCheck,
+    /// Sync the team catalog with this id now.
+    SyncTeam(String),
+    /// A drop a team catalog refused, with the reason to show.
+    Denied(String),
 }
 
 /// What the State column says of a connection: the state of its open
@@ -213,6 +217,8 @@ pub struct CatalogView {
     tree_focus: Option<String>,
     scroll_to_cursor: bool,
     last_query: String,
+    /// The team being synced, set by the app before `show`.
+    pub team_syncing: Option<String>,
 }
 
 const RAIL: f32 = 44.0;
@@ -706,6 +712,7 @@ impl CatalogView {
                 self.tree_visible = catalog
                     .folders
                     .iter()
+                    .filter(|folder| crate::team::team_id(folder).is_none())
                     .filter(|folder| {
                         !self.tree_closed.iter().any(|closed| {
                             folder
@@ -730,6 +737,9 @@ impl CatalogView {
                     }
                     self.drop_target(ui, &response, catalog, "", action);
                 }
+                for source in &catalog.teams {
+                    self.team_ui(ui, catalog, &theme, source, color_of, action);
+                }
                 if catalog.folders.is_empty() && loose == 0 && self.new_folder.is_none() {
                     ui.label(
                         egui::RichText::new(t!("catalog-no-groups"))
@@ -744,6 +754,79 @@ impl CatalogView {
                 *action = Some(CatalogAction::Settings);
             }
         });
+    }
+
+    /// `teamTree` of the mockup: the head with the last sync and its
+    /// button, then the team groups one level in.
+    fn team_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: &Catalog,
+        theme: &AppTheme,
+        source: &crate::team::Source,
+        color_of: &dyn Fn(&str) -> Color32,
+        action: &mut Option<CatalogAction>,
+    ) {
+        let syncing = self.team_syncing.as_deref() == Some(source.id.as_str());
+        ui.add_space(style::SPACE_2);
+        let where_from = match source.kind {
+            crate::team::Kind::Git => t!("team-kind-git"),
+            crate::team::Kind::Folder => t!("team-kind-folder"),
+        };
+        let head = ui.horizontal(|ui| {
+            ui.set_height(style::ROW_HEIGHT);
+            ui.spacing_mut().item_spacing.x = TREE_GAP;
+            ui.add_space(style::SPACE_2);
+            let (rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+            let icon = if source.read_only() { Icon::Lock } else { Icon::Users };
+            crate::icons::paint(ui.painter(), rect, icon, theme.text_weak.color32());
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(t!("team-head", team = source.name.as_str()))
+                        .font(style::strong(style::TEXT_CAPTION))
+                        .color(theme.text.color32()),
+                )
+                .truncate(),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let button = ui.add_enabled_ui(self.team_syncing.is_none(), |ui| {
+                    components::icon_button(
+                        ui,
+                        Icon::Refresh,
+                        t!("team-sync-now", team = source.name.as_str()),
+                    )
+                });
+                if button.inner.clicked() {
+                    *action = Some(CatalogAction::SyncTeam(source.id.clone()));
+                }
+                let when = if syncing { t!("team-syncing-short") } else { clock(source.synced) };
+                ui.label(
+                    egui::RichText::new(when)
+                        .font(style::monospace(style::TEXT_CAPTION))
+                        .color(theme.text_weak.color32()),
+                )
+                .on_hover_text(t!("team-last-sync"));
+            });
+        });
+        head.response.on_hover_text(format!("{where_from}: {}", source.source));
+        let root = source.root();
+        let groups: Vec<String> = catalog
+            .folders
+            .iter()
+            .filter(|folder| crate::team::team_id(folder) == Some(source.id.as_str()))
+            .filter(|folder| {
+                !self.tree_closed.iter().any(|closed| {
+                    folder
+                        .strip_prefix(closed.as_str())
+                        .is_some_and(|rest| rest.starts_with(FOLDER_SEPARATOR))
+                })
+            })
+            .cloned()
+            .collect();
+        debug_assert!(groups.iter().all(|group| group.starts_with(&root)));
+        for folder in &groups {
+            self.group_row_ui(ui, catalog, theme, folder, color_of, action);
+        }
     }
 
     fn group_row_ui(
@@ -998,6 +1081,13 @@ impl CatalogView {
                 Stroke::new(style::STROKE_FOCUS, accent),
                 StrokeKind::Inside,
             );
+        }
+        if let Some(payload) = response.dnd_release_payload::<Payload>()
+            && !allowed(&payload)
+            && let Some(reason) =
+                catalog_list::drop_denied(catalog, matches!(&*payload, Payload::Group(_)), folder)
+        {
+            *action = Some(CatalogAction::Denied(reason));
         }
         if let Some(payload) = response.dnd_release_payload::<Payload>()
             && allowed(&payload)
@@ -2281,6 +2371,13 @@ fn tree_indent(depth: f32) -> f32 {
 
 /// A sidebar row: icon or color square, name and count, `indent` from the
 /// left. An empty `text` draws only the lead, centered, for the rail.
+/// `hm` of the mockup: the hour of a sync, or a dash before the first.
+pub fn clock(at: Option<u64>) -> String {
+    at.and_then(|at| chrono::DateTime::from_timestamp(at as i64, 0))
+        .map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
+        .unwrap_or_else(|| "—".to_string())
+}
+
 fn side_row(
     ui: &mut egui::Ui,
     theme: &AppTheme,

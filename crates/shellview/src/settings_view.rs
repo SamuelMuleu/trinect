@@ -58,6 +58,28 @@ pub struct SettingsView {
     commands_changed: bool,
     /// Name of the command deleted this frame, for the app to offer Undo.
     command_deleted: Option<String>,
+    /// The team being synced, set by the app before `show`.
+    pub team_syncing: Option<String>,
+    /// "Adicionar catálogo da equipe" form, while open.
+    team_form: Option<TeamForm>,
+    /// The team whose removal waits for the confirmation.
+    team_removing: Option<String>,
+    team_request: Option<TeamRequest>,
+}
+
+/// What the Team pane asks the app to do.
+pub enum TeamRequest {
+    Add(crate::team::Source),
+    Sync(String),
+    Remove(String),
+}
+
+#[derive(Default)]
+struct TeamForm {
+    name: String,
+    git: bool,
+    source: String,
+    editable: bool,
 }
 
 impl SettingsView {
@@ -82,6 +104,10 @@ impl SettingsView {
             layout_restored: None,
             commands_changed: false,
             command_deleted: None,
+            team_syncing: None,
+            team_form: None,
+            team_removing: None,
+            team_request: None,
         }
     }
 
@@ -92,6 +118,10 @@ impl SettingsView {
 
     /// Whether the saved commands changed, and the name of one deleted,
     /// since the last call.
+    pub fn take_team_request(&mut self) -> Option<TeamRequest> {
+        self.team_request.take()
+    }
+
     pub fn take_command_changes(&mut self) -> (bool, Option<String>) {
         (std::mem::take(&mut self.commands_changed), self.command_deleted.take())
     }
@@ -280,9 +310,7 @@ impl SettingsView {
                 self.keyboard_ui(ui, prefs);
             }
             Pane::Commands => self.commands_ui(ui, catalog),
-            Pane::Team => {
-                ui.weak(t!("settings-team-note"));
-            }
+            Pane::Team => self.team_ui(ui, catalog),
             Pane::Updates => {
                 ui.label(t!("settings-version", version = VERSION));
                 ui.weak(t!("settings-updates-note"));
@@ -305,6 +333,189 @@ const SCOPE_WIDTH: f32 = 184.0;
 
 impl SettingsView {
     /// `commandsPane` of the mockup: a card per saved command.
+    /// The `equipe` pane of the mockup: one card per source, then the form
+    /// to add one.
+    fn team_ui(&mut self, ui: &mut egui::Ui, catalog: &Catalog) {
+        use crate::team::{Kind, Mode, Source};
+        let theme = theme::current(ui.ctx());
+        components::note(ui, &t!("settings-team-note"));
+        ui.add_space(style::SPACE_3);
+        egui::Frame::new()
+            .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+            .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if catalog.teams.is_empty() {
+                    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                        ui.label(t!("team-none"));
+                    });
+                }
+                for (index, source) in catalog.teams.iter().enumerate() {
+                    if index > 0 {
+                        ui.separator();
+                    }
+                    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let count = catalog
+                            .connections
+                            .iter()
+                            .filter(|c| crate::team::team_id(&c.folder) == Some(source.id.as_str()))
+                            .count();
+                        let syncing = self.team_syncing.as_deref() == Some(source.id.as_str());
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.set_width(ui.available_width() - 150.0);
+                                ui.spacing_mut().item_spacing.y = style::SPACE_1;
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 0.0;
+                                    ui.label(
+                                        egui::RichText::new(&source.name)
+                                            .font(style::strong(style::TEXT_BODY)),
+                                    );
+                                    let kind = match source.kind {
+                                        Kind::Git => t!("team-kind-git"),
+                                        Kind::Folder => t!("team-kind-folder"),
+                                    };
+                                    let mode = if source.read_only() {
+                                        t!("team-mode-ro")
+                                    } else {
+                                        t!("team-mode-rw")
+                                    };
+                                    ui.weak(format!(" · {} · {}", kind.to_lowercase(), mode.to_lowercase()));
+                                });
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(&source.source)
+                                            .font(style::monospace(style::TEXT_CAPTION))
+                                            .color(theme.text_weak.color32()),
+                                    )
+                                    .truncate(),
+                                );
+                                ui.horizontal(|ui| {
+                                    let (dot, _) =
+                                        ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+                                    let color = if source.synced.is_some() { theme.ok } else { theme.warn };
+                                    ui.painter().circle_filled(dot.center(), 3.5, color.color32());
+                                    let state = if syncing {
+                                        t!("team-syncing")
+                                    } else if source.synced.is_some() {
+                                        t!("team-synced-at", at = crate::catalog_view::clock(source.synced))
+                                    } else {
+                                        t!("team-never-synced")
+                                    };
+                                    ui.label(
+                                        egui::RichText::new(t!("team-state", state = state, count = count))
+                                            .size(style::TEXT_CAPTION),
+                                    );
+                                });
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                                let hint = t!("team-remove-hint", team = source.name.as_str());
+                                if components::icon_button(ui, Icon::Trash, hint).clicked() {
+                                    self.team_removing = Some(source.id.clone());
+                                }
+                                let sync = components::button(t!("team-sync")).icon(Icon::Refresh);
+                                if ui.add_enabled(self.team_syncing.is_none(), sync).clicked() {
+                                    self.team_request = Some(TeamRequest::Sync(source.id.clone()));
+                                }
+                            });
+                        });
+                        if self.team_removing.as_deref() == Some(source.id.as_str()) {
+                            ui.add_space(style::SPACE_2);
+                            ui.label(t!("team-remove-text", count = count));
+                            ui.horizontal(|ui| {
+                                if ui.add(components::button(t!("app-cancel"))).clicked() {
+                                    self.team_removing = None;
+                                }
+                                if ui.add(components::danger(t!("team-remove"))).clicked() {
+                                    self.team_removing = None;
+                                    self.team_request = Some(TeamRequest::Remove(source.id.clone()));
+                                }
+                            });
+                        }
+                    });
+                }
+            });
+        ui.add_space(style::SPACE_3);
+        let Some(form) = &mut self.team_form else {
+            if ui.add(components::button(t!("team-add")).icon(Icon::Plus)).clicked() {
+                self.team_form = Some(TeamForm::default());
+            }
+            return;
+        };
+        let mut close = false;
+        egui::Frame::new()
+            .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+            .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
+            .inner_margin(egui::Margin::same(style::SPACE_3 as i8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(egui::RichText::new(t!("team-add-legend")).font(style::strong(style::TEXT_BODY)));
+                ui.add_space(style::SPACE_2);
+                egui::Grid::new("team-form").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
+                    ui.label(t!("team-name"));
+                    let name = egui::TextEdit::singleline(&mut form.name).hint_text(t!("team-name-hint"));
+                    components::field(ui, name, None);
+                    ui.end_row();
+                    ui.label(t!("team-source"));
+                    let kind = if form.git { t!("team-kind-git-long") } else { t!("team-kind-folder-long") };
+                    egui::ComboBox::from_id_salt("team-kind").width(320.0).selected_text(kind).show_ui(
+                        ui,
+                        |ui| {
+                            ui.selectable_value(&mut form.git, false, t!("team-kind-folder-long"));
+                            ui.selectable_value(&mut form.git, true, t!("team-kind-git-long"));
+                        },
+                    );
+                    ui.end_row();
+                    ui.label(t!("team-path"));
+                    let hint = if form.git {
+                        "https://git.example.org/equipe/catalogo.git"
+                    } else {
+                        "/mnt/rede/equipe/catalogo.toml"
+                    };
+                    let path = egui::TextEdit::singleline(&mut form.source)
+                        .hint_text(hint)
+                        .font(style::monospace(style::TEXT_BODY))
+                        .desired_width(320.0);
+                    components::field(ui, path, None);
+                    ui.end_row();
+                    ui.label(t!("team-permission"));
+                    let mode = if form.editable { t!("team-mode-rw") } else { t!("team-mode-ro") };
+                    egui::ComboBox::from_id_salt("team-mode").width(320.0).selected_text(mode).show_ui(
+                        ui,
+                        |ui| {
+                            ui.selectable_value(&mut form.editable, false, t!("team-mode-ro"));
+                            ui.selectable_value(&mut form.editable, true, t!("team-mode-rw"));
+                        },
+                    );
+                    ui.end_row();
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        if ui.add(components::button(t!("app-cancel"))).clicked() {
+                            close = true;
+                        }
+                        let ready = !form.name.trim().is_empty() && !form.source.trim().is_empty();
+                        let add = components::primary(t!("team-add-sync"));
+                        if ui.add_enabled(ready && self.team_syncing.is_none(), add).clicked() {
+                            self.team_request = Some(TeamRequest::Add(Source {
+                                id: format!("t{}", crate::catalog::new_id()),
+                                name: form.name.trim().to_string(),
+                                kind: if form.git { Kind::Git } else { Kind::Folder },
+                                source: form.source.trim().to_string(),
+                                mode: if form.editable { Mode::Rw } else { Mode::Ro },
+                                synced: None,
+                            }));
+                            close = true;
+                        }
+                    });
+                    ui.end_row();
+                });
+            });
+        if close {
+            self.team_form = None;
+        }
+    }
+
     fn commands_ui(&mut self, ui: &mut egui::Ui, catalog: &mut Catalog) {
         let theme = theme::current(ui.ctx());
         components::note(ui, &t!("settings-commands-note"));

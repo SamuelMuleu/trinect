@@ -126,7 +126,6 @@ settings-pane-updates = Updates
 settings-pane-privacy = Privacy
 settings-pane-diagnostics = Diagnostics
 settings-pane-about = About
-settings-team-note = Team catalog: a TOML file in a shared folder or a git repository, synced only when you ask. Passwords never travel. Arrives in phase F6.
 settings-version = Version { $version }
 settings-updates-note = shellview does not go online to look for updates. New versions are on the project's GitHub Releases.
 settings-privacy-note = shellview sends no usage data. Passwords stay in the system keyring, never in the catalog or the preferences.
@@ -199,3 +198,62 @@ settings-command-confirm-always = Always asks: the command has { $words }
 settings-command-add = Command
 settings-command-new = New command
 settings-command-deleted = Command { $name } deleted.
+team-file-missing = file not found
+team-git-missing = git is not installed: a team catalog from a repository uses the system git.
+team-drop-group = Groups of your catalog do not go into the team catalog { $team }. Move the connections, one by one or picked.
+team-drop-group-ro = Groups of your catalog do not go into the team catalog { $team }. Move the connections, one by one or picked, to a group of yours.
+team-drop-ro = { $group } is read-only: it comes from the team catalog { $team }. Drop it in a group of yours, or ask who keeps that catalog to add the connection.
+settings-team-note = A TOML file in a shared folder or a git repository. It shows in its own section of the sidebar. Passwords never go nor come: each person keeps their own in the system vault. It syncs only when you ask.
+team-none = No team catalog.
+team-kind-git = Git repository
+team-kind-folder = Shared folder
+team-kind-git-long = Git repository
+team-kind-folder-long = TOML file in a shared folder
+team-mode-ro = Read-only
+team-mode-rw = Can edit
+team-syncing = Syncing…
+team-syncing-short = syncing…
+team-synced-at = Synced at { $at }
+team-never-synced = Not synced yet
+team-state = { $state } · { $count ->
+    [one] 1 connection
+   *[other] { $count } connections
+}
+team-sync = Sync
+team-sync-now = Sync { $team } now
+team-last-sync = Last sync
+team-head = Team: { $team }
+team-remove-hint = Remove { $team } (its connections leave this app; nothing changes at the source)
+team-remove-text = The { $count } connections of this catalog leave ShellView. Nothing changes at the source; you can add it again.
+team-remove = Remove
+team-add = Add team catalog…
+team-add-legend = Add team catalog
+team-name = Name
+team-name-hint = E.g.: Support L1
+team-source = Source
+team-path = Path or URL
+team-permission = Permission
+team-add-sync = Add and sync
+team-sync-failed = { $team } did not sync: { $error }
+team-changed-during-sync = { $team } changed here during the sync; nothing was applied. Sync again.
+team-synced-none = { $team } synced at { $at }: no changes.
+team-synced = { $team } synced at { $at }: { $received ->
+    [0] nothing received
+    [one] 1 connection received
+   *[other] { $received } connections received
+}{ $sent ->
+    [yes] , your changes sent.
+   *[no] .
+}
+team-ro-left-out = { $count } from the team (read-only) were left out.
+team-ro-connection = Read-only: copy it to your catalog to change it.
+team-ro-group = Read-only: renaming, moving and deleting are up to who keeps the catalog.
+team-copied-note = Copied from the team catalog { $team }.
+team-conflict-title = Conflict in { $name }
+team-conflict-text = You changed this connection and someone of the team { $team } did too, since the last sync.
+team-conflict-mine = Your version
+team-conflict-theirs = The team's
+team-conflict-deleted = deleted
+team-copy-to-mine = Copy to my catalog
+team-use-theirs = Use the team's
+team-keep-mine = Keep mine

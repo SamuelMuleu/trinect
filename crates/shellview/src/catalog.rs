@@ -27,6 +27,10 @@ pub struct Catalog {
     /// Saved commands, offered in the terminal and in "run on several".
     #[serde(default, rename = "command", skip_serializing_if = "Vec::is_empty")]
     pub commands: Vec<SavedCommand>,
+    /// Team catalogs; their connections are kept apart (`team`) and shown
+    /// under groups prefixed with `@<id>/`.
+    #[serde(default, rename = "team", skip_serializing_if = "Vec::is_empty")]
+    pub teams: Vec<crate::team::Source>,
 }
 
 /// A command saved for every connection (`scope` empty) or for a group and
@@ -302,12 +306,14 @@ impl Catalog {
             .chain(self.connections.iter().map(|connection| connection.folder.clone()))
             .filter(|folder| !folder.is_empty())
             .collect();
+        // `@id` alone is the team head of the sidebar, not a group.
         let parents: Vec<String> = folders
             .iter()
             .flat_map(|folder| {
                 folder
                     .match_indices(FOLDER_SEPARATOR)
                     .map(|(index, _)| folder[..index].to_string())
+                    .filter(|parent| !parent.starts_with('@') || parent.contains(FOLDER_SEPARATOR))
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -315,6 +321,26 @@ impl Catalog {
         folders.sort_by_key(|folder| folder.to_lowercase());
         folders.dedup();
         self.folders = folders;
+    }
+
+    /// The team a group or connection folder belongs to.
+    pub fn team_of(&self, folder: &str) -> Option<&crate::team::Source> {
+        let id = crate::team::team_id(folder)?;
+        self.teams.iter().find(|team| team.id == id)
+    }
+
+    /// A group of a read-only team catalog: nothing in it changes here.
+    pub fn read_only(&self, folder: &str) -> bool {
+        self.team_of(folder).is_some_and(crate::team::Source::read_only)
+    }
+
+    /// The catalog of this person alone, as `catalog.toml` keeps it.
+    pub fn personal(&self) -> Catalog {
+        let mut personal = self.clone();
+        for team in &self.teams {
+            crate::team::detach(&mut personal, &team.id);
+        }
+        personal
     }
 
     pub fn get(&self, id: &str) -> Option<&Connection> {
@@ -403,6 +429,7 @@ mod tests {
     fn toml_round_trip_keeps_everything_and_no_secret() {
         let mut catalog = Catalog {
             commands: vec![],
+            teams: vec![],
             folders: vec!["Vazia".into()],
             folder_colors: BTreeMap::from([("Lojas".into(), "#3b82f6".into())]),
             connections: vec![
@@ -436,6 +463,7 @@ mod tests {
     fn renaming_a_group_carries_subgroups_connections_and_colors() {
         let mut catalog = Catalog {
             commands: vec![],
+            teams: vec![],
             folders: vec!["Lojas/Loja 117".into(), "Lojas 2".into()],
             folder_colors: BTreeMap::from([("Lojas/Loja 117".into(), "#ff0000".into())]),
             connections: vec![pdv("A", "Lojas/Loja 117", &[]), pdv("B", "Lojas 2", &[])],
@@ -477,6 +505,7 @@ mod tests {
     fn folders_hold_their_subfolders() {
         let mut catalog = Catalog {
             commands: vec![],
+            teams: vec![],
             folders: vec![],
             folder_colors: BTreeMap::new(),
             connections: vec![pdv("A", "Lojas/Loja 117", &[]), pdv("B", "Lojas/Loja 2280", &[])],
@@ -504,6 +533,7 @@ mod tests {
         let first = pdv("PDV 301", "Loja 117", &[]);
         let mut catalog = Catalog {
             commands: vec![],
+            teams: vec![],
             folders: vec![],
             folder_colors: BTreeMap::new(),
             connections: vec![first.clone()],
@@ -511,6 +541,7 @@ mod tests {
         let renamed = Connection { name: "PDV 301 novo".into(), ..first };
         let other = Catalog {
             commands: vec![],
+            teams: vec![],
             folders: vec![],
             folder_colors: BTreeMap::new(),
             connections: vec![renamed, pdv("PDV 302", "Loja 117", &[])],
@@ -534,6 +565,7 @@ mod tests {
         assert_eq!(Catalog::load(&path).unwrap(), Catalog::default());
         let mut catalog = Catalog {
             commands: vec![],
+            teams: vec![],
             folders: vec![],
             folder_colors: BTreeMap::new(),
             connections: vec![pdv("PDV 301", "Loja 117", &[])],

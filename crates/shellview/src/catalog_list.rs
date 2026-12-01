@@ -5,6 +5,7 @@
 use std::cmp::Ordering;
 
 use crate::catalog::{Catalog, Connection, FOLDER_SEPARATOR, is_within};
+use crate::i18n::t;
 
 /// Recent connections listed, newest first.
 pub const RECENT_MAX: usize = 8;
@@ -198,14 +199,45 @@ pub fn quick_target(query: &str, catalog: &Catalog, shown: usize) -> Option<Quic
 }
 
 /// Connections may drop on a group when at least one of them is elsewhere.
+/// A read-only team group takes nothing, and its connections stay put.
 pub fn can_drop_connections(catalog: &Catalog, ids: &[String], target: &str) -> bool {
-    ids.iter().any(|id| catalog.get(id).is_some_and(|connection| connection.folder != target))
+    !catalog.read_only(target)
+        && ids.iter().any(|id| {
+            catalog.get(id).is_some_and(|connection| {
+                connection.folder != target && !catalog.read_only(&connection.folder)
+            })
+        })
+}
+
+/// Why a drop on `target` is refused, in the words of `dropDenied` of the
+/// mockup; `None` where the team does not stand in the way.
+pub fn drop_denied(catalog: &Catalog, group: bool, target: &str) -> Option<String> {
+    let team = catalog.team_of(target)?;
+    if group {
+        let key = if team.read_only() {
+            t!("team-drop-group-ro", team = team.name.as_str())
+        } else {
+            t!("team-drop-group", team = team.name.as_str())
+        };
+        return Some(key);
+    }
+    team.read_only().then(|| {
+        t!(
+            "team-drop-ro",
+            group = crate::team::inner_folder(target).replace('/', " / "),
+            team = team.name.as_str()
+        )
+    })
 }
 
 /// A group never drops on itself, on one of its subgroups, on the parent it
-/// is already in, or where a group of the same name exists.
+/// is already in, or where a group of the same name exists. Groups never
+/// cross into or out of a team catalog.
 pub fn can_drop_group(catalog: &Catalog, path: &str, target: &str) -> bool {
     if is_within(target, path) && !path.is_empty() || target == parent_of(path) {
+        return false;
+    }
+    if catalog.team_of(path).is_some() || catalog.team_of(target).is_some() {
         return false;
     }
     !catalog.folders.iter().any(|folder| *folder == moved_path(path, target))
@@ -388,6 +420,41 @@ mod tests {
         assert!(target("@host", 0).is_none());
         assert!(QuickTarget::parse("h:5901").unwrap().is_vnc_port());
         assert!(!QuickTarget::parse("h:22").unwrap().is_vnc_port());
+    }
+
+    #[test]
+    fn read_only_team_groups_refuse_drops() {
+        let mut catalog = catalog();
+        catalog.teams = ["n2", "infra"]
+            .map(|id| crate::team::Source {
+                id: id.into(),
+                name: id.to_uppercase(),
+                kind: crate::team::Kind::Folder,
+                source: String::new(),
+                mode: if id == "n2" { crate::team::Mode::Ro } else { crate::team::Mode::Rw },
+                synced: None,
+            })
+            .to_vec();
+        let team = |folder: &str| Catalog {
+            connections: vec![connection("Coletor", "198.51.100.111", folder)],
+            ..Catalog::default()
+        };
+        crate::team::attach(&mut catalog, "n2", &team("CD Norte"));
+        crate::team::attach(&mut catalog, "infra", &team("Rede"));
+        let mine = catalog.connections[0].id.clone();
+        let id_in =
+            |folder: &str| catalog.connections.iter().find(|c| c.folder == folder).unwrap().id.clone();
+        let (ro, rw) = (id_in("@n2/CD Norte"), id_in("@infra/Rede"));
+        assert!(!can_drop_connections(&catalog, std::slice::from_ref(&mine), "@n2/CD Norte"));
+        assert!(!can_drop_connections(&catalog, std::slice::from_ref(&ro), "Lojas"), "read-only stays put");
+        assert!(can_drop_connections(&catalog, std::slice::from_ref(&mine), "@infra/Rede"));
+        assert!(can_drop_connections(&catalog, std::slice::from_ref(&rw), "Lojas"));
+        assert!(!can_drop_group(&catalog, "Lojas", "@infra/Rede"));
+        assert!(!can_drop_group(&catalog, "@n2/CD Norte", ""));
+        assert!(drop_denied(&catalog, false, "@n2/CD Norte").is_some_and(|why| why.contains("CD Norte")));
+        assert!(drop_denied(&catalog, false, "@infra/Rede").is_none());
+        assert!(drop_denied(&catalog, true, "@infra/Rede").is_some());
+        assert!(drop_denied(&catalog, false, "Lojas").is_none());
     }
 
     #[test]

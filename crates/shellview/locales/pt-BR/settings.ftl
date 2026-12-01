@@ -126,7 +126,6 @@ settings-pane-updates = Atualizações
 settings-pane-privacy = Privacidade
 settings-pane-diagnostics = Diagnóstico
 settings-pane-about = Sobre
-settings-team-note = Catálogo da equipe: um arquivo TOML numa pasta compartilhada ou num repositório git, sincronizado só quando você pede. Senhas nunca vão nem vêm. Chega na fase F6.
 settings-version = Versão { $version }
 settings-updates-note = O shellview não consulta a rede para buscar atualizações. As versões novas ficam no GitHub Releases do projeto.
 settings-privacy-note = O shellview não envia dados de uso. Senhas ficam no cofre do sistema, nunca no catálogo nem nas preferências.
@@ -199,3 +198,62 @@ settings-command-confirm-always = Sempre pede: o comando tem { $words }
 settings-command-add = Comando
 settings-command-new = Novo comando
 settings-command-deleted = Comando { $name } excluído.
+team-file-missing = arquivo não encontrado
+team-git-missing = O git não está instalado: o catálogo da equipe vindo de repositório usa o git do sistema.
+team-drop-group = Grupos do seu catálogo não entram no catálogo da equipe { $team }. Mova as conexões, uma a uma ou selecionadas.
+team-drop-group-ro = Grupos do seu catálogo não entram no catálogo da equipe { $team }. Mova as conexões, uma a uma ou selecionadas, para um grupo seu.
+team-drop-ro = { $group } é somente leitura: vem do catálogo da equipe { $team }. Solte num grupo seu, ou peça a quem cuida desse catálogo para incluir a conexão.
+settings-team-note = Um arquivo TOML numa pasta compartilhada ou num repositório git. Aparece na lateral em seção própria. Senhas nunca vão nem vêm: cada pessoa guarda a sua no cofre do sistema. Só sincroniza quando você pede.
+team-none = Nenhum catálogo da equipe.
+team-kind-git = Repositório git
+team-kind-folder = Pasta compartilhada
+team-kind-git-long = Repositório git
+team-kind-folder-long = Arquivo TOML numa pasta compartilhada
+team-mode-ro = Somente leitura
+team-mode-rw = Pode editar
+team-syncing = Sincronizando…
+team-syncing-short = sincronizando…
+team-synced-at = Sincronizado às { $at }
+team-never-synced = Ainda não sincronizado
+team-state = { $state } · { $count ->
+    [one] 1 conexão
+   *[other] { $count } conexões
+}
+team-sync = Sincronizar
+team-sync-now = Sincronizar { $team } agora
+team-last-sync = Última sincronização
+team-head = Equipe: { $team }
+team-remove-hint = Remover { $team } (as conexões dele somem daqui; nada muda na origem)
+team-remove-text = As { $count } conexões deste catálogo somem do ShellView. Nada muda na origem; dá para adicionar de novo.
+team-remove = Remover
+team-add = Adicionar catálogo da equipe…
+team-add-legend = Adicionar catálogo da equipe
+team-name = Nome
+team-name-hint = Ex.: Suporte N1
+team-source = Fonte
+team-path = Caminho ou URL
+team-permission = Permissão
+team-add-sync = Adicionar e sincronizar
+team-sync-failed = { $team } não sincronizou: { $error }
+team-changed-during-sync = { $team } mudou aqui durante a sincronização; nada foi aplicado. Sincronize de novo.
+team-synced-none = { $team } sincronizado às { $at }: nenhuma mudança.
+team-synced = { $team } sincronizado às { $at }: { $received ->
+    [0] nada recebido
+    [one] 1 conexão recebida
+   *[other] { $received } conexões recebidas
+}{ $sent ->
+    [yes] , suas mudanças enviadas.
+   *[no] .
+}
+team-ro-left-out = { $count } da equipe (somente leitura) ficaram de fora.
+team-ro-connection = Somente leitura: copie para o seu catálogo para mudar.
+team-ro-group = Somente leitura: renomear, mover e excluir ficam com quem cuida do catálogo.
+team-copied-note = Copiada do catálogo da equipe { $team }.
+team-conflict-title = Conflito em { $name }
+team-conflict-text = Você mudou esta conexão e alguém da equipe { $team } também, desde a última sincronização.
+team-conflict-mine = Sua versão
+team-conflict-theirs = Da equipe
+team-conflict-deleted = excluída
+team-copy-to-mine = Copiar para o meu catálogo
+team-use-theirs = Usar a da equipe
+team-keep-mine = Manter a minha
