@@ -1209,7 +1209,9 @@ impl ShellView {
         self.multi_ui(ctx);
         self.confirm_command_ui(ctx);
         if let Some(settings) = &mut self.settings {
-            let mut open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref());
+            let commands = self.catalog.commands.clone();
+            let mut open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref(), &mut self.catalog);
+            let (changed, deleted) = settings.take_command_changes();
             // The window closes, as in the mockup, so its Undo is in reach.
             if let Some(old) = settings.take_restored() {
                 open = false;
@@ -1229,6 +1231,15 @@ impl ShellView {
             }
             if !open {
                 self.settings = None;
+            }
+            if let Some(name) = deleted {
+                let before = Catalog { commands, ..self.catalog.clone() };
+                let dropped = self.undo.remember(before, Vec::new());
+                self.purge(ctx, dropped);
+                self.notify_undo(t!("settings-command-deleted", name = name));
+            }
+            if changed {
+                self.save_catalog();
             }
         }
         self.save_prefs_if_changed();
@@ -1924,7 +1935,7 @@ impl ShellView {
                 if let Some(grab) = &mut self.grab {
                     grab.set_active(false);
                 }
-                self.settings = Some(SettingsView::new(&self.prefs));
+                self.settings = Some(SettingsView::at(&self.prefs, settings_view::Pane::Commands));
             }
             Some(terminal::Action::EditCommands) | None => {}
         }

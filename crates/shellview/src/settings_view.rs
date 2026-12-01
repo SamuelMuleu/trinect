@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use eframe::egui::{self, KeyboardShortcut};
 use shellview_ssh::known_hosts;
 
+use crate::catalog::{Catalog, SavedCommand};
 use crate::components;
 use crate::fonts::MonoFont;
 use crate::i18n::t;
@@ -53,6 +54,10 @@ pub struct SettingsView {
     confirm_layout: bool,
     /// The layout before its restore, for the app to offer Undo.
     layout_restored: Option<Layout>,
+    /// A saved command changed this frame; the app saves the catalog.
+    commands_changed: bool,
+    /// Name of the command deleted this frame, for the app to offer Undo.
+    command_deleted: Option<String>,
 }
 
 impl SettingsView {
@@ -75,13 +80,32 @@ impl SettingsView {
             restored: None,
             confirm_layout: false,
             layout_restored: None,
+            commands_changed: false,
+            command_deleted: None,
         }
+    }
+
+    /// Opens on `pane`, as "Editar comandos…" of the terminal does.
+    pub fn at(prefs: &Preferences, pane: Pane) -> Self {
+        Self { pane, ..Self::new(prefs) }
+    }
+
+    /// Whether the saved commands changed, and the name of one deleted,
+    /// since the last call.
+    pub fn take_command_changes(&mut self) -> (bool, Option<String>) {
+        (std::mem::take(&mut self.commands_changed), self.command_deleted.take())
     }
 
     /// The settings window, over the catalog or a session; returns `false`
     /// once the user closes it. `fonts` is `None` while the installed fonts
     /// are still being read.
-    pub fn show(&mut self, ctx: &egui::Context, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) -> bool {
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        prefs: &mut Preferences,
+        fonts: Option<&[MonoFont]>,
+        catalog: &mut Catalog,
+    ) -> bool {
         if let Some(editor) = &mut self.editor {
             match editor.show(ctx, prefs) {
                 Outcome::Open => {}
@@ -119,7 +143,7 @@ impl SettingsView {
                         .max_height(style::SETTINGS_WINDOW_HEIGHT)
                         .auto_shrink(false)
                         .show(ui, |ui| {
-                            components::dialog_body(ui, |ui| self.pane_ui(ui, prefs, fonts));
+                            components::dialog_body(ui, |ui| self.pane_ui(ui, prefs, fonts, catalog));
                         });
                 });
             });
@@ -232,7 +256,13 @@ impl SettingsView {
         });
     }
 
-    fn pane_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
+    fn pane_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        prefs: &mut Preferences,
+        fonts: Option<&[MonoFont]>,
+        catalog: &mut Catalog,
+    ) {
         match self.pane {
             Pane::Appearance => {
                 self.appearance_ui(ui, prefs);
@@ -249,6 +279,7 @@ impl SettingsView {
                 release_key_ui(ui, prefs);
                 self.keyboard_ui(ui, prefs);
             }
+            Pane::Commands => self.commands_ui(ui, catalog),
             Pane::Team => {
                 ui.weak(t!("settings-team-note"));
             }
@@ -266,6 +297,102 @@ impl SettingsView {
             }
             Pane::About => about_ui(ui),
         }
+    }
+}
+
+/// Width of the scope list of a command card, as in the mockup.
+const SCOPE_WIDTH: f32 = 184.0;
+
+impl SettingsView {
+    /// `commandsPane` of the mockup: a card per saved command.
+    fn commands_ui(&mut self, ui: &mut egui::Ui, catalog: &mut Catalog) {
+        let theme = theme::current(ui.ctx());
+        components::note(ui, &t!("settings-commands-note"));
+        ui.add_space(style::SPACE_3);
+        let scopes: Vec<String> =
+            std::iter::once(String::new()).chain(catalog.folders.iter().cloned()).collect();
+        let scope_label = |scope: &str| {
+            if scope.is_empty() { t!("terminal-commands-all") } else { scope.replace('/', " / ") }
+        };
+        let mut delete = None;
+        let mut changed = false;
+        for (index, command) in catalog.commands.iter_mut().enumerate() {
+            egui::Frame::new()
+                .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+                .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
+                .inner_margin(egui::Margin::same(style::SPACE_2 as i8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                    ui.horizontal(|ui| {
+                        let room = ui.available_width() - SCOPE_WIDTH - style::CONTROL_HEIGHT - 12.0;
+                        let name = egui::TextEdit::singleline(&mut command.name).desired_width(room);
+                        changed |= components::field(ui, name, None).changed();
+                        egui::ComboBox::from_id_salt(("command-scope", index))
+                            .width(SCOPE_WIDTH)
+                            .selected_text(scope_label(&command.scope))
+                            .show_ui(ui, |ui| {
+                                for scope in &scopes {
+                                    let label = scope_label(scope);
+                                    changed |= ui
+                                        .selectable_value(&mut command.scope, scope.clone(), label)
+                                        .changed();
+                                }
+                            });
+                        let hint = t!("settings-command-delete", name = command.name.as_str());
+                        if components::icon_button(ui, Icon::Trash, hint).clicked() {
+                            delete = Some(index);
+                        }
+                    });
+                    let line = egui::TextEdit::singleline(&mut command.command)
+                        .font(style::monospace(style::TEXT_CAPTION))
+                        .desired_width(f32::INFINITY);
+                    changed |= components::field(ui, line, None).changed();
+                    ui.horizontal(|ui| {
+                        let options =
+                            [(None, t!("settings-command-run")), (None, t!("settings-command-paste"))];
+                        let chosen = usize::from(command.paste);
+                        if let Some(picked) =
+                            components::segmented(ui, &options, chosen, &t!("settings-command-mode"))
+                        {
+                            changed |= command.paste != (picked == 1);
+                            command.paste = picked == 1;
+                        }
+                        let words = crate::multi_run::danger_words(&command.command);
+                        let hint = if command.paste {
+                            t!("settings-command-confirm-paste")
+                        } else if words.is_empty() {
+                            t!("settings-command-confirm-hint")
+                        } else {
+                            t!("settings-command-confirm-always", words = words.join(", "))
+                        };
+                        let mut checked = !command.paste && command.needs_confirm();
+                        let enabled = !command.paste && words.is_empty();
+                        let check = ui.add_enabled(
+                            enabled,
+                            egui::Checkbox::new(&mut checked, t!("settings-command-confirm")),
+                        );
+                        if check.on_hover_text(&hint).on_disabled_hover_text(&hint).changed() {
+                            command.confirm = checked;
+                            changed = true;
+                        }
+                    });
+                });
+            ui.add_space(style::SPACE_2);
+        }
+        if let Some(index) = delete {
+            let gone = catalog.commands.remove(index);
+            self.command_deleted = Some(gone.name);
+            changed = true;
+        }
+        components::note(ui, &t!("settings-commands-danger"));
+        ui.add_space(style::SPACE_3);
+        if ui.add(components::button(t!("settings-command-add")).icon(Icon::Plus)).clicked() {
+            let name = t!("settings-command-new");
+            catalog.commands.push(SavedCommand { name, ..Default::default() });
+            changed = true;
+        }
+        self.commands_changed |= changed;
     }
 }
 
@@ -306,6 +433,7 @@ pub enum Pane {
     Session,
     Terminal,
     Keyboard,
+    Commands,
     Team,
     Updates,
     Privacy,
@@ -314,12 +442,13 @@ pub enum Pane {
 }
 
 impl Pane {
-    pub const ALL: [Pane; 10] = [
+    pub const ALL: [Pane; 11] = [
         Pane::Appearance,
         Pane::Catalog,
         Pane::Session,
         Pane::Terminal,
         Pane::Keyboard,
+        Pane::Commands,
         Pane::Team,
         Pane::Updates,
         Pane::Privacy,
@@ -334,6 +463,7 @@ impl Pane {
             Pane::Session => t!("settings-pane-session"),
             Pane::Terminal => t!("settings-terminal"),
             Pane::Keyboard => t!("settings-pane-keyboard"),
+            Pane::Commands => t!("settings-pane-commands"),
             Pane::Team => t!("settings-pane-team"),
             Pane::Updates => t!("settings-pane-updates"),
             Pane::Privacy => t!("settings-pane-privacy"),
