@@ -220,6 +220,9 @@ enum ConflictChoice {
     Copy,
 }
 
+/// Width of "Conflito em …": the mockup's 480 px plus room for its footer.
+const CONFLICT_WIDTH: f32 = 520.0;
+
 fn team_copy_notes(notes: &str, team: &str) -> String {
     let copied = t!("team-copied-note", team = team);
     if notes.is_empty() { copied } else { format!("{notes} {copied}") }
@@ -1391,7 +1394,9 @@ impl ShellView {
             None => t!("team-conflict-deleted"),
         };
         let (mut choice, mut copy) = (None, false);
-        components::dialog(ctx, egui::Id::unique("team-conflict"), style::DIALOG_M, |ui| {
+        // 480 px of the mockup leave 448 for three buttons that take 467 in the
+        // egui font; wider so "Copiar para o meu catálogo" is not overdrawn.
+        components::dialog(ctx, egui::Id::unique("team-conflict"), CONFLICT_WIDTH, |ui| {
             components::dialog_header(
                 ui,
                 Icon::Alert,
