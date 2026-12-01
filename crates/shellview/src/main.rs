@@ -15,6 +15,8 @@ mod icons;
 mod import;
 mod import_view;
 mod keyboard;
+mod multi_run;
+mod multi_view;
 mod notices;
 mod port_check;
 mod ports;
@@ -318,6 +320,7 @@ struct ShellView {
     /// The wall tab is shown in place of the Catalog.
     wall_shown: bool,
     wall_ask: Option<wall::WallAsk>,
+    multi: Option<multi_view::MultiWizard>,
     /// Installed monospace fonts, once read in the background.
     fonts: Option<Vec<MonoFont>>,
     /// The terminal font family installed in egui.
@@ -377,6 +380,7 @@ impl ShellView {
             wall: None,
             wall_shown: false,
             wall_ask: None,
+            multi: None,
             undo: UndoStack::default(),
             file_dialog: None,
             import: None,
@@ -683,6 +687,35 @@ impl ShellView {
         let skipped = ids.len() - candidates.len();
         let rate = wall.map_or_else(wall::WallRate::default, wall::WallView::rate);
         self.wall_ask = Some(wall::WallAsk::new(candidates, skipped, wall.map(wall::WallView::len), rate));
+    }
+
+    /// The SSH connections of the open tabs, for "Executar em várias".
+    fn open_sessions(&self) -> Vec<multi_view::OpenSession> {
+        self.sessions
+            .iter()
+            .filter_map(|(_, tab)| {
+                let id = tab.connection.clone()?;
+                let ended = (tab_state(tab) == "lost").then(|| t!("multi-session-lost"));
+                Some(multi_view::OpenSession { id, ended })
+            })
+            .collect()
+    }
+
+    fn multi_ui(&mut self, ctx: &egui::Context) {
+        if self.multi.is_none() {
+            return;
+        }
+        let sessions = self.open_sessions();
+        let prompt = self.host_key_prompt(ctx);
+        let handle = self.runtime.handle().clone();
+        let Some(multi) = &mut self.multi else { return };
+        match multi.show(ctx, &self.catalog, &sessions, &self.prefs, &handle, &prompt) {
+            Some(multi_view::MultiAction::Close) => self.multi = None,
+            Some(multi_view::MultiAction::Notice(text)) => {
+                self.notices.push(notices::Kind::Ok, text, None, Instant::now())
+            }
+            None => {}
+        }
     }
 
     fn wall_ask_ui(&mut self, ctx: &egui::Context) {
@@ -1043,6 +1076,11 @@ impl ShellView {
             CatalogAction::CheckAll => self.check(port_check::Scope::All),
             CatalogAction::CheckGroup(folder) => self.check(port_check::Scope::Group(folder)),
             CatalogAction::Wall(ids) => self.ask_wall(&ids),
+            CatalogAction::Multi(folder) => {
+                let source = multi_view::Source::Group(folder);
+                let sessions = self.open_sessions();
+                self.multi = Some(multi_view::MultiWizard::new(source, None, &self.catalog, &sessions));
+            }
             CatalogAction::CancelCheck => {
                 if let Some((done, total)) = self.checker.cancel() {
                     let text = t!("app-check-cancelled", done = done, total = total);
@@ -1102,6 +1140,7 @@ impl ShellView {
 
     fn dialogs_ui(&mut self, ctx: &egui::Context) {
         self.wall_ask_ui(ctx);
+        self.multi_ui(ctx);
         if let Some(settings) = &mut self.settings {
             let mut open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref());
             // The window closes, as in the mockup, so its Undo is in reach.
@@ -1419,6 +1458,7 @@ impl ShellView {
     /// password; a tried password was wrong, so it is dropped.
     fn dialog_open(&self) -> bool {
         self.settings.is_some()
+            || self.multi.is_some()
             || self.editor.is_some()
             || self.quick.is_some()
             || self.confirm_delete.is_some()

@@ -32,3 +32,79 @@ terminal-more-tabs = { $count ->
     [one] 1 more terminal
    *[other] { $count } more terminals
 }
+
+## Run on several machines
+multi-title = Run on several machines
+multi-group-menu = Run on several…
+multi-session-lost = dropped
+multi-step-targets = Targets
+multi-step-command = Command
+multi-step-review = Review
+multi-step-result = Result
+multi-pick-in = Pick from
+multi-source-sessions = Open sessions
+multi-source-group = Group { $name }
+multi-all-open = All open
+multi-all-group = All in the group
+multi-none = None
+multi-no-ssh = No connection with SSH here.
+multi-picked = { $count ->
+    [one] 1 machine picked
+   *[other] { $count } machines picked
+}
+multi-picked-outside = , { $count } outside this list
+multi-only-ssh = . Only connections with SSH are listed.
+multi-ended-hint = The session { $reason }: it is left out
+multi-channel-note = The command runs on a channel of its own on each machine; it does not touch the terminal of any open session.
+multi-placeholder = E.g.: df -h /
+multi-danger-note = sudo, rm, reboot and the like ask for confirmation in the review.
+multi-danger-bold = Dangerous command: has{" "}
+multi-danger-step2 = . In the review, you will type the number of machines to confirm.
+multi-danger-review = . It can stop services, erase data or restart the machines.
+multi-saved = Saved commands
+multi-next-command = Next: command
+multi-next-review = Next: review
+multi-run = { $count ->
+    [one] Run on 1 machine
+   *[other] Run on { $count } machines
+}
+multi-back = Back
+multi-other-command = Another command
+multi-review-run = Will run{" "}
+multi-review-as = {" "}as{" "}
+multi-review-on = {" "}on{" "}
+multi-machines = { $count ->
+    [one] 1 machine
+   *[other] { $count } machines
+}
+multi-order = Order
+multi-serial = In series
+multi-parallel = In parallel
+multi-stop-on-fail = Stop at the first failure
+multi-serial-hint = One machine at a time, in the order of the list.
+multi-parallel-hint = All at once, up to { $max } at a time; a failure stops none of the others.
+multi-confirm = Confirm
+multi-type-count = Type { $count }
+multi-type-hint = Type { $count }, the number of machines, to enable the button.
+multi-sudo-legend = sudo password
+multi-sudo-password = Password
+multi-nopasswd = The machines ask for no password (NOPASSWD)
+multi-sudo-hint = Answered on each machine only when sudo asks, as { $users }. Never kept.
+multi-mode-serial = in series
+multi-mode-parallel = in parallel
+multi-waiting = waiting
+multi-running = running
+multi-ok = exit 0
+multi-failed-code = failed, exit { $code }
+multi-failed-nocode = failed, no exit status
+multi-failed-timeout = failed, timed out
+multi-skipped = not run
+multi-show-output = Show the output
+multi-hide-output = Hide the output
+multi-progress = Running: { $done } of { $total } done.
+multi-summary = { $ok } ok, { $failed } failed
+multi-summary-skipped = , { $count } not run
+multi-retry = Retry the failed ones
+multi-copy-report = Copy report
+multi-report-copied = Report copied: one line per machine with output and time.
+multi-no-ssh-login = The connection has no SSH login.

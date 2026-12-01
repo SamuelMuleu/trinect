@@ -51,6 +51,8 @@ pub enum CatalogAction {
     CheckGroup(String),
     /// Open the picked connections in the wall.
     Wall(Vec<String>),
+    /// "Executar em várias" with the SSH connections of a group.
+    Multi(String),
     CancelCheck,
 }
 
@@ -851,6 +853,15 @@ impl CatalogView {
         response.dnd_set_drag_payload(Payload::Group(folder.to_string()));
         self.drop_target(ui, &response, catalog, folder, action);
         response.context_menu(|ui| {
+            let prefix = format!("{folder}/");
+            let ssh = catalog
+                .connections
+                .iter()
+                .any(|c| c.services.ssh && (c.folder == folder || c.folder.starts_with(&prefix)));
+            if ui.add_enabled(ssh, egui::Button::new(t!("multi-group-menu"))).clicked() {
+                *action = Some(CatalogAction::Multi(folder.to_string()));
+            }
+            ui.separator();
             if ui.button(t!("catalog-rename")).clicked() {
                 self.renaming = Some((Renaming::Group(folder.to_string()), name.to_string()));
             }

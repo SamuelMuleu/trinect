@@ -24,6 +24,39 @@ pub struct Catalog {
     pub folder_colors: BTreeMap<String, String>,
     #[serde(default, rename = "connection")]
     pub connections: Vec<Connection>,
+    /// Saved commands, offered in the terminal and in "run on several".
+    #[serde(default, rename = "command", skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<SavedCommand>,
+}
+
+/// A command saved for every connection (`scope` empty) or for a group and
+/// its subgroups.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct SavedCommand {
+    pub name: String,
+    #[serde(rename = "cmd")]
+    pub command: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub scope: String,
+    /// Written in the prompt without Enter, for the user to check first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paste: bool,
+    /// Asks before running even without a dangerous word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirm: bool,
+}
+
+impl SavedCommand {
+    pub fn applies_to(&self, folder: &str) -> bool {
+        self.scope.is_empty()
+            || folder == self.scope
+            || folder.strip_prefix(&self.scope).is_some_and(|rest| rest.starts_with('/'))
+    }
+
+    /// Dangerous by its words or marked by the user.
+    pub fn needs_confirm(&self) -> bool {
+        self.confirm || !crate::multi_run::danger_words(&self.command).is_empty()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -369,6 +402,7 @@ mod tests {
     #[test]
     fn toml_round_trip_keeps_everything_and_no_secret() {
         let mut catalog = Catalog {
+            commands: vec![],
             folders: vec!["Vazia".into()],
             folder_colors: BTreeMap::from([("Lojas".into(), "#3b82f6".into())]),
             connections: vec![
@@ -401,6 +435,7 @@ mod tests {
     #[test]
     fn renaming_a_group_carries_subgroups_connections_and_colors() {
         let mut catalog = Catalog {
+            commands: vec![],
             folders: vec!["Lojas/Loja 117".into(), "Lojas 2".into()],
             folder_colors: BTreeMap::from([("Lojas/Loja 117".into(), "#ff0000".into())]),
             connections: vec![pdv("A", "Lojas/Loja 117", &[]), pdv("B", "Lojas 2", &[])],
@@ -441,6 +476,7 @@ mod tests {
     #[test]
     fn folders_hold_their_subfolders() {
         let mut catalog = Catalog {
+            commands: vec![],
             folders: vec![],
             folder_colors: BTreeMap::new(),
             connections: vec![pdv("A", "Lojas/Loja 117", &[]), pdv("B", "Lojas/Loja 2280", &[])],
@@ -466,10 +502,15 @@ mod tests {
     #[test]
     fn import_replaces_by_id_and_adds_the_rest() {
         let first = pdv("PDV 301", "Loja 117", &[]);
-        let mut catalog =
-            Catalog { folders: vec![], folder_colors: BTreeMap::new(), connections: vec![first.clone()] };
+        let mut catalog = Catalog {
+            commands: vec![],
+            folders: vec![],
+            folder_colors: BTreeMap::new(),
+            connections: vec![first.clone()],
+        };
         let renamed = Connection { name: "PDV 301 novo".into(), ..first };
         let other = Catalog {
+            commands: vec![],
             folders: vec![],
             folder_colors: BTreeMap::new(),
             connections: vec![renamed, pdv("PDV 302", "Loja 117", &[])],
@@ -492,6 +533,7 @@ mod tests {
         let path = dir.join("catalog.toml");
         assert_eq!(Catalog::load(&path).unwrap(), Catalog::default());
         let mut catalog = Catalog {
+            commands: vec![],
             folders: vec![],
             folder_colors: BTreeMap::new(),
             connections: vec![pdv("PDV 301", "Loja 117", &[])],
@@ -500,5 +542,18 @@ mod tests {
         catalog.save(&path).unwrap();
         assert_eq!(Catalog::load(&path).unwrap(), catalog);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn saved_commands_round_trip_and_follow_their_group() {
+        let text = "[[command]]\nname = \"Disco\"\ncmd = \"df -h\"\n\n[[command]]\nname = \"Caixa\"\ncmd = \"systemctl restart caixa\"\nscope = \"Lojas\"\nconfirm = true\n";
+        let catalog: Catalog = toml::from_str(text).unwrap();
+        assert_eq!(catalog.commands.len(), 2);
+        assert_eq!(toml::from_str::<Catalog>(&toml::to_string(&catalog).unwrap()).unwrap(), catalog);
+        let (all, stores) = (&catalog.commands[0], &catalog.commands[1]);
+        assert!(all.applies_to("Servidores") && all.applies_to(""));
+        assert!(stores.applies_to("Lojas") && stores.applies_to("Lojas/Loja 117"));
+        assert!(!stores.applies_to("Lojas2") && !stores.applies_to(""));
+        assert!(!all.needs_confirm() && stores.needs_confirm());
     }
 }
