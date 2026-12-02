@@ -3067,13 +3067,14 @@ fn tab_bar(
                 ui,
                 components::BarTab {
                     title: &catalog,
+                    icon_only: true,
                     active: sessions.active().is_none() && !wall.is_some_and(|wall| wall.active),
                     mark: components::TabMark::Icon(Icon::Home),
                     number: None,
                     close: None,
                 },
             );
-            if home.response.clicked() {
+            if home.response.on_hover_text(&catalog).clicked() {
                 click = Some(TabClick::Catalog);
             }
             if let Some(wall) = wall {
@@ -3081,6 +3082,7 @@ fn tab_bar(
                     ui,
                     components::BarTab {
                         title: &wall.title,
+                        icon_only: false,
                         active: wall.active,
                         mark: components::TabMark::Icon(Icon::Wall),
                         number: None,
@@ -3107,6 +3109,7 @@ fn tab_bar(
                     ui,
                     components::BarTab {
                         title: &tab.name,
+                        icon_only: false,
                         active: sessions.active() == Some(id),
                         mark,
                         number: (numbers && index < 9).then_some(index + 1),
