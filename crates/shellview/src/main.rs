@@ -220,8 +220,6 @@ enum ConflictChoice {
     Copy,
 }
 
-/// Width of "Conflito em …": the mockup's 480 px plus room for its footer.
-
 fn team_copy_notes(notes: &str, team: &str) -> String {
     let copied = t!("team-copied-note", team = team);
     if notes.is_empty() { copied } else { format!("{notes} {copied}") }
