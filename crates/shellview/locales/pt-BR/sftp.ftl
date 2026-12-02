@@ -87,9 +87,11 @@ sftp-root = Raiz:
 sftp-root-back = Voltar a /
 sftp-download-in = Baixar em { $dir }
 sftp-transfers-none = nenhuma
-sftp-transfers-summary = { $running } em andamento, { $failed } com erro, { $done } { $done ->
-    [one] concluída
-   *[other] concluídas
+sftp-transfers-running = { $count } em andamento
+sftp-transfers-failed = { $count } com erro
+sftp-transfers-done = { $count ->
+    [one] 1 concluída
+   *[other] { $count } concluídas
 }
 sftp-delete-title = Excluir do servidor
 sftp-delete-before = Excluir{" "}

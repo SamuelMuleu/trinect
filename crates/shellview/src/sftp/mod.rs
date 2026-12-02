@@ -655,6 +655,7 @@ impl SftpColumn {
     pub fn show(&mut self, ui: &mut egui::Ui) {
         let column = ui.max_rect();
         let theme = theme::current(ui.ctx());
+        ui.spacing_mut().item_spacing.y = 0.0;
         egui::Frame::NONE
             .inner_margin(egui::Margin::same(style::SPACE_2 as i8))
             .show(ui, |ui| self.path_bar(ui));
@@ -1138,11 +1139,16 @@ impl SftpColumn {
                 .font(style::strong(style::TEXT_CAPTION))
                 .color(theme.text_strong.color32()),
         );
-        let summary = if jobs.is_empty() {
-            t!("sftp-transfers-none")
-        } else {
-            t!("sftp-transfers-summary", running = running, failed = failed, done = done)
-        };
+        let parts: Vec<String> = [
+            (running, t!("sftp-transfers-running", count = running)),
+            (failed, t!("sftp-transfers-failed", count = failed)),
+            (done, t!("sftp-transfers-done", count = done)),
+        ]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(_, text)| text)
+        .collect();
+        let summary = if parts.is_empty() { t!("sftp-transfers-none") } else { parts.join(", ") };
         bar_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if done > 0 && bar::button_text(ui, &t!("sftp-clear"), &t!("sftp-clear-hint")).clicked() {
                 self.transfers.clear_finished();
@@ -1210,15 +1216,17 @@ impl SftpColumn {
                             }
                         }
                     }
-                    let name = egui::RichText::new(job.request.name())
-                        .monospace()
-                        .size(style::TEXT_CAPTION)
-                        .color(theme.text_strong.color32());
-                    ui.add(egui::Label::new(name).truncate()).on_hover_text(format!(
-                        "{}\n{}",
-                        job.request.remote,
-                        job.request.local.display()
-                    ));
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let name = egui::RichText::new(job.request.name())
+                            .monospace()
+                            .size(style::TEXT_CAPTION)
+                            .color(theme.text_strong.color32());
+                        ui.add(egui::Label::new(name).truncate()).on_hover_text(format!(
+                            "{}\n{}",
+                            job.request.remote,
+                            job.request.local.display()
+                        ));
+                    });
                 });
             });
             let fraction = match job.total {
