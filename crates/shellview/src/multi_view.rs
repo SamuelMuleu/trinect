@@ -968,6 +968,30 @@ mod tests {
     }
 
     #[test]
+    fn a_group_source_picks_its_ssh_connections_and_subgroups() {
+        let connection = |id: &str, folder: &str, ssh: bool| {
+            format!(
+                "[[connection]]\nid = \"{id}\"\nname = \"{id}\"\nhost = \"192.0.2.1\"\nfolder = \"{folder}\"\n\
+                 [connection.services]\nsftp = true\nvnc = true\nssh = {ssh}\n"
+            )
+        };
+        let text = [
+            connection("loja", "Lojas", true),
+            connection("caixa", "Lojas/Loja 117", true),
+            connection("tela", "Lojas", false),
+            connection("outra", "Lojas2", true),
+            connection("srv", "Servidores", true),
+        ]
+        .concat();
+        let catalog: Catalog = toml::from_str(&text).unwrap();
+        let sessions = [session("srv", None)];
+        let group = MultiWizard::new(Source::Group("Lojas".into()), None, &catalog, &sessions);
+        assert_eq!(group.picked, ["loja", "caixa"]);
+        let open = MultiWizard::new(Source::Sessions, None, &catalog, &sessions);
+        assert_eq!(open.picked, ["srv"]);
+    }
+
+    #[test]
     fn the_report_has_one_line_per_machine() {
         let mut ok = MachineRun::new("1", "pdv301", "10.0.0.1");
         ok.state = RunState::Ok;
