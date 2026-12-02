@@ -343,6 +343,8 @@ struct ShellView {
     editor: Option<ConnectionForm>,
     /// Open while the quick connection dialog is shown.
     quick: Option<ConnectForm>,
+    /// Password, key or agent in the quick connection to SSH.
+    quick_auth: usize,
     /// The tab the quick connection dialog waits on; the dialog stays open
     /// until the tab connects or fails.
     quick_tab: Option<TabId>,
@@ -466,6 +468,7 @@ impl ShellView {
             host_key_questions: VecDeque::new(),
             key_changed: None,
             login_prompt: None,
+            quick_auth: 0,
             down_prompt: None,
             down_ok: std::collections::HashSet::new(),
             focus_before_dialog: None,
@@ -1877,6 +1880,15 @@ impl ShellView {
         let connecting = self.quick_tab.is_some();
         let mut connect = false;
         let mut close = false;
+        if form.ssh_only {
+            let modal = quick_ssh_ui(ctx, form, &mut self.quick_auth, connecting, &mut connect, &mut close);
+            if close || (modal && !connecting) {
+                self.quick = None;
+            } else if connect && !connecting {
+                self.start_quick_connect(ctx);
+            }
+            return;
+        }
         let modal = components::modal(ctx, egui::Id::unique("quick-connect")).show(ctx, |ui| {
             ui.heading(t!("app-quick-connect"));
             ui.weak(t!("app-quick-connect-hint"));
@@ -3058,6 +3070,96 @@ fn pinned_layout(columns: &Columns) -> prefs::PinnedLayout {
             ssh_height: heights[2],
         },
     }
+}
+
+/// `quickPrompt` of the mockup for an SSH address: user, how to log in
+/// and its secret; nothing of it is saved. Returns whether the window
+/// asked to close.
+fn quick_ssh_ui(
+    ctx: &egui::Context,
+    form: &mut ConnectForm,
+    auth: &mut usize,
+    connecting: bool,
+    connect: &mut bool,
+    close: &mut bool,
+) -> bool {
+    let title = t!("quick-title", host = form.address.as_str());
+    let modal = components::dialog(ctx, egui::Id::unique("quick-connect"), style::DIALOG_M, |ui| {
+        *close |= components::dialog_header(ui, Icon::Zap, &title, None, true);
+        let mut enter = false;
+        components::dialog_body(ui, |ui| {
+            egui::Grid::new("quick-form")
+                .num_columns(2)
+                .spacing([style::SPACE_4, style::SPACE_3])
+                .min_col_width(136.0 - style::SPACE_4)
+                .show(ui, |ui| {
+                    ui.label(t!("quick-user"));
+                    let user = egui::TextEdit::singleline(&mut form.ssh_user).desired_width(f32::INFINITY);
+                    let user = components::field(ui, user, None);
+                    if ui.memory(|memory| memory.focused().is_none()) {
+                        user.request_focus();
+                    }
+                    enter |= user.lost_focus();
+                    ui.end_row();
+                    ui.label(t!("quick-auth"));
+                    let options = [
+                        (None, t!("quick-auth-password")),
+                        (None, t!("quick-auth-key")),
+                        (None, t!("quick-auth-agent")),
+                    ];
+                    if let Some(chosen) = components::segmented(ui, &options, *auth, &t!("quick-auth")) {
+                        *auth = chosen;
+                        // Only the way picked goes to the server.
+                        if chosen != 0 {
+                            form.ssh_password.clear();
+                        }
+                        if chosen != 1 {
+                            form.ssh_key.clear();
+                            form.ssh_passphrase.clear();
+                        }
+                    }
+                    ui.end_row();
+                    match *auth {
+                        0 => {
+                            ui.label(t!("quick-password"));
+                            let field = egui::TextEdit::singleline(&mut form.ssh_password)
+                                .password(true)
+                                .desired_width(f32::INFINITY);
+                            enter |= components::field(ui, field, None).lost_focus();
+                            ui.end_row();
+                        }
+                        1 => {
+                            ui.label(t!("quick-key"));
+                            let field = egui::TextEdit::singleline(&mut form.ssh_key)
+                                .font(style::monospace(style::TEXT_BODY))
+                                .hint_text(t!("catalog-form-key-file-hint"))
+                                .desired_width(f32::INFINITY);
+                            enter |= components::field(ui, field, None).lost_focus();
+                            ui.end_row();
+                            ui.label(t!("catalog-form-passphrase"));
+                            let field = egui::TextEdit::singleline(&mut form.ssh_passphrase)
+                                .password(true)
+                                .desired_width(f32::INFINITY);
+                            enter |= components::field(ui, field, None).lost_focus();
+                            ui.end_row();
+                        }
+                        _ => {}
+                    }
+                });
+            components::note_box(ui, Icon::Lock, &t!("quick-nothing-saved"));
+        });
+        let enter = enter && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        components::dialog_footer(
+            ui,
+            |_| {},
+            |ui| {
+                *close |= ui.add(components::button(t!("app-cancel"))).clicked();
+                *connect |= ui.add_enabled(!connecting, components::primary(t!("app-connect"))).clicked();
+            },
+        );
+        *connect |= enter;
+    });
+    modal.should_close()
 }
 
 /// What the user asked in a session this frame.
