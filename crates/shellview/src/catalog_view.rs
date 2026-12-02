@@ -951,7 +951,7 @@ impl CatalogView {
                 .ghost()
                 .icon(Icon::Settings)
                 .large_icon()
-                .key(crate::shortcuts_view::SETTINGS_KEY, ui.available_width());
+                .key(shortcuts::current(ui.ctx()).text(Action::Settings), ui.available_width());
             if ui.add(settings).clicked() {
                 *action = Some(CatalogAction::Settings);
             }
@@ -1369,7 +1369,7 @@ impl CatalogView {
         ui.painter().hline(line.x_range(), line.center().y, border);
         ui.add_space(style::SPACE_2);
         egui::Frame::NONE.inner_margin(egui::Margin { top: 0, bottom: 0, ..side }).show(ui, |ui| {
-            let hint = t!("catalog-settings-hint", key = crate::shortcuts_view::SETTINGS_KEY);
+            let hint = t!("catalog-settings-hint", key = shortcuts::current(ui.ctx()).text(Action::Settings));
             let settings = icon_btn(Icon::Settings, hint).ghost().large_icon().width(ui.available_width());
             if ui.add(settings).clicked() {
                 *action = Some(CatalogAction::Settings);

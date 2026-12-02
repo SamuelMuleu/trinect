@@ -14,8 +14,6 @@ use crate::theme;
 
 /// The key that opens the sheet, fixed.
 pub const KEY: egui::Key = egui::Key::F1;
-/// The key of the settings window, fixed.
-pub const SETTINGS_KEY: &str = "Ctrl+,";
 /// Width of the key column, as `.keys-table`.
 const KEY_COLUMN: f32 = 180.0;
 const ROW: f32 = 22.0;
@@ -52,7 +50,6 @@ pub fn show(ctx: &egui::Context, keys: &Shortcuts, release_key: &str) -> Option<
                         .map(|action| (keys.text(action), action.label()))
                         .collect();
                     if index == 0 {
-                        rows.push((SETTINGS_KEY.to_string(), t!("sheet-settings")));
                         rows.push((KEY.name().to_string(), t!("sheet-help")));
                     }
                     table(ui, group, &rows);

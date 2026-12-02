@@ -1173,7 +1173,7 @@ impl SettingsView {
             self.terminal_theme_picker(ui, prefs);
             ui.end_row();
             ui.label("");
-            terminal_preview(ui, &prefs.terminal_theme());
+            terminal_preview(ui, &prefs.terminal_theme_for(&theme::current(ui.ctx()).name));
             ui.end_row();
             if let Some(index) =
                 prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme)
@@ -1339,13 +1339,23 @@ impl SettingsView {
     fn terminal_theme_picker(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         let themes = prefs.terminal_themes();
         let custom = prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme);
+        let shown = prefs.terminal_theme_for(&theme::current(ui.ctx()).name);
+        let selected = if prefs.terminal_theme == crate::prefs::FOLLOW_APP {
+            t!("settings-terminal-follow")
+        } else {
+            theme::label(&shown.name)
+        };
         ui.horizontal(|ui| {
             let buttons = if custom.is_some() { 2 } else { 1 };
             let width = ui.available_width() - buttons as f32 * (style::CONTROL_HEIGHT + style::SPACE_2);
-            egui::ComboBox::from_id_salt("terminal-theme")
-                .selected_text(theme::label(&prefs.terminal_theme().name))
-                .width(width)
-                .show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("terminal-theme").selected_text(selected).width(width).show_ui(
+                ui,
+                |ui| {
+                    ui.selectable_value(
+                        &mut prefs.terminal_theme,
+                        crate::prefs::FOLLOW_APP.to_owned(),
+                        t!("settings-terminal-follow"),
+                    );
                     for choice in &themes {
                         ui.selectable_value(
                             &mut prefs.terminal_theme,
@@ -1353,9 +1363,10 @@ impl SettingsView {
                             theme::label(&choice.name),
                         );
                     }
-                });
+                },
+            );
             if components::icon_button(ui, Icon::Copy, t!("settings-theme-copy")).clicked() {
-                let source = prefs.terminal_theme();
+                let source = shown.clone();
                 let name = theme::copy_name(
                     &source.name,
                     &theme_names(prefs).iter().map(String::as_str).collect::<Vec<_>>(),

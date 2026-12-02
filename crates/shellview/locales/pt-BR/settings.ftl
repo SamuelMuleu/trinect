@@ -10,6 +10,7 @@ settings-release-key = Liberar o teclado capturado
 settings-appearance = Aparência
 settings-app-theme = Tema do app
 settings-terminal-theme = Tema do terminal
+settings-terminal-follow = Acompanhar o tema do app
 settings-theme-copy = Copiar
 settings-theme-delete = Excluir
 settings-theme-name = Nome

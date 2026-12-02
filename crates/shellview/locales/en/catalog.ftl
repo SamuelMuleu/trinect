@@ -478,7 +478,6 @@ color-black = black
 color-white = white
 color-use = Use this color
 sheet-title = Keyboard shortcuts
-sheet-settings = Settings
 sheet-help = Shortcut sheet
 sheet-group-vnc = VNC screen
 sheet-release = Release the captured keyboard

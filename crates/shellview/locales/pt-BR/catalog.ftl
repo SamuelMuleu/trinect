@@ -496,7 +496,6 @@ color-black = preto
 color-white = branco
 color-use = Usar esta cor
 sheet-title = Atalhos de teclado
-sheet-settings = Configurações
 sheet-help = Folha de atalhos
 sheet-group-vnc = Tela VNC
 sheet-release = Liberar o teclado capturado
