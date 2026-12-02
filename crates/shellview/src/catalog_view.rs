@@ -798,7 +798,7 @@ impl CatalogView {
                     *action = Some(CatalogAction::Export);
                 }
                 menu_separator(ui);
-                if ui.add(menu_item(t!("catalog-where")).icon(Icon::Settings)).clicked() {
+                if ui.add(menu_item(t!("catalog-where")).icon(Icon::FolderOpen)).clicked() {
                     *action = Some(CatalogAction::CatalogLocation);
                 }
             });

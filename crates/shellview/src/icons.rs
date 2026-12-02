@@ -18,6 +18,7 @@ pub enum Icon {
     Search,
     Star,
     Folder,
+    FolderOpen,
     File,
     Clock,
     All,
@@ -99,6 +100,10 @@ impl Icon {
             Icon::Folder => {
                 &[Part::Path("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z")]
             }
+            // An open folder: where something is kept on this machine.
+            Icon::FolderOpen => &[Part::Path(
+                "M6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
+            )],
             Icon::File => &[
                 Part::Path("M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"),
                 Part::Path("M14 3v6h6"),
@@ -139,11 +144,16 @@ impl Icon {
             Icon::Minus => &[Part::Path("M5 12h14")],
             Icon::Monitor => &[Part::Rect([2.0, 3.0, 20.0, 14.0, 2.0]), Part::Path("M8 21h8M12 17v4")],
             Icon::Terminal => &[Part::Polyline(&[4.0, 17.0, 10.0, 11.0, 4.0, 5.0]), Part::Path("M12 19h8")],
+            // A gear of eight teeth around the axle.
             Icon::Settings => &[
+                Part::Polygon(&[
+                    10.21, 4.82, 10.61, 2.1, 13.39, 2.1, 13.79, 4.82, 15.81, 5.66, 18.02, 4.01, 19.99, 5.98,
+                    18.34, 8.19, 19.18, 10.21, 21.9, 10.61, 21.9, 13.39, 19.18, 13.79, 18.34, 15.81, 19.99,
+                    18.02, 18.02, 19.99, 15.81, 18.34, 13.79, 19.18, 13.39, 21.9, 10.61, 21.9, 10.21, 19.18,
+                    8.19, 18.34, 5.98, 19.99, 4.01, 18.02, 5.66, 15.81, 4.82, 13.79, 2.1, 13.39, 2.1, 10.61,
+                    4.82, 10.21, 5.66, 8.19, 4.01, 5.98, 5.98, 4.01, 8.19, 5.66,
+                ]),
                 Part::Circle([12.0, 12.0, 3.0]),
-                Part::Path(
-                    "M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1",
-                ),
             ],
             Icon::Sliders => {
                 &[Part::Path("M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6")]
@@ -552,10 +562,11 @@ fn arc(from: Pos2, radii: Vec2, rotation: f32, large: bool, sweep: bool, to: Pos
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 59] = [
+    const ALL: [Icon; 60] = [
         Icon::Search,
         Icon::Star,
         Icon::Folder,
+        Icon::FolderOpen,
         Icon::File,
         Icon::Clock,
         Icon::All,
