@@ -947,12 +947,11 @@ impl CatalogView {
         ui.painter().hline(line.x_range(), line.center().y, border);
         ui.add_space(style::SPACE_2);
         egui::Frame::NONE.inner_margin(side).show(ui, |ui| {
-            let settings = btn(t!("catalog-settings"))
-                .ghost()
-                .icon(Icon::Settings)
-                .large_icon()
-                .key(shortcuts::current(ui.ctx()).text(Action::Settings), ui.available_width());
-            if ui.add(settings).clicked() {
+            let key = shortcuts::current(ui.ctx()).text(Action::Settings);
+            let hint = t!("catalog-settings-hint", key = key.as_str());
+            let settings =
+                btn(t!("catalog-settings")).ghost().icon(Icon::Settings).large_icon().key(key, ui.available_width());
+            if ui.add(settings).on_hover_text(hint).clicked() {
                 *action = Some(CatalogAction::Settings);
             }
         });

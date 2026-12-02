@@ -57,7 +57,7 @@ impl Action {
             Self::SelectAll => ctrl(Key::A),
             Self::Edit => KeyboardShortcut::new(Modifiers::NONE, Key::F2),
             Self::Cycle => KeyboardShortcut::new(Modifiers::NONE, Key::F6),
-            Self::Settings => ctrl(Key::Comma),
+            Self::Settings => KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::ALT, Key::S),
         }
     }
 
