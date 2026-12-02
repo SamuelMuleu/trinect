@@ -80,7 +80,7 @@ impl ImportWizard {
         Self {
             step: Step::Source,
             source,
-            path: source.default_path().display().to_string(),
+            path: home_short(&source.default_path()),
             error: None,
             csv: CsvTable::default(),
             fields: Vec::new(),
@@ -105,7 +105,8 @@ impl ImportWizard {
 
     fn read(&mut self, catalog: &Catalog) {
         self.error = None;
-        let path = Path::new(self.path.trim());
+        let expanded = expand_home(self.path.trim());
+        let path = expanded.as_path();
         if self.source == Source::Csv && self.step == Step::Source {
             match import::read_csv(path) {
                 Ok(table) => {
@@ -229,76 +230,109 @@ impl ImportWizard {
         steps.push((Step::Preview, t!("import-step-preview")));
         steps.push((Step::Summary, t!("import-step-summary")));
         let current = steps.iter().position(|(step, _)| *step == self.step).unwrap_or(0);
-        ui.horizontal(|ui| {
-            for (index, (_, label)) in steps.iter().enumerate() {
-                let text = format!("{} {label}", index + 1);
-                let rich = egui::RichText::new(text);
-                if index == current {
-                    ui.label(rich.strong());
-                } else {
-                    ui.label(rich.weak());
+        let labels: Vec<String> = steps.into_iter().map(|(_, label)| label).collect();
+        crate::multi_view::steps(ui, &labels, current + 1);
+    }
+
+    /// `importStep1`: the programs in a bordered list, then the file with
+    /// its label in the 136 point column.
+    fn source_ui(&mut self, ui: &mut egui::Ui) {
+        let theme = crate::theme::current(ui.ctx());
+        egui::Frame::NONE
+            .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+            .corner_radius(style::RADIUS_M)
+            .inner_margin(egui::Margin::symmetric(8, 4))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for source in Source::ALL {
+                    ui.horizontal(|ui| {
+                        ui.set_height(style::CONTROL_HEIGHT_SMALL);
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let name = egui::RichText::new(source_name(source))
+                            .font(style::strong(style::TEXT_BODY))
+                            .color(theme.text_strong.color32());
+                        if ui.radio(self.source == source, name).clicked() {
+                            self.source = source;
+                            self.path = home_short(&source.default_path());
+                            self.error = None;
+                        }
+                        ui.label(egui::RichText::new(source_what(source)).color(theme.text_weak.color32()));
+                    });
                 }
+            });
+        form_grid(ui, "import-source-form", |ui| {
+            ui.label(t!("import-path"));
+            let field = egui::TextEdit::singleline(&mut self.path)
+                .font(style::monospace(style::TEXT_BODY))
+                .desired_width(f32::INFINITY);
+            components::field(ui, field, None);
+            ui.end_row();
+            ui.label("");
+            components::note(ui, &t!("import-path-hint", source = source_name(self.source)));
+            ui.end_row();
+            if self.source == Source::Csv {
+                ui.label("");
+                let template =
+                    components::button(t!("import-template")).icon(crate::icons::Icon::Download).small();
+                if ui.add(template).clicked() {
+                    let dir = directories::UserDirs::new()
+                        .and_then(|dirs| {
+                            dirs.download_dir()
+                                .map(Path::to_path_buf)
+                                .or_else(|| Some(dirs.home_dir().to_path_buf()))
+                        })
+                        .unwrap_or_default();
+                    let path = dir.join("modelo-shellview.csv");
+                    self.error = match catalog::write_atomically(&path, import::CSV_TEMPLATE) {
+                        Ok(()) => Some(t!("import-template-saved", path = home_short(&path))),
+                        Err(error) => Some(error),
+                    };
+                }
+                ui.end_row();
             }
         });
     }
 
-    fn source_ui(&mut self, ui: &mut egui::Ui) {
-        for source in Source::ALL {
-            ui.horizontal(|ui| {
-                let name = source_name(source);
-                if ui.radio(self.source == source, egui::RichText::new(name).strong()).clicked() {
-                    self.source = source;
-                    self.path = source.default_path().display().to_string();
-                    self.error = None;
-                }
-                ui.weak(source_what(source));
-            });
-        }
-        ui.add_space(style::SPACE_2);
-        ui.label(t!("import-path"));
-        components::field(ui, egui::TextEdit::singleline(&mut self.path).desired_width(f32::INFINITY), None);
-        components::note(ui, &t!("import-path-hint", source = source_name(self.source)));
-        if self.source == Source::Csv && ui.add(components::button(t!("import-template"))).clicked() {
-            let path = std::env::home_dir().unwrap_or_default().join("modelo-shellview.csv");
-            self.error = match catalog::write_atomically(&path, import::CSV_TEMPLATE) {
-                Ok(()) => Some(t!("import-template-saved", path = path.display().to_string())),
-                Err(error) => Some(error),
-            };
-        }
-    }
-
+    /// `importStep2`: each column of the sheet, its first value and what
+    /// it is, across the width.
     fn columns_ui(&mut self, ui: &mut egui::Ui) {
         let separator = match self.csv.separator {
-            '\t' => "Tab".to_string(),
+            '\t' => t!("import-separator-tab"),
+            ';' => t!("import-separator-semicolon"),
+            ',' => t!("import-separator-comma"),
             other => other.to_string(),
         };
         components::note(ui, &t!("import-columns-note", separator = separator, count = self.csv.rows.len()));
         let first = self.csv.rows.first().cloned().unwrap_or_default();
-        egui::Grid::new("import-columns").num_columns(3).spacing([style::SPACE_4, style::SPACE_2]).show(
-            ui,
-            |ui| {
-                for (index, head) in self.csv.head.iter().enumerate() {
-                    ui.label(egui::RichText::new(head).monospace().strong());
-                    ui.label(
-                        egui::RichText::new(first.get(index).cloned().unwrap_or_default()).monospace().weak(),
-                    );
-                    let field = &mut self.fields[index];
-                    egui::ComboBox::from_id_salt(("import-field", index))
-                        .selected_text(field_name(*field))
-                        .show_ui(ui, |ui| {
-                            for option in Field::ALL {
-                                ui.selectable_value(field, option, field_name(option));
-                            }
-                        });
-                    ui.end_row();
-                }
-            },
-        );
+        let theme = crate::theme::current(ui.ctx());
+        let width = ui.available_width();
+        let tracks = [Track::Share(1.0, 0.0), Track::Share(1.0, 0.0), Track::Fixed(MAP_SELECT)];
+        let widths = track_widths(&tracks, width, style::SPACE_3);
+        for (index, head) in self.csv.head.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = style::SPACE_3;
+                let mono = |text: &str, color: egui::Color32| {
+                    let text =
+                        egui::RichText::new(text).font(style::monospace(style::TEXT_BODY)).color(color);
+                    egui::Label::new(text).truncate()
+                };
+                ui.add_sized([widths[0], style::CONTROL_HEIGHT], mono(head, theme.text_strong.color32()));
+                let sample = first.get(index).cloned().unwrap_or_default();
+                ui.add_sized([widths[1], style::CONTROL_HEIGHT], mono(&sample, theme.text_weak.color32()));
+                let field = &mut self.fields[index];
+                egui::ComboBox::from_id_salt(("import-field", index))
+                    .width(MAP_SELECT - style::SPACE_4)
+                    .selected_text(field_name(*field))
+                    .show_ui(ui, |ui| {
+                        for option in Field::ALL {
+                            ui.selectable_value(field, option, field_name(option));
+                        }
+                    });
+            });
+        }
         if !self.fields.contains(&Field::Host) {
-            ui.colored_label(
-                crate::theme::current(ui.ctx()).danger.color32(),
-                t!("import-columns-need-host"),
-            );
+            ui.colored_label(theme.danger.color32(), t!("import-columns-need-host"));
         }
     }
 
@@ -315,36 +349,45 @@ impl ImportWizard {
                 ignored = self.ignored.len()
             ),
         );
-        egui::Grid::new("import-options").num_columns(2).spacing([style::SPACE_4, style::SPACE_2]).show(
-            ui,
-            |ui| {
-                ui.label(t!("import-destination"));
-                let shown =
-                    if self.destination.is_empty() { t!("import-top") } else { self.destination.clone() };
-                egui::ComboBox::from_id_salt("import-destination").selected_text(shown).show_ui(ui, |ui| {
+        form_grid(ui, "import-options", |ui| {
+            ui.label(t!("import-destination")).on_hover_text(t!("import-destination-hint"));
+            let shown = if self.destination.is_empty() {
+                t!("import-top")
+            } else {
+                catalog.folder_label(&self.destination)
+            };
+            let wide = ui.available_width() - style::SPACE_4;
+            egui::ComboBox::from_id_salt("import-destination").width(wide).selected_text(shown).show_ui(
+                ui,
+                |ui| {
                     ui.selectable_value(&mut self.destination, String::new(), t!("import-top"));
-                    for folder in &catalog.folders {
-                        ui.selectable_value(&mut self.destination, folder.clone(), folder);
+                    for folder in catalog.folders.iter().filter(|folder| !catalog.read_only(folder)) {
+                        ui.selectable_value(
+                            &mut self.destination,
+                            folder.clone(),
+                            catalog.folder_label(folder),
+                        );
                     }
-                });
-                ui.end_row();
-                if duplicates > 0 {
-                    ui.label(t!("import-duplicates"));
-                    let before = self.duplicates;
-                    egui::ComboBox::from_id_salt("import-duplicates")
-                        .selected_text(duplicate_all_name(self.duplicates))
-                        .show_ui(ui, |ui| {
-                            for option in [OnDuplicate::Skip, OnDuplicate::Update, OnDuplicate::Copy] {
-                                ui.selectable_value(&mut self.duplicates, option, duplicate_all_name(option));
-                            }
-                        });
-                    if before != self.duplicates {
-                        self.choices.iter_mut().for_each(|choice| choice.1 = OnDuplicate::Skip);
-                    }
-                    ui.end_row();
+                },
+            );
+            ui.end_row();
+            if duplicates > 0 {
+                ui.label(t!("import-duplicates"));
+                let before = self.duplicates;
+                egui::ComboBox::from_id_salt("import-duplicates")
+                    .width(DUPLICATES_WIDTH)
+                    .selected_text(duplicate_all_name(self.duplicates))
+                    .show_ui(ui, |ui| {
+                        for option in [OnDuplicate::Skip, OnDuplicate::Update, OnDuplicate::Copy] {
+                            ui.selectable_value(&mut self.duplicates, option, duplicate_all_name(option));
+                        }
+                    });
+                if before != self.duplicates {
+                    self.choices.iter_mut().for_each(|choice| choice.1 = OnDuplicate::Skip);
                 }
-            },
-        );
+                ui.end_row();
+            }
+        });
         let weak = crate::theme::current(ui.ctx()).text_weak.color32();
         let warn = crate::theme::current(ui.ctx()).warn.color32();
         let theme = crate::theme::current(ui.ctx());
@@ -358,7 +401,10 @@ impl ImportWizard {
                     ui.checkbox(on, "").on_hover_text(t!("import-row-check", name = row.name.clone()));
                 });
                 cell(ui, cells[1], egui::Align::Min, |ui| {
-                    ui.add(egui::Label::new(caption(&row.name).strong()).truncate());
+                    let name = caption(&row.name)
+                        .font(style::strong(style::TEXT_CAPTION))
+                        .color(theme.text_strong.color32());
+                    ui.add(egui::Label::new(name).truncate());
                     if row.merged {
                         ui.add(
                             egui::Label::new(caption(format!(" · {}", t!("import-merged"))).color(weak))
@@ -374,7 +420,8 @@ impl ImportWizard {
                 ui.interact(services, ui.scope_id().with(("import-services", index)), egui::Sense::hover())
                     .on_hover_text(services_text(row.services));
                 let group = import::target_group(catalog, &self.destination, &row.group);
-                let mut group_text = if group.is_empty() { t!("import-top") } else { group.clone() };
+                let mut group_text =
+                    if group.is_empty() { t!("import-top") } else { catalog.folder_label(&group) };
                 if !group.is_empty() && !catalog.folders.contains(&group) {
                     group_text = format!("{group_text} {}", t!("import-new-group"));
                 }
@@ -403,35 +450,76 @@ impl ImportWizard {
             }
         });
         if !self.ignored.is_empty() {
-            egui::CollapsingHeader::new(t!("import-ignored", count = self.ignored.len()))
-                .id_salt("import-ignored")
-                .show(ui, |ui| {
-                    for entry in &self.ignored {
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(&entry.name).strong());
-                            ui.colored_label(weak, why(&entry.protocol));
-                        });
-                    }
-                });
+            fieldset(ui, None, &t!("import-ignored", count = self.ignored.len()), |ui| {
+                egui::CollapsingHeader::new(t!("import-ignored-show")).id_salt("import-ignored").show(
+                    ui,
+                    |ui| {
+                        for entry in &self.ignored {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = style::SPACE_2;
+                                let name = caption(&entry.name).font(style::strong(style::TEXT_CAPTION));
+                                ui.label(name.color(theme.text_strong.color32()));
+                                badge(ui, &protocol_badge(&entry.protocol));
+                                ui.add(egui::Label::new(caption(why(&entry.protocol)).color(weak)).wrap());
+                            });
+                        }
+                    },
+                );
+            });
         }
-        components::note(ui, &t!("import-passwords"));
+        fieldset(ui, Some(crate::icons::Icon::Key), &t!("import-passwords-legend"), |ui| {
+            components::note(ui, &t!("import-passwords"));
+        });
     }
 
+    /// `importStep4`: what happened, one row with a check or a dot each,
+    /// then Undo and the way to the imported connections.
     fn summary_ui(&self, ui: &mut egui::Ui) -> Option<WizardAction> {
         let outcome = self.outcome.as_ref()?;
-        let groups: Vec<String> =
-            outcome.groups.iter().map(|g| if g.is_empty() { t!("import-top") } else { g.clone() }).collect();
-        ui.label(t!("import-done-added", count = outcome.added, groups = groups.join(", ")));
+        let groups: Vec<String> = outcome
+            .groups
+            .iter()
+            .map(|group| {
+                if group.is_empty() {
+                    t!("import-top")
+                } else {
+                    group.replace(catalog::FOLDER_SEPARATOR, " / ")
+                }
+            })
+            .collect();
+        let mut rows =
+            vec![(true, t!("import-done-added", count = outcome.added, groups = groups.join(", ")))];
         if outcome.updated > 0 {
-            ui.label(t!("import-done-updated", count = outcome.updated));
+            rows.push((true, t!("import-done-updated", count = outcome.updated)));
         }
         if outcome.skipped > 0 {
-            ui.weak(t!("import-done-skipped", count = outcome.skipped));
+            rows.push((false, t!("import-done-skipped", count = outcome.skipped)));
         }
         if !self.ignored.is_empty() {
-            ui.weak(t!("import-done-ignored", count = self.ignored.len()));
+            rows.push((false, t!("import-done-ignored", count = self.ignored.len())));
         }
-        ui.weak(t!("import-passwords"));
+        rows.push((false, t!("import-done-no-passwords")));
+        let theme = crate::theme::current(ui.ctx());
+        list_frame(ui, "import-summary", |ui| {
+            let count = rows.len();
+            for (index, (ok, text)) in rows.iter().enumerate() {
+                let cells = list_row(ui, &SUMMARY_TRACKS, index + 1 == count);
+                let mark = egui::Rect::from_center_size(cells[0].center(), egui::Vec2::splat(12.0));
+                if *ok {
+                    crate::icons::paint(ui.painter(), mark, crate::icons::Icon::Check, theme.ok.color32());
+                } else {
+                    ui.painter().circle_filled(
+                        mark.center(),
+                        style::STATE_DOT / 2.0,
+                        theme.border_strong.color32(),
+                    );
+                }
+                let color = if *ok { theme.text } else { theme.text_weak };
+                cell(ui, cells[1], egui::Align::Min, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(text).color(color.color32())).truncate());
+                });
+            }
+        });
         let mut action = None;
         ui.horizontal(|ui| {
             if ui.add(components::button(t!("import-undo")).icon(crate::icons::Icon::Refresh)).clicked() {
@@ -465,6 +553,94 @@ fn services_glyph(painter: &egui::Painter, theme: &AppTheme, cell: egui::Rect, s
             );
         }
         left += width + 2.0;
+    }
+}
+
+/// Rows of the summary: the mark and the text.
+const SUMMARY_TRACKS: [Track; 2] = [Track::Fixed(20.0), Track::Share(1.0, 0.0)];
+/// `.map-table` select and the "Duplicatas" select.
+const MAP_SELECT: f32 = 180.0;
+const DUPLICATES_WIDTH: f32 = 220.0;
+/// The label column of `.form`.
+const LABEL_WIDTH: f32 = 136.0;
+
+/// `.form`: labels in a 136 point column, controls after them.
+fn form_grid(ui: &mut egui::Ui, id: &str, rows: impl FnOnce(&mut egui::Ui)) {
+    egui::Grid::new(id)
+        .num_columns(2)
+        .spacing([style::SPACE_4, style::SPACE_2])
+        .min_col_width(LABEL_WIDTH - style::SPACE_4)
+        .show(ui, rows);
+}
+
+/// `.fieldset` with its `.legend`: a bordered box, an optional 12 point
+/// icon and the legend in 13/600.
+fn fieldset(
+    ui: &mut egui::Ui,
+    icon: Option<crate::icons::Icon>,
+    legend: &str,
+    content: impl FnOnce(&mut egui::Ui),
+) {
+    let theme = crate::theme::current(ui.ctx());
+    egui::Frame::NONE
+        .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+        .corner_radius(style::RADIUS_M)
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = style::SPACE_2;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if let Some(icon) = icon {
+                    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(12.0), egui::Sense::hover());
+                    crate::icons::paint(ui.painter(), rect, icon, theme.text.color32());
+                }
+                let legend = egui::RichText::new(legend).font(style::strong(style::TEXT_BODY));
+                ui.label(legend.color(theme.text_strong.color32()));
+            });
+            content(ui);
+        });
+}
+
+/// `.badge`: a small outlined tag, as the protocol of an ignored entry.
+fn badge(ui: &mut egui::Ui, text: &str) {
+    let theme = crate::theme::current(ui.ctx());
+    egui::Frame::NONE
+        .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border_strong.color32()))
+        .corner_radius(style::RADIUS_S)
+        .inner_margin(egui::Margin::symmetric(4, 0))
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(text).monospace().size(11.0).color(theme.text.color32()));
+        });
+}
+
+fn protocol_badge(protocol: &Protocol) -> String {
+    match protocol {
+        Protocol::Unsupported(name) => name.to_uppercase(),
+        Protocol::Ssh => "SSH".into(),
+        Protocol::Vnc => "VNC".into(),
+        Protocol::Wildcard | Protocol::Defaults => "SSH".into(),
+    }
+}
+
+/// `~/…` for a path under the home folder, as the mockup shows them.
+fn home_short(path: &Path) -> String {
+    let shown = path.display().to_string();
+    match std::env::home_dir() {
+        Some(home) if path.starts_with(&home) => {
+            format!("~{}", shown.strip_prefix(&home.display().to_string()).unwrap_or_default())
+        }
+        _ => shown,
+    }
+}
+
+/// The path typed, with a leading `~` for the home folder.
+fn expand_home(path: &str) -> std::path::PathBuf {
+    match (path.strip_prefix('~'), std::env::home_dir()) {
+        (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with('/') => {
+            home.join(rest.trim_start_matches('/'))
+        }
+        _ => std::path::PathBuf::from(path),
     }
 }
 
@@ -701,81 +877,95 @@ impl BulkForm {
             .unwrap_or_default();
         let new = planned.iter().filter(|(_, _, duplicate)| duplicate.is_none()).count();
         let modal = components::dialog(ctx, egui::Id::unique("bulk-form"), WIDTH, |ui| {
-            if components::dialog_header(ui, crate::icons::Icon::Plus, &t!("bulk-title"), None, true) {
+            if components::dialog_header(ui, crate::icons::Icon::Many, &t!("bulk-title"), None, true) {
                 action = Some(BulkAction::Close);
             }
             components::dialog_body(ui, |ui| {
-                egui::Grid::new("bulk-grid").num_columns(2).spacing([style::SPACE_4, style::SPACE_2]).show(
-                    ui,
-                    |ui| {
-                        ui.label(t!("bulk-range"));
-                        ui.horizontal(|ui| {
-                            components::field(
-                                ui,
-                                egui::TextEdit::singleline(&mut self.from).desired_width(150.0),
-                                None,
-                            );
-                            ui.weak(t!("bulk-to"));
-                            components::field(
-                                ui,
-                                egui::TextEdit::singleline(&mut self.to).desired_width(150.0),
-                                None,
-                            );
-                        });
-                        ui.end_row();
-                        ui.label(t!("bulk-name"));
-                        ui.horizontal(|ui| {
-                            components::field(
-                                ui,
-                                egui::TextEdit::singleline(&mut self.pattern).desired_width(180.0),
-                                None,
-                            );
-                            ui.weak(t!("bulk-start"));
-                            components::field(
-                                ui,
-                                egui::TextEdit::singleline(&mut self.start).desired_width(72.0),
-                                None,
-                            );
-                        });
-                        ui.end_row();
-                        ui.label(t!("bulk-group"));
-                        let shown =
-                            if self.folder.is_empty() { t!("import-top") } else { self.folder.clone() };
-                        egui::ComboBox::from_id_salt("bulk-folder").selected_text(shown).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.folder, String::new(), t!("import-top"));
-                            for folder in &catalog.folders {
-                                ui.selectable_value(&mut self.folder, folder.clone(), folder);
-                            }
-                        });
-                        ui.end_row();
-                        ui.label(t!("bulk-services"));
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut self.services.sftp, "SFTP");
-                            ui.checkbox(&mut self.services.vnc, "VNC");
-                            ui.checkbox(&mut self.services.ssh, "SSH");
-                        });
-                        ui.end_row();
-                        ui.label(t!("bulk-user"));
-                        ui.horizontal(|ui| {
-                            components::field(
-                                ui,
-                                egui::TextEdit::singleline(&mut self.user).desired_width(160.0),
-                                None,
-                            );
-                            ui.weak(t!("bulk-user-hint"));
-                        });
-                        ui.end_row();
-                        ui.label(t!("bulk-tags"));
+                form_grid(ui, "bulk-grid", |ui| {
+                    ui.label(t!("bulk-range"));
+                    ui.horizontal(|ui| {
                         components::field(
                             ui,
-                            egui::TextEdit::singleline(&mut self.tags)
-                                .hint_text(t!("bulk-tags-hint"))
-                                .desired_width(f32::INFINITY),
+                            egui::TextEdit::singleline(&mut self.from).desired_width(150.0),
                             None,
                         );
-                        ui.end_row();
-                    },
-                );
+                        ui.weak(t!("bulk-to"));
+                        components::field(
+                            ui,
+                            egui::TextEdit::singleline(&mut self.to).desired_width(150.0),
+                            None,
+                        );
+                    });
+                    ui.end_row();
+                    ui.label(t!("bulk-name"));
+                    ui.horizontal(|ui| {
+                        components::field(
+                            ui,
+                            egui::TextEdit::singleline(&mut self.pattern).desired_width(180.0),
+                            None,
+                        );
+                        ui.weak(t!("bulk-start"));
+                        components::field(
+                            ui,
+                            egui::TextEdit::singleline(&mut self.start).desired_width(72.0),
+                            None,
+                        );
+                    });
+                    ui.end_row();
+                    ui.label(t!("bulk-group"));
+                    let shown = if self.folder.is_empty() {
+                        t!("import-top")
+                    } else {
+                        catalog.folder_label(&self.folder)
+                    };
+                    let wide = ui.available_width() - style::SPACE_4;
+                    egui::ComboBox::from_id_salt("bulk-folder").width(wide).selected_text(shown).show_ui(
+                        ui,
+                        |ui| {
+                            ui.selectable_value(&mut self.folder, String::new(), t!("import-top"));
+                            for folder in catalog.folders.iter().filter(|folder| !catalog.read_only(folder)) {
+                                ui.selectable_value(
+                                    &mut self.folder,
+                                    folder.clone(),
+                                    catalog.folder_label(folder),
+                                );
+                            }
+                        },
+                    );
+                    ui.end_row();
+                    ui.label(t!("bulk-services"));
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = style::SPACE_2;
+                        let width = ((ui.available_width() - 2.0 * style::SPACE_2) / 3.0).max(80.0);
+                        for (name, on) in [
+                            ("SFTP", &mut self.services.sftp),
+                            ("VNC", &mut self.services.vnc),
+                            ("SSH", &mut self.services.ssh),
+                        ] {
+                            service_box(ui, name, on, width);
+                        }
+                    });
+                    ui.end_row();
+                    ui.label(t!("bulk-credential"));
+                    ui.horizontal(|ui| {
+                        components::field(
+                            ui,
+                            egui::TextEdit::singleline(&mut self.user).desired_width(160.0),
+                            None,
+                        );
+                        ui.weak(t!("bulk-user-hint"));
+                    });
+                    ui.end_row();
+                    ui.label(t!("bulk-tags"));
+                    components::field(
+                        ui,
+                        egui::TextEdit::singleline(&mut self.tags)
+                            .hint_text(t!("bulk-tags-hint"))
+                            .desired_width(f32::INFINITY),
+                        None,
+                    );
+                    ui.end_row();
+                });
                 let danger = crate::theme::current(ui.ctx()).danger.color32();
                 let warn = crate::theme::current(ui.ctx()).warn.color32();
                 match &range {
@@ -806,7 +996,10 @@ impl BulkForm {
                             for (index, (name, host, duplicate)) in planned.iter().enumerate() {
                                 let cells = list_row(ui, &BULK_TRACKS, index + 1 == planned.len());
                                 cell(ui, cells[0], egui::Align::Min, |ui| {
-                                    ui.add(egui::Label::new(caption(name).strong()).truncate());
+                                    let strong = crate::theme::current(ui.ctx()).text_strong.color32();
+                                    let name =
+                                        caption(name).font(style::strong(style::TEXT_CAPTION)).color(strong);
+                                    ui.add(egui::Label::new(name).truncate());
                                 });
                                 cell(ui, cells[1], egui::Align::Min, |ui| {
                                     ui.add(egui::Label::new(caption(host).monospace()).truncate());
@@ -863,6 +1056,26 @@ impl BulkForm {
         }
         action
     }
+}
+
+/// `.svc-pick`: a service as a bordered 36 point box with its check.
+fn service_box(ui: &mut egui::Ui, name: &str, on: &mut bool, width: f32) {
+    let theme = crate::theme::current(ui.ctx());
+    let border = if *on { theme.accent } else { theme.border_strong };
+    egui::Frame::NONE
+        .stroke(egui::Stroke::new(style::STROKE_THIN, border.color32()))
+        .fill(if *on { theme.selection.color32() } else { egui::Color32::TRANSPARENT })
+        .corner_radius(style::RADIUS_M)
+        .inner_margin(egui::Margin::symmetric(10, 0))
+        .show(ui, |ui| {
+            ui.set_width(width - 20.0 - 2.0);
+            ui.set_height(ROW_HEIGHT - 2.0);
+            ui.centered_and_justified(|ui| {
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.checkbox(on, egui::RichText::new(name).color(theme.text_strong.color32()));
+                });
+            });
+        });
 }
 
 #[cfg(test)]

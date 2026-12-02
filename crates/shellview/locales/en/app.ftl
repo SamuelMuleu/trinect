@@ -21,7 +21,7 @@ app-delete = { $count ->
 }
 app-cancel = Cancel
 app-close = Close
-app-import-title = Import catalog
+app-import-title = Import TOML catalog
 app-import = Import
 app-export-title = Export catalog
 app-export = Export
@@ -300,3 +300,4 @@ tab-menu-reconnect = Reconnect
 tab-menu-duplicate = Duplicate the session
 tab-menu-save = Save to the catalog…
 tab-menu-close-others = Close the others
+app-catalog-file = File

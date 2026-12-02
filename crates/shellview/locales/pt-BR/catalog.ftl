@@ -6,7 +6,7 @@ catalog-search-tooltip = Termos separados por espaço precisam bater todos; #pdv
 catalog-clear-search = Limpar a busca
 catalog-settings = Configurações
 catalog-more = Importar e exportar
-catalog-import = Importar catálogo…
+catalog-import = Importar catálogo TOML…
 catalog-export = Exportar catálogo…
 catalog-view = Grade com a última tela de cada conexão, ou lista compacta
 catalog-view-grid = Grade
@@ -242,12 +242,12 @@ import-source-csv = Planilha CSV
 import-source-csv-what = uma linha por máquina
 import-path = Arquivo ou pasta
 import-path-hint = Caminho padrão do { $source }. Nada é gravado antes da prévia.
-import-template = Salvar modelo CSV
+import-template = Baixar modelo CSV
 import-template-saved = Modelo salvo em { $path }.
 import-next-columns = Próximo: colunas
 import-next-preview = Próximo: prévia
 import-back = Voltar
-import-columns-note = Diga o que cada coluna da planilha é. Separador: { $separator }; { $count ->
+import-columns-note = Diga o que cada coluna da planilha é. Separador detectado: { $separator }; { $count ->
     [1] 1 linha
    *[other] { $count } linhas
 } além do cabeçalho.
@@ -345,7 +345,11 @@ bulk-summary = { $total ->
 }: { $new ->
     [1] 1 conexão nova
    *[other] { $new } conexões novas
-}, { $duplicates } já no catálogo.
+}{ $duplicates ->
+    [0] {""}
+    [1] , 1 já no catálogo fica de fora
+   *[other] , { $duplicates } já no catálogo ficam de fora
+}.
 bulk-exists = já existe: { $name }
 bulk-create = Criar { $count }
 bulk-created = { $count ->
@@ -379,3 +383,11 @@ catalog-sum-up = { $count ->
 }
 catalog-sum-ssh = { $count } só com SSH
 catalog-sum-down = { $count } fora do ar
+import-separator-semicolon = ponto e vírgula
+import-separator-comma = vírgula
+import-separator-tab = tabulação
+import-destination-hint = Cada pasta da origem vira um grupo aqui dentro; grupo seu com o mesmo nome é reaproveitado
+import-ignored-show = Ver as entradas
+import-passwords-legend = Senhas
+import-done-no-passwords = Nenhuma senha importada: pedidas ao conectar
+bulk-credential = Credencial

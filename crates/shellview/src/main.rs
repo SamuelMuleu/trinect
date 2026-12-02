@@ -1722,30 +1722,40 @@ impl ShellView {
 
     fn file_dialog_ui(&mut self, ctx: &egui::Context) {
         let Some(dialog) = &mut self.file_dialog else { return };
-        let (title, action, path) = match dialog {
-            FileDialog::Import(path) => (t!("app-import-title"), t!("app-import"), path),
-            FileDialog::Export(path) => (t!("app-export-title"), t!("app-export"), path),
+        let (title, action, icon, path) = match dialog {
+            FileDialog::Import(path) => (t!("app-import-title"), t!("app-import"), Icon::Import, path),
+            FileDialog::Export(path) => (t!("app-export-title"), t!("app-export"), Icon::Export, path),
         };
         let mut done = None;
-        let modal = components::modal(ctx, egui::Id::unique("catalog-file")).show(ctx, |ui| {
-            ui.set_width(style::DIALOG_M);
-            ui.heading(title);
-            ui.label(t!("app-catalog-file-hint"));
-            let field =
-                components::field(ui, egui::TextEdit::singleline(path).desired_width(f32::INFINITY), None);
-            if ui.memory(|memory| memory.focused().is_none()) {
-                field.request_focus();
+        let modal = components::dialog(ctx, egui::Id::unique("catalog-file"), style::DIALOG_M, |ui| {
+            if components::dialog_header(ui, icon, &title, None, true) {
+                done = Some(false);
             }
-            let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            ui.add_space(style::SPACE_2);
-            ui.horizontal(|ui| {
-                if ui.add(components::primary(action)).clicked() || enter {
-                    done = Some(true);
+            let mut enter = false;
+            components::dialog_body(ui, |ui| {
+                ui.label(t!("app-catalog-file"));
+                let field = egui::TextEdit::singleline(path)
+                    .font(style::monospace(style::TEXT_BODY))
+                    .desired_width(f32::INFINITY);
+                let field = components::field(ui, field, None);
+                if ui.memory(|memory| memory.focused().is_none()) {
+                    field.request_focus();
                 }
-                if ui.add(components::button(t!("app-cancel"))).clicked() {
-                    done = Some(false);
-                }
+                enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                components::note(ui, &t!("app-catalog-file-hint"));
             });
+            components::dialog_footer(
+                ui,
+                |_| {},
+                |ui| {
+                    if ui.add(components::button(t!("app-cancel"))).clicked() {
+                        done = Some(false);
+                    }
+                    if ui.add(components::primary(action.clone())).clicked() || enter {
+                        done = Some(true);
+                    }
+                },
+            );
         });
         if modal.should_close() && done.is_none() {
             done = Some(false);
@@ -1810,6 +1820,7 @@ impl ShellView {
             Some(import_view::WizardAction::Undo) => {
                 self.import = None;
                 self.undo_catalog(ctx);
+                self.notices.push(NoticeKind::Info, t!("import-undone"), None, Instant::now());
             }
             Some(import_view::WizardAction::Show(folder)) => {
                 self.import = None;

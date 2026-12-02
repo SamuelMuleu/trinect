@@ -828,15 +828,20 @@ fn separator(ui: &mut egui::Ui) {
     );
 }
 
-/// The mockup's `.steps`: a numbered pill per step, the done ones with a check.
 fn stepper(ui: &mut egui::Ui, current: usize) {
-    let theme = crate::theme::current(ui.ctx());
     let labels = [
         t!("multi-step-targets"),
         t!("multi-step-command"),
         t!("multi-step-review"),
         t!("multi-step-result"),
     ];
+    steps(ui, &labels, current);
+}
+
+/// The mockup's `.steps`: a numbered pill per step, the done ones with a
+/// check; `current` counts from 1.
+pub fn steps(ui: &mut egui::Ui, labels: &[String], current: usize) {
+    let theme = crate::theme::current(ui.ctx());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = style::SPACE_1;
         for (index, label) in labels.iter().enumerate() {

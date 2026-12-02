@@ -6,7 +6,7 @@ catalog-search-tooltip = Space-separated terms must all match; #pdv looks only a
 catalog-clear-search = Clear the search
 catalog-settings = Settings
 catalog-more = Import and export
-catalog-import = Import catalog…
+catalog-import = Import TOML catalog…
 catalog-export = Export catalog…
 catalog-view = Grid with the last screen of each connection, or compact list
 catalog-view-grid = Grid
@@ -241,12 +241,12 @@ import-source-csv = CSV spreadsheet
 import-source-csv-what = one row per machine
 import-path = File or folder
 import-path-hint = Default path of { $source }. Nothing is written before the preview.
-import-template = Save CSV template
+import-template = Download CSV template
 import-template-saved = Template saved to { $path }.
 import-next-columns = Next: columns
 import-next-preview = Next: preview
 import-back = Back
-import-columns-note = Tell what each column of the spreadsheet is. Separator: { $separator }; { $count ->
+import-columns-note = Tell what each column of the spreadsheet is. Separator found: { $separator }; { $count ->
     [one] 1 row
    *[other] { $count } rows
 } after the header.
@@ -324,9 +324,16 @@ bulk-error-order = The last IP must come after the first.
 bulk-error-too-many = At most 254 connections at once.
 bulk-error-service = Check at least one service.
 bulk-summary = { $total ->
-    [one] 1 address
+    [1] 1 address
    *[other] { $total } addresses
-}: { $new } new, { $duplicates } already in the catalog.
+}: { $new ->
+    [1] 1 new connection
+   *[other] { $new } new connections
+}{ $duplicates ->
+    [0] {""}
+    [1] , 1 already in the catalog is left out
+   *[other] , { $duplicates } already in the catalog are left out
+}.
 bulk-exists = already there: { $name }
 bulk-create = Create { $count }
 bulk-created = { $count ->
@@ -357,3 +364,11 @@ catalog-checked-at = Checked at { $time }, again every { $minutes } min
 catalog-sum-up = { $count } up
 catalog-sum-ssh = { $count } SSH only
 catalog-sum-down = { $count } down
+import-separator-semicolon = semicolon
+import-separator-comma = comma
+import-separator-tab = tab
+import-destination-hint = Each folder of the source becomes a group in here; a group of yours with the same name is reused
+import-ignored-show = Show the entries
+import-passwords-legend = Passwords
+import-done-no-passwords = No password imported: asked when connecting
+bulk-credential = Credential
