@@ -852,8 +852,8 @@ impl BulkForm {
         Self {
             from: String::new(),
             to: String::new(),
-            pattern: "PDV {n}".into(),
-            start: "1".into(),
+            pattern: "servidor-{n}".into(),
+            start: "01".into(),
             folder,
             services: Services { sftp: true, vnc: true, ssh: true },
             user: String::new(),
@@ -864,7 +864,6 @@ impl BulkForm {
     pub fn ui(&mut self, ctx: &egui::Context, catalog: &Catalog) -> Option<BulkAction> {
         let mut action = None;
         let range = import::ip_range(&self.from, &self.to);
-        let start: u32 = self.start.trim().parse().unwrap_or(1);
         let planned: Vec<(String, String, Option<String>)> = range
             .as_ref()
             .map(|list| {
@@ -879,7 +878,7 @@ impl BulkForm {
                             catalog::DEFAULT_SSH_PORT,
                             catalog::DEFAULT_VNC_PORT,
                         );
-                        (import::bulk_name(&self.pattern, start, index), host, duplicate)
+                        (import::bulk_name(&self.pattern, &self.start, index), host, duplicate)
                     })
                     .collect()
             })
@@ -895,13 +894,17 @@ impl BulkForm {
                     ui.horizontal(|ui| {
                         components::field(
                             ui,
-                            egui::TextEdit::singleline(&mut self.from).desired_width(150.0),
+                            egui::TextEdit::singleline(&mut self.from)
+                                .hint_text("192.0.2.10")
+                                .desired_width(150.0),
                             None,
                         );
                         ui.weak(t!("bulk-to"));
                         components::field(
                             ui,
-                            egui::TextEdit::singleline(&mut self.to).desired_width(150.0),
+                            egui::TextEdit::singleline(&mut self.to)
+                                .hint_text("192.0.2.20")
+                                .desired_width(150.0),
                             None,
                         );
                     });
