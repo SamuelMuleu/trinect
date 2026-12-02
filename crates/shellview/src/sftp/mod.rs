@@ -150,7 +150,7 @@ impl Sort {
 }
 
 /// Folders first, then by `key`, backwards when not `ascending`.
-fn sorted<'a>(entries: &'a [Entry], key: Sort, ascending: bool) -> Vec<&'a Entry> {
+fn sorted(entries: &[Entry], key: Sort, ascending: bool) -> Vec<&Entry> {
     let mut entries: Vec<&Entry> = entries.iter().collect();
     entries.sort_by(|a, b| {
         let folders = (b.kind == EntryKind::Dir).cmp(&(a.kind == EntryKind::Dir));
