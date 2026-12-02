@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=shellview
+Comment=VNC, SSH and SFTP in one session
+Comment[pt_BR]=VNC, SSH e SFTP numa sessão só
+Exec=shellview
+Icon=shellview
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=vnc;ssh;sftp;remote;
+StartupWMClass=shellview

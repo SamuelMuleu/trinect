@@ -88,6 +88,12 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("shellview")
+            // The app id names the .desktop file, so the dock shows its icon.
+            .with_app_id("shellview")
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon/shellview-256.png"))
+                    .expect("embedded icon is a valid PNG"),
+            )
             .with_inner_size([1280.0, 860.0])
             .with_min_inner_size([style::WINDOW_MIN_WIDTH, 480.0]),
         ..Default::default()
