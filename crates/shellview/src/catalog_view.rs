@@ -20,10 +20,18 @@ use crate::snapshot::Gallery;
 use crate::style;
 use crate::theme::{self, AppTheme};
 
+mod brand;
+pub mod controls;
+mod dialogs;
 mod grid;
+
+use controls::{Mark, btn, icon_btn, menu_head, menu_hint, menu_item, menu_separator, menu_start};
 
 pub enum CatalogAction {
     Open(String),
+    /// "Abrir só a tela" and "Abrir só o terminal": the session shows only
+    /// these services of the connection.
+    OpenOnly(String, crate::catalog::Services),
     OpenMany(Vec<String>),
     QuickConnect(QuickTarget),
     New,
@@ -33,15 +41,18 @@ pub enum CatalogAction {
     Delete(Vec<String>),
     Move(Vec<String>, String),
     MoveGroup(String, String),
-    Rename(String, String),
     RenameGroup(String, String),
     NewFolder(String),
-    DeleteFolder(String),
+    /// Deletes the group; its connections go to the second group, empty
+    /// for none.
+    DeleteFolder(String, String),
     Favorite(Vec<String>, bool),
     GroupColor(String, Option<[u8; 3]>),
     Undo,
     Import,
     ImportFrom(crate::import::Source),
+    /// The window that lists the hosts of `~/.ssh/config`.
+    ImportSsh,
     Bulk,
     Export,
     Settings,
@@ -62,6 +73,11 @@ pub enum CatalogAction {
     CopyToMine(String),
     /// Puts the host on the clipboard and says so.
     CopyHost(String),
+    /// Says where the catalog file is kept.
+    CatalogLocation,
+    /// Adds the second list of tags to the connections and takes the
+    /// third from them.
+    Tags(Vec<String>, Vec<String>, Vec<String>),
 }
 
 /// What the State column says of a connection: the state of its open
@@ -162,12 +178,6 @@ enum Payload {
     Group(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Renaming {
-    Connection(String),
-    Group(String),
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Column {
     Pick,
@@ -179,6 +189,8 @@ enum Column {
     Tags,
     Services,
     LastUsed,
+    /// The "Abrir" button of the row.
+    Open,
 }
 
 /// How the catalog shows the connections.
@@ -209,9 +221,12 @@ pub struct CatalogView {
     quick_selected: bool,
     /// The groups sidebar is a rail of icons.
     pub rail: bool,
-    renaming: Option<(Renaming, String)>,
-    /// Text of the new group being typed, with its parent.
-    new_folder: Option<(String, String)>,
+    /// The group being renamed in the sidebar, with the text typed and
+    /// whether the field already took the focus with its text selected.
+    renaming: Option<(String, String, bool)>,
+    /// The parent of the new group being typed, its text and whether the
+    /// field already took the focus.
+    new_folder: Option<(String, String, bool)>,
     collapsed: BTreeSet<String>,
     /// Groups closed in the sidebar tree, which hides their subgroups.
     tree_closed: BTreeSet<String>,
@@ -221,11 +236,29 @@ pub struct CatalogView {
     tree_focus: Option<String>,
     scroll_to_cursor: bool,
     last_query: String,
+    /// A menu was open when the frame began: its Esc is not the catalog's.
+    menu_was_open: bool,
     /// The team being synced, set by the app before `show`.
     pub team_syncing: Option<String>,
+    /// The window open over the catalog, and for how many frames it still
+    /// asks for the focus: a modal is laid out unseen before it is drawn.
+    dialog: Option<dialogs::Dialog>,
+    dialog_focus: u8,
 }
 
-const RAIL: f32 = 44.0;
+/// `.collapsed` sidebar of the mockup.
+const RAIL: f32 = 52.0;
+/// `.brand`, level with the tab bar.
+const BRAND_HEIGHT: f32 = 36.0;
+/// `.toolbar` and the least height of `.subbar`.
+const TOOLBAR_HEIGHT: f32 = 44.0;
+const SUBBAR_HEIGHT: f32 = 40.0;
+/// Below this the search gives its room to the buttons, which lose their labels.
+const SEARCH_COMPACT: f32 = 240.0;
+/// `.batchbar`.
+const BATCH_HEIGHT: f32 = 44.0;
+/// The file "Importar do ~/.ssh/config…" reads, as the empty catalog names it.
+const SSH_CONFIG: &str = "~/.ssh/config";
 /// Space between two rows of the list.
 const ROW_GAP: f32 = 1.0;
 const SECTION_HEIGHT: f32 = 32.0;
@@ -241,8 +274,6 @@ const TREE_STEP: f32 = 16.0;
 const CHEVRON_SLOT: f32 = 20.0;
 /// Space between the parts of a tree row, the `gap` of `.folder-row`.
 const TREE_GAP: f32 = 6.0;
-/// Space between a column's edge and its text.
-const CELL_PADDING: f32 = 4.0;
 
 impl CatalogView {
     /// The group a new connection goes to.
@@ -267,17 +298,30 @@ impl CatalogView {
         self.scroll_to_cursor = true;
     }
 
-    /// Keys that work here, for the right of the status bar.
+    /// Keys that work here, for the right of the status bar, as
+    /// `updateStatus` of the mockup.
     pub fn hint(&self, keys: &shortcuts::Shortcuts) -> String {
         if self.quick_selected {
-            t!("catalog-hint-quick")
-        } else if self.picked.len() > 1 {
-            t!("catalog-hint-many")
-        } else if !self.query.trim().is_empty() {
-            t!("catalog-hint-search")
-        } else {
-            t!("catalog-hint", edit = keys.text(Action::Edit), search = keys.text(Action::Search))
+            return t!("catalog-hint-quick");
         }
+        let one = self.picked.len() == 1;
+        let mut hints = Vec::new();
+        if self.picked.len() > 1 {
+            hints.push(t!("catalog-hint-many"));
+        } else if !self.query.trim().is_empty() {
+            if one {
+                hints.push(t!("catalog-hint-open"));
+            }
+            hints.push(t!("catalog-hint-search"));
+        } else {
+            if one {
+                hints.push(t!("catalog-hint-open"));
+                hints.push(t!("catalog-hint-edit", key = keys.text(Action::Edit)));
+            }
+            hints.push(t!("catalog-hint-find", key = keys.text(Action::Search)));
+        }
+        hints.push(t!("catalog-hint-help", key = crate::shortcuts_view::KEY.name()));
+        hints.join(" \u{b7} ")
     }
 
     /// The left of the status bar when the catalog has something to say
@@ -289,15 +333,11 @@ impl CatalogView {
         if self.picked.len() == 1
             && let Some(connection) = catalog.connections.iter().find(|c| self.picked.contains(&c.id))
         {
-            let last = match connection.last_used {
-                Some(_) => last_used(connection.last_used),
-                None => t!("catalog-last-never"),
-            };
             return Some(t!(
                 "catalog-status-one",
                 name = connection.name.as_str(),
                 host = user_host(connection),
-                last = last
+                last = last_used(connection.last_used)
             ));
         }
         let query = self.query.trim();
@@ -325,26 +365,25 @@ impl CatalogView {
         let theme = theme::current(ui.ctx());
         let color_of = group_colors(ui, catalog);
         let mut action = None;
+        self.menu_was_open = egui::Popup::is_any_open(ui.ctx());
         if let Filter::Group(folder) = &self.filter
             && !catalog.folders.contains(folder)
         {
             self.filter = Filter::All;
         }
 
-        let side = egui::Panel::left("catalog-groups")
-            .frame(egui::Frame::NONE.fill(theme.panel.color32()).inner_margin(style::SPACE_2 as i8));
-        let side = if self.rail {
-            side.resizable(false).exact_size(RAIL)
-        } else {
-            side.resizable(true).default_size(style::FOLDERS_PANEL).size_range(180.0..=360.0)
-        };
-        side.show(ui, |ui| {
-            if self.rail {
-                self.rail_ui(ui, catalog, &color_of, &mut action);
-            } else {
-                self.sidebar_ui(ui, catalog, &color_of, &mut action);
-            }
-        });
+        // Fixed, as the sidebar of the mockup: 232 open and 52 as a rail.
+        egui::Panel::left("catalog-groups")
+            .frame(egui::Frame::NONE.fill(theme.panel.color32()))
+            .resizable(false)
+            .exact_size(if self.rail { RAIL } else { style::FOLDERS_PANEL })
+            .show(ui, |ui| {
+                if self.rail {
+                    self.rail_ui(ui, &mut action);
+                } else {
+                    self.sidebar_ui(ui, catalog, &color_of, &mut action);
+                }
+            });
 
         egui::Panel::top("tab-bar")
             .exact_size(style::TAB_BAR_HEIGHT)
@@ -383,61 +422,44 @@ impl CatalogView {
         }
 
         let mut search_id = None;
+        let side_margin = egui::Margin::symmetric(style::SPACE_4 as i8, 0);
         egui::Panel::top("catalog-toolbar")
+            .exact_size(TOOLBAR_HEIGHT)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE.fill(theme.background.color32()).inner_margin(side_margin))
+            .show(ui, |ui| {
+                let line = ui.max_rect().bottom() - style::STROKE_THIN / 2.0;
+                let across = ui.max_rect().expand2(vec2(style::SPACE_4, 0.0)).x_range();
+                ui.painter().hline(across, line, Stroke::new(style::STROKE_THIN, theme.border.color32()));
+                search_id = Some(self.toolbar_ui(ui, catalog, &mut action));
+            });
+        egui::Panel::top("catalog-subbar")
+            .exact_size(SUBBAR_HEIGHT)
+            .resizable(false)
+            .show_separator_line(false)
             .frame(egui::Frame::NONE.fill(theme.background.color32()).inner_margin(egui::Margin {
                 left: style::SPACE_4 as i8,
                 right: style::SPACE_4 as i8,
                 top: style::SPACE_3 as i8,
-                bottom: style::SPACE_2 as i8,
+                bottom: style::SPACE_1 as i8,
             }))
             .show(ui, |ui| {
-                search_id = Some(self.toolbar_ui(ui, catalog, &mut action));
-                ui.add_space(style::SPACE_2);
-                ui.horizontal(|ui| {
-                    let title = match &self.filter {
-                        Filter::All => t!("catalog-all-connections"),
-                        Filter::Favorites => t!("catalog-favorites"),
-                        Filter::Recent => t!("catalog-recent"),
-                        Filter::Ungrouped => t!("catalog-ungrouped"),
-                        Filter::Group(folder) => {
-                            swatch(ui, color_of(folder));
-                            catalog.folder_label(folder)
-                        }
-                    };
-                    ui.label(egui::RichText::new(title).strong().color(theme.text_strong.color32()));
-                    let total = catalog.connections.len();
-                    let shown = if visible.len() == total {
-                        t!("catalog-count", count = total)
-                    } else {
-                        t!("catalog-shown-of-total", shown = visible.len(), total = total)
-                    };
-                    ui.label(egui::RichText::new(shown).color(theme.text_weak.color32()));
+                ui.horizontal_centered(|ui| {
+                    self.crumb_ui(ui, catalog, &theme, &color_of, visible.len());
+                    self.terms_ui(ui, &theme);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         check_progress_ui(ui, &theme, &checks, &mut action);
                     });
                 });
             });
 
-        if self.picked.len() > 1 {
-            egui::Panel::bottom("catalog-batch")
-                .frame(
-                    egui::Frame::NONE
-                        .fill(theme.raised.color32())
-                        .stroke(Stroke::new(style::STROKE_THIN, theme.border.color32()))
-                        .inner_margin(style::SPACE_2 as i8),
-                )
-                .show(ui, |ui| self.batch_ui(ui, catalog, &mut action));
-        }
-
         let mut order = Vec::new();
+        let mut body = Rect::NOTHING;
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(theme.background.color32()).inner_margin(egui::Margin {
-                left: style::SPACE_4 as i8,
-                right: style::SPACE_4 as i8,
-                top: 0,
-                bottom: style::SPACE_2 as i8,
-            }))
+            .frame(egui::Frame::NONE.fill(theme.background.color32()).inner_margin(side_margin))
             .show(ui, |ui| {
+                body = ui.max_rect();
                 if let Some(target) = &quick {
                     self.quick_row_ui(ui, &theme, target, &mut action);
                 }
@@ -454,7 +476,10 @@ impl CatalogView {
                 let columns = columns(ui.available_width(), flat);
                 self.header_ui(ui, &theme, &columns, &visible);
                 egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = ROW_GAP;
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    if flat {
+                        ui.add_space(style::SPACE_1);
+                    }
                     let mut section: Option<&str> = None;
                     for connection in &visible {
                         if !flat && section != Some(connection.folder.as_str()) {
@@ -469,6 +494,8 @@ impl CatalogView {
                                 &color_of,
                                 &mut action,
                             );
+                            // `.rows { padding-top: 4px }`
+                            ui.add_space(style::SPACE_1);
                         }
                         if !flat && self.collapsed.contains(&connection.folder) {
                             continue;
@@ -481,20 +508,164 @@ impl CatalogView {
                             connection,
                             state(&connection.id),
                             &visible,
+                            &color_of,
                             &mut action,
                         );
                     }
                 });
             });
 
-        if keyboard && action.is_none() {
+        if self.picked.len() > 1 {
+            self.batch_ui(ui, catalog, &theme, body, &mut action);
+        }
+        if keyboard && action.is_none() && self.dialog.is_none() {
             let walk = if self.home == Home::Grid { &order } else { &visible };
             action = self.keys(ui.ctx(), walk, quick, search_id);
         }
-        action
+        self.finish(ui.ctx(), catalog, action)
     }
 
-    /// The search field that also connects, then New, Grid and "…".
+    /// The last step of a frame: opening asks first when the last check
+    /// found the connection down, and the catalog's own windows are drawn.
+    fn finish(
+        &mut self,
+        ctx: &egui::Context,
+        catalog: &Catalog,
+        action: Option<CatalogAction>,
+    ) -> Option<CatalogAction> {
+        let action = match action {
+            Some(CatalogAction::Open(id)) => self.open_or_ask(vec![id]),
+            Some(CatalogAction::OpenMany(ids)) => self.open_or_ask(ids),
+            other => other,
+        };
+        let mut answered = None;
+        self.dialogs_ui(ctx, catalog, &mut answered);
+        action.or(answered)
+    }
+
+    /// `.crumb`: the title of what is listed in 16 points, the levels of a
+    /// group apart by a weak bar, and the count beside it.
+    fn crumb_ui(
+        &self,
+        ui: &mut egui::Ui,
+        catalog: &Catalog,
+        theme: &AppTheme,
+        color_of: &dyn Fn(&str) -> Color32,
+        shown: usize,
+    ) {
+        let title = style::strong(style::TEXT_SECTION);
+        let strong = egui::TextFormat::simple(title.clone(), theme.text_strong.color32());
+        let weak = egui::TextFormat::simple(title, theme.text_weak.color32());
+        let mut job = egui::text::LayoutJob::default();
+        match &self.filter {
+            Filter::All if self.state_filter == StateFilter::Down => {
+                job.append(&t!("catalog-state-down"), 0.0, strong);
+            }
+            Filter::All => job.append(&t!("catalog-all-connections"), 0.0, strong),
+            Filter::Favorites => job.append(&t!("catalog-favorites"), 0.0, strong),
+            Filter::Recent => job.append(&t!("catalog-recent"), 0.0, strong),
+            Filter::Ungrouped => job.append(&t!("catalog-ungrouped"), 0.0, strong),
+            Filter::Group(folder) => {
+                swatch(ui, color_of(folder));
+                let label = catalog.folder_label(folder);
+                for (index, level) in label.split(" / ").enumerate() {
+                    if index > 0 {
+                        job.append(" / ", 0.0, weak.clone());
+                    }
+                    job.append(level, 0.0, strong.clone());
+                }
+            }
+        }
+        ui.add(egui::Label::new(job).truncate());
+        let total = catalog.connections.len();
+        let count = if shown == total {
+            t!("catalog-count", count = total)
+        } else {
+            t!("catalog-shown-of-total", shown = shown, total = total)
+        };
+        ui.label(egui::RichText::new(count).size(style::TEXT_CAPTION).color(theme.text_weak.color32()));
+    }
+
+    /// `.terms`: one chip per search term, with the button that takes it
+    /// out, when there are several terms or a `#tag`.
+    fn terms_ui(&mut self, ui: &mut egui::Ui, theme: &AppTheme) {
+        let terms: Vec<String> = self.query.split_whitespace().map(str::to_string).collect();
+        if terms.len() < 2 && !terms.first().is_some_and(|term| term.starts_with('#')) {
+            return;
+        }
+        let mut dropped = None;
+        ui.spacing_mut().item_spacing.x = style::SPACE_1;
+        ui.add_space(style::SPACE_1);
+        let mono = style::monospace(style::TEXT_CAPTION);
+        for (index, term) in terms.iter().enumerate() {
+            let tag = term.strip_prefix('#');
+            let lead = tag.map(|_| {
+                ui.painter().layout_no_wrap(t!("catalog-term-tag"), mono.clone(), theme.text_weak.color32())
+            });
+            let text = ui.painter().layout_no_wrap(
+                tag.unwrap_or(term).to_string(),
+                mono.clone(),
+                theme.text_strong.color32(),
+            );
+            let lead_width = lead.as_ref().map_or(0.0, |lead| lead.size().x + style::SPACE_1);
+            let close = 22.0;
+            let width = style::SPACE_2 + lead_width + text.size().x + 2.0 + close + style::STROKE_THIN;
+            let (rect, response) =
+                ui.allocate_exact_size(vec2(width, style::CONTROL_HEIGHT_SMALL), Sense::hover());
+            let hint = if tag.is_some() { t!("catalog-term-tag-hint") } else { t!("catalog-term-hint") };
+            response.on_hover_text(hint);
+            let painter = ui.painter();
+            painter.rect(
+                rect,
+                CornerRadius::same(style::RADIUS_M),
+                theme.selection.color32(),
+                Stroke::new(style::STROKE_THIN, theme.accent.color32()),
+                StrokeKind::Inside,
+            );
+            let mut x = rect.left() + style::SPACE_2;
+            let y = rect.center().y;
+            if let Some(lead) = lead {
+                let top = y - lead.size().y / 2.0;
+                painter.galley(Pos2::new(x, top), lead, theme.text_weak.color32());
+                x += lead_width;
+            }
+            let top = y - text.size().y / 2.0;
+            let text_width = text.size().x;
+            painter.galley(Pos2::new(x, top), text, theme.text_strong.color32());
+            let button =
+                Rect::from_center_size(Pos2::new(x + text_width + 2.0 + close / 2.0, y), vec2(close, close));
+            let drop = ui.interact(button, ui.scope_id().with(("term", index)), Sense::click());
+            let drop = drop.on_hover_text(t!("catalog-term-drop"));
+            drop.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t!("catalog-term-drop")));
+            let color = if drop.hovered() {
+                ui.painter().rect_filled(button, CornerRadius::same(style::RADIUS_M), theme.hover.color32());
+                theme.text_strong
+            } else {
+                theme.text
+            };
+            let cross =
+                Rect::from_center_size(button.center(), vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL));
+            icons::paint(ui.painter(), cross, Icon::X, color.color32());
+            components::focus_ring(ui, &drop, -style::STROKE_FOCUS);
+            if drop.clicked() {
+                dropped = Some(index);
+            }
+        }
+        if let Some(index) = dropped {
+            self.query = terms
+                .iter()
+                .enumerate()
+                .filter(|(at, _)| *at != index)
+                .map(|(_, term)| term.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+        }
+    }
+
+    /// `.toolbar`: the search that also connects, the state filter, "Verificar
+    /// tudo", Grade or Lista, the split "Nova conexão" and "…". When the
+    /// search would be left with less than 240 points the buttons lose their
+    /// labels, as `fitToolbar` of the mockup.
     fn toolbar_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -503,56 +674,40 @@ impl CatalogView {
     ) -> egui::Id {
         let keys = shortcuts::current(ui.ctx());
         let new_label = t!("catalog-new-connection");
-        let compact = ui.available_width() < 520.0;
-        let new_width = if compact {
-            style::CONTROL_HEIGHT
-        } else {
-            let galley = ui.painter().layout_no_wrap(
-                new_label.clone(),
-                style::proportional(style::TEXT_BODY),
-                Color32::WHITE,
-            );
-            galley.size().x + style::ICON_SIZE + style::BUTTON_GAP + 2.0 * style::BUTTON_PADDING
-        };
-        let view_labels = [t!("catalog-view-grid"), t!("catalog-view-list")];
-        let view_width: f32 = view_labels
-            .iter()
-            .zip([Home::Grid, Home::List])
-            .map(|(label, home)| {
-                if compact {
-                    return style::CONTROL_HEIGHT;
-                }
-                // The chosen option is in bold, as `components::segmented` draws it.
-                let font = if self.home == home {
-                    style::strong(style::TEXT_BODY)
-                } else {
-                    egui::FontId::new(style::TEXT_BODY, style::medium())
-                };
-                let text = ui.painter().layout_no_wrap(label.clone(), font, Color32::WHITE).size().x;
-                text + style::ICON_SIZE + style::BUTTON_GAP + 2.0 * style::BUTTON_PADDING
-            })
-            .sum();
+        let new_hint = t!("catalog-new-hint", key = keys.text(Action::New));
         let check_label = t!("catalog-check-all");
-        let check_width = if compact {
-            style::CONTROL_HEIGHT
-        } else {
-            let font = egui::FontId::new(style::TEXT_BODY, style::medium());
-            let text = ui.painter().layout_no_wrap(check_label.clone(), font, Color32::WHITE).size().x;
-            text + style::ICON_SIZE + style::BUTTON_GAP + 2.0 * style::BUTTON_PADDING
-        };
-        let filter_width = if compact { STATE_FILTER_COMPACT } else { STATE_FILTER_WIDTH };
-        let buttons = filter_width
-            + check_width
-            + view_width
-            + new_width
+        let view_labels = [t!("catalog-view-grid"), t!("catalog-view-list")];
+        let chosen = usize::from(self.home == Home::List);
+        let gap = style::SPACE_2;
+        let caret = style::CONTROL_HEIGHT_SMALL;
+        let new_button = || btn(new_label.clone()).icon(Icon::Plus).large_icon().primary().split_left();
+        let check_button = || btn(check_label.clone()).icon(Icon::Refresh);
+        let full = STATE_FILTER_WIDTH
+            + check_button().natural_width(ui)
+            + controls::view_switch_width(ui, &view_labels, chosen, false)
+            + new_button().natural_width(ui)
+            + caret
             + style::CONTROL_HEIGHT
-            // The enabled scope of "Verificar tudo" adds its own gap.
-            + 6.0 * style::SPACE_2;
+            + 5.0 * gap;
+        let available = ui.available_width();
+        let compact = available - full < SEARCH_COMPACT;
+        let buttons = if compact {
+            STATE_FILTER_COMPACT
+                + style::CONTROL_HEIGHT
+                + controls::view_switch_width(ui, &view_labels, chosen, true)
+                + style::CONTROL_HEIGHT
+                + caret
+                + style::CONTROL_HEIGHT
+                + 5.0 * gap
+        } else {
+            full
+        };
         let has_query = !self.query.is_empty();
-        ui.horizontal(|ui| {
-            // As the mockup's `.toolbar .search`: grows up to 560 points and
-            // leaves the rest of the line to the left of the buttons.
-            let width = (ui.available_width() - buttons).clamp(120.0, 560.0);
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            // As `.toolbar .search`: grows up to 560 points and leaves the
+            // rest of the line to the left of the buttons.
+            let width = (available - buttons).clamp(120.0, 560.0);
             let (search, cleared) = components::search_field(
                 ui,
                 egui::TextEdit::singleline(&mut self.query)
@@ -567,58 +722,82 @@ impl CatalogView {
                 self.query.clear();
                 search.request_focus();
             }
-            ui.add_space(style::SPACE_2 + (ui.available_width() - buttons).max(0.0));
-            self.state_filter_ui(ui, catalog, filter_width);
+            ui.add_space((available - buttons - search.rect.width()).max(0.0));
+            self.state_filter_ui(ui, catalog, compact);
             let max = port_check::MAX_PARALLEL;
             let running = self.checks.progress.is_some();
-            let check = ui
-                .add_enabled_ui(!running, |ui| {
-                    if compact {
-                        components::icon_button(ui, Icon::Refresh, check_label.clone())
-                    } else {
-                        ui.add(components::button(check_label.clone()).icon(Icon::Refresh))
-                    }
-                })
-                .inner
-                .on_hover_text(t!("catalog-check-all-hint", max = max));
+            let check_hint = t!("catalog-check-all-hint", max = max);
+            let check = if compact {
+                ui.add_enabled(!running, icon_btn(Icon::Refresh, check_hint))
+            } else {
+                ui.add_enabled(!running, check_button()).on_hover_text(check_hint)
+            };
             if check.clicked() {
                 *action = Some(CatalogAction::CheckAll);
             }
             // Switching only swaps the body: nothing on this bar moves.
-            let homes = [Home::Grid, Home::List];
-            let options = [(Some(Icon::Grid), &view_labels[0]), (Some(Icon::List), &view_labels[1])]
-                .map(|(icon, label)| (icon, if compact { String::new() } else { label.clone() }));
-            let chosen = usize::from(self.home == Home::List);
-            if let Some(index) = components::segmented(ui, &options, chosen, &t!("catalog-view")) {
-                self.home = homes[index];
+            if let Some(index) = controls::view_switch(ui, &view_labels, chosen, compact, &t!("catalog-view"))
+            {
+                self.home = [Home::Grid, Home::List][index];
             }
-            ui.add_space(style::SPACE_2);
-            let new = if compact {
-                components::primary_icon_button(ui, Icon::Plus, new_label.clone())
-            } else {
-                ui.add(components::primary(new_label.clone()).icon(Icon::Plus))
-                    .on_hover_text(t!("catalog-new-hint", key = keys.text(Action::New)))
-            };
-            if new.clicked() {
-                *action = Some(CatalogAction::New);
-            }
-            let more = components::icon_button(ui, Icon::More, t!("catalog-more"));
-            egui::Popup::menu(&more).show(|ui| {
-                if ui.button(t!("catalog-bulk")).clicked() {
-                    *action = Some(CatalogAction::Bulk);
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let new = if compact {
+                    ui.add(icon_btn(Icon::Plus, new_hint).large_icon().primary().split_left())
+                } else {
+                    ui.add(new_button()).on_hover_text(new_hint)
+                };
+                if new.clicked() {
+                    *action = Some(CatalogAction::New);
                 }
-                ui.separator();
-                if ui.button(t!("catalog-import-other")).clicked() {
+                let other =
+                    icon_btn(Icon::Down, t!("catalog-new-other")).primary().split_right().width(caret);
+                let other = ui.add(other);
+                egui::Popup::menu(&other).show(|ui| {
+                    menu_start(ui);
+                    let one = menu_item(t!("catalog-new-one")).icon(Icon::Plus).key(keys.text(Action::New));
+                    if ui.add(one).clicked() {
+                        *action = Some(CatalogAction::New);
+                    }
+                    if ui.add(menu_item(t!("catalog-bulk")).icon(Icon::Many)).clicked() {
+                        *action = Some(CatalogAction::Bulk);
+                    }
+                    menu_separator(ui);
+                    if ui.add(menu_item(t!("catalog-import-other")).icon(Icon::Import)).clicked() {
+                        *action = Some(CatalogAction::ImportFrom(crate::import::Source::Remmina));
+                    }
+                    if ui.add(menu_item(t!("catalog-import-ssh")).icon(Icon::Import)).clicked() {
+                        *action = Some(CatalogAction::ImportSsh);
+                    }
+                });
+            });
+            let more = ui.add(icon_btn(Icon::More, t!("catalog-more")).large_icon());
+            egui::Popup::menu(&more).show(|ui| {
+                menu_start(ui);
+                let check = menu_item(check_label.clone()).icon(Icon::Refresh);
+                if ui.add_enabled(!running, check).clicked() {
+                    *action = Some(CatalogAction::CheckAll);
+                }
+                let cancel = menu_item(t!("catalog-check-cancel-menu")).icon(Icon::X);
+                if ui.add_enabled(running, cancel).clicked() {
+                    *action = Some(CatalogAction::CancelCheck);
+                }
+                menu_separator(ui);
+                if ui.add(menu_item(t!("catalog-import-other")).icon(Icon::Import)).clicked() {
                     *action = Some(CatalogAction::ImportFrom(crate::import::Source::Remmina));
                 }
-                if ui.button(t!("catalog-import-ssh")).clicked() {
-                    *action = Some(CatalogAction::ImportFrom(crate::import::Source::SshConfig));
-                }
-                if ui.button(t!("catalog-import")).clicked() {
+                if ui.add(menu_item(t!("catalog-import")).icon(Icon::Import)).clicked() {
                     *action = Some(CatalogAction::Import);
                 }
-                if ui.button(t!("catalog-export")).clicked() {
+                if ui.add(menu_item(t!("catalog-import-ssh")).icon(Icon::Import)).clicked() {
+                    *action = Some(CatalogAction::ImportSsh);
+                }
+                if ui.add(menu_item(t!("catalog-export")).icon(Icon::Export)).clicked() {
                     *action = Some(CatalogAction::Export);
+                }
+                menu_separator(ui);
+                if ui.add(menu_item(t!("catalog-where")).icon(Icon::Settings)).clicked() {
+                    *action = Some(CatalogAction::CatalogLocation);
                 }
             });
             search.id
@@ -642,11 +821,11 @@ impl CatalogView {
         egui::Panel::left("catalog-groups")
             .resizable(false)
             .exact_size(style::FOLDERS_PANEL)
-            .frame(egui::Frame::NONE.fill(theme.panel.color32()).inner_margin(style::SPACE_2 as i8))
+            .frame(egui::Frame::NONE.fill(theme.panel.color32()))
             .show(ui, |ui| self.sidebar_ui(ui, catalog, &color_of, &mut action));
         let hide = std::mem::replace(&mut self.rail, rail);
         let picked = self.filter != filter;
-        (action, hide, picked)
+        (self.finish(ui.ctx(), catalog, action), hide, picked)
     }
 
     fn sidebar_ui(
@@ -657,107 +836,173 @@ impl CatalogView {
         action: &mut Option<CatalogAction>,
     ) {
         let theme = theme::current(ui.ctx());
-        ui.spacing_mut().item_spacing.y = ROW_GAP;
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(t!("catalog-wordmark")).font(style::strong(style::TEXT_SECTION)));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if components::icon_button(ui, Icon::Sidebar, t!("catalog-rail-hint")).clicked() {
-                    self.rail = true;
-                }
-            });
-        });
-        ui.add_space(style::SPACE_2);
+        let border = Stroke::new(style::STROKE_THIN, theme.border.color32());
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        let width = ui.available_width();
+        let (head, _) = ui.allocate_exact_size(vec2(width, BRAND_HEIGHT), Sense::hover());
+        ui.painter().hline(head.x_range(), head.bottom() - style::STROKE_THIN / 2.0, border);
+        let origin = Pos2::new(head.left() + style::SPACE_3, head.center().y - brand::HEIGHT / 2.0);
+        brand::mark(ui.painter(), origin, theme.text_strong.color32());
+        brand::word(ui.painter(), origin + vec2(brand::WORD_OFFSET, 0.0), theme.text_strong.color32());
+        head_info(ui, head, t!("catalog-wordmark"));
+        let toggle = Rect::from_center_size(
+            Pos2::new(head.right() - 4.0 - style::CONTROL_HEIGHT_SMALL / 2.0, head.center().y),
+            egui::Vec2::splat(style::CONTROL_HEIGHT_SMALL),
+        );
+        let hide = icon_btn(Icon::Sidebar, t!("catalog-rail-hint")).ghost().small().large_icon();
+        if controls::place(ui, toggle, hide).clicked() {
+            self.rail = true;
+        }
+
         let count = |filter: Filter| catalog.connections.iter().filter(|c| filter.admits(c)).count();
-        for (filter, icon, label) in [
-            (Filter::All, Icon::All, t!("catalog-all-connections")),
-            (Filter::Favorites, Icon::Star, t!("catalog-favorites")),
-            (Filter::Recent, Icon::Clock, t!("catalog-recent")),
-        ] {
-            let shown = count(filter.clone());
-            let on =
-                self.filter == filter && (filter != Filter::All || self.state_filter == StateFilter::All);
-            let response = side_row(ui, &theme, Lead::Icon(icon), &label, Some(shown), on, 0.0);
-            if response.clicked() {
-                if filter == Filter::All {
-                    self.state_filter = StateFilter::All;
-                }
-                self.filter = filter;
-            }
-        }
-        // The shortcut of the sidebar for the state filter, as "Fora do ar"
-        // of the mockup: every connection, only those that did not answer.
-        let down =
-            catalog.connections.iter().filter(|c| self.checks.state(&c.id) == Some(CheckState::Down)).count();
-        let on = self.filter == Filter::All && self.state_filter == StateFilter::Down;
-        let label = t!("catalog-state-down");
-        if side_row(ui, &theme, Lead::Icon(Icon::Alert), &label, Some(down), on, 0.0).clicked() {
-            self.filter = Filter::All;
-            self.state_filter = StateFilter::Down;
-        }
-        ui.add_space(style::SPACE_3);
-        ui.horizontal(|ui| {
-            ui.add_space(style::SPACE_2);
-            ui.label(
-                egui::RichText::new(t!("catalog-groups").to_uppercase())
-                    .font(style::strong(SECTION_TITLE))
-                    .extra_letter_spacing(SECTION_TITLE * 0.04)
-                    .color(theme.text_weak.color32()),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if components::icon_button(ui, Icon::Plus, t!("catalog-new-folder")).clicked() {
-                    self.new_folder = Some((String::new(), String::new()));
-                }
-            });
-        });
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, true])
-            .max_height(ui.available_height() - 40.0)
-            .show(ui, |ui| {
-                self.tree_visible = catalog
-                    .folders
-                    .iter()
-                    .filter(|folder| crate::team::team_id(folder).is_none())
-                    .filter(|folder| {
-                        !self.tree_closed.iter().any(|closed| {
-                            folder
-                                .strip_prefix(closed.as_str())
-                                .is_some_and(|rest| rest.starts_with(FOLDER_SEPARATOR))
-                        })
-                    })
-                    .cloned()
-                    .collect();
-                for folder in &self.tree_visible.clone() {
-                    self.group_row_ui(ui, catalog, &theme, folder, color_of, action);
-                }
-                let loose = count(Filter::Ungrouped);
-                if loose > 0 {
-                    let label = t!("catalog-ungrouped");
-                    let current = self.filter == Filter::Ungrouped;
-                    let response =
-                        side_row(ui, &theme, Lead::NoGroup, &label, Some(loose), current, tree_indent(0.0))
-                            .on_hover_text(t!("catalog-ungrouped-hint"));
-                    if response.clicked() {
-                        self.filter = Filter::Ungrouped;
+        let side = egui::Margin { left: 8, right: 8, top: 0, bottom: 0 };
+        ui.add_space(style::SPACE_2);
+        egui::Frame::NONE.inner_margin(side).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = ROW_GAP;
+            for (filter, icon, label) in [
+                (Filter::All, Icon::All, t!("catalog-all-connections")),
+                (Filter::Favorites, Icon::Star, t!("catalog-favorites")),
+                (Filter::Recent, Icon::Clock, t!("catalog-recent")),
+            ] {
+                let shown = match filter {
+                    Filter::Recent => count(filter.clone()).min(catalog_list::RECENT_MAX),
+                    _ => count(filter.clone()),
+                };
+                let on =
+                    self.filter == filter && (filter != Filter::All || self.state_filter == StateFilter::All);
+                let response = side_row(ui, &theme, Lead::Icon(icon), &label, Some(shown), on, 0.0);
+                if response.clicked() {
+                    if filter == Filter::All {
+                        self.state_filter = StateFilter::All;
                     }
-                    self.drop_target(ui, &response, catalog, "", action);
+                    self.filter = filter;
                 }
-                for source in &catalog.teams {
-                    self.team_ui(ui, catalog, &theme, source, color_of, action);
-                }
-                if catalog.folders.is_empty() && loose == 0 && self.new_folder.is_none() {
-                    ui.label(
-                        egui::RichText::new(t!("catalog-no-groups"))
-                            .size(style::TEXT_CAPTION)
-                            .color(theme.text_weak.color32()),
-                    );
-                }
-                self.new_folder_ui(ui, action);
-            });
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            if ui.add(components::ghost(t!("catalog-settings")).icon(Icon::Settings)).clicked() {
+            }
+            // The shortcut of the sidebar for the state filter, as "Fora do ar"
+            // of the mockup: every connection, only those that did not answer.
+            let down = catalog
+                .connections
+                .iter()
+                .filter(|c| self.checks.state(&c.id) == Some(CheckState::Down))
+                .count();
+            let on = self.filter == Filter::All && self.state_filter == StateFilter::Down;
+            let label = t!("catalog-state-down");
+            if side_row(ui, &theme, Lead::Icon(Icon::Alert), &label, Some(down), on, 0.0).clicked() {
+                self.filter = Filter::All;
+                self.state_filter = StateFilter::Down;
+            }
+        });
+        ui.add_space(2.0 * style::SPACE_2);
+        // `.section-title`: dropping on it takes the connections out of their group.
+        let (title, title_response) = ui.allocate_exact_size(vec2(width, style::ROW_HEIGHT), Sense::hover());
+        let mut job = egui::text::LayoutJob::default();
+        job.append(
+            &t!("catalog-groups").to_uppercase(),
+            0.0,
+            egui::TextFormat {
+                font_id: style::strong(SECTION_TITLE),
+                color: theme.text_weak.color32(),
+                extra_letter_spacing: SECTION_TITLE * 0.04,
+                ..Default::default()
+            },
+        );
+        let galley = ui.painter().layout_job(job);
+        ui.painter().galley(
+            Pos2::new(title.left() + style::SPACE_4, title.center().y - galley.size().y / 2.0),
+            galley,
+            theme.text_weak.color32(),
+        );
+        self.drop_target(
+            ui,
+            &title_response.on_hover_text(t!("catalog-groups-drop-hint")),
+            catalog,
+            "",
+            action,
+        );
+        let add = Rect::from_center_size(
+            Pos2::new(title.right() - 8.0 - style::CONTROL_HEIGHT_SMALL / 2.0, title.center().y),
+            egui::Vec2::splat(style::CONTROL_HEIGHT_SMALL),
+        );
+        let new_group = icon_btn(Icon::Plus, t!("catalog-new-folder")).ghost().small().large_icon();
+        if controls::place(ui, add, new_group).clicked() {
+            self.new_folder = Some((String::new(), String::new(), false));
+        }
+
+        let foot = style::STROKE_THIN + 2.0 * style::SPACE_2 + style::CONTROL_HEIGHT;
+        egui::ScrollArea::vertical().auto_shrink(false).max_height(ui.available_height() - foot).show(
+            ui,
+            |ui| {
+                egui::Frame::NONE.inner_margin(egui::Margin { bottom: style::SPACE_2 as i8, ..side }).show(
+                    ui,
+                    |ui| {
+                        ui.spacing_mut().item_spacing.y = ROW_GAP;
+                        self.tree_ui(ui, catalog, &theme, color_of, action);
+                    },
+                );
+            },
+        );
+        let (line, _) = ui.allocate_exact_size(vec2(width, style::STROKE_THIN), Sense::hover());
+        ui.painter().hline(line.x_range(), line.center().y, border);
+        ui.add_space(style::SPACE_2);
+        egui::Frame::NONE.inner_margin(side).show(ui, |ui| {
+            let settings = btn(t!("catalog-settings"))
+                .ghost()
+                .icon(Icon::Settings)
+                .large_icon()
+                .key(crate::shortcuts_view::SETTINGS_KEY, ui.available_width());
+            if ui.add(settings).clicked() {
                 *action = Some(CatalogAction::Settings);
             }
         });
+    }
+
+    /// `renderTree`: the user's groups, the field of a new one under its
+    /// parent, "Sem grupo" and then the team catalogs.
+    fn tree_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: &Catalog,
+        theme: &AppTheme,
+        color_of: &dyn Fn(&str) -> Color32,
+        action: &mut Option<CatalogAction>,
+    ) {
+        let hidden = |folder: &String, closed: &BTreeSet<String>| {
+            closed.iter().any(|closed| {
+                folder.strip_prefix(closed.as_str()).is_some_and(|rest| rest.starts_with(FOLDER_SEPARATOR))
+            })
+        };
+        self.tree_visible = catalog
+            .folders
+            .iter()
+            .filter(|folder| crate::team::team_id(folder).is_none())
+            .filter(|folder| !hidden(folder, &self.tree_closed))
+            .cloned()
+            .collect();
+        for folder in &self.tree_visible.clone() {
+            self.group_row_ui(ui, catalog, theme, folder, color_of, action);
+            if self.new_folder.as_ref().is_some_and(|(parent, ..)| parent == folder) {
+                let depth = folder.matches(FOLDER_SEPARATOR).count() as f32 + 1.0;
+                self.new_folder_ui(ui, catalog, theme, depth, color_of(folder), action);
+            }
+        }
+        if self.new_folder.as_ref().is_some_and(|(parent, ..)| parent.is_empty()) {
+            let first = theme.groups[0].color32();
+            self.new_folder_ui(ui, catalog, theme, 0.0, first, action);
+        }
+        let loose = catalog.connections.iter().filter(|c| c.folder.is_empty()).count();
+        if loose > 0 {
+            let label = t!("catalog-ungrouped");
+            let current = self.filter == Filter::Ungrouped;
+            let response = side_row(ui, theme, Lead::NoGroup, &label, Some(loose), current, tree_indent(0.0))
+                .on_hover_text(t!("catalog-ungrouped-hint"));
+            if response.clicked() {
+                self.filter = Filter::Ungrouped;
+            }
+            self.drop_target(ui, &response, catalog, "", action);
+        }
+        for source in &catalog.teams {
+            self.team_ui(ui, catalog, theme, source, color_of, action);
+        }
     }
 
     /// `teamTree` of the mockup: the head with the last sync and its
@@ -772,7 +1017,7 @@ impl CatalogView {
         action: &mut Option<CatalogAction>,
     ) {
         let syncing = self.team_syncing.as_deref() == Some(source.id.as_str());
-        ui.add_space(style::SPACE_2);
+        ui.add_space(style::SPACE_2 - ROW_GAP);
         let where_from = match source.kind {
             crate::team::Kind::Git => t!("team-kind-git"),
             crate::team::Kind::Folder => t!("team-kind-folder"),
@@ -845,36 +1090,38 @@ impl CatalogView {
         let depth = folder.matches(FOLDER_SEPARATOR).count() as f32;
         let name = folder.rsplit(FOLDER_SEPARATOR).next().unwrap_or(folder);
         let count = catalog.connections.iter().filter(|connection| connection.in_folder(folder)).count();
-        if let Some((Renaming::Group(path), _)) = &self.renaming
-            && path == folder
-        {
-            let path = path.clone();
-            let mut finished = None;
-            ui.horizontal(|ui| {
-                ui.add_space(TREE_STEP * depth + CHEVRON_SLOT);
-                let Some((_, text)) = &mut self.renaming else { return };
-                let field = components::field(ui, egui::TextEdit::singleline(text), None);
-                if ui.input(|input| input.key_pressed(Key::Escape)) {
-                    finished = Some(None);
-                } else if field.lost_focus() {
-                    finished = Some(Some(text.trim().to_string()));
-                } else {
-                    // After the check: focus asked first would hide that Enter let go of it.
-                    field.request_focus();
-                }
-            });
-            if let Some(name) = finished {
-                if let Some(name) = name
-                    && catalog_list::can_rename_group(catalog, &path, &name)
-                {
+        if self.renaming.as_ref().is_some_and(|(path, ..)| path == folder) {
+            let (row, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), style::ROW_HEIGHT), Sense::hover());
+            let Some((path, text, focused)) = &mut self.renaming else { return };
+            let finished = inline_field(ui, theme, row, depth, color_of(folder), text, focused);
+            let (path, text) = (path.clone(), text.trim().to_string());
+            match finished {
+                Some(Typed::Cancel) => self.renaming = None,
+                Some(Typed::Enter | Typed::Blur) if text.is_empty() => self.renaming = None,
+                Some(typed) => {
                     let parent = catalog_list::parent_of(&path);
-                    let renamed =
-                        if parent.is_empty() { name } else { format!("{parent}{FOLDER_SEPARATOR}{name}") };
-                    if renamed != path {
-                        *action = Some(CatalogAction::RenameGroup(path, renamed));
+                    let renamed = if parent.is_empty() {
+                        text.clone()
+                    } else {
+                        format!("{parent}{FOLDER_SEPARATOR}{text}")
+                    };
+                    match group_name_problem(catalog, &text, &renamed) {
+                        _ if renamed == path => self.renaming = None,
+                        None => {
+                            *action = Some(CatalogAction::RenameGroup(path, renamed));
+                            self.renaming = None;
+                        }
+                        // As `commitGroupEdit`: Enter keeps the field open on a bad name.
+                        Some(problem) => {
+                            *action = Some(CatalogAction::Denied(problem));
+                            if typed == Typed::Blur {
+                                self.renaming = None;
+                            }
+                        }
                     }
                 }
-                self.renaming = None;
+                None => {}
             }
             return;
         }
@@ -896,7 +1143,7 @@ impl CatalogView {
             vec2(CHEVRON_SLOT, response.rect.height()),
         );
         if has_children {
-            let chevron = Rect::from_center_size(slot.center(), vec2(12.0, 12.0));
+            let chevron = Rect::from_center_size(slot.center(), egui::Vec2::splat(style::ICON_SIZE_SMALL));
             let icon = if closed { Icon::Right } else { Icon::Down };
             icons::paint(ui.painter(), chevron, icon, theme.text_weak.color32());
         }
@@ -905,6 +1152,8 @@ impl CatalogView {
             self.tree_focus = None;
             response.request_focus();
         }
+        let team = catalog.team_of(folder);
+        let mut rename = response.double_clicked() && team.is_none();
         if response.has_focus() {
             // The arrows belong to the tree, not to the move by direction of egui.
             let filter =
@@ -926,6 +1175,14 @@ impl CatalogView {
                 }
                 None => {}
             }
+            // F2 on the focused row renames, as `treeKey`.
+            let keys = shortcuts::current(ui.ctx());
+            if team.is_none() && ui.input_mut(|input| keys.pressed(input, Action::Edit)) {
+                rename = true;
+            }
+        }
+        if rename {
+            self.renaming = Some((folder.to_string(), name.to_string(), false));
         }
         let on_chevron = response.interact_pointer_pos().is_some_and(|pos| slot.contains(pos));
         if response.clicked() && has_children && on_chevron {
@@ -937,7 +1194,7 @@ impl CatalogView {
         } else if response.clicked() {
             self.filter = Filter::Group(folder.to_string());
         }
-        if let Some(team) = catalog.team_of(folder) {
+        if let Some(team) = team {
             if team.read_only() {
                 let lock = Rect::from_center_size(
                     Pos2::new(response.rect.right() - style::SPACE_2 - 22.0, response.rect.center().y),
@@ -951,125 +1208,165 @@ impl CatalogView {
             response.context_menu(|ui| team_group_menu(ui, catalog, team, folder, action));
             return;
         }
+        let response = response.on_hover_text(t!("catalog-group-rename-hint"));
         response.dnd_set_drag_payload(Payload::Group(folder.to_string()));
         self.drop_target(ui, &response, catalog, folder, action);
-        response.context_menu(|ui| {
-            let prefix = format!("{folder}/");
-            let ssh = catalog
-                .connections
-                .iter()
-                .any(|c| c.services.ssh && (c.folder == folder || c.folder.starts_with(&prefix)));
-            if ui.add_enabled(ssh, egui::Button::new(t!("multi-group-menu"))).clicked() {
-                *action = Some(CatalogAction::Multi(folder.to_string()));
-            }
-            ui.separator();
-            if ui.button(t!("catalog-rename")).clicked() {
-                self.renaming = Some((Renaming::Group(folder.to_string()), name.to_string()));
-            }
-            if ui.button(t!("catalog-new-subfolder")).clicked() {
-                self.new_folder = Some((folder.to_string(), String::new()));
-            }
-            ui.horizontal(|ui| {
-                let mut rgb = color_of(folder).to_array();
-                let mut color = [rgb[0], rgb[1], rgb[2]];
-                if ui.color_edit_button_srgb(&mut color).changed() {
-                    *action = Some(CatalogAction::GroupColor(folder.to_string(), Some(color)));
-                }
-                rgb[..3].copy_from_slice(&color);
-                ui.label(t!("catalog-group-color"));
-            });
-            if catalog.folder_colors.contains_key(folder)
-                && ui.button(t!("catalog-group-color-reset")).clicked()
-            {
-                *action = Some(CatalogAction::GroupColor(folder.to_string(), None));
-            }
-            ui.separator();
-            let delete = ui
-                .add_enabled(count == 0, egui::Button::new(t!("catalog-delete-folder")))
-                .on_disabled_hover_text(t!("catalog-delete-folder-disabled"));
-            if delete.clicked() {
-                *action = Some(CatalogAction::DeleteFolder(folder.to_string()));
-            }
-        });
+        let color = color_of(folder);
+        response.context_menu(|ui| self.group_menu(ui, catalog, folder, color, action));
     }
 
-    fn new_folder_ui(&mut self, ui: &mut egui::Ui, action: &mut Option<CatalogAction>) {
-        let Some((parent, name)) = &mut self.new_folder else { return };
-        let label = if parent.is_empty() {
-            t!("catalog-new-folder")
-        } else {
-            t!("catalog-new-folder-in", parent = parent.as_str())
-        };
-        ui.weak(label);
-        let field = components::field(ui, egui::TextEdit::singleline(name), None);
-        let lost = field.lost_focus();
-        if !lost {
-            field.request_focus();
-        }
-        let submitted = lost && ui.input(|input| input.key_pressed(Key::Enter));
-        let cancelled = ui.input(|input| input.key_pressed(Key::Escape));
-        if submitted && !name.trim().is_empty() {
-            let path = if parent.is_empty() {
-                name.trim().to_string()
-            } else {
-                format!("{parent}{FOLDER_SEPARATOR}{}", name.trim())
-            };
-            *action = Some(CatalogAction::NewFolder(path));
-        }
-        if submitted || cancelled || lost {
-            self.new_folder = None;
-        }
-    }
-
-    /// The sidebar folded to icons: the four lists, then one dot per
-    /// top-level group.
-    fn rail_ui(
+    /// `folderMenu` of the mockup, for a group row of the sidebar and for
+    /// the header of its section.
+    fn group_menu(
         &mut self,
         ui: &mut egui::Ui,
         catalog: &Catalog,
-        color_of: &dyn Fn(&str) -> Color32,
+        folder: &str,
+        color: Color32,
         action: &mut Option<CatalogAction>,
     ) {
+        let inside: Vec<&Connection> = catalog.connections.iter().filter(|c| c.in_folder(folder)).collect();
+        let direct = catalog.connections.iter().any(|c| c.folder == folder);
+        let name = folder.rsplit(FOLDER_SEPARATOR).next().unwrap_or(folder);
+        menu_start(ui);
+        menu_head(ui, None, &catalog.folder_label(folder));
+        let open_all = menu_item(t!("team-open-all", count = inside.len())).icon(Icon::Open);
+        if ui.add_enabled(!inside.is_empty(), open_all).clicked() {
+            *action = Some(CatalogAction::OpenMany(inside.iter().map(|c| c.id.clone()).collect()));
+        }
+        let multi = menu_item(t!("multi-group-menu")).icon(Icon::Many);
+        if ui.add_enabled(inside.iter().any(|c| c.services.ssh), multi).clicked() {
+            *action = Some(CatalogAction::Multi(folder.to_string()));
+        }
+        let wall = menu_item(t!("team-wall-group")).icon(Icon::Wall);
+        if ui.add_enabled(inside.iter().any(|c| c.services.vnc), wall).clicked() {
+            let ids = inside.iter().filter(|c| c.services.vnc).map(|c| c.id.clone()).collect();
+            *action = Some(CatalogAction::Wall(ids));
+        }
+        let check = menu_item(t!("team-check-group")).icon(Icon::Refresh);
+        if ui.add_enabled(direct && self.checks.progress.is_none(), check).clicked() {
+            *action = Some(CatalogAction::CheckGroup(folder.to_string()));
+        }
+        if !direct {
+            menu_hint(ui, &t!("catalog-group-no-direct"));
+        }
+        menu_separator(ui);
+        if ui.add(menu_item(t!("catalog-new-subfolder")).icon(Icon::Plus)).clicked() {
+            self.tree_closed.remove(folder);
+            self.rail = false;
+            self.new_folder = Some((folder.to_string(), String::new(), false));
+        }
+        let key = shortcuts::current(ui.ctx()).text(Action::Edit);
+        if ui.add(menu_item(t!("catalog-rename")).icon(Icon::Edit).key(key)).clicked() {
+            self.rail = false;
+            self.renaming = Some((folder.to_string(), name.to_string(), false));
+        }
+        if ui.add(menu_item(t!("catalog-group-color")).mark(Mark::Swatch(color))).clicked() {
+            self.ask_group_color(ui.ctx(), catalog, folder);
+        }
+        menu_separator(ui);
+        let delete = ui.add(menu_item(t!("catalog-delete-folder")).icon(Icon::Trash).danger());
+        let delete = if inside.is_empty() {
+            delete
+        } else {
+            delete.on_hover_text(t!("catalog-delete-folder-hint", count = inside.len()))
+        };
+        if delete.clicked() {
+            self.ask_delete_group(folder);
+        }
+    }
+
+    /// The row of a group being created under `depth` levels, as `newRow`
+    /// of the mockup: the color it will take and the field for its name.
+    fn new_folder_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: &Catalog,
+        theme: &AppTheme,
+        depth: f32,
+        color: Color32,
+        action: &mut Option<CatalogAction>,
+    ) {
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), style::ROW_HEIGHT), Sense::hover());
+        let Some((parent, text, focused)) = &mut self.new_folder else { return };
+        let finished = inline_field(ui, theme, row, depth, color, text, focused);
+        let name = text.trim().to_string();
+        let path = if parent.is_empty() { name.clone() } else { format!("{parent}{FOLDER_SEPARATOR}{name}") };
+        match finished {
+            Some(Typed::Cancel) => self.new_folder = None,
+            Some(_) if name.is_empty() => self.new_folder = None,
+            Some(typed) => match group_name_problem(catalog, &name, &path) {
+                None => {
+                    *action = Some(CatalogAction::NewFolder(path));
+                    self.new_folder = None;
+                }
+                Some(problem) => {
+                    *action = Some(CatalogAction::Denied(problem));
+                    if typed == Typed::Blur {
+                        self.new_folder = None;
+                    }
+                }
+            },
+            None => {}
+        }
+    }
+
+    /// `.collapsed`: the symbol, the button that opens the sidebar, the four
+    /// lists as icons and the settings.
+    fn rail_ui(&mut self, ui: &mut egui::Ui, action: &mut Option<CatalogAction>) {
         let theme = theme::current(ui.ctx());
-        if components::icon_button(ui, Icon::Sidebar, t!("catalog-rail-open-hint")).clicked() {
+        let border = Stroke::new(style::STROKE_THIN, theme.border.color32());
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        let width = ui.available_width();
+        let button = style::CONTROL_HEIGHT_SMALL;
+        let head_height = 2.0 * style::SPACE_2 + brand::HEIGHT + style::SPACE_1 + button + style::STROKE_THIN;
+        let (head, _) = ui.allocate_exact_size(vec2(width, head_height), Sense::hover());
+        ui.painter().hline(head.x_range(), head.bottom() - style::STROKE_THIN / 2.0, border);
+        let center = head.left() + (width - style::STROKE_THIN) / 2.0;
+        let origin = Pos2::new(center - brand::HEIGHT / 2.0, head.top() + style::SPACE_2);
+        brand::mark(ui.painter(), origin, theme.text_strong.color32());
+        head_info(ui, head, t!("catalog-wordmark"));
+        let toggle = Rect::from_min_size(
+            Pos2::new(center - button / 2.0, origin.y + brand::HEIGHT + style::SPACE_1),
+            egui::Vec2::splat(button),
+        );
+        let open = icon_btn(Icon::Sidebar, t!("catalog-rail-open-hint")).ghost().small().large_icon();
+        if controls::place(ui, toggle, open).clicked() {
             self.rail = false;
         }
-        ui.add_space(style::SPACE_2);
-        for (filter, icon, label) in [
-            (Filter::All, Icon::All, t!("catalog-all-connections")),
-            (Filter::Favorites, Icon::Star, t!("catalog-favorites")),
-            (Filter::Recent, Icon::Clock, t!("catalog-recent")),
-            (Filter::Ungrouped, Icon::Folder, t!("catalog-ungrouped")),
-        ] {
-            let on =
-                self.filter == filter && (filter != Filter::All || self.state_filter == StateFilter::All);
-            let response = side_row(ui, &theme, Lead::Icon(icon), "", None, on, 0.0).on_hover_text(label);
-            if response.clicked() {
-                if filter == Filter::All {
-                    self.state_filter = StateFilter::All;
+        let side = egui::Margin { left: 8, right: 8, top: 8, bottom: 8 };
+        egui::Frame::NONE.inner_margin(side).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = ROW_GAP;
+            for (filter, icon, label) in [
+                (Filter::All, Icon::All, t!("catalog-all-connections")),
+                (Filter::Favorites, Icon::Star, t!("catalog-favorites")),
+                (Filter::Recent, Icon::Clock, t!("catalog-recent")),
+            ] {
+                let on =
+                    self.filter == filter && (filter != Filter::All || self.state_filter == StateFilter::All);
+                let response = side_row(ui, &theme, Lead::Icon(icon), "", None, on, 0.0).on_hover_text(label);
+                if response.clicked() {
+                    if filter == Filter::All {
+                        self.state_filter = StateFilter::All;
+                    }
+                    self.filter = filter;
                 }
-                self.filter = filter;
             }
-        }
-        let on = self.filter == Filter::All && self.state_filter == StateFilter::Down;
-        let response = side_row(ui, &theme, Lead::Icon(Icon::Alert), "", None, on, 0.0)
-            .on_hover_text(t!("catalog-state-down"));
-        if response.clicked() {
-            self.filter = Filter::All;
-            self.state_filter = StateFilter::Down;
-        }
-        ui.separator();
-        for folder in catalog.folders.iter().filter(|folder| !folder.contains(FOLDER_SEPARATOR)) {
-            let current = self.filter == Filter::Group(folder.clone());
-            let response = side_row(ui, &theme, Lead::Swatch(color_of(folder)), "", None, current, 0.0)
-                .on_hover_text(folder.as_str());
+            let on = self.filter == Filter::All && self.state_filter == StateFilter::Down;
+            let response = side_row(ui, &theme, Lead::Icon(Icon::Alert), "", None, on, 0.0)
+                .on_hover_text(t!("catalog-state-down"));
             if response.clicked() {
-                self.filter = Filter::Group(folder.clone());
+                self.filter = Filter::All;
+                self.state_filter = StateFilter::Down;
             }
-            self.drop_target(ui, &response, catalog, folder, action);
-        }
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            if components::icon_button(ui, Icon::Settings, t!("catalog-settings")).clicked() {
+        });
+        let (line, _) = ui.allocate_exact_size(vec2(width, style::STROKE_THIN), Sense::hover());
+        ui.painter().hline(line.x_range(), line.center().y, border);
+        ui.add_space(style::SPACE_2);
+        egui::Frame::NONE.inner_margin(egui::Margin { top: 0, bottom: 0, ..side }).show(ui, |ui| {
+            let hint = t!("catalog-settings-hint", key = crate::shortcuts_view::SETTINGS_KEY);
+            let settings = icon_btn(Icon::Settings, hint).ghost().large_icon().width(ui.available_width());
+            if ui.add(settings).clicked() {
                 *action = Some(CatalogAction::Settings);
             }
         });
@@ -1085,12 +1382,8 @@ impl CatalogView {
         folder: &str,
         action: &mut Option<CatalogAction>,
     ) {
-        let allowed = |payload: &Payload| match payload {
-            Payload::Connections(ids) => catalog_list::can_drop_connections(catalog, ids, folder),
-            Payload::Group(path) => catalog_list::can_drop_group(catalog, path, folder),
-        };
         if let Some(payload) = response.dnd_hover_payload::<Payload>()
-            && allowed(&payload)
+            && drop_allowed(catalog, &payload, folder)
         {
             let accent = theme::current(ui.ctx()).accent.color32();
             ui.painter().rect_stroke(
@@ -1100,23 +1393,15 @@ impl CatalogView {
                 StrokeKind::Inside,
             );
         }
+        // One read: `dnd_release_payload` takes the payload away.
         if let Some(payload) = response.dnd_release_payload::<Payload>()
-            && !allowed(&payload)
-            && let Some(reason) =
-                catalog_list::drop_denied(catalog, matches!(&*payload, Payload::Group(_)), folder)
+            && let Some(dropped) = drop_action(catalog, &payload, folder)
         {
-            *action = Some(CatalogAction::Denied(reason));
-        }
-        if let Some(payload) = response.dnd_release_payload::<Payload>()
-            && allowed(&payload)
-        {
-            *action = Some(match &*payload {
-                Payload::Connections(ids) => CatalogAction::Move(ids.clone(), folder.to_string()),
-                Payload::Group(path) => CatalogAction::MoveGroup(path.clone(), folder.to_string()),
-            });
+            *action = Some(dropped);
         }
     }
 
+    /// `.quick-row`: "Conectar a … sem salvar", first in the body.
     fn quick_row_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1124,50 +1409,67 @@ impl CatalogView {
         target: &QuickTarget,
         action: &mut Option<CatalogAction>,
     ) {
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), style::ROW_HEIGHT + 4.0), Sense::click());
+        ui.add_space(style::SPACE_2);
+        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
         let painter = ui.painter_at(rect);
-        let fill = if self.quick_selected {
-            theme.selection
+        let (fill, border) = if self.quick_selected {
+            (theme.selection.color32(), theme.accent)
         } else if response.hovered() {
-            theme.hover
+            (theme.hover.color32(), theme.border_strong)
         } else {
-            theme.surface
+            (Color32::TRANSPARENT, theme.border_strong)
         };
         painter.rect(
-            rect.shrink(1.0),
+            rect,
             CornerRadius::same(style::RADIUS_M),
-            fill.color32(),
-            Stroke::new(style::STROKE_THIN, theme.border.color32()),
+            fill,
+            Stroke::new(style::STROKE_THIN, border.color32()),
             StrokeKind::Inside,
         );
         let y = rect.center().y;
-        let icon = Rect::from_center_size(
-            Pos2::new(rect.left() + 18.0, y),
+        let strong = theme.text_strong.color32();
+        let icon = Rect::from_min_size(
+            Pos2::new(rect.left() + style::STROKE_THIN + style::SPACE_2, y - style::ICON_SIZE / 2.0),
             vec2(style::ICON_SIZE, style::ICON_SIZE),
         );
-        icons::paint(&painter, icon, Icon::Zap, theme.accent.color32());
-        let text = painter.text(
-            Pos2::new(icon.right() + style::SPACE_2, y),
-            Align2::LEFT_CENTER,
-            t!("catalog-connect-to", address = self.query.trim()),
-            style::proportional(style::TEXT_BODY),
-            theme.text_strong.color32(),
-        );
-        painter.text(
-            Pos2::new(rect.right() - style::SPACE_3, y),
+        icons::paint(&painter, icon, Icon::Zap, strong);
+        let key = t!("catalog-connect-key");
+        let right = rect.right() - style::STROKE_THIN - style::SPACE_2;
+        let cap = controls::key_cap(ui, Pos2::new(right, y), &key);
+        let note = painter.text(
+            Pos2::new(cap.left() - style::SPACE_2, y),
             Align2::RIGHT_CENTER,
             t!("catalog-connect-to-note"),
             style::proportional(style::TEXT_CAPTION),
             theme.text_weak.color32(),
         );
-        let _ = text;
+        let mut job = egui::text::LayoutJob::default();
+        let body = egui::TextFormat::simple(style::proportional(style::TEXT_BODY), strong);
+        job.append(&t!("catalog-connect-before"), 0.0, body.clone());
+        job.append(
+            self.query.trim(),
+            0.0,
+            egui::TextFormat {
+                valign: egui::Align::Center,
+                ..egui::TextFormat::simple(style::monospace(style::TEXT_MONO), strong)
+            },
+        );
+        job.append(&t!("catalog-connect-after"), 0.0, body);
+        let left = icon.right() + style::SPACE_2;
+        job.wrap =
+            egui::text::TextWrapping::truncate_at_width((note.left() - style::SPACE_2 - left).max(0.0));
+        let galley = painter.layout_job(job);
+        painter.galley(Pos2::new(left, y - galley.size().y / 2.0), galley, strong);
+        let label = t!("catalog-connect-to", address = self.query.trim());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+        components::focus_ring(ui, &response, -style::STROKE_FOCUS);
         if response.clicked() {
             *action = Some(CatalogAction::QuickConnect(target.clone()));
         }
-        ui.add_space(style::SPACE_2);
     }
 
+    /// `.empty`: a title, a line of text wrapped at 440 points and, where
+    /// they help, the two ways to bring connections in.
     fn empty_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1175,58 +1477,119 @@ impl CatalogView {
         quick: bool,
         action: &mut Option<CatalogAction>,
     ) {
+        let theme = theme::current(ui.ctx());
         let query = self.query.trim().to_string();
-        ui.add_space(style::SPACE_EMPTY);
-        ui.vertical_centered(|ui| {
-            if quick {
-                ui.weak(t!("catalog-quick-no-match", query = query.as_str()));
-                return;
-            }
-            if !query.is_empty() {
-                ui.label(egui::RichText::new(t!("catalog-nothing-found", query = query.as_str())).strong());
-                ui.weak(t!("catalog-nothing-found-hint"));
-                ui.add_space(style::SPACE_3);
-                if ui.add(components::button(t!("catalog-clear-search"))).clicked() {
-                    self.query.clear();
-                }
-                return;
-            }
-            ui.label(egui::RichText::new(t!("catalog-empty-title")).strong());
+        let first = !quick
+            && query.is_empty()
+            && self.filter == Filter::All
+            && self.state_filter == StateFilter::All
+            && catalog.connections.is_empty();
+        let (title, text) = if quick {
+            (None, t!("catalog-quick-no-match", query = query.as_str()))
+        } else if !query.is_empty() {
+            (Some(t!("catalog-nothing-found", query = query.as_str())), t!("catalog-nothing-found-hint"))
+        } else {
             let text = match &self.filter {
                 Filter::Favorites => t!("catalog-empty-favorites"),
                 Filter::Recent => t!("catalog-empty-recent"),
                 Filter::All if catalog.connections.is_empty() => t!("catalog-empty-first"),
+                Filter::All => t!("catalog-empty-filter"),
                 _ => t!("catalog-empty-group"),
             };
-            ui.weak(text);
-            ui.add_space(style::SPACE_3);
-            if matches!(self.filter, Filter::All | Filter::Group(_) | Filter::Ungrouped) {
-                ui.horizontal(|ui| {
-                    let width = ui.available_width();
-                    ui.add_space((width - 300.0).max(0.0) / 2.0);
-                    if ui.add(components::primary(t!("catalog-new-connection")).icon(Icon::Plus)).clicked() {
-                        *action = Some(CatalogAction::New);
+            (Some(t!("catalog-empty-title")), text)
+        };
+        ui.add_space(style::SPACE_EMPTY);
+        let width = ui.available_width().min(440.0);
+        let column = Rect::from_min_size(
+            Pos2::new(ui.max_rect().center().x - width / 2.0, ui.cursor().top()),
+            vec2(width, ui.available_height()),
+        );
+        let layout = egui::Layout::top_down(egui::Align::Center);
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(column).layout(layout));
+        let ui = &mut ui;
+        ui.spacing_mut().item_spacing = vec2(style::SPACE_2, style::SPACE_2);
+        let centered = |mut job: egui::text::LayoutJob| {
+            job.wrap.max_width = width;
+            job.halign = egui::Align::Center;
+            egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap)
+        };
+        if let Some(title) = title {
+            let title = egui::text::LayoutJob::simple_format(
+                title,
+                egui::TextFormat::simple(style::strong(style::TEXT_SECTION), theme.text_strong.color32()),
+            );
+            ui.add(centered(title));
+        }
+        let body = egui::TextFormat::simple(style::proportional(style::TEXT_BODY), theme.text.color32());
+        let mut job = egui::text::LayoutJob::simple_format(text, body.clone());
+        if first {
+            // The file the second button reads, in mono as in the mockup.
+            let path = egui::TextFormat {
+                valign: egui::Align::Center,
+                ..egui::TextFormat::simple(style::monospace(style::TEXT_MONO), theme.text.color32())
+            };
+            job.append(SSH_CONFIG, 0.0, path);
+            job.append(&t!("catalog-empty-first-end"), 0.0, body);
+        }
+        ui.add(centered(job));
+        if quick {
+            return;
+        }
+        let buttons: Vec<(controls::Btn, u8)> = if !query.is_empty() {
+            let mut buttons = vec![(btn(t!("catalog-clear-search")), 0)];
+            if self.filter != Filter::All {
+                buttons.push((btn(t!("catalog-see-all")), 1));
+            }
+            buttons
+        } else if matches!(self.filter, Filter::Favorites | Filter::Recent) {
+            Vec::new()
+        } else {
+            vec![
+                (btn(t!("catalog-new-connection")).icon(Icon::Plus).large_icon(), 2),
+                (btn(t!("catalog-import-ssh")).icon(Icon::Import).large_icon(), 3),
+            ]
+        };
+        if buttons.is_empty() {
+            return;
+        }
+        ui.add_space(style::SPACE_2);
+        let total: f32 = buttons.iter().map(|(button, _)| button.natural_width(ui)).sum::<f32>()
+            + style::SPACE_2 * (buttons.len() - 1) as f32;
+        ui.horizontal(|ui| {
+            ui.add_space(((width - total) / 2.0).max(0.0));
+            for (button, what) in buttons {
+                if !ui.add(button).clicked() {
+                    continue;
+                }
+                match what {
+                    0 => self.query.clear(),
+                    1 => {
+                        self.query.clear();
+                        self.filter = Filter::All;
+                        self.state_filter = StateFilter::All;
                     }
-                    if ui.add(components::button(t!("catalog-import-ssh")).icon(Icon::Import)).clicked() {
-                        *action = Some(CatalogAction::ImportFrom(crate::import::Source::SshConfig));
-                    }
-                });
+                    2 => *action = Some(CatalogAction::New),
+                    _ => *action = Some(CatalogAction::ImportSsh),
+                }
             }
         });
     }
 
+    /// `.rows-head`: the names of the columns in 12 points, those that sort
+    /// as buttons and "Serviços" with the legend of the three bars.
     fn header_ui(
         &mut self,
         ui: &mut egui::Ui,
         theme: &AppTheme,
-        columns: &[(Column, f32)],
+        columns: &[(Column, f32, f32)],
         visible: &[&Connection],
     ) {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), style::ROW_HEIGHT), Sense::hover());
-        let mut x = rect.left();
-        for &(column, width) in columns {
-            let cell = Rect::from_min_size(Pos2::new(x, rect.top()), vec2(width, rect.height()));
-            x += width;
+        let y = rect.center().y;
+        let medium = egui::FontId::new(style::TEXT_CAPTION, style::medium());
+        for &(column, left, width) in columns {
+            let cell =
+                Rect::from_min_size(Pos2::new(rect.left() + left, rect.top()), vec2(width, rect.height()));
             let (label, key) = match column {
                 Column::Pick => {
                     let all = visible.iter().all(|connection| self.picked.contains(&connection.id));
@@ -1242,65 +1605,98 @@ impl CatalogView {
                     }
                     continue;
                 }
-                Column::Star => continue,
+                Column::Star | Column::Open => continue,
                 Column::Name => (t!("catalog-column-name"), Some(SortKey::Name)),
                 Column::Host => (t!("catalog-column-host"), Some(SortKey::Host)),
                 Column::Group => (t!("catalog-column-group"), Some(SortKey::Group)),
                 Column::State => (t!("catalog-column-state"), Some(SortKey::State)),
-                Column::Tags => (t!("catalog-column-tags"), None),
+                Column::Tags => {
+                    ui.painter().with_clip_rect(cell).text(
+                        cell.left_center(),
+                        Align2::LEFT_CENTER,
+                        t!("catalog-column-tags"),
+                        medium.clone(),
+                        theme.text_weak.color32(),
+                    );
+                    continue;
+                }
                 Column::Services => (t!("catalog-column-services"), None),
                 Column::LastUsed => (t!("catalog-column-last-used"), Some(SortKey::LastUsed)),
             };
             let on = key.is_some() && self.sort.map(|sort| sort.key) == key;
-            let mut text = label.clone();
-            if on && let Some(sort) = self.sort {
-                text.push_str(if sort.ascending { " ↑" } else { " ↓" });
-            }
-            let color = if on { theme.text_strong } else { theme.text_weak };
-            let (anchor, align) = if column == Column::LastUsed {
-                (Pos2::new(cell.right() - CELL_PADDING, cell.center().y), Align2::RIGHT_CENTER)
-            } else {
-                (Pos2::new(cell.left() + CELL_PADDING, cell.center().y), Align2::LEFT_CENTER)
+            let font = if on { style::strong(style::TEXT_CAPTION) } else { medium.clone() };
+            let galley = ui.painter().layout_no_wrap(label.clone(), font, Color32::PLACEHOLDER);
+            // `.sort-h`: 4 points each side of the label, an icon of 12 after it.
+            let icon = match (column, self.sort) {
+                (Column::Services, _) => Some(Icon::Info),
+                (_, Some(sort)) if on => Some(if sort.ascending { Icon::Up } else { Icon::ArrowDown }),
+                _ => None,
             };
-            let text_rect = ui.painter().with_clip_rect(cell).text(
-                anchor,
-                align,
-                text,
-                style::strong(style::TEXT_CAPTION),
-                color.color32(),
+            let content = galley.size().x + if icon.is_some() { 4.0 + 12.0 } else { 0.0 };
+            let button_width = (content + 8.0).min(cell.width() + 8.0);
+            let button_left = if column == Column::LastUsed {
+                cell.right() + 4.0 - button_width
+            } else {
+                cell.left() - 4.0
+            };
+            let button = Rect::from_min_size(
+                Pos2::new(button_left, y - style::CONTROL_HEIGHT_SMALL / 2.0),
+                vec2(button_width, style::CONTROL_HEIGHT_SMALL),
             );
-            if key.is_some() {
-                // The sort button around the label: 4 points each side, 24 high.
-                let button = Rect::from_center_size(
-                    text_rect.center(),
-                    vec2(text_rect.width() + 8.0, style::CONTROL_HEIGHT_SMALL),
-                )
-                .intersect(cell);
-                components::high_contrast_outline(ui, theme, button, false);
+            let response =
+                ui.interact(button, ui.scope_id().with(("column", label.as_str())), Sense::click());
+            let hint = match key {
+                Some(_) => t!("catalog-sort-by", column = label.to_lowercase()),
+                None => t!("catalog-services-hint"),
+            };
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+            let response = response.on_hover_text(hint);
+            let painter = ui.painter();
+            if response.hovered() {
+                painter.rect_filled(button, CornerRadius::same(style::RADIUS_M), theme.hover.color32());
             }
-            if let Some(key) = key {
-                let response =
-                    ui.interact(cell, ui.scope_id().with(("sort", label.as_str())), Sense::click());
-                let response = response.on_hover_text(t!("catalog-sort-by", column = label.as_str()));
-                components::focus_ring(ui, &response, -style::STROKE_FOCUS);
-                if response.clicked() {
-                    self.sort = Some(Sort::clicked(self.sort, key));
+            components::high_contrast_outline(ui, theme, button, false);
+            let color = if on || response.hovered() { theme.text_strong } else { theme.text_weak }.color32();
+            let text_left = button.left() + 4.0;
+            let text_width = galley.size().x;
+            painter.galley(Pos2::new(text_left, y - galley.size().y / 2.0), galley, color);
+            if let Some(icon) = icon {
+                let area =
+                    Rect::from_min_size(Pos2::new(text_left + text_width + 4.0, y - 6.0), vec2(12.0, 12.0));
+                icons::paint(painter, area, icon, color);
+            }
+            components::focus_ring(ui, &response, -style::STROKE_FOCUS);
+            match key {
+                Some(key) if response.clicked() => self.sort = Some(Sort::clicked(self.sort, key)),
+                Some(_) => {}
+                None => {
+                    egui::Popup::menu(&response).show(|ui| {
+                        menu_start(ui);
+                        menu_head(ui, None, &label);
+                        egui::Frame::NONE
+                            .inner_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 8 })
+                            .show(ui, |ui| services_legend(ui, 304.0));
+                    });
                 }
             }
         }
         ui.painter().hline(
             rect.x_range(),
-            rect.bottom(),
+            rect.bottom() - style::STROKE_THIN / 2.0,
             Stroke::new(style::STROKE_THIN, theme.border.color32()),
         );
     }
 
-    #[allow(clippy::too_many_arguments)]
-    /// The "Estado: todos" button and its menu, with the count of each.
-    fn state_filter_ui(&mut self, ui: &mut egui::Ui, catalog: &Catalog, width: f32) {
+    /// The "Estado: todos" button and its menu, with the count of each; a
+    /// compact toolbar leaves only the value.
+    fn state_filter_ui(&mut self, ui: &mut egui::Ui, catalog: &Catalog, compact: bool) {
         let theme = theme::current(ui.ctx());
+        let width = if compact { STATE_FILTER_COMPACT } else { STATE_FILTER_WIDTH };
         let (rect, response) = ui.allocate_exact_size(vec2(width, style::CONTROL_HEIGHT), Sense::click());
-        let response = response.on_hover_text(t!("catalog-state-filter-hint"));
+        let short = self.state_filter.short();
+        let hint = t!("catalog-state-filter-hint", state = short.as_str());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hint));
+        let response = response.on_hover_text(hint.clone());
         let painter = ui.painter();
         let fill = if response.hovered() { theme.hover } else { theme.raised };
         let radius = CornerRadius::same(style::RADIUS_M);
@@ -1312,45 +1708,46 @@ impl CatalogView {
             StrokeKind::Inside,
         );
         let y = rect.center().y;
-        let lead = Rect::from_min_size(
-            Pos2::new(rect.left() + style::BUTTON_PADDING, y - style::ICON_SIZE / 2.0),
-            vec2(style::ICON_SIZE, style::ICON_SIZE),
-        );
+        let icon = style::ICON_SIZE_SMALL;
         let text = theme.text_strong.color32();
+        let mut left = rect.left() + style::BUTTON_PADDING;
         if self.state_filter == StateFilter::All {
+            let lead = Rect::from_min_size(Pos2::new(left, y - icon / 2.0), vec2(icon, icon));
             icons::paint(painter, lead, Icon::Activity, text);
+            left += icon + style::BUTTON_GAP;
         } else {
-            let dot = Pos2::new(lead.left() + style::STATE_DOT / 2.0, y);
+            let dot = Pos2::new(left + style::STATE_DOT / 2.0, y);
             state_dot(painter, &theme, dot, self.state_filter.row_state());
+            left += style::STATE_DOT + style::BUTTON_GAP;
         }
         let chevron = Rect::from_center_size(
-            Pos2::new(rect.right() - style::BUTTON_PADDING - style::ICON_SIZE_SMALL / 2.0, y),
-            vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL),
+            Pos2::new(rect.right() - style::BUTTON_PADDING - icon / 2.0, y),
+            vec2(icon, icon),
         );
         icons::paint(painter, chevron, Icon::Down, text);
-        let label = format!("{} {}", t!("catalog-state-filter"), self.state_filter.short());
         let font = egui::FontId::new(style::TEXT_BODY, style::medium());
-        let left = lead.right() + style::BUTTON_GAP;
-        let galley = elided(painter, label, font, text, chevron.left() - style::BUTTON_GAP - left);
+        if !compact {
+            let label = painter.layout_no_wrap(t!("catalog-state-filter"), font.clone(), text);
+            let width = label.size().x;
+            painter.galley(Pos2::new(left, y - label.size().y / 2.0), label, text);
+            left += width + style::BUTTON_GAP;
+        }
+        let galley = elided(painter, short, font, text, chevron.left() - style::BUTTON_GAP - left);
         painter.galley(Pos2::new(left, y - galley.size().y / 2.0), galley, text);
         components::focus_ring(ui, &response, style::FOCUS_OFFSET);
         let checks = &self.checks;
         let mut chosen = None;
         egui::Popup::menu(&response).show(|ui| {
-            ui.label(
-                egui::RichText::new(t!("catalog-state-show"))
-                    .size(style::TEXT_CAPTION)
-                    .color(theme.text_weak.color32()),
-            );
+            menu_start(ui);
+            menu_head(ui, None, &t!("catalog-state-show"));
             for filter in StateFilter::ALL {
                 let count = catalog.connections.iter().filter(|c| filter.admits(checks.state(&c.id))).count();
-                let name = match filter {
-                    StateFilter::All => t!("catalog-state-all"),
-                    other => state_text(other.row_state()),
+                let mark = if self.state_filter == filter { Icon::Check } else { Icon::Square };
+                let item = match filter {
+                    StateFilter::All => menu_item(t!("catalog-state-all")),
+                    other => menu_item(state_text(other.row_state())).dot(other.row_state()),
                 };
-                let icon = if self.state_filter == filter { Icon::Check } else { Icon::Square };
-                let item = ui.add(components::ghost(format!("{name}    {count}")).icon(icon));
-                if item.clicked() {
+                if ui.add(item.icon(mark).count(count)).clicked() {
                     chosen = Some(filter);
                 }
             }
@@ -1373,25 +1770,15 @@ impl CatalogView {
         folder: &str,
         action: &mut Option<CatalogAction>,
     ) {
-        let label = t!("catalog-check-group");
-        let galley = ui.painter().layout_no_wrap(
-            label.clone(),
-            egui::FontId::new(style::TEXT_CAPTION, style::medium()),
-            Color32::WHITE,
-        );
-        let width = galley.size().x + 2.0 * style::SPACE_2;
+        let check = btn(t!("catalog-check-group")).ghost().small().icon(Icon::Refresh);
+        let width = check.natural_width(ui);
         let button = Rect::from_min_size(
             Pos2::new(rect.right() - width, rect.center().y - style::CONTROL_HEIGHT_SMALL / 2.0),
             vec2(width, style::CONTROL_HEIGHT_SMALL),
         );
         let running = self.checks.progress.is_some();
         let hint = t!("catalog-check-group-hint", max = port_check::MAX_PARALLEL);
-        let clicked = ui
-            .put(button, |ui: &mut egui::Ui| {
-                ui.add_enabled(!running, components::ghost(label).small()).on_hover_text(hint)
-            })
-            .clicked();
-        if clicked {
+        if controls::place_enabled(ui, button, !running, check).on_hover_text(hint).clicked() {
             *action = Some(CatalogAction::CheckGroup(folder.to_string()));
         }
         let ids = catalog.connections.iter().filter(|c| c.folder == folder).map(|c| c.id.as_str());
@@ -1431,47 +1818,52 @@ impl CatalogView {
         ui.add_space(style::SPACE_2);
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), SECTION_HEIGHT), Sense::click());
-        ui.add_space(style::SPACE_1);
         let closed = self.collapsed.contains(folder);
-        let painter = ui.painter_at(rect);
-        if response.hovered() {
-            let band = Rect::from_center_size(rect.center(), vec2(rect.width(), style::CONTROL_HEIGHT_SMALL));
-            painter.rect_filled(band, CornerRadius::same(style::RADIUS_M), theme.hover.color32());
-        }
+        let painter = ui.painter_at(rect.expand2(vec2(style::SPACE_1, 0.0)));
         painter.hline(
             rect.x_range(),
             rect.bottom() - style::STROKE_THIN / 2.0,
             Stroke::new(style::STROKE_THIN, theme.border.color32()),
         );
+        // `.gt`: arrow, color, name and count, 8 apart, in a button 24 high.
         let y = rect.center().y;
-        let chevron = Rect::from_center_size(Pos2::new(rect.left() + 10.0, y), vec2(12.0, 12.0));
+        let icon = style::ICON_SIZE_SMALL;
+        let chevron = Rect::from_min_size(Pos2::new(rect.left(), y - icon / 2.0), vec2(icon, icon));
+        let dot = Rect::from_min_size(
+            Pos2::new(chevron.right() + style::SPACE_2, y - SWATCH / 2.0),
+            vec2(SWATCH, SWATCH),
+        );
+        let label = if folder.is_empty() { t!("catalog-ungrouped") } else { catalog.folder_label(folder) };
+        let name =
+            painter.layout_no_wrap(label, style::strong(style::TEXT_BODY), theme.text_strong.color32());
+        let count = painter.layout_no_wrap(
+            count.to_string(),
+            style::monospace(style::TEXT_CAPTION),
+            theme.text_weak.color32(),
+        );
+        let name_left = dot.right() + style::SPACE_2;
+        let count_left = name_left + name.size().x + style::SPACE_2;
+        let count_rect = Rect::from_min_size(Pos2::new(count_left, y - count.size().y / 2.0), count.size());
+        if response.hovered() {
+            let band = Rect::from_min_max(
+                Pos2::new(rect.left() - style::SPACE_1, y - style::CONTROL_HEIGHT_SMALL / 2.0),
+                Pos2::new(count_rect.right() + style::SPACE_1, y + style::CONTROL_HEIGHT_SMALL / 2.0),
+            );
+            painter.rect_filled(band, CornerRadius::same(style::RADIUS_M), theme.hover.color32());
+        }
         icons::paint(
             &painter,
             chevron,
             if closed { Icon::Right } else { Icon::Down },
             theme.text_weak.color32(),
         );
-        let dot = Rect::from_center_size(Pos2::new(chevron.right() + 12.0, y), vec2(SWATCH, SWATCH));
         if folder.is_empty() {
             components::dashed_swatch(&painter, dot, theme.border_strong.color32());
         } else {
             painter.rect_filled(dot, CornerRadius::same(style::RADIUS_S), color_of(folder));
         }
-        let label = if folder.is_empty() { t!("catalog-ungrouped") } else { catalog.folder_label(folder) };
-        let name = painter.text(
-            Pos2::new(dot.right() + style::SPACE_2, y),
-            Align2::LEFT_CENTER,
-            label,
-            style::strong(style::TEXT_BODY),
-            theme.text_strong.color32(),
-        );
-        let count_rect = painter.text(
-            Pos2::new(name.right() + style::SPACE_2, y),
-            Align2::LEFT_CENTER,
-            count.to_string(),
-            style::monospace(style::TEXT_CAPTION),
-            theme.text_weak.color32(),
-        );
+        painter.galley(Pos2::new(name_left, y - name.size().y / 2.0), name, theme.text_strong.color32());
+        painter.galley(count_rect.min, count, theme.text_weak.color32());
         if !folder.is_empty() {
             self.group_check_ui(
                 ui,
@@ -1492,6 +1884,18 @@ impl CatalogView {
             }
         }
         self.drop_target(ui, &response, catalog, folder, action);
+        if folder.is_empty() {
+            return;
+        }
+        match catalog.team_of(folder) {
+            Some(team) => {
+                response.context_menu(|ui| team_group_menu(ui, catalog, team, folder, action));
+            }
+            None => {
+                let color = color_of(folder);
+                response.context_menu(|ui| self.group_menu(ui, catalog, folder, color, action));
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1500,25 +1904,31 @@ impl CatalogView {
         ui: &mut egui::Ui,
         catalog: &Catalog,
         theme: &AppTheme,
-        columns: &[(Column, f32)],
+        columns: &[(Column, f32, f32)],
         connection: &Connection,
         state: RowState,
         visible: &[&Connection],
+        color_of: &dyn Fn(&str) -> Color32,
         action: &mut Option<CatalogAction>,
     ) {
         let id = &connection.id;
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), style::ROW_HEIGHT), Sense::click_and_drag());
+        // The gap under the row is part of what it takes, so nothing else spaces the list.
+        let (slot, response) = ui.allocate_exact_size(
+            vec2(ui.available_width(), style::ROW_HEIGHT + ROW_GAP),
+            Sense::click_and_drag(),
+        );
+        let rect = Rect::from_min_size(slot.min, vec2(slot.width(), style::ROW_HEIGHT));
         let picked = self.picked.contains(id);
         let cursor = !self.quick_selected && self.selected.as_ref() == Some(id);
         if cursor && self.scroll_to_cursor {
             ui.scroll_to_rect(rect, None);
             self.scroll_to_cursor = false;
         }
+        let over = response.contains_pointer();
         let painter = ui.painter_at(rect);
         let fill = if picked {
             theme.selection.color32()
-        } else if response.hovered() {
+        } else if over {
             theme.hover.color32()
         } else {
             Color32::TRANSPARENT
@@ -1532,60 +1942,60 @@ impl CatalogView {
                 StrokeKind::Inside,
             );
         }
-        components::focus_ring(ui, &response, -style::STROKE_FOCUS);
         let y = rect.center().y;
-        let mut x = rect.left();
         let mut star_cell = Rect::NOTHING;
         let mut pick_cell = Rect::NOTHING;
+        let mut open_clicked = false;
+        let mut hint = (!connection.notes.is_empty()).then(|| connection.notes.clone());
+        let pointer = ui.ctx().pointer_hover_pos().filter(|_| over);
         let text_color = theme.text.color32();
         let weak = theme.text_weak.color32();
-        for &(column, width) in columns {
-            let cell = Rect::from_min_size(Pos2::new(x, rect.top()), vec2(width, rect.height()));
-            x += width;
-            let clip = painter.with_clip_rect(cell.shrink2(vec2(0.0, 0.0)).intersect(rect));
-            let left = Pos2::new(cell.left() + CELL_PADDING, y);
+        let caption = style::proportional(style::TEXT_CAPTION);
+        for &(column, left, width) in columns {
+            let cell =
+                Rect::from_min_size(Pos2::new(rect.left() + left, rect.top()), vec2(width, rect.height()));
+            let clip = painter.with_clip_rect(cell.intersect(rect));
+            let at = Pos2::new(cell.left(), y);
             match column {
                 Column::Pick => {
                     pick_cell = cell;
-                    checkbox(
-                        ui,
-                        theme,
-                        cell,
-                        picked,
-                        picked || response.hovered() || !self.picked.is_empty() && self.picked.len() > 1,
-                    );
+                    // As `.pickbox`: under the pointer, or while several are picked.
+                    checkbox(ui, theme, cell, picked, over || self.picked.len() > 1);
                 }
                 Column::Star => {
                     star_cell = cell;
-                    let icon = Rect::from_center_size(
-                        cell.center(),
-                        vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL),
-                    );
-                    let color = if connection.favorite { theme.warn.color32() } else { weak };
-                    icons::paint(&painter, icon, Icon::Star, color);
-                    let button = Rect::from_center_size(
-                        cell.center(),
-                        vec2(style::CONTROL_HEIGHT_SMALL, style::CONTROL_HEIGHT_SMALL),
-                    );
-                    components::high_contrast_outline(ui, theme, button, false);
+                    star(ui, theme, &painter, cell.center(), connection.favorite, pointer);
                 }
                 Column::Name => {
-                    if let Some((Renaming::Connection(renaming), _)) = &self.renaming
-                        && renaming == id
-                    {
-                        continue;
-                    }
-                    cell_text(
+                    let noted = !connection.notes.is_empty();
+                    let room = cell.width() - if noted { style::ICON_SIZE_SMALL + 6.0 } else { 0.0 };
+                    let name = elided(
                         &clip,
-                        cell,
-                        &connection.name,
+                        connection.name.clone(),
                         style::strong(style::TEXT_BODY),
                         theme.text_strong.color32(),
+                        room,
                     );
+                    let name_width = name.size().x;
+                    clip.galley(
+                        Pos2::new(cell.left(), y - name.size().y / 2.0),
+                        name,
+                        theme.text_strong.color32(),
+                    );
+                    if noted {
+                        let icon = Rect::from_min_size(
+                            Pos2::new(cell.left() + name_width + 6.0, y - style::ICON_SIZE_SMALL / 2.0),
+                            vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL),
+                        );
+                        icons::paint(&clip, icon, Icon::Info, weak);
+                        if pointer.is_some_and(|pointer| icon.contains(pointer)) {
+                            hint = Some(t!("catalog-has-notes"));
+                        }
+                    }
                 }
                 Column::Host => {
                     let jump = crate::target::Jump::resolve(&connection.ssh.jump, &catalog.connections);
-                    let room = cell.width() - 2.0 * CELL_PADDING;
+                    let room = cell.width();
                     let host = elided(
                         &clip,
                         user_host(connection),
@@ -1593,16 +2003,13 @@ impl CatalogView {
                         text_color,
                         if jump.is_some() { room * 0.6 } else { room },
                     );
-                    let left = cell.left() + CELL_PADDING;
                     let host_width = host.size().x;
-                    clip.galley(Pos2::new(left, y - host.size().y / 2.0), host, text_color);
+                    clip.galley(Pos2::new(cell.left(), y - host.size().y / 2.0), host, text_color);
                     if let Some(jump) = jump {
-                        let x = left + host_width + 6.0;
+                        let x = cell.left() + host_width + 6.0;
                         let badge = via_badge(&clip, theme, Pos2::new(x, y), &jump.label, cell.right() - x);
-                        if response.hovered()
-                            && badge.contains(ui.ctx().pointer_hover_pos().unwrap_or_default())
-                        {
-                            response.clone().on_hover_text(t!(
+                        if pointer.is_some_and(|pointer| badge.contains(pointer)) {
+                            hint = Some(t!(
                                 "catalog-via-hint",
                                 label = jump.label.clone(),
                                 host = jump.host.clone(),
@@ -1612,62 +2019,67 @@ impl CatalogView {
                     }
                 }
                 Column::Group => {
+                    let swatch = Rect::from_min_size(at - vec2(0.0, SWATCH / 2.0), vec2(SWATCH, SWATCH));
                     let label = if connection.folder.is_empty() {
+                        components::dashed_swatch(&clip, swatch, theme.border_strong.color32());
                         t!("catalog-ungrouped")
                     } else {
+                        let color = color_of(&connection.folder);
+                        clip.rect_filled(swatch, CornerRadius::same(style::RADIUS_S), color);
                         catalog.folder_label(&connection.folder)
                     };
-                    cell_text(&clip, cell, label, style::proportional(style::TEXT_CAPTION), text_color);
+                    let text = elided(&clip, label, caption.clone(), text_color, cell.width() - SWATCH - 6.0);
+                    clip.galley(Pos2::new(swatch.right() + 6.0, y - text.size().y / 2.0), text, text_color);
                 }
-                Column::State => state_cell(&clip, theme, left, state),
+                Column::State => state_cell(&clip, theme, at, state, text_color),
                 Column::Tags => {
-                    let tags =
-                        connection.tags.iter().map(|tag| format!("#{tag}")).collect::<Vec<_>>().join(" ");
-                    cell_text(&clip, cell, tags, style::proportional(style::TEXT_CAPTION), weak);
+                    let mut x = cell.left();
+                    for tag in &connection.tags {
+                        let tag = clip.layout_no_wrap(format!("#{tag}"), caption.clone(), weak);
+                        let width = tag.size().x;
+                        clip.galley(Pos2::new(x, y - tag.size().y / 2.0), tag, weak);
+                        x += width + 6.0;
+                    }
                 }
-                Column::Services => services_cell(&clip, theme, left, connection),
+                Column::Services => {
+                    let glyph = services_glyph(&clip, theme, at, connection.services);
+                    if pointer.is_some_and(|pointer| glyph.contains(pointer)) {
+                        hint = Some(services_text(connection.services));
+                    }
+                }
                 Column::LastUsed => {
-                    let galley = elided(
-                        &clip,
-                        last_used(connection.last_used),
-                        style::proportional(style::TEXT_CAPTION),
-                        weak,
-                        cell.width() - 2.0 * CELL_PADDING,
-                    );
-                    let corner =
-                        Pos2::new(cell.right() - CELL_PADDING - galley.size().x, y - galley.size().y / 2.0);
+                    let galley =
+                        elided(&clip, last_used(connection.last_used), caption.clone(), weak, cell.width());
+                    let corner = Pos2::new(cell.right() - galley.size().x, y - galley.size().y / 2.0);
                     clip.galley(corner, galley, weak);
                 }
-            }
-        }
-        if let Some((Renaming::Connection(renaming), text)) = &mut self.renaming
-            && renaming == id
-        {
-            let name_cell = column_rect(columns, rect, Column::Name);
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(name_cell.shrink2(vec2(2.0, 2.0))));
-            let field = child.add(egui::TextEdit::singleline(text).desired_width(name_cell.width() - 4.0));
-            let lost = field.lost_focus();
-            if !lost {
-                field.request_focus();
-            }
-            let escape = child.input(|input| input.key_pressed(Key::Escape));
-            if escape {
-                self.renaming = None;
-            } else if lost {
-                let name = text.trim().to_string();
-                if !name.is_empty() && name != connection.name {
-                    *action = Some(CatalogAction::Rename(id.clone(), name));
+                Column::Open => {
+                    // As `.open-btn`: on the row under the pointer and on the picked ones.
+                    if !(over || picked) {
+                        continue;
+                    }
+                    let label = if state.is_session() {
+                        t!("catalog-tile-go-to-tab")
+                    } else {
+                        t!("catalog-tile-open")
+                    };
+                    let open = btn(label).small();
+                    let width = open.natural_width(ui);
+                    let button = Rect::from_min_size(
+                        Pos2::new(cell.right() - width, y - style::CONTROL_HEIGHT_SMALL / 2.0),
+                        vec2(width, style::CONTROL_HEIGHT_SMALL),
+                    );
+                    open_clicked = controls::place(ui, button, open).clicked();
                 }
-                self.renaming = None;
             }
         }
-
-        let services = connection.services;
-        if response.hovered()
-            && column_rect(columns, rect, Column::Services)
-                .contains(ui.ctx().pointer_hover_pos().unwrap_or_default())
-        {
-            response.clone().on_hover_text(services_text(services));
+        components::focus_ring(ui, &response, -style::STROKE_FOCUS);
+        let response = match hint {
+            Some(hint) => response.on_hover_text(hint),
+            None => response,
+        };
+        if open_clicked {
+            *action = Some(CatalogAction::Open(id.clone()));
         }
         self.item_interaction(
             ui, catalog, connection, &response, picked, star_cell, pick_cell, visible, action,
@@ -1723,22 +2135,18 @@ impl CatalogView {
             self.selected = Some(id.clone());
         }
         response.context_menu(|ui| {
+            // As `rowMenu`: on a multiple selection, the menu that moves it.
             if self.picked.len() > 1 {
-                self.batch_menu(ui, catalog);
+                if let Some(folder) = move_menu(ui, catalog, self.picked.len()) {
+                    *action = Some(self.batch_action(BatchAction::Move(folder)));
+                }
             } else {
                 self.connection_menu(ui, catalog, connection, action);
             }
         });
-        if let Some(batch) =
-            ui.memory(|memory| memory.data.get_temp::<BatchAction>(egui::Id::unique("catalog-batch-action")))
-        {
-            ui.memory_mut(|memory| {
-                memory.data.remove::<BatchAction>(egui::Id::unique("catalog-batch-action"))
-            });
-            *action = Some(self.batch_action(batch));
-        }
     }
 
+    /// `rowMenu` of the mockup for one connection.
     fn connection_menu(
         &mut self,
         ui: &mut egui::Ui,
@@ -1751,62 +2159,62 @@ impl CatalogView {
             read_only_menu(ui, team, connection, action);
             return;
         }
-        if ui.add(components::ghost(t!("catalog-open")).icon(Icon::Open)).clicked() {
+        let keys = shortcuts::current(ui.ctx());
+        let color_of = group_colors(ui, catalog);
+        menu_start(ui);
+        if ui.add(menu_item(t!("catalog-open")).icon(Icon::Open).key(t!("catalog-key-enter"))).clicked() {
             *action = Some(CatalogAction::Open(id.clone()));
         }
-        if ui.button(t!("catalog-edit")).clicked() {
+        let services = connection.services;
+        let none = crate::catalog::Services { sftp: false, vnc: false, ssh: false };
+        if services.vnc
+            && services.uses_ssh_login()
+            && ui.add(menu_item(t!("catalog-open-screen")).icon(Icon::Monitor)).clicked()
+        {
+            *action =
+                Some(CatalogAction::OpenOnly(id.clone(), crate::catalog::Services { vnc: true, ..none }));
+        }
+        if services.ssh
+            && (services.vnc || services.sftp)
+            && ui.add(menu_item(t!("catalog-open-terminal")).icon(Icon::Terminal)).clicked()
+        {
+            *action =
+                Some(CatalogAction::OpenOnly(id.clone(), crate::catalog::Services { ssh: true, ..none }));
+        }
+        if ui.add(menu_item(t!("team-copy-host")).icon(Icon::Copy)).clicked() {
+            *action = Some(CatalogAction::CopyHost(connection.host.clone()));
+        }
+        menu_separator(ui);
+        if ui.add(menu_item(t!("catalog-edit")).icon(Icon::Edit).key(keys.text(Action::Edit))).clicked() {
             *action = Some(CatalogAction::Edit(id.clone()));
         }
-        let key = shortcuts::current(ui.ctx()).text(Action::Edit);
-        if ui.button(t!("catalog-rename-f2", key = key)).clicked() {
-            self.renaming = Some((Renaming::Connection(id.clone()), connection.name.clone()));
-        }
-        if ui.button(t!("catalog-duplicate")).clicked() {
+        if ui.add(menu_item(t!("catalog-duplicate")).icon(Icon::Copy)).clicked() {
             *action = Some(CatalogAction::Duplicate(id.clone()));
         }
         let favorite = if connection.favorite { t!("catalog-unfavorite") } else { t!("catalog-favorite") };
-        if ui.button(favorite).clicked() {
+        if ui.add(menu_item(favorite).icon(Icon::Star)).clicked() {
             *action = Some(CatalogAction::Favorite(vec![id.clone()], !connection.favorite));
         }
-        ui.menu_button(t!("catalog-move-to-folder"), |ui| {
-            if let Some(folder) = move_menu(ui, catalog, |folder| folder != connection.folder) {
-                *action = Some(CatalogAction::Move(vec![id.clone()], folder));
+        menu_separator(ui);
+        menu_head(ui, None, &t!("catalog-move-to-group"));
+        for folder in catalog.folders.iter().filter(|folder| **folder != connection.folder) {
+            if catalog.team_of(folder).is_some() {
+                continue;
             }
-        });
-        ui.separator();
-        if ui.button(t!("catalog-delete")).clicked() {
+            let item = menu_item(catalog.folder_label(folder)).mark(Mark::Swatch(color_of(folder)));
+            if ui.add(item).clicked() {
+                *action = Some(CatalogAction::Move(vec![id.clone()], folder.clone()));
+            }
+        }
+        if !connection.folder.is_empty()
+            && ui.add(menu_item(t!("catalog-ungrouped")).mark(Mark::NoGroup)).clicked()
+        {
+            *action = Some(CatalogAction::Move(vec![id.clone()], String::new()));
+        }
+        menu_separator(ui);
+        let delete = menu_item(t!("catalog-delete")).icon(Icon::Trash).danger().key(t!("catalog-key-delete"));
+        if ui.add(delete).clicked() {
             *action = Some(CatalogAction::Delete(vec![id.clone()]));
-        }
-    }
-
-    /// The menu of a multiple selection; it runs through `BatchAction` so
-    /// the batch bar and the context menu share it.
-    fn batch_menu(&mut self, ui: &mut egui::Ui, catalog: &Catalog) {
-        let count = self.picked.len();
-        let mut chosen = None;
-        if ui.button(t!("catalog-open-many", count = count)).clicked() {
-            chosen = Some(BatchAction::Open);
-        }
-        if self.picked_have_vnc(catalog) && ui.button(t!("wall-batch")).clicked() {
-            chosen = Some(BatchAction::Wall);
-        }
-        ui.menu_button(t!("catalog-move-to-folder"), |ui| {
-            if let Some(folder) = move_menu(ui, catalog, |_| true) {
-                chosen = Some(BatchAction::Move(folder));
-            }
-        });
-        if ui.button(t!("catalog-favorite")).clicked() {
-            chosen = Some(BatchAction::Favorite(true));
-        }
-        if ui.button(t!("catalog-unfavorite")).clicked() {
-            chosen = Some(BatchAction::Favorite(false));
-        }
-        ui.separator();
-        if ui.button(t!("catalog-delete-many", count = count)).clicked() {
-            chosen = Some(BatchAction::Delete);
-        }
-        if let Some(chosen) = chosen {
-            ui.memory_mut(|memory| memory.data.insert_temp(egui::Id::unique("catalog-batch-action"), chosen));
         }
     }
 
@@ -1815,57 +2223,123 @@ impl CatalogView {
         match batch {
             BatchAction::Open => CatalogAction::OpenMany(ids),
             BatchAction::Wall => CatalogAction::Wall(ids),
+            BatchAction::Check(folder) => CatalogAction::CheckGroup(folder),
             BatchAction::Move(folder) => CatalogAction::Move(ids, folder),
             BatchAction::Favorite(on) => CatalogAction::Favorite(ids, on),
             BatchAction::Delete => CatalogAction::Delete(ids),
         }
     }
 
-    fn batch_ui(&mut self, ui: &mut egui::Ui, catalog: &Catalog, action: &mut Option<CatalogAction>) {
+    /// `.batchbar`: the actions on several picked connections, afloat at
+    /// the middle of the foot of `body`.
+    fn batch_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: &Catalog,
+        theme: &AppTheme,
+        body: Rect,
+        action: &mut Option<CatalogAction>,
+    ) {
         let count = self.picked.len();
+        let picked: Vec<&Connection> = self.picked.iter().filter_map(|id| catalog.get(id)).collect();
+        let has_vnc = self.picked_have_vnc(catalog);
+        // "Verificar estado" checks the whole group, when all are in the same one.
+        let group = picked
+            .first()
+            .map(|first| first.folder.as_str())
+            .filter(|folder| !folder.is_empty() && picked.iter().all(|c| c.folder == *folder));
+        let all_favorite = picked.iter().all(|c| c.favorite);
+        let small = |text: String, icon: Icon| btn(text).small().icon(icon);
+        let open = || small(t!("catalog-open-many", count = count), Icon::Open);
+        let wall = || small(t!("wall-batch"), Icon::Wall);
+        let check = || small(t!("catalog-check-group"), Icon::Refresh);
+        let moving = || small(t!("catalog-move-to-folder"), Icon::Move);
+        let delete = || small(t!("catalog-delete"), Icon::Trash).danger();
+        let label = ui.painter().layout_no_wrap(
+            t!("catalog-picked", count = count),
+            style::strong(style::TEXT_BODY),
+            theme.text_strong.color32(),
+        );
+        let gap = 6.0;
+        let mut width = style::SPACE_3 + label.size().x + style::SPACE_1 + gap;
+        width += open().natural_width(ui) + gap;
+        if has_vnc {
+            width += wall().natural_width(ui) + gap;
+        }
+        if group.is_some() {
+            width += check().natural_width(ui) + gap;
+        }
+        width += moving().natural_width(ui) + gap + delete().natural_width(ui) + gap;
+        width += 2.0 * style::CONTROL_HEIGHT_SMALL + gap + style::SPACE_2 + 2.0 * style::STROKE_THIN;
+        let width = width.min(body.width());
+        let bar = Rect::from_min_size(
+            Pos2::new(body.center().x - width / 2.0, body.bottom() - style::SPACE_4 - BATCH_HEIGHT),
+            vec2(width, BATCH_HEIGHT),
+        );
+        // What is under the bar takes no click through its gaps.
+        ui.interact(bar, ui.scope_id().with("batch-bar"), Sense::click());
+        ui.painter().rect(
+            bar,
+            CornerRadius::same(style::RADIUS_L),
+            theme.surface.color32(),
+            Stroke::new(style::STROKE_THIN, theme.border_strong.color32()),
+            StrokeKind::Inside,
+        );
+        let inner = Rect::from_min_max(
+            Pos2::new(bar.left() + style::STROKE_THIN + style::SPACE_3, bar.top()),
+            Pos2::new(bar.right() - style::STROKE_THIN - style::SPACE_2, bar.bottom()),
+        );
+        let layout = egui::Layout::left_to_right(egui::Align::Center);
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(layout));
+        let ui = &mut ui;
+        ui.set_clip_rect(bar.intersect(ui.clip_rect()));
+        ui.spacing_mut().item_spacing.x = gap;
         let mut chosen = None;
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(t!("catalog-picked", count = count)).strong());
-            ui.add_space(style::SPACE_3);
-            if ui.add(components::primary(t!("catalog-open-many", count = count)).icon(Icon::Open)).clicked()
-            {
-                chosen = Some(BatchAction::Open);
+        let (label_rect, _) =
+            ui.allocate_exact_size(vec2(label.size().x + style::SPACE_1, BATCH_HEIGHT), Sense::hover());
+        ui.painter().galley(
+            Pos2::new(label_rect.left(), label_rect.center().y - label.size().y / 2.0),
+            label,
+            theme.text_strong.color32(),
+        );
+        if ui.add(open()).clicked() {
+            chosen = Some(BatchAction::Open);
+        }
+        if has_vnc
+            && ui.add(wall()).on_hover_text(t!("wall-batch-hint", max = crate::wall::WALL_MAX)).clicked()
+        {
+            chosen = Some(BatchAction::Wall);
+        }
+        if let Some(group) = group {
+            let hint = t!("catalog-check-picked-hint", group = catalog.folder_label(group));
+            let running = self.checks.progress.is_some();
+            if ui.add_enabled(!running, check()).on_hover_text(hint).clicked() {
+                chosen = Some(BatchAction::Check(group.to_string()));
             }
-            let moved = ui.add(components::button(t!("catalog-move-to-folder")).icon(Icon::Move));
-            egui::Popup::menu(&moved).show(|ui| {
-                if let Some(folder) = move_menu(ui, catalog, |_| true) {
-                    chosen = Some(BatchAction::Move(folder));
-                }
-            });
-            if ui
-                .add(components::button(t!("catalog-delete-many", count = count)).icon(Icon::Trash))
-                .clicked()
-            {
-                chosen = Some(BatchAction::Delete);
+        }
+        let moved = ui.add(moving());
+        egui::Popup::menu(&moved).show(|ui| {
+            if let Some(folder) = move_menu(ui, catalog, count) {
+                chosen = Some(BatchAction::Move(folder));
             }
-            if self.picked_have_vnc(catalog)
-                && ui
-                    .add(components::button(t!("wall-batch")).icon(Icon::Wall))
-                    .on_hover_text(t!("wall-batch-hint", max = crate::wall::WALL_MAX))
-                    .clicked()
-            {
-                chosen = Some(BatchAction::Wall);
-            }
-            let more = components::icon_button(ui, Icon::More, t!("catalog-more"));
-            egui::Popup::menu(&more).show(|ui| {
-                if ui.button(t!("catalog-favorite")).clicked() {
-                    chosen = Some(BatchAction::Favorite(true));
-                }
-                if ui.button(t!("catalog-unfavorite")).clicked() {
-                    chosen = Some(BatchAction::Favorite(false));
-                }
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if components::icon_button(ui, Icon::X, t!("catalog-clear-picked")).clicked() {
-                    self.clear_picked();
-                }
-            });
         });
+        if ui.add(delete()).clicked() {
+            chosen = Some(BatchAction::Delete);
+        }
+        let more = ui.add(icon_btn(Icon::More, t!("catalog-batch-more")).small());
+        egui::Popup::menu(&more).show(|ui| {
+            menu_start(ui);
+            if ui.add(menu_item(t!("catalog-tags")).icon(Icon::Edit)).clicked() {
+                self.ask_tags(self.picked.iter().cloned().collect());
+            }
+            let favorite = if all_favorite { t!("catalog-unfavorite") } else { t!("catalog-favorite") };
+            if ui.add(menu_item(favorite).icon(Icon::Star)).clicked() {
+                chosen = Some(BatchAction::Favorite(!all_favorite));
+            }
+        });
+        if ui.add(icon_btn(Icon::X, t!("catalog-clear-picked")).ghost().small()).clicked() {
+            self.clear_picked();
+        }
         if let Some(chosen) = chosen {
             *action = Some(self.batch_action(chosen));
         }
@@ -1954,7 +2428,8 @@ impl CatalogView {
                 input.consume_key(Modifiers::NONE, Key::ArrowDown),
                 input.consume_key(shift, Key::ArrowUp),
                 input.consume_key(shift, Key::ArrowDown),
-                input.consume_key(Modifiers::NONE, Key::Escape),
+                // The first Esc only closes an open menu, as in the mockup.
+                !self.menu_was_open && input.consume_key(Modifiers::NONE, Key::Escape),
             )
         });
         let index = visible.iter().position(|connection| Some(&connection.id) == self.selected.as_ref());
@@ -2050,7 +2525,7 @@ impl CatalogView {
         if in_search {
             return None;
         }
-        let (all, rename, delete, undo, space) = ctx.input_mut(|input| {
+        let (all, edit, delete, undo, space) = ctx.input_mut(|input| {
             (
                 keys.pressed(input, Action::SelectAll),
                 keys.pressed(input, Action::Edit),
@@ -2068,12 +2543,11 @@ impl CatalogView {
         {
             self.picked.insert(id.clone());
         }
-        // Renaming in place lives in the List's name column.
-        if rename
-            && self.home == Home::List
+        if edit
+            && self.picked.len() <= 1
             && let Some(connection) = visible.iter().find(|c| Some(&c.id) == self.selected.as_ref())
         {
-            self.renaming = Some((Renaming::Connection(connection.id.clone()), connection.name.clone()));
+            return Some(CatalogAction::Edit(connection.id.clone()));
         }
         if delete && !self.picked.is_empty() {
             return Some(CatalogAction::Delete(self.picked.iter().cloned().collect()));
@@ -2085,28 +2559,34 @@ impl CatalogView {
     }
 }
 
-#[derive(Debug, Clone)]
 enum BatchAction {
     Open,
     Wall,
+    /// "Verificar estado" of the group all the picked ones are in.
+    Check(String),
     Move(String),
     Favorite(bool),
     Delete,
 }
 
-/// `.mh` of a menu: a weak head line, with an icon when given.
-fn menu_head(ui: &mut egui::Ui, icon: Option<Icon>, text: &str) {
-    let theme = theme::current(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = style::SPACE_2;
-        ui.add_space(style::SPACE_2);
-        if let Some(icon) = icon {
-            let (rect, _) =
-                ui.allocate_exact_size(vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL), Sense::hover());
-            icons::paint(ui.painter(), rect, icon, theme.text_weak.color32());
-        }
-        ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).color(theme.text_weak.color32()));
-    });
+fn drop_allowed(catalog: &Catalog, payload: &Payload, folder: &str) -> bool {
+    match payload {
+        Payload::Connections(ids) => catalog_list::can_drop_connections(catalog, ids, folder),
+        Payload::Group(path) => catalog_list::can_drop_group(catalog, path, folder),
+    }
+}
+
+/// What dropping `payload` on `folder` does: the move, the reason a team
+/// catalog refuses it, or nothing.
+fn drop_action(catalog: &Catalog, payload: &Payload, folder: &str) -> Option<CatalogAction> {
+    if !drop_allowed(catalog, payload, folder) {
+        return catalog_list::drop_denied(catalog, matches!(payload, Payload::Group(_)), folder)
+            .map(CatalogAction::Denied);
+    }
+    Some(match payload {
+        Payload::Connections(ids) => CatalogAction::Move(ids.clone(), folder.to_string()),
+        Payload::Group(path) => CatalogAction::MoveGroup(path.clone(), folder.to_string()),
+    })
 }
 
 /// The menu of a read-only team connection (`connMenu` of the mockup):
@@ -2118,25 +2598,26 @@ fn read_only_menu(
     action: &mut Option<CatalogAction>,
 ) {
     let id = &connection.id;
+    menu_start(ui);
     menu_head(ui, Some(Icon::Lock), &t!("team-menu-head", team = team.name.as_str()));
-    if ui.add(components::ghost(t!("catalog-open")).icon(Icon::Open)).clicked() {
+    if ui.add(menu_item(t!("catalog-open")).icon(Icon::Open).key(t!("catalog-key-enter"))).clicked() {
         *action = Some(CatalogAction::Open(id.clone()));
     }
-    if ui.add(components::ghost(t!("team-copy-host")).icon(Icon::Copy)).clicked() {
+    if ui.add(menu_item(t!("team-copy-host")).icon(Icon::Copy)).clicked() {
         *action = Some(CatalogAction::CopyHost(connection.host.clone()));
     }
-    if ui.add(components::ghost(t!("team-view-data")).icon(Icon::Info)).clicked() {
+    if ui.add(menu_item(t!("team-view-data")).icon(Icon::Info)).clicked() {
         *action = Some(CatalogAction::Edit(id.clone()));
     }
     let favorite = if connection.favorite { t!("catalog-unfavorite") } else { t!("catalog-favorite") };
-    if ui.add(components::ghost(favorite).icon(Icon::Star)).clicked() {
+    if ui.add(menu_item(favorite).icon(Icon::Star)).clicked() {
         *action = Some(CatalogAction::Favorite(vec![id.clone()], !connection.favorite));
     }
-    ui.separator();
-    if ui.add(components::ghost(t!("team-copy-to-mine")).icon(Icon::Copy)).clicked() {
+    menu_separator(ui);
+    if ui.add(menu_item(t!("team-copy-to-mine")).icon(Icon::Copy)).clicked() {
         *action = Some(CatalogAction::CopyToMine(id.clone()));
     }
-    components::note(ui, &t!("team-ro-menu-hint"));
+    menu_hint(ui, &t!("team-ro-menu-hint"));
 }
 
 /// `teamFolderMenu` of the mockup: what reads the group, the sync of its
@@ -2150,26 +2631,27 @@ fn team_group_menu(
 ) {
     let inside: Vec<&Connection> = catalog.connections.iter().filter(|c| c.in_folder(folder)).collect();
     let direct = catalog.connections.iter().any(|c| c.folder == folder);
+    menu_start(ui);
     menu_head(ui, None, &catalog.folder_label(folder));
-    let open_all = components::ghost(t!("team-open-all", count = inside.len())).icon(Icon::Open);
+    let open_all = menu_item(t!("team-open-all", count = inside.len())).icon(Icon::Open);
     if ui.add_enabled(!inside.is_empty(), open_all).clicked() {
         *action = Some(CatalogAction::OpenMany(inside.iter().map(|c| c.id.clone()).collect()));
     }
-    let check = components::ghost(t!("team-check-group")).icon(Icon::Refresh);
+    let check = menu_item(t!("team-check-group")).icon(Icon::Refresh);
     if ui.add_enabled(direct, check).clicked() {
         *action = Some(CatalogAction::CheckGroup(folder.to_string()));
     }
-    let multi = components::ghost(t!("multi-group-menu")).icon(Icon::Many);
+    let multi = menu_item(t!("multi-group-menu")).icon(Icon::Many);
     if ui.add_enabled(inside.iter().any(|c| c.services.ssh), multi).clicked() {
         *action = Some(CatalogAction::Multi(folder.to_string()));
     }
-    let wall = components::ghost(t!("team-wall-group")).icon(Icon::Wall);
+    let wall = menu_item(t!("team-wall-group")).icon(Icon::Wall);
     if ui.add_enabled(inside.iter().any(|c| c.services.vnc), wall).clicked() {
         let ids = inside.iter().filter(|c| c.services.vnc).map(|c| c.id.clone()).collect();
         *action = Some(CatalogAction::Wall(ids));
     }
-    ui.separator();
-    let sync = components::ghost(t!("team-sync-now", team = team.name.as_str())).icon(Icon::Refresh);
+    menu_separator(ui);
+    let sync = menu_item(t!("team-sync-now", team = team.name.as_str())).icon(Icon::Refresh);
     if ui.add(sync).clicked() {
         *action = Some(CatalogAction::SyncTeam(team.id.clone()));
     }
@@ -2178,69 +2660,105 @@ fn team_group_menu(
     } else {
         (t!("team-rw-short"), t!("team-rw-group-hint"))
     };
-    ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).weak()).on_hover_text(hint);
+    egui::Frame::NONE.inner_margin(egui::Margin { left: 30, right: 8, top: 0, bottom: 6 }).show(ui, |ui| {
+        ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).weak()).on_hover_text(hint)
+    });
 }
 
-/// The groups a selection can move to, with "No group" first.
-fn move_menu(ui: &mut egui::Ui, catalog: &Catalog, enabled: impl Fn(&str) -> bool) -> Option<String> {
+/// `batchMoveMenu`: the user's groups with their colors and, after a line,
+/// "Sem grupo". Returns the group picked.
+fn move_menu(ui: &mut egui::Ui, catalog: &Catalog, count: usize) -> Option<String> {
+    let color_of = group_colors(ui, catalog);
     let mut chosen = None;
-    for folder in std::iter::once("").chain(catalog.folders.iter().map(String::as_str)) {
-        let label = if folder.is_empty() { t!("catalog-ungrouped") } else { catalog.folder_label(folder) };
-        if ui.add_enabled(enabled(folder), egui::Button::new(label)).clicked() {
-            chosen = Some(folder.to_string());
+    menu_start(ui);
+    menu_head(ui, None, &t!("catalog-move-many", count = count));
+    for folder in catalog.folders.iter().filter(|folder| catalog.team_of(folder).is_none()) {
+        let item = menu_item(catalog.folder_label(folder)).mark(Mark::Swatch(color_of(folder)));
+        if ui.add(item).clicked() {
+            chosen = Some(folder.clone());
         }
+    }
+    menu_separator(ui);
+    if ui.add(menu_item(t!("catalog-ungrouped")).mark(Mark::NoGroup)).clicked() {
+        chosen = Some(String::new());
     }
     chosen
 }
 
-/// Column widths: Name and Host share what is left; Tags leaves below
-/// 900 points, Last use below 640.
-fn columns(width: f32, flat: bool) -> Vec<(Column, f32)> {
-    let state = if width < 560.0 { 96.0 } else { 128.0 };
-    let mut fixed =
-        vec![(Column::Pick, 24.0), (Column::Star, 24.0), (Column::State, state), (Column::Services, 72.0)];
-    if width >= 640.0 {
-        fixed.push((Column::LastUsed, 92.0));
-    }
-    let mut shares = vec![(Column::Name, 1.2), (Column::Host, 1.6)];
+/// Space between two columns of the List and at the ends of a row, as
+/// `.row { gap: 8px; padding: 0 4px }`.
+const LIST_GAP: f32 = 8.0;
+const LIST_PADDING: f32 = 4.0;
+
+/// The columns of the List with where each starts in the row and how wide
+/// it is, as the grid of the mockup: `24 24 1.2fr 1.6fr 1fr 80 92 88`, plus
+/// Grupo (`1fr`) in a flat list and Tags (`.7fr`) from 900 points of body.
+/// The shared ones keep their least widths; Last use leaves below 640.
+fn columns(width: f32, flat: bool) -> Vec<(Column, f32, f32)> {
+    // (column, fixed width or share, least width)
+    let mut tracks = vec![
+        (Column::Pick, 24.0, None),
+        (Column::Star, 24.0, None),
+        (Column::Name, 1.2, Some(120.0)),
+        (Column::Host, 1.6, Some(150.0)),
+    ];
     if flat {
-        shares.push((Column::Group, 1.0));
+        tracks.push((Column::Group, 1.0, Some(100.0)));
     }
-    if width >= 900.0 {
-        shares.push((Column::Tags, 0.7));
+    tracks.push((Column::State, 1.0, Some(128.0)));
+    if width + 2.0 * style::SPACE_4 >= 900.0 {
+        tracks.push((Column::Tags, 0.7, Some(80.0)));
     }
-    let rest = (width - fixed.iter().map(|(_, width)| width).sum::<f32>()).max(160.0);
-    let total: f32 = shares.iter().map(|(_, share)| share).sum();
-    let share = |column: Column| shares.iter().find(|(c, _)| *c == column).map(|(_, s)| rest * s / total);
-    let fixed_of = |column: Column| fixed.iter().find(|(c, _)| *c == column).map(|(_, w)| *w);
-    [
-        Column::Pick,
-        Column::Star,
-        Column::Name,
-        Column::Host,
-        Column::Group,
-        Column::State,
-        Column::Tags,
-        Column::Services,
-        Column::LastUsed,
-    ]
-    .into_iter()
-    .filter_map(|column| share(column).or(fixed_of(column)).map(|width| (column, width)))
-    .collect()
-}
-
-fn column_rect(columns: &[(Column, f32)], row: Rect, column: Column) -> Rect {
-    let mut x = row.left();
-    for &(current, width) in columns {
-        if current == column {
-            return Rect::from_min_size(Pos2::new(x, row.top()), vec2(width, row.height()));
+    tracks.push((Column::Services, 80.0, None));
+    if width >= 640.0 {
+        tracks.push((Column::LastUsed, 92.0, None));
+    }
+    tracks.push((Column::Open, 88.0, None));
+    let fixed: f32 = tracks.iter().filter(|(_, _, least)| least.is_none()).map(|(_, width, _)| width).sum();
+    let gaps = LIST_GAP * (tracks.len() - 1) as f32;
+    let mut free = (width - 2.0 * LIST_PADDING - gaps - fixed).max(0.0);
+    // A share below its least width takes the least and leaves the rest to the others.
+    let mut widths: Vec<Option<f32>> =
+        tracks.iter().map(|(_, width, least)| least.is_none().then_some(*width)).collect();
+    loop {
+        let shares: f32 = tracks
+            .iter()
+            .zip(&widths)
+            .filter(|(_, width)| width.is_none())
+            .map(|((_, share, _), _)| share)
+            .sum();
+        let unit = if shares > 0.0 { free / shares } else { 0.0 };
+        let short = tracks.iter().zip(&widths).position(|((_, share, least), width)| {
+            width.is_none() && least.is_some_and(|least| share * unit < least)
+        });
+        match short {
+            Some(index) => {
+                let least = tracks[index].2.unwrap_or_default();
+                widths[index] = Some(least);
+                free = (free - least).max(0.0);
+            }
+            None => {
+                for ((_, share, _), width) in tracks.iter().zip(&mut widths) {
+                    width.get_or_insert(share * unit);
+                }
+                break;
+            }
         }
-        x += width;
     }
-    Rect::NOTHING
+    let mut left = LIST_PADDING;
+    tracks
+        .iter()
+        .zip(widths)
+        .map(|((column, _, _), width)| {
+            let width = width.unwrap_or_default();
+            let placed = (*column, left, width);
+            left += width + LIST_GAP;
+            placed
+        })
+        .collect()
 }
 
-fn checkbox(ui: &egui::Ui, theme: &AppTheme, cell: Rect, on: bool, shown: bool) {
+pub(crate) fn checkbox(ui: &egui::Ui, theme: &AppTheme, cell: Rect, on: bool, shown: bool) {
     if !shown {
         return;
     }
@@ -2259,7 +2777,6 @@ fn checkbox(ui: &egui::Ui, theme: &AppTheme, cell: Rect, on: bool, shown: bool) 
     }
 }
 
-/// Paints one line of a column, cut with an ellipsis where the cell ends.
 /// "via X" after the host: the `route` icon and the jump, weak, as `.via`.
 fn via_badge(painter: &egui::Painter, theme: &AppTheme, left_center: Pos2, label: &str, room: f32) -> Rect {
     let color = theme.text_weak.color32();
@@ -2271,18 +2788,6 @@ fn via_badge(painter: &egui::Painter, theme: &AppTheme, left_center: Pos2, label
     let rect = Rect::from_min_size(corner, text.size()).union(icon);
     painter.galley(corner, text, color);
     rect
-}
-
-fn cell_text(
-    painter: &egui::Painter,
-    cell: Rect,
-    text: impl Into<String>,
-    font: egui::FontId,
-    color: Color32,
-) {
-    let galley = elided(painter, text.into(), font, color, cell.width() - 2.0 * CELL_PADDING);
-    let top = cell.center().y - galley.size().y / 2.0;
-    painter.galley(Pos2::new(cell.left() + CELL_PADDING, top), galley, color);
 }
 
 fn elided(
@@ -2297,7 +2802,9 @@ fn elided(
     painter.layout_job(job)
 }
 
-fn state_cell(painter: &egui::Painter, theme: &AppTheme, left: Pos2, state: RowState) {
+/// `.state`: the dot and the state in words; `color` is `text` in the
+/// List and `text_weak` on a tile.
+fn state_cell(painter: &egui::Painter, theme: &AppTheme, left: Pos2, state: RowState, color: Color32) {
     let center = Pos2::new(left.x + style::STATE_DOT / 2.0, left.y);
     state_dot(painter, theme, center, state);
     painter.text(
@@ -2305,8 +2812,33 @@ fn state_cell(painter: &egui::Painter, theme: &AppTheme, left: Pos2, state: RowS
         Align2::LEFT_CENTER,
         state_text(state),
         style::proportional(style::TEXT_CAPTION),
-        theme.text.color32(),
+        color,
     );
+}
+
+/// `.star`: a button of 24 with the star of 14, full in `warn` on a
+/// favorite; `pointer` over it lights it.
+fn star(
+    ui: &egui::Ui,
+    theme: &AppTheme,
+    painter: &egui::Painter,
+    center: Pos2,
+    on: bool,
+    pointer: Option<Pos2>,
+) {
+    let button = Rect::from_center_size(center, egui::Vec2::splat(style::CONTROL_HEIGHT_SMALL));
+    let icon = Rect::from_center_size(center, egui::Vec2::splat(style::ICON_SIZE_SMALL));
+    let lit = pointer.is_some_and(|pointer| button.contains(pointer));
+    if lit {
+        painter.rect_filled(button, CornerRadius::same(style::RADIUS_M), theme.hover.color32());
+    }
+    if on {
+        icons::paint_filled(painter, icon, Icon::Star, theme.warn.color32());
+    } else {
+        let color = if lit { theme.text_strong } else { theme.text_weak };
+        icons::paint(painter, icon, Icon::Star, color.color32());
+    }
+    components::high_contrast_outline(ui, theme, button, false);
 }
 
 /// `.dot` of the mockup: filled in the color of the state, an outline in
@@ -2371,34 +2903,86 @@ fn check_progress_ui(
             .map(|time| time.format("%H:%M").to_string())
             .unwrap_or_default();
         let minutes = port_check::EVERY.as_secs() / 60;
-        ui.label(weak(t!("catalog-checked-at", time = time, minutes = minutes)));
+        // Cut with an ellipsis where the title and its count leave no room.
+        ui.add(egui::Label::new(weak(t!("catalog-checked-at", time = time, minutes = minutes))).truncate());
     }
 }
 
-/// Three bars, SFTP, VNC and SSH: full when the connection has it.
-fn services_cell(painter: &egui::Painter, theme: &AppTheme, left: Pos2, connection: &Connection) {
-    let services = connection.services;
-    for (index, on) in [services.sftp, services.vnc, services.ssh].into_iter().enumerate() {
-        let rect =
-            Rect::from_min_size(Pos2::new(left.x + index as f32 * 12.0, left.y - 6.0), vec2(8.0, 12.0));
+/// Width of the services symbol: bars of 3, 9 and 6 with 2 between.
+pub(crate) const SERVICES_WIDTH: f32 = 22.0;
+
+/// `.svc`, the symbol of the brand: three bars, SFTP, VNC and SSH, full
+/// when the connection has the service and an outline when it has not.
+/// Returns where it was painted.
+fn services_glyph(
+    painter: &egui::Painter,
+    theme: &AppTheme,
+    left: Pos2,
+    services: crate::catalog::Services,
+) -> Rect {
+    let mut x = left.x;
+    for (on, width) in [(services.sftp, 3.0), (services.vnc, 9.0), (services.ssh, 6.0)] {
+        let bar = Rect::from_min_size(Pos2::new(x, left.y - 6.0), vec2(width, 12.0));
         if on {
-            painter.rect_filled(rect, CornerRadius::same(style::RADIUS_S), theme.text.color32());
+            painter.rect_filled(bar, CornerRadius::ZERO, theme.text.color32());
         } else {
             painter.rect_stroke(
-                rect,
-                CornerRadius::same(style::RADIUS_S),
+                bar,
+                CornerRadius::ZERO,
                 Stroke::new(style::STROKE_THIN, theme.border_strong.color32()),
                 StrokeKind::Inside,
             );
         }
+        x += width + 2.0;
     }
+    Rect::from_min_size(Pos2::new(left.x, left.y - 6.0), vec2(SERVICES_WIDTH, 12.0))
 }
 
+/// "Serviços, na ordem das barras: SFTP sim, VNC não, SSH sim".
 fn services_text(services: crate::catalog::Services) -> String {
-    let name = |on: bool, label: &str| {
-        if on { label.to_string() } else { t!("catalog-service-off", service = label) }
-    };
-    [name(services.sftp, "SFTP"), name(services.vnc, "VNC"), name(services.ssh, "SSH")].join(" · ")
+    let has = |on: bool| if on { t!("catalog-service-yes") } else { t!("catalog-service-no") };
+    t!("catalog-services-text", sftp = has(services.sftp), vnc = has(services.vnc), ssh = has(services.ssh))
+}
+
+/// `svcLegend`: what the three bars mean, with three examples; the text
+/// wraps at `width`.
+pub fn services_legend(ui: &mut egui::Ui, width: f32) {
+    use crate::catalog::Services;
+    let theme = theme::current(ui.ctx());
+    let caption = style::proportional(style::TEXT_CAPTION);
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing = vec2(style::SPACE_3, 6.0);
+        if width.is_finite() {
+            ui.set_max_width(width);
+        }
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(t!("catalog-services-legend"))
+                    .font(caption.clone())
+                    .color(theme.text_weak.color32()),
+            )
+            .wrap_mode(egui::TextWrapMode::Wrap),
+        );
+        let examples = [
+            (Services::ALL, t!("catalog-services-all")),
+            (Services { sftp: true, vnc: false, ssh: true }, t!("catalog-services-no-screen")),
+            (Services { sftp: false, vnc: true, ssh: false }, t!("catalog-services-screen")),
+        ];
+        for (services, text) in examples {
+            let galley = ui.painter().layout_no_wrap(text, caption.clone(), theme.text.color32());
+            let size = vec2(SERVICES_WIDTH + style::SPACE_3 + galley.size().x, galley.size().y.max(12.0));
+            let (row, _) = ui.allocate_exact_size(size, Sense::hover());
+            services_glyph(ui.painter(), &theme, row.left_center(), services);
+            ui.painter().galley(
+                Pos2::new(
+                    row.left() + SERVICES_WIDTH + style::SPACE_3,
+                    row.center().y - galley.size().y / 2.0,
+                ),
+                galley,
+                theme.text.color32(),
+            );
+        }
+    });
 }
 
 /// `user@host` as the mockup's Host column, the SSH user when SSH is on.
@@ -2410,16 +2994,113 @@ fn user_host(connection: &Connection) -> String {
     }
 }
 
+/// `ago` of the mockup: minutes, hours and days, each rounded.
 fn last_used(last: Option<u64>) -> String {
-    let Some(last) = last else { return "—".into() };
+    let Some(last) = last else { return t!("catalog-last-never") };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(last);
-    let minutes = now.saturating_sub(last) / 60;
+    ago_text(now.saturating_sub(last))
+}
+
+fn ago_text(seconds: u64) -> String {
+    let minutes = (seconds + 30) / 60;
+    let hours = (minutes + 30) / 60;
     match minutes {
         0 => t!("catalog-last-now"),
         1..60 => t!("catalog-last-minutes", count = minutes),
-        60..1440 => t!("catalog-last-hours", count = minutes / 60),
-        _ => t!("catalog-last-days", count = minutes / 1440),
+        _ if hours < 24 => t!("catalog-last-hours", count = hours),
+        _ => t!("catalog-last-days", count = (hours + 12) / 24),
     }
+}
+
+/// How the field of a group name ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Typed {
+    Enter,
+    Blur,
+    Cancel,
+}
+
+/// The row of the tree while a group name is typed (`groupInput` of the
+/// mockup): the color square in its place and a field of 24 after it, with
+/// the text selected when it opens. Returns how the typing ended.
+fn inline_field(
+    ui: &mut egui::Ui,
+    theme: &AppTheme,
+    row: Rect,
+    depth: f32,
+    color: Color32,
+    text: &mut String,
+    focused: &mut bool,
+) -> Option<Typed> {
+    let y = row.center().y;
+    let swatch = Rect::from_min_size(
+        Pos2::new(row.left() + TREE_STEP * depth + CHEVRON_SLOT + TREE_GAP, y - SWATCH / 2.0),
+        vec2(SWATCH, SWATCH),
+    );
+    ui.painter().rect_filled(swatch, CornerRadius::same(style::RADIUS_S), color);
+    let field = Rect::from_min_max(
+        Pos2::new(swatch.right() + TREE_GAP, y - style::CONTROL_HEIGHT_SMALL / 2.0),
+        Pos2::new(row.right() - style::SPACE_2, y + style::CONTROL_HEIGHT_SMALL / 2.0),
+    );
+    let radius = CornerRadius::same(style::RADIUS_M);
+    ui.painter().rect_filled(field, radius, theme.background.color32());
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(field));
+    let response = child.add(
+        egui::TextEdit::singleline(text)
+            .font(style::proportional(style::TEXT_CAPTION))
+            .hint_text(t!("catalog-group-name-hint"))
+            .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(6, 0)))
+            .desired_width(field.width() - 12.0)
+            .min_size(vec2(0.0, style::CONTROL_HEIGHT_SMALL))
+            .align(Align2::LEFT_CENTER)
+            .text_color(theme.text_strong.color32()),
+    );
+    let ring = Stroke::new(style::STROKE_FOCUS, theme.accent.color32());
+    ui.painter().rect_stroke(field.expand(1.0), radius, ring, StrokeKind::Inside);
+    if !*focused {
+        *focused = true;
+        response.request_focus();
+        if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), response.id) {
+            let all = egui::text::CCursorRange::two(
+                egui::text::CCursor::new(0),
+                egui::text::CCursor::new(text.chars().count()),
+            );
+            state.cursor.set_char_range(Some(all));
+            state.store(ui.ctx(), response.id);
+        } else {
+            // The field has no state before its first frame with the focus.
+            *focused = false;
+            ui.ctx().request_repaint();
+        }
+        return None;
+    }
+    if ui.input(|input| input.key_pressed(Key::Escape)) {
+        return Some(Typed::Cancel);
+    }
+    if response.lost_focus() {
+        let enter = ui.input(|input| input.key_pressed(Key::Enter));
+        return Some(if enter { Typed::Enter } else { Typed::Blur });
+    }
+    None
+}
+
+/// Why a group cannot be called `name` at `path`, in the words of
+/// `commitGroupEdit`.
+fn group_name_problem(catalog: &Catalog, name: &str, path: &str) -> Option<String> {
+    if name.contains(FOLDER_SEPARATOR) {
+        return Some(t!("catalog-group-name-slash"));
+    }
+    catalog
+        .folders
+        .iter()
+        .any(|folder| folder == path)
+        .then(|| t!("catalog-group-exists", name = catalog.folder_label(path)))
+}
+
+/// Names the brand for a screen reader.
+fn head_info(ui: &egui::Ui, rect: Rect, label: String) {
+    let response = ui.interact(rect, ui.scope_id().with("brand"), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
 }
 
 fn swatch(ui: &mut egui::Ui, color: Color32) {
@@ -2551,7 +3232,7 @@ fn side_row(
                 Pos2::new(rect.right() - style::SPACE_2, y),
                 Align2::RIGHT_CENTER,
                 count.to_string(),
-                style::proportional(style::TEXT_CAPTION),
+                style::monospace(style::TEXT_CAPTION),
                 theme.text_weak.color32(),
             );
         }
@@ -2637,28 +3318,17 @@ mod tests {
         assert_eq!(user_host(&connection), "192.0.2.31");
     }
 
-    /// Enter in the rename field renames: asking for focus before reading
-    /// `lost_focus` used to hide that Enter had let go of it.
-    #[test]
-    fn enter_finishes_renaming() {
+    fn key(key: Key) -> egui::Event {
+        egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }
+    }
+
+    /// Runs one frame of the catalog per list of events and returns what each asked for.
+    fn frames(
+        view: &mut CatalogView,
+        catalog: &Catalog,
+        frames: Vec<Vec<egui::Event>>,
+    ) -> Vec<Option<CatalogAction>> {
         let ctx = egui::Context::default();
-        let connection =
-            Connection { name: "PDV 302".into(), host: "192.0.2.32".into(), ..Connection::new() };
-        let id = connection.id.clone();
-        let catalog = Catalog { connections: vec![connection], ..Catalog::default() };
-        let mut view = CatalogView {
-            renaming: Some((Renaming::Connection(id.clone()), "PDV 302".into())),
-            home: Home::List,
-            ..CatalogView::default()
-        };
-        let key = |key| egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        };
-        let frames = [vec![], vec![egui::Event::Text(" b".into())], vec![key(Key::Enter)], vec![]];
         let mut actions = Vec::new();
         for events in frames {
             let input = egui::RawInput {
@@ -2669,7 +3339,7 @@ mod tests {
             let mut output = ctx.run_ui(input, |ui| {
                 actions.push(view.show(
                     ui,
-                    &catalog,
+                    catalog,
                     &mut Gallery::new(None),
                     &|_| RowState::Closed,
                     true,
@@ -2678,12 +3348,100 @@ mod tests {
             });
             output.textures_delta.clear();
         }
-        let renamed = actions.into_iter().flatten().find_map(|action| match action {
-            CatalogAction::Rename(renamed, name) => Some((renamed, name)),
-            _ => None,
-        });
-        assert_eq!(renamed, Some((id, "PDV 302 b".into())));
+        actions
+    }
+
+    /// The field of a group name opens with its text selected, so typing
+    /// replaces it, and Enter renames.
+    #[test]
+    fn typing_over_a_group_name_and_enter_renames_it() {
+        let connection = Connection { name: "PDV 302".into(), folder: "Lojas".into(), ..Connection::new() };
+        let mut catalog = Catalog { connections: vec![connection], ..Catalog::default() };
+        catalog.normalize();
+        let mut view =
+            CatalogView { renaming: Some(("Lojas".into(), "Lojas".into(), false)), ..CatalogView::default() };
+        let typed =
+            vec![vec![], vec![], vec![egui::Event::Text("Filiais".into())], vec![key(Key::Enter)], vec![]];
+        let renamed =
+            frames(&mut view, &catalog, typed).into_iter().flatten().find_map(|action| match action {
+                CatalogAction::RenameGroup(path, renamed) => Some((path, renamed)),
+                _ => None,
+            });
+        assert_eq!(renamed, Some(("Lojas".into(), "Filiais".into())));
         assert!(view.renaming.is_none());
+    }
+
+    #[test]
+    fn a_group_name_with_a_bar_or_taken_is_refused() {
+        let catalog =
+            Catalog { folders: vec!["Lojas".into(), "Lojas/Loja 117".into()], ..Catalog::default() };
+        assert!(group_name_problem(&catalog, "Loja 204", "Lojas/Loja 204").is_none());
+        assert!(group_name_problem(&catalog, "Loja 117", "Lojas/Loja 117").is_some());
+        assert!(group_name_problem(&catalog, "a/b", "Lojas/a/b").is_some());
+    }
+
+    /// F2 opens the editor of the picked connection, as "Editar…" of the mockup.
+    #[test]
+    fn f2_edits_the_picked_connection() {
+        let connection = Connection { name: "PDV 302".into(), ..Connection::new() };
+        let id = connection.id.clone();
+        let catalog = Catalog { connections: vec![connection], ..Catalog::default() };
+        let mut view = CatalogView::default();
+        view.select(id.clone());
+        let actions = frames(&mut view, &catalog, vec![vec![], vec![key(Key::F2)]]);
+        assert!(matches!(actions.last(), Some(Some(CatalogAction::Edit(edited))) if *edited == id));
+    }
+
+    /// A drop is read once and moves; the payload used to be taken by the
+    /// check for a refused drop, and the move saw none.
+    #[test]
+    fn dropping_connections_on_a_group_moves_them() {
+        let connection =
+            Connection { name: "PDV 401".into(), folder: "Lojas/Loja 204".into(), ..Connection::new() };
+        let id = connection.id.clone();
+        let mut catalog = Catalog {
+            folders: vec!["Lojas/Loja 216".into()],
+            connections: vec![connection],
+            ..Catalog::default()
+        };
+        catalog.normalize();
+        let payload = Payload::Connections(vec![id.clone()]);
+        let moved = drop_action(&catalog, &payload, "Lojas/Loja 216");
+        assert!(
+            matches!(moved, Some(CatalogAction::Move(ids, folder)) if ids == [id] && folder == "Lojas/Loja 216")
+        );
+        assert!(drop_action(&catalog, &payload, "Lojas/Loja 204").is_none(), "already there");
+        let group = Payload::Group("Lojas/Loja 216".into());
+        assert!(matches!(drop_action(&catalog, &group, ""), Some(CatalogAction::MoveGroup(..))));
+        assert!(drop_action(&catalog, &group, "Lojas").is_none(), "its own parent");
+    }
+
+    /// The List at 1440: the columns start where the grid of the mockup puts them.
+    #[test]
+    fn list_columns_follow_the_grid_of_the_mockup() {
+        let placed = columns(1176.0, false);
+        let left =
+            |column: Column| placed.iter().find(|(c, ..)| *c == column).map(|(_, left, _)| left.round());
+        assert_eq!(left(Column::Name), Some(68.0));
+        assert_eq!(left(Column::Host), Some(288.0));
+        assert_eq!(left(Column::State), Some(579.0));
+        assert_eq!(left(Column::Tags), Some(764.0));
+        assert_eq!(left(Column::Services), Some(896.0));
+        assert_eq!(left(Column::Open), Some(1084.0));
+        let narrow = columns(640.0, true);
+        let width = |column: Column| narrow.iter().find(|(c, ..)| *c == column).map(|(.., width)| *width);
+        assert_eq!(width(Column::Tags), None, "Tags leave below 900");
+        assert_eq!(width(Column::State), Some(128.0), "State keeps its least width");
+        assert!(width(Column::Name).is_some_and(|name| name >= 120.0));
+    }
+
+    #[test]
+    fn last_use_rounds_as_the_mockup() {
+        assert_eq!(ago_text(20), t!("catalog-last-now"));
+        assert_eq!(ago_text(18 * 60), t!("catalog-last-minutes", count = 18));
+        assert_eq!(ago_text(26 * 3600), t!("catalog-last-days", count = 1));
+        assert_eq!(ago_text(3 * 86400), t!("catalog-last-days", count = 3));
+        assert_eq!(last_used(None), t!("catalog-last-never"));
     }
 
     #[test]

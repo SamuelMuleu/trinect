@@ -2,6 +2,7 @@ mod address;
 mod catalog;
 mod catalog_list;
 mod catalog_view;
+mod color_picker;
 mod components;
 mod connection_form;
 mod credentials;
@@ -25,7 +26,9 @@ mod session_layout;
 mod settings_view;
 mod sftp;
 mod shortcuts;
+mod shortcuts_view;
 mod snapshot;
+mod ssh_import_view;
 mod style;
 mod tabs;
 mod target;
@@ -136,7 +139,9 @@ fn config_dir() -> Option<PathBuf> {
 /// from the vault first.
 enum PendingTarget {
     Ready(Box<Target>),
-    FromVault(Box<Connection>, Option<target::Jump>),
+    /// The services given, when the catalog asked for only some of them,
+    /// are the columns the session shows; the login and the tunnel stay.
+    FromVault(Box<Connection>, Option<target::Jump>, Option<Services>),
 }
 
 /// The SSH connection of a session, kept for the terminal and SFTP.
@@ -366,6 +371,10 @@ struct ShellView {
     installed_font: Option<String>,
     /// The settings window over an open session.
     settings: Option<SettingsView>,
+    /// The shortcut sheet of F1 is open.
+    shortcut_sheet: bool,
+    /// The window of "Importar do ~/.ssh/config".
+    ssh_import: Option<ssh_import_view::SshImport>,
     /// The language the text is formatted in.
     language: Language,
     /// The app and terminal themes in use, to apply a change once.
@@ -414,6 +423,8 @@ impl ShellView {
             language: prefs.language,
             themes: None,
             settings: None,
+            shortcut_sheet: false,
+            ssh_import: None,
             prefs,
             catalog_view: CatalogView::default(),
             session_side: false,
@@ -573,6 +584,10 @@ impl ShellView {
     }
 
     fn open_connection(&mut self, ctx: &egui::Context, id: &str) {
+        self.open_connection_only(ctx, id, None);
+    }
+
+    fn open_connection_only(&mut self, ctx: &egui::Context, id: &str, only: Option<Services>) {
         let Some(connection) = self.catalog.get(id).cloned() else { return };
         if credentials::missing_user(&connection) {
             self.login_prompt = Some(credentials::LoginPrompt::user(&connection, None));
@@ -587,7 +602,7 @@ impl ShellView {
         let name = connection.name.clone();
         let id = Some(connection.id.clone());
         let jump = target::Jump::resolve(&connection.ssh.jump, &self.catalog.connections);
-        self.start_connect(ctx, name, id, PendingTarget::FromVault(Box::new(connection), jump));
+        self.start_connect(ctx, name, id, PendingTarget::FromVault(Box::new(connection), jump, only));
     }
 
     /// Opens a tab for the session and shows it. `target` is ready (quick
@@ -621,6 +636,7 @@ impl ShellView {
                 Some(connection) => PendingTarget::FromVault(
                     Box::new(connection.clone()),
                     target::Jump::resolve(&connection.ssh.jump, &self.catalog.connections),
+                    None,
                 ),
                 None => return,
             },
@@ -669,7 +685,7 @@ impl ShellView {
         let prefs = self.prefs.clone();
         let runtime = self.runtime.handle().clone();
         let typed_password = match &target {
-            PendingTarget::FromVault(connection, _) => self.session_passwords.get(&connection.id).cloned(),
+            PendingTarget::FromVault(connection, ..) => self.session_passwords.get(&connection.id).cloned(),
             PendingTarget::Ready(_) => None,
         };
         move |tab| {
@@ -678,16 +694,22 @@ impl ShellView {
                     PendingTarget::Ready(target) => Ok((*target, None)),
                     // The vault error is kept for the failure message: a missing
                     // password then explains a refused login.
-                    PendingTarget::FromVault(connection, jump) => tokio::task::spawn_blocking(move || {
-                        let (mut secrets, vault_error) = Secrets::load(&connection.id);
-                        if typed_password.is_some() {
-                            secrets.ssh_password = typed_password;
-                        }
-                        Target::from_connection(&connection, &prefs, secrets, jump)
-                            .map(|target| (target, vault_error))
-                    })
-                    .await
-                    .unwrap_or_else(|error| Err(error.to_string())),
+                    PendingTarget::FromVault(connection, jump, only) => {
+                        tokio::task::spawn_blocking(move || {
+                            let (mut secrets, vault_error) = Secrets::load(&connection.id);
+                            if typed_password.is_some() {
+                                secrets.ssh_password = typed_password;
+                            }
+                            Target::from_connection(&connection, &prefs, secrets, jump).map(|mut target| {
+                                if let Some(only) = only {
+                                    target.services = only;
+                                }
+                                (target, vault_error)
+                            })
+                        })
+                        .await
+                        .unwrap_or_else(|error| Err(error.to_string()))
+                    }
                 };
                 let message = match loaded {
                     Ok((target, vault_error)) => {
@@ -1098,12 +1120,8 @@ impl ShellView {
                 let ids = keep(ids, &mut self.notices);
                 (!ids.is_empty()).then_some(CatalogAction::Move(ids, folder))
             }
-            CatalogAction::Rename(ref id, _) if read_only(id) => {
-                warn(&mut self.notices, t!("team-ro-connection"));
-                None
-            }
             CatalogAction::RenameGroup(ref folder, _)
-            | CatalogAction::DeleteFolder(ref folder)
+            | CatalogAction::DeleteFolder(ref folder, _)
             | CatalogAction::MoveGroup(ref folder, _)
             | CatalogAction::GroupColor(ref folder, _)
             | CatalogAction::NewFolder(ref folder)
@@ -1124,6 +1142,7 @@ impl ShellView {
         let Some(action) = self.read_only_guard(action) else { return };
         match action {
             CatalogAction::Open(id) => self.open_connection(ctx, &id),
+            CatalogAction::OpenOnly(id, services) => self.open_connection_only(ctx, &id, Some(services)),
             CatalogAction::OpenMany(ids) => {
                 for id in ids {
                     self.open_connection(ctx, &id);
@@ -1135,7 +1154,7 @@ impl ShellView {
                 if self.catalog.read_only(&folder) {
                     folder.clear();
                 }
-                let connection = Connection { folder, ..Connection::new() };
+                let connection = Connection { folder, services: Services::ALL, ..Connection::new() };
                 self.editor = Some(ConnectionForm::new(connection, true, &self.catalog.connections));
             }
             CatalogAction::Edit(id) => {
@@ -1152,6 +1171,8 @@ impl ShellView {
                 let mut copy = Connection {
                     id: catalog::new_id(),
                     name: t!("app-copy-of", name = original.name.as_str()),
+                    favorite: false,
+                    last_used: None,
                     ..original.clone()
                 };
                 // A copy of a read-only team connection is the user's own.
@@ -1161,6 +1182,9 @@ impl ShellView {
                     copy.folder.clear();
                 }
                 let new_id = copy.id.clone();
+                // As `duplicate` of the mockup: the copy opens in the editor.
+                self.editor =
+                    Some(ConnectionForm::new(copy.clone(), false, &self.catalog.connections).duplicated());
                 self.catalog.upsert(copy);
                 self.catalog_view.select(new_id.clone());
                 self.save_catalog();
@@ -1190,6 +1214,10 @@ impl ShellView {
             CatalogAction::Delete(ids) => self.confirm_delete = Some(ids),
             CatalogAction::Move(ids, folder) => {
                 self.remember(ctx, Vec::new());
+                let one = match ids.as_slice() {
+                    [id] => self.catalog.get(id).map(|connection| connection.name.clone()),
+                    _ => None,
+                };
                 for connection in &mut self.catalog.connections {
                     if ids.contains(&connection.id) {
                         connection.folder = folder.clone();
@@ -1197,8 +1225,15 @@ impl ShellView {
                 }
                 self.catalog.normalize();
                 self.save_catalog();
-                let target = if folder.is_empty() { t!("catalog-ungrouped") } else { folder };
-                self.notify_undo(t!("app-moved", count = ids.len(), folder = target));
+                let target = self.catalog.folder_label(&folder);
+                self.notify_undo(match one {
+                    Some(name) if folder.is_empty() => t!("catalog-moved-out", name = name),
+                    Some(name) => t!("catalog-moved-one", name = name, folder = target),
+                    None if folder.is_empty() => {
+                        t!("app-moved", count = ids.len(), folder = t!("catalog-ungrouped"))
+                    }
+                    None => t!("app-moved", count = ids.len(), folder = target),
+                });
             }
             CatalogAction::MoveGroup(path, target) => {
                 self.remember(ctx, Vec::new());
@@ -1207,14 +1242,6 @@ impl ShellView {
                 self.follow_group(&path, &moved);
                 self.save_catalog();
                 self.notify_undo(t!("app-group-moved", name = moved));
-            }
-            CatalogAction::Rename(id, name) => {
-                if let Some(connection) = self.catalog.get(&id) {
-                    let renamed = Connection { name, ..connection.clone() };
-                    self.remember(ctx, Vec::new());
-                    self.catalog.upsert(renamed);
-                    self.save_catalog();
-                }
             }
             CatalogAction::RenameGroup(path, renamed) => {
                 self.remember(ctx, Vec::new());
@@ -1232,11 +1259,37 @@ impl ShellView {
                 self.save_catalog();
             }
             CatalogAction::GroupColor(folder, color) => {
+                self.remember(ctx, Vec::new());
+                let label = self.catalog.folder_label(&folder);
                 match color {
                     Some(color) => self.catalog.folder_colors.insert(folder, catalog_list::to_hex(color)),
                     None => self.catalog.folder_colors.remove(&folder),
                 };
                 self.save_catalog();
+                self.notify_undo(t!("catalog-color-changed", group = label));
+            }
+            CatalogAction::Tags(ids, add, remove) => {
+                self.remember(ctx, Vec::new());
+                for connection in &mut self.catalog.connections {
+                    if ids.contains(&connection.id) {
+                        connection.tags.retain(|tag| !remove.contains(tag));
+                        for tag in &add {
+                            if !connection.tags.contains(tag) {
+                                connection.tags.push(tag.clone());
+                            }
+                        }
+                    }
+                }
+                self.save_catalog();
+                self.notify_undo(t!("catalog-tags-changed", count = ids.len()));
+            }
+            CatalogAction::CatalogLocation => {
+                let path = self.config_dir.as_ref().map(|dir| dir.join(CATALOG_FILE).display().to_string());
+                let text = match path {
+                    Some(path) => t!("catalog-where-is", path = path),
+                    None => t!("catalog-where-nowhere"),
+                };
+                self.notices.push(NoticeKind::Info, text, None, Instant::now());
             }
             CatalogAction::Undo => self.undo_catalog(ctx),
             CatalogAction::SyncTeam(id) => self.sync_team(ctx, &id),
@@ -1247,17 +1300,39 @@ impl ShellView {
                 self.catalog_view.filter = catalog_list::Filter::Group(catalog::clean_folder(&folder));
                 self.save_catalog();
             }
-            CatalogAction::DeleteFolder(folder) => {
-                let before = self.catalog.clone();
-                if self.catalog.remove_folder(&folder) {
-                    let dropped = self.undo.remember(before, Vec::new());
-                    self.purge(ctx, dropped);
-                    self.save_catalog();
-                    self.notify_undo(t!("app-group-deleted", name = folder));
+            CatalogAction::DeleteFolder(folder, destination) => {
+                self.remember(ctx, Vec::new());
+                let name = folder.rsplit(catalog::FOLDER_SEPARATOR).next().unwrap_or(&folder).to_string();
+                let target = if destination.is_empty() {
+                    t!("catalog-ungrouped")
+                } else {
+                    self.catalog.folder_label(&destination)
+                };
+                let moved = self.catalog.delete_folder(&folder, &destination);
+                // As `deleteGroup` of the mockup: the list follows the connections.
+                if let catalog_list::Filter::Group(shown) = &self.catalog_view.filter
+                    && catalog::is_within(shown, &folder)
+                {
+                    self.catalog_view.filter = if !destination.is_empty() {
+                        catalog_list::Filter::Group(destination)
+                    } else if moved > 0 {
+                        catalog_list::Filter::Ungrouped
+                    } else {
+                        catalog_list::Filter::All
+                    };
                 }
+                self.save_catalog();
+                self.notify_undo(if moved > 0 {
+                    t!("catalog-group-deleted-moved", name = name, count = moved, folder = target)
+                } else {
+                    t!("app-group-deleted", name = name)
+                });
             }
             CatalogAction::Import => self.file_dialog = Some(FileDialog::Import(default_export_path())),
             CatalogAction::ImportFrom(source) => self.import = Some(import_view::ImportWizard::new(source)),
+            CatalogAction::ImportSsh => {
+                self.ssh_import = Some(ssh_import_view::SshImport::open(&self.catalog));
+            }
             CatalogAction::Bulk => {
                 let folder = match &self.catalog_view.filter {
                     catalog_list::Filter::Group(folder) => folder.clone(),
@@ -1503,7 +1578,7 @@ impl ShellView {
 
     fn notify_undo(&mut self, text: String) {
         let action = notices::Action { label: t!("app-undo"), run: NoticeAction::Undo };
-        self.notices.push(NoticeKind::Info, text, Some(action), Instant::now());
+        self.notices.push(NoticeKind::Ok, text, Some(action), Instant::now());
     }
 
     /// The sidebar keeps showing a group renamed or moved.
@@ -1646,6 +1721,78 @@ impl ShellView {
         self.import_ui(ctx);
         self.bulk_ui(ctx);
         self.quick_ui(ctx);
+        self.shortcut_sheet_ui(ctx);
+        self.ssh_import_ui(ctx);
+    }
+
+    /// As `importSsh` of the mockup: the hosts picked come in at once, the
+    /// catalog shows their group and the notice undoes it all.
+    fn ssh_import_ui(&mut self, ctx: &egui::Context) {
+        let Some(window) = &mut self.ssh_import else { return };
+        match window.show(ctx, &self.catalog) {
+            None => {}
+            Some(ssh_import_view::SshImportAction::Close) => self.ssh_import = None,
+            Some(ssh_import_view::SshImportAction::Import(connections, group)) => {
+                self.ssh_import = None;
+                self.remember(ctx, Vec::new());
+                let count = connections.len();
+                for connection in connections {
+                    self.catalog.upsert(connection);
+                }
+                self.save_catalog();
+                self.sessions.show_catalog();
+                self.wall_shown = false;
+                let label = self.catalog.folder_label(&group);
+                self.catalog_view.filter = if group.is_empty() {
+                    catalog_list::Filter::Ungrouped
+                } else {
+                    catalog_list::Filter::Group(group)
+                };
+                self.notify_undo(if label.is_empty() {
+                    t!("ssh-import-done", count = count, group = t!("catalog-ungrouped"))
+                } else {
+                    t!("ssh-import-done", count = count, group = label)
+                });
+            }
+        }
+    }
+
+    /// F1 opens the shortcut sheet and Ctrl+, the settings, from the
+    /// catalog or a session; a captured keyboard keeps both for the screen.
+    fn help_keys(&mut self, ctx: &egui::Context) {
+        if self.grab.as_ref().is_some_and(KeyboardGrab::is_active) {
+            return;
+        }
+        let (help, settings) = ctx.input_mut(|input| {
+            (
+                input.consume_key(egui::Modifiers::NONE, shortcuts_view::KEY),
+                input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma),
+            )
+        });
+        if help && (self.shortcut_sheet || !self.dialog_open()) {
+            self.shortcut_sheet = !self.shortcut_sheet;
+        }
+        if settings && !self.dialog_open() {
+            self.settings = Some(SettingsView::new(&self.prefs));
+        }
+    }
+
+    fn shortcut_sheet_ui(&mut self, ctx: &egui::Context) {
+        if !self.shortcut_sheet {
+            return;
+        }
+        let keys = shortcuts::current(ctx);
+        let release_key = crate::prefs::release_key_label(self.prefs.release_key());
+        let pane = match shortcuts_view::show(ctx, &keys, &release_key) {
+            Some(shortcuts_view::Request::Close) => None,
+            Some(shortcuts_view::Request::About) => Some(settings_view::Pane::About),
+            Some(shortcuts_view::Request::Keyboard) => Some(settings_view::Pane::Keyboard),
+            None => return,
+        };
+        self.shortcut_sheet = false;
+        if let Some(pane) = pane {
+            self.settings = Some(SettingsView::at(&self.prefs, pane));
+        }
     }
 
     fn save_connection(
@@ -1870,6 +2017,9 @@ impl ShellView {
     /// password; a tried password was wrong, so it is dropped.
     fn dialog_open(&self) -> bool {
         self.settings.is_some()
+            || self.shortcut_sheet
+            || self.ssh_import.is_some()
+            || self.catalog_view.dialog_open()
             || self.multi.is_some()
             || self.editor.is_some()
             || self.quick.is_some()
@@ -2412,6 +2562,7 @@ impl eframe::App for ShellView {
         self.sync_terminal_font(&ctx);
         self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
         let numbers = self.tab_shortcuts(&ctx);
+        self.help_keys(&ctx);
         self.follow_shown_tab(&ctx);
         self.host_key_ui(&ctx);
         self.key_changed_ui(&ctx);

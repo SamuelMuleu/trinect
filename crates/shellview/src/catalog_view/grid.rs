@@ -10,8 +10,6 @@ use crate::snapshot::{self, Gallery};
 const LINE_1: f32 = 32.0;
 const LINE_2: f32 = 24.0;
 const LINE_3: f32 = 20.0;
-/// Width of the three service bars.
-const SERVICES_WIDTH: f32 = 32.0;
 
 /// Tiles that fit in `width`, each at least `TILE_MIN_WIDTH` wide, as the
 /// mockup's `repeat(auto-fill, minmax(208px, 1fr))`.
@@ -78,7 +76,7 @@ impl CatalogView {
             .collect();
         let mut rects = Vec::new();
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(style::TILE_GAP, ROW_GAP);
+            ui.spacing_mut().item_spacing = vec2(style::TILE_GAP, 0.0);
             let width = ui.available_width();
             let count = columns(width);
             let tile_width = (width - style::TILE_GAP * (count - 1) as f32) / count as f32;
@@ -90,12 +88,19 @@ impl CatalogView {
                         continue;
                     }
                 }
+                // `.tiles { padding: 12px 0 8px }`; the ones without a screen
+                // come right under, as `.tiles.compact { padding-top: 0 }`.
                 for (tiles, compact) in [(&section.screens, false), (&section.plain, true)] {
                     if tiles.is_empty() {
                         continue;
                     }
-                    ui.add_space(if compact { 0.0 } else { style::SPACE_3 });
-                    for row in tiles.chunks(count) {
+                    if !compact {
+                        ui.add_space(style::SPACE_3);
+                    }
+                    for (index, row) in tiles.chunks(count).enumerate() {
+                        if index > 0 {
+                            ui.add_space(style::TILE_GAP);
+                        }
                         ui.horizontal(|ui| {
                             for &connection in row {
                                 let rect = self.tile_ui(
@@ -113,9 +118,8 @@ impl CatalogView {
                                 rects.push((connection.id.clone(), rect));
                             }
                         });
-                        ui.add_space(style::TILE_GAP - ROW_GAP);
                     }
-                    ui.add_space(style::SPACE_2 - style::TILE_GAP);
+                    ui.add_space(style::SPACE_2);
                 }
             }
         });
@@ -138,8 +142,8 @@ impl CatalogView {
         action: &mut Option<CatalogAction>,
     ) -> Rect {
         let id = &connection.id;
-        let thumb_height =
-            if compact { 0.0 } else { ((width - 2.0) * 3.0 / 4.0).round() + style::STROKE_THIN };
+        // `.thumb { aspect-ratio: 4 / 3 }`, its bottom line included.
+        let thumb_height = if compact { 0.0 } else { ((width - 2.0) * 3.0 / 4.0).round() };
         let height =
             2.0 * style::STROKE_THIN + thumb_height + LINE_1 + LINE_2 + if compact { 0.0 } else { LINE_3 };
         let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click_and_drag());
@@ -149,6 +153,8 @@ impl CatalogView {
             ui.scroll_to_rect(rect, None);
             self.scroll_to_cursor = false;
         }
+        let over = response.contains_pointer();
+        let pointer = ui.ctx().pointer_hover_pos().filter(|_| over);
         let painter = ui.painter_at(rect.expand(2.0));
         let radius = CornerRadius::same(style::RADIUS_M);
         painter.rect_filled(rect, radius, theme.surface.color32());
@@ -156,7 +162,7 @@ impl CatalogView {
         let weak = theme.text_weak.color32();
         let caption = style::proportional(style::TEXT_CAPTION);
 
-        let mut when = last_used(connection.last_used);
+        let mut when = t!("catalog-tile-last", when = last_used(connection.last_used));
         if !compact {
             let thumb =
                 Rect::from_min_size(inner.min, vec2(inner.width(), thumb_height - style::STROKE_THIN));
@@ -165,24 +171,29 @@ impl CatalogView {
             match shown {
                 Some(shown) => {
                     painter.rect_filled(thumb, top, Color32::BLACK);
+                    // As `fitTiles` of the mockup: the picture takes the width
+                    // and what is left over at the bottom is cut.
                     let size = shown.texture.size_vec2();
-                    let scale = (thumb.width() / size.x).min(thumb.height() / size.y);
-                    let image = Rect::from_min_size(thumb.min, size * scale);
+                    let image = Rect::from_min_size(thumb.min, size * (thumb.width() / size.x));
                     let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-                    painter.image(shown.texture.id(), image, uv, Color32::WHITE);
+                    painter.with_clip_rect(thumb).image(shown.texture.id(), image, uv, Color32::WHITE);
                 }
                 None => {
+                    // `.no-snap`: two lines, 4 apart, wrapped 12 from the sides.
                     painter.rect_filled(thumb, top, theme.panel.color32());
-                    let center = thumb.center();
-                    let lines = [t!("catalog-tile-no-snapshot"), t!("catalog-tile-no-snapshot-note")];
-                    for (text, dy) in lines.into_iter().zip([-9.0, 9.0]) {
-                        painter.text(
-                            center + vec2(0.0, dy),
-                            Align2::CENTER_CENTER,
-                            text,
-                            caption.clone(),
-                            weak,
-                        );
+                    let room = thumb.width() - 2.0 * style::SPACE_3;
+                    let lines =
+                        [t!("catalog-tile-no-snapshot"), t!("catalog-tile-no-snapshot-note")].map(|text| {
+                            let mut job = egui::text::LayoutJob::simple(text, caption.clone(), weak, room);
+                            job.halign = egui::Align::Center;
+                            painter.layout_job(job)
+                        });
+                    let total = lines.iter().map(|line| line.size().y).sum::<f32>() + style::SPACE_1;
+                    let mut y = thumb.center().y - total / 2.0;
+                    for line in lines {
+                        let height = line.size().y;
+                        painter.galley(Pos2::new(thumb.center().x, y), line, weak);
+                        y += height + style::SPACE_1;
                     }
                 }
             }
@@ -203,8 +214,17 @@ impl CatalogView {
             let galley = elided(&clip, text, caption.clone(), weak, l3.width() - 2.0 * style::SPACE_2);
             clip.galley(Pos2::new(l3.left() + style::SPACE_2, l3.top()), galley, weak);
         }
+        let mut hint = vec![connection.name.clone(), connection.host.clone()];
+        if compact {
+            hint.push(t!("catalog-tile-no-screen"));
+        }
+        hint.push(when);
+        if !connection.notes.is_empty() {
+            hint.push(connection.notes.clone());
+        }
+        let mut hint = hint.join(" \u{b7} ");
 
-        // First line: star, name, services and Open.
+        // First line: star, name, services and Open, as `.l1`.
         let l1 = Rect::from_min_size(
             Pos2::new(inner.left(), inner.top() + thumb_height),
             vec2(inner.width(), LINE_1),
@@ -213,90 +233,89 @@ impl CatalogView {
             Pos2::new(l1.left() + style::SPACE_1, l1.center().y - style::CONTROL_HEIGHT_SMALL / 2.0),
             vec2(style::CONTROL_HEIGHT_SMALL, style::CONTROL_HEIGHT_SMALL),
         );
-        let star_color = if connection.favorite { theme.warn.color32() } else { weak };
-        let star =
-            Rect::from_center_size(star_cell.center(), vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL));
-        icons::paint(&painter, star, Icon::Star, star_color);
-        components::high_contrast_outline(ui, theme, star_cell, false);
+        star(ui, theme, &painter, star_cell.center(), connection.favorite, pointer);
         let mut right = l1.right() - style::SPACE_2;
-        let show_open = (response.hovered() || picked || cursor) && self.picked.len() <= 1;
+        // As `.tile:hover .open-btn, .tile.sel .open-btn`.
+        let show_open = (over || picked) && self.picked.len() <= 1;
         let mut open_clicked = false;
         if show_open {
             let label =
                 if state.is_session() { t!("catalog-tile-go-to-tab") } else { t!("catalog-tile-open") };
-            let galley =
-                painter.layout_no_wrap(label.clone(), style::proportional(style::TEXT_CAPTION), weak);
-            let button_width = galley.size().x + 2.0 * style::SPACE_2;
+            let open = btn(label).small();
+            let button_width = open.natural_width(ui);
             let button = Rect::from_min_size(
                 Pos2::new(right - button_width, l1.center().y - style::CONTROL_HEIGHT_SMALL / 2.0),
                 vec2(button_width, style::CONTROL_HEIGHT_SMALL),
             );
-            open_clicked = ui.put(button, components::button(label).small()).clicked();
+            // Placed, not put: `Ui::put` would start the next tile beside the button.
+            open_clicked = controls::place(ui, button, open).clicked();
             right = button.left() - 6.0;
         }
-        services_cell(&painter, theme, Pos2::new(right - SERVICES_WIDTH + 4.0, l1.center().y), connection);
-        right -= SERVICES_WIDTH + 6.0;
+        let glyph = services_glyph(
+            &painter,
+            theme,
+            Pos2::new(right - SERVICES_WIDTH, l1.center().y),
+            connection.services,
+        );
+        if pointer.is_some_and(|pointer| glyph.contains(pointer)) {
+            hint = services_text(connection.services);
+        }
+        right = glyph.left() - 6.0;
         let name_left = star_cell.right() + 6.0;
         let name_rect = Rect::from_x_y_ranges(name_left..=right, l1.y_range());
-        cell_text(
-            &painter.with_clip_rect(name_rect),
-            name_rect.translate(vec2(-CELL_PADDING, 0.0)),
-            &connection.name,
+        let name = elided(
+            &painter,
+            connection.name.clone(),
             style::strong(style::TEXT_BODY),
+            theme.text_strong.color32(),
+            name_rect.width(),
+        );
+        painter.with_clip_rect(name_rect).galley(
+            Pos2::new(name_left, l1.center().y - name.size().y / 2.0),
+            name,
             theme.text_strong.color32(),
         );
 
-        // Second line: host (with the user when there is no screen) and state.
+        // Second line, `.l2`: the host whole (after the user, which gives
+        // way, when there is no screen), the jump and the state at the right.
         let l2 = Rect::from_min_size(Pos2::new(inner.left(), l1.bottom()), vec2(inner.width(), LINE_2));
         let y = l2.top() + (LINE_2 - style::SPACE_1) / 2.0;
+        let mono = style::monospace(style::TEXT_MONO);
+        let clip = painter.with_clip_rect(l2);
         let state_width = style::STATE_DOT
             + 6.0
             + painter.layout_no_wrap(state_text(state), caption.clone(), weak).size().x;
-        let state_left = (l2.right() - style::SPACE_2 - state_width).max(l2.left() + style::SPACE_2);
-        let host_rect = Rect::from_x_y_ranges(l2.left() + style::SPACE_2..=state_left - 6.0, l2.y_range());
-        let host_clip = painter.with_clip_rect(host_rect);
-        let mut x = host_rect.left();
+        let left = l2.left() + style::SPACE_2;
+        let state_left = (l2.right() - style::SPACE_2 - state_width).max(left);
+        let jump = crate::target::Jump::resolve(&connection.ssh.jump, &catalog.connections);
+        let via_width = if jump.is_some() { 6.0 + style::ICON_SIZE_SMALL } else { 0.0 };
+        let room = (state_left - 6.0 - left - via_width).max(0.0);
+        let host = elided(&clip, connection.host.clone(), mono.clone(), theme.text.color32(), room);
+        let mut x = left;
         if compact && !connection.ssh.user.is_empty() {
             let user = format!("{}@", connection.ssh.user);
-            let galley =
-                elided(&host_clip, user, style::monospace(style::TEXT_MONO), weak, host_rect.width() / 2.0);
-            let size = galley.size();
-            host_clip.galley(Pos2::new(x, y - size.y / 2.0), galley, weak);
-            x += size.x;
+            let user = elided(&clip, user, mono, weak, (room - host.size().x).max(0.0));
+            let width = user.size().x;
+            clip.galley(Pos2::new(x, y - user.size().y / 2.0), user, weak);
+            x += width;
         }
-        let host = elided(
-            &host_clip,
-            connection.host.clone(),
-            style::monospace(style::TEXT_MONO),
-            theme.text.color32(),
-            host_rect.right() - x,
-        );
-        let jump = crate::target::Jump::resolve(&connection.ssh.jump, &catalog.connections);
-        let host = if jump.is_some() {
-            elided(
-                &host_clip,
-                connection.host.clone(),
-                style::monospace(style::TEXT_MONO),
-                theme.text.color32(),
-                host_rect.right() - x - 18.0,
-            )
-        } else {
-            host
-        };
         let host_right = x + host.size().x;
-        host_clip.galley(Pos2::new(x, y - host.size().y / 2.0), host, theme.text.color32());
+        clip.galley(Pos2::new(x, y - host.size().y / 2.0), host, theme.text.color32());
         if let Some(jump) = jump {
-            let icon = Rect::from_min_size(Pos2::new(host_right + 6.0, y - 6.0), vec2(12.0, 12.0));
-            icons::paint(&host_clip, icon, Icon::Route, theme.text_weak.color32());
-            if response.hovered() && icon.contains(ui.ctx().pointer_hover_pos().unwrap_or_default()) {
-                response.clone().on_hover_text(t!("catalog-via-tile", label = jump.label.clone()));
+            let icon = Rect::from_min_size(
+                Pos2::new(host_right + 6.0, y - style::ICON_SIZE_SMALL / 2.0),
+                egui::Vec2::splat(style::ICON_SIZE_SMALL),
+            );
+            icons::paint(&clip, icon, Icon::Route, weak);
+            if pointer.is_some_and(|pointer| icon.contains(pointer)) {
+                hint = t!("catalog-via-tile", label = jump.label.clone());
             }
         }
-        state_cell(&painter.with_clip_rect(l2), theme, Pos2::new(state_left, y), state);
+        state_cell(&clip, theme, Pos2::new(state_left, y), state, weak);
 
         let border = if picked {
             theme.accent.color32()
-        } else if response.hovered() {
+        } else if over {
             theme.border_strong.color32()
         } else {
             theme.border.color32()
@@ -315,12 +334,7 @@ impl CatalogView {
         }
         components::focus_ring(ui, &response, style::STROKE_THIN);
 
-        let mut hint = vec![connection.name.clone(), connection.host.clone()];
-        if compact {
-            hint.push(t!("catalog-tile-no-screen"));
-        }
-        hint.push(when);
-        let response = response.on_hover_text(hint.join(" · "));
+        let response = response.on_hover_text(hint);
         if open_clicked {
             *action = Some(CatalogAction::Open(id.clone()));
         }

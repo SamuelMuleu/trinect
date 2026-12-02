@@ -5,8 +5,8 @@ catalog-search-hint = Buscar nome, host ou #tag, ou conectar a usuario@host
 catalog-search-tooltip = Termos separados por espaço precisam bater todos; #pdv olha só as tags. usuario@host, host ou host:porta oferece conectar sem salvar.
 catalog-clear-search = Limpar a busca
 catalog-settings = Configurações
-catalog-more = Importar e exportar
-catalog-import = Importar catálogo…
+catalog-more = Importar, exportar, verificar e onde fica o catálogo
+catalog-import = Importar catálogo TOML…
 catalog-export = Exportar catálogo…
 catalog-view = Grade com a última tela de cada conexão, ou lista compacta
 catalog-view-grid = Grade
@@ -30,22 +30,20 @@ catalog-recent = Recentes
 catalog-ungrouped = Sem grupo
 catalog-ungrouped-hint = Conexões fora de qualquer grupo
 catalog-groups = Grupos
-catalog-no-groups = Nenhum grupo ainda.
 catalog-rail-hint = Recolher a lateral (Ctrl+B)
 catalog-rail-open-hint = Abrir a lateral (Ctrl+B)
 catalog-count = { $count ->
-    [0] nenhuma conexão
-    [one] 1 conexão
+    [1] 1 conexão
    *[other] { $count } conexões
 }
 catalog-shown-of-total = { $shown } de { $total }
 catalog-connect-to = Conectar a { $address } sem salvar
-catalog-connect-to-note = nada daqui é salvo · Enter
-catalog-quick-no-match = Nenhuma conexão do catálogo bate com “{ $query }”.
+catalog-connect-to-note = nada daqui é salvo
+catalog-quick-no-match = Nenhuma conexão do catálogo bate com “{ $query }”. Para guardar depois de entrar, use “Salvar no catálogo” no cabeçalho da sessão.
 catalog-nothing-found = Nenhuma conexão com “{ $query }”
 catalog-nothing-found-hint = A busca olha nome, host, grupo e tags. Vários termos precisam bater todos; #tag olha só as tags.
 catalog-empty-title = Nenhuma conexão aqui
-catalog-empty-first = Cadastre a primeira máquina ou importe um catálogo exportado.
+catalog-empty-first = Cadastre a primeira máquina ou traga as que já estão no seu{" "}
 catalog-empty-favorites = Marque a estrela de uma conexão para ela aparecer aqui.
 catalog-empty-recent = As conexões abertas aparecem aqui.
 catalog-empty-group = Este grupo está vazio. Cadastre uma conexão nele ou arraste uma para cá.
@@ -58,10 +56,9 @@ catalog-column-state = Estado
 catalog-column-tags = Tags
 catalog-column-services = Serviços
 catalog-column-last-used = Último acesso
-catalog-state-connected = conectada
-catalog-state-connecting = conectando
-catalog-state-failed = não conectou
-catalog-service-off = sem { $service }
+catalog-state-connected = Sessão aberta
+catalog-state-connecting = Conectando
+catalog-state-failed = Não conectou
 catalog-last-now = agora
 catalog-last-minutes = há { $count } min
 catalog-last-hours = há { $count } h
@@ -71,31 +68,25 @@ catalog-last-days = { $count ->
 }
 catalog-picked = { $count } selecionadas
 catalog-open-many = Abrir { $count }
-catalog-delete-many = Excluir { $count }…
 catalog-clear-picked = Limpar a seleção (Esc)
 catalog-favorite = Favoritar
-catalog-unfavorite = Remover das favoritas
+catalog-unfavorite = Tirar das favoritas
 catalog-rename = Renomear
-catalog-rename-f2 = Renomear ({ $key })
-catalog-group-color = Cor do grupo
-catalog-group-color-reset = Usar a cor do tema
-catalog-hint = ↑↓ escolhe · Enter abre · { $edit } renomeia · { $search } busca ou conecta
-catalog-hint-search = Enter abre · Esc limpa a busca
+catalog-group-color = Cor…
+catalog-hint-search = Esc limpa a busca
 catalog-status-picked = { $count } selecionadas
 catalog-status-found = { $shown } de { $total } com “{ $query }”
 catalog-status-one = { $name } · { $host } · último acesso { $last }
 catalog-last-never = nunca aberta
-catalog-hint-many = Enter abre todas · Del exclui · Esc limpa a seleção
+catalog-hint-many = Esc limpa a seleção · Delete exclui
 catalog-hint-quick = Enter conecta sem salvar · Esc limpa a busca
 catalog-new-folder = Novo grupo
-catalog-new-folder-in = Novo grupo em { $parent }
 catalog-new-subfolder = Novo subgrupo
-catalog-delete-folder = Excluir grupo
-catalog-delete-folder-disabled = Mova ou exclua as conexões do grupo antes
+catalog-delete-folder = Excluir grupo…
 catalog-open = Abrir
 catalog-edit = Editar…
 catalog-duplicate = Duplicar
-catalog-move-to-folder = Mover para
+catalog-move-to-folder = Mover para grupo
 catalog-delete = Excluir…
 catalog-root = Sem grupo
 catalog-wordmark = shellview
@@ -358,7 +349,7 @@ catalog-state-ssh-only = Só SSH responde
 catalog-state-down = Fora do ar
 catalog-state-unchecked = Não verificado
 catalog-state-filter = Estado:
-catalog-state-filter-hint = Filtrar por estado
+catalog-state-filter-hint = Filtrar por estado: { $state }
 catalog-state-show = Mostrar
 catalog-state-all = Todos os estados
 catalog-state-all-short = todos
@@ -379,3 +370,161 @@ catalog-sum-up = { $count ->
 }
 catalog-sum-ssh = { $count } só com SSH
 catalog-sum-down = { $count } fora do ar
+## Catálogo como o mockup
+catalog-connect-before = Conectar a{" "}
+catalog-connect-after = {" "}sem salvar
+catalog-connect-key = Enter
+catalog-empty-filter = Nenhuma conexão neste estado. Troque o filtro de estado para ver as outras.
+catalog-see-all = Ver todas as conexões
+catalog-services-hint = O que as três barras querem dizer
+catalog-services-legend = Três barras, sempre na ordem SFTP · VNC · SSH. Cheia: a conexão tem o serviço. Vazada: não tem.
+catalog-services-all = SFTP, VNC e SSH
+catalog-services-no-screen = SFTP e SSH, sem tela
+catalog-services-screen = Só VNC (tela)
+catalog-services-text = Serviços, na ordem das barras: SFTP { $sftp }, VNC { $vnc }, SSH { $ssh }
+catalog-service-yes = sim
+catalog-service-no = não
+catalog-hint-open = Enter abre
+catalog-hint-edit = { $key } edita
+catalog-hint-find = { $key } busca ou conecta
+catalog-hint-help = { $key } atalhos
+catalog-delete-folder-hint = { $count ->
+    [one] Tem 1 conexão: ela vai
+   *[other] Tem { $count } conexões: elas vão
+} para o grupo que você escolher
+catalog-move-to-group = Mover para grupo
+catalog-move-many = Mover { $count } para
+catalog-key-enter = Enter
+catalog-key-delete = Delete
+catalog-check-cancel-menu = Cancelar a verificação
+catalog-where = Onde fica o catálogo
+catalog-where-is = O catálogo fica em { $path }.
+catalog-where-nowhere = Sem pasta de configuração: o catálogo não é gravado.
+catalog-new-one = Uma conexão
+catalog-new-other = Várias conexões ou importar
+catalog-term-tag = tag
+catalog-term-tag-hint = Só nas tags
+catalog-term-hint = Nome, host, grupo ou tag
+catalog-term-drop = Tirar este termo
+catalog-groups-drop-hint = Solte aqui para tirar do grupo
+catalog-group-rename-hint = Duplo clique ou F2 renomeia
+catalog-group-no-direct = Sem conexões diretas: verifique um subgrupo.
+catalog-group-name-hint = Nome do grupo
+catalog-group-name-slash = O nome do grupo não pode ter /.
+catalog-group-exists = Já existe o grupo { $name }.
+catalog-settings-hint = Configurações ({ $key })
+catalog-has-notes = Tem observações
+catalog-tile-last = último acesso { $when }
+catalog-batch-more = Tags e favoritas
+catalog-check-picked-hint = Verifica o grupo { $group } inteiro
+catalog-tags = Tags…
+catalog-tags-title = Tags de { $count } conexões
+catalog-tags-add = Acrescentar
+catalog-tags-remove = Tirar de todas
+catalog-tags-count = { $with } de { $total }
+catalog-tags-apply = Aplicar
+catalog-tags-changed = Tags de { $count } conexões atualizadas.
+catalog-moved-one = { $name } movida para { $folder }.
+catalog-moved-out = { $name } ficou sem grupo.
+catalog-color-changed = Cor de { $group } trocada.
+catalog-group-deleted-moved = Grupo { $name } excluído; { $count ->
+    [one] 1 conexão foi
+   *[other] { $count } conexões foram
+} para { $folder }.
+catalog-delete-group-title = Excluir grupo
+catalog-delete-group-title-named = Excluir { $name }
+catalog-delete-group-empty = Excluir o grupo “{ $name }”? Ele está vazio.
+catalog-delete-group-has = O grupo tem { $count ->
+    [1] 1 conexão
+   *[other] { $count } conexões
+}.
+catalog-delete-group-has-subgroups = O grupo tem { $count ->
+    [1] 1 conexão
+   *[other] { $count } conexões
+} e { $subgroups ->
+    [1] 1 subgrupo
+   *[other] { $subgroups } subgrupos
+}, que saem junto.
+catalog-delete-group-move-to = Mover para
+catalog-delete-group-undo = Dá para desfazer logo depois, pelo aviso ou com Ctrl+Z.
+catalog-delete-group-confirm = Excluir
+catalog-delete-group-confirm-move = Excluir e mover { $count }
+catalog-down-title = { $name } estava fora do ar
+catalog-down-title-many = { $count } estavam fora do ar
+catalog-down-port = a porta { $port }
+catalog-down-and = {" "}e{" "}
+catalog-down-one-before = Na verificação das { $time }, { $ports } de{" "}
+catalog-down-one-after = {" "}não respondeu.
+catalog-down-many = Na última verificação não responderam: { $names }.
+catalog-down-wait = {" "}A conexão deve esperar { $seconds } s e falhar.
+catalog-down-checking = Verificando { $count ->
+    [one] 1 conexão
+   *[other] { $count } conexões
+}…
+catalog-down-still = { $count ->
+    [one] Continua
+   *[other] Continuam
+} fora do ar às { $time }: { $names }.
+catalog-down-recheck = Verificar de novo
+catalog-down-open-up = { $count ->
+    [one] Abrir só a que está no ar
+   *[other] Abrir só as { $count } no ar
+}
+catalog-down-try = Tentar mesmo assim
+catalog-form-copy = Editar a cópia
+color-title = Cor de { $group }
+color-area = Saturação e brilho
+color-area-hint = Setas: esquerda e direita mudam a saturação; cima e baixo, o brilho
+color-hue = Matiz
+color-hex = Hexadecimal
+color-hex-hint = Use 6 dígitos hexadecimais, como #2f6f6b.
+color-suggestions = Sugestões
+color-suggestion = Sugestão { $color }
+color-where = Onde a cor aparece (mínimo 3:1 para marcador)
+color-on-side-light = Lateral, tema claro
+color-on-side-dark = Lateral, tema escuro
+color-on-section-light = Seção do catálogo, claro
+color-on-section-dark = Seção do catálogo, escuro
+color-ratio = { $whole },{ $tenth }:1
+color-below = { $ratio } · abaixo de 3:1; sugestão
+color-text-over = Texto sobre a cor
+color-text-chosen = { $color }, { $ratio } (escolhido sozinho)
+color-black = preto
+color-white = branco
+color-use = Usar esta cor
+sheet-title = Atalhos de teclado
+sheet-settings = Configurações
+sheet-help = Folha de atalhos
+sheet-group-vnc = Tela VNC
+sheet-release = Liberar o teclado capturado
+sheet-group-fixed = Fixos
+sheet-fixed-arrows-key = Setas, Home e End
+sheet-fixed-arrows = Andar no catálogo e na árvore de grupos
+sheet-fixed-enter = Abrir a selecionada
+sheet-fixed-esc = Fechar janela ou menu; limpar seleção e busca
+sheet-fixed-delete = Excluir a selecionada
+sheet-fixed-numbers-key = Ctrl+1 a Ctrl+9
+sheet-fixed-numbers = Ir para a sessão N (segure Ctrl para ver o número)
+sheet-fixed-click-key = Ctrl+clique e Shift+clique
+sheet-fixed-click = Somar à seleção e selecionar intervalo
+sheet-fixed-find = Buscar no histórico do terminal
+sheet-fixed-ip-key = Ctrl+clique num IP
+sheet-fixed-ip = Conexão rápida àquele host, no terminal
+sheet-group-services = Símbolo de serviços
+sheet-about = Sobre o shellview
+sheet-change = Mudar os atalhos…
+catalog-open-screen = Abrir só a tela
+catalog-open-terminal = Abrir só o terminal
+catalog-empty-first-end = .
+## Importar do ~/.ssh/config (ssh_import_view.rs)
+ssh-import-title = Importar do ~/.ssh/config
+ssh-import-note = Lido de ~/.ssh/config. As conexões entram com SSH e SFTP marcados; senha nunca vem do arquivo.
+ssh-import-group = Grupo de destino
+ssh-import-group-default = Importadas do SSH
+ssh-import-run = Importar { $count }
+ssh-import-known = Já está no catálogo como { $name }.
+ssh-import-source = ~/.ssh/config
+ssh-import-done = { $count ->
+    [1] 1 conexão importada
+   *[other] { $count } conexões importadas
+} para { $group }.
