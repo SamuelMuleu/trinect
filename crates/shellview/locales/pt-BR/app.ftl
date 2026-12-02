@@ -80,7 +80,6 @@ app-via-tunnel = { $address } pelo túnel SSH de { $host }
 app-connect-timeout = tempo esgotado ao conectar em { $address }
 tabs-catalog = Catálogo
 tabs-close = Fechar a aba
-tabs-sidebar-hide = Esconder a lateral do catálogo (Ctrl+B)
 tabs-sidebar-show = Mostrar a lateral do catálogo (Ctrl+B)
 app-session-closed = Sessão com { $name } fechada.
 app-snapshot-bad-id = id de conexão inválido
