@@ -388,6 +388,22 @@ impl SftpColumn {
         self.conflict_ui();
     }
 
+    /// The transfers still under way, as "download de app.log", which a
+    /// disconnect would interrupt.
+    pub fn busy(&self) -> Vec<String> {
+        self.transfers
+            .jobs()
+            .iter()
+            .filter(|job| {
+                matches!(job.state, JobState::Waiting | JobState::Running | JobState::Retrying { .. })
+            })
+            .map(|job| match job.request.direction {
+                Direction::Download => t!("sftp-busy-download", name = job.request.name()),
+                Direction::Upload => t!("sftp-busy-upload", name = job.request.name()),
+            })
+            .collect()
+    }
+
     /// Reads again the shown folders that a finished upload went into.
     fn refresh_uploaded(&mut self) {
         let mut stale = HashSet::new();

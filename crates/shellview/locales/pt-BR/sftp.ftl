@@ -107,3 +107,5 @@ sftp-in = em
 sftp-create = Criar
 sftp-rename-apply = Renomear
 sftp-upload-send = Enviar
+sftp-busy-download = download de { $name }
+sftp-busy-upload = envio de { $name }

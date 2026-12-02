@@ -367,6 +367,11 @@ struct ShellView {
     down_prompt: Option<String>,
     /// Connections opened anyway although found down.
     down_ok: std::collections::HashSet<String>,
+    /// A session whose disconnect would stop transfers, asked first
+    /// (`closeSession` of the mockup), with what it would stop.
+    close_prompt: Option<(TabId, Vec<String>)>,
+    /// Sessions whose disconnect no longer asks.
+    close_no_ask: std::collections::HashSet<TabId>,
     /// While a dialog is open: the widget focused before it, to give the
     /// focus back on closing.
     focus_before_dialog: Option<Option<egui::Id>>,
@@ -471,6 +476,8 @@ impl ShellView {
             quick_auth: 0,
             down_prompt: None,
             down_ok: std::collections::HashSet::new(),
+            close_prompt: None,
+            close_no_ask: std::collections::HashSet::new(),
             focus_before_dialog: None,
             focus_returning: None,
             logins: HashMap::new(),
@@ -1907,6 +1914,68 @@ impl ShellView {
         }
     }
 
+    /// "Desconectar X?" with what the disconnect stops; "Continuar
+    /// conectado" has the focus.
+    fn close_prompt_ui(&mut self, ctx: &egui::Context) {
+        let Some((id, busy)) = self.close_prompt.clone() else { return };
+        let Some(name) = self.sessions.get(id).map(|tab| tab.name.clone()) else {
+            self.close_prompt = None;
+            return;
+        };
+        let theme = theme::current(ctx);
+        let mut answer = None;
+        let mut no_ask = self.close_no_ask.contains(&id);
+        let title = t!("close-title", name = name.as_str());
+        let modal = components::dialog(ctx, egui::Id::unique("close-prompt"), style::DIALOG_S, |ui| {
+            if components::dialog_header_colored(
+                ui,
+                Icon::Alert,
+                Some(theme.warn.color32()),
+                &title,
+                None,
+                true,
+            ) {
+                answer = Some(false);
+            }
+            components::dialog_body(ui, |ui| {
+                ui.label(t!("close-stops"));
+                for item in &busy {
+                    ui.label(egui::RichText::new(format!("• {item}")).color(theme.text_strong.color32()));
+                }
+                ui.checkbox(&mut no_ask, t!("close-no-ask"));
+            });
+            components::dialog_footer(
+                ui,
+                |_| {},
+                |ui| {
+                    let stay = ui.add(components::button(t!("close-stay")));
+                    if ui.memory(|memory| memory.focused().is_none()) {
+                        stay.request_focus();
+                    }
+                    if stay.clicked() {
+                        answer = Some(false);
+                    }
+                    if ui.add(components::danger(t!("app-disconnect"))).clicked() {
+                        answer = Some(true);
+                    }
+                },
+            );
+        });
+        if no_ask {
+            self.close_no_ask.insert(id);
+        } else {
+            self.close_no_ask.remove(&id);
+        }
+        if modal.should_close() && answer.is_none() {
+            answer = Some(false);
+        }
+        let Some(disconnect) = answer else { return };
+        self.close_prompt = None;
+        if disconnect {
+            self.close_tab(id);
+        }
+    }
+
     /// Whether a tab holds a session of the catalog connection `id`.
     fn is_open(&self, id: &str) -> bool {
         self.sessions.iter().any(|(_, tab)| tab.connection.as_deref() == Some(id))
@@ -2757,7 +2826,19 @@ impl ShellView {
             }
             TabClick::CloseWall => self.close_wall(),
             TabClick::Activate(id) => self.sessions.activate(id),
-            TabClick::Close(id) => self.close_tab(id),
+            TabClick::Close(id) => {
+                let busy = match self.sessions.get(id) {
+                    Some(Tab { state: TabState::Open(session), .. }) => {
+                        session.sftp.as_ref().map(sftp::SftpColumn::busy).unwrap_or_default()
+                    }
+                    _ => Vec::new(),
+                };
+                if busy.is_empty() || self.close_no_ask.contains(&id) {
+                    self.close_tab(id);
+                } else {
+                    self.close_prompt = Some((id, busy));
+                }
+            }
             TabClick::Sidebar => self.session_side = !self.session_side,
             TabClick::Reconnect(id) => {
                 self.sessions.activate(id);
@@ -2812,6 +2893,7 @@ impl eframe::App for ShellView {
         self.key_changed_ui(&ctx);
         self.login_ui(&ctx);
         self.down_prompt_ui(&ctx);
+        self.close_prompt_ui(&ctx);
 
         self.status_bar(ui);
         let mut click = None;

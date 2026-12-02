@@ -315,3 +315,7 @@ quick-auth-agent = SSH agent
 quick-password = Password
 quick-key = Key file
 quick-nothing-saved = Nothing here is saved. To keep it, use "Save to the catalog" after you log in.
+close-title = Disconnect { $name }?
+close-stops = Disconnecting stops:
+close-no-ask = Do not ask again for this session
+close-stay = Stay connected

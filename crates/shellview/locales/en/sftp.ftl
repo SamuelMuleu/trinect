@@ -104,3 +104,5 @@ sftp-in = in
 sftp-create = Create
 sftp-rename-apply = Rename
 sftp-upload-send = Upload
+sftp-busy-download = download of { $name }
+sftp-busy-upload = upload of { $name }
