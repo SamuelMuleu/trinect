@@ -203,6 +203,7 @@ login-user = User
 login-password = Password
 login-keep = Keep the password in the vault
 login-user-saved = The user is saved in the connection.
+login-inherited = Login inherited from the group { $group }. The password typed here is for this connection only.
 login-refused = { $host } refused the user or the password{ $tries ->
     [1] {""}
    *[other] {" "}(attempt { $tries })

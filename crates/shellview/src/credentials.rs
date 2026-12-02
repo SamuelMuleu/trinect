@@ -54,6 +54,9 @@ pub struct LoginPrompt {
     password: Option<String>,
     keep: bool,
     error: Option<String>,
+    /// The group whose credential the connection inherits, to say where
+    /// the login comes from.
+    inherited: Option<String>,
     focus: bool,
 }
 
@@ -88,6 +91,7 @@ impl LoginPrompt {
             password: None,
             keep: true,
             error: None,
+            inherited: connection.inherit.then(|| connection.folder.replace('/', " / ")),
             focus: true,
         }
     }
@@ -177,6 +181,11 @@ impl LoginPrompt {
             components::note(ui, &t!("login-user-saved"));
             ui.end_row();
         }
+        if let Some(group) = &self.inherited {
+            ui.label("");
+            components::note(ui, &t!("login-inherited", group = group.as_str()));
+            ui.end_row();
+        }
         enter
     }
 }
@@ -227,6 +236,15 @@ mod tests {
         vnc_only.services.vnc = true;
         vnc_only.vnc.tunnel = false;
         assert!(!missing_user(&vnc_only));
+    }
+
+    #[test]
+    fn an_inherited_login_names_its_group() {
+        let mut connection = ssh_connection("pdv", None);
+        assert_eq!(LoginPrompt::user(&connection, None).inherited, None);
+        connection.folder = "Lojas/Loja 117".into();
+        connection.inherit = true;
+        assert_eq!(LoginPrompt::user(&connection, None).inherited.as_deref(), Some("Lojas / Loja 117"));
     }
 
     #[test]

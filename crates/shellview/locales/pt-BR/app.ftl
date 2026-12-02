@@ -203,6 +203,7 @@ login-user = Usuário
 login-password = Senha
 login-keep = Guardar a senha no cofre
 login-user-saved = O usuário fica salvo na conexão.
+login-inherited = Login herdado do grupo { $group }. A senha digitada aqui vale só para esta conexão.
 login-refused = { $host } recusou o usuário ou a senha{ $tries ->
     [1] {""}
    *[other] {" "}({ $tries }ª tentativa)
