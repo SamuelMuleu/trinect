@@ -183,8 +183,10 @@ pub struct ThemeEditor {
     /// Save was pressed with pairs below the minimum.
     confirm: bool,
     message: Option<(bool, String)>,
-    /// Path typed to import a theme file, while the row is open.
+    /// Path typed to import a theme file, while the row is open, and why
+    /// the last try failed.
     import: Option<String>,
+    import_error: Option<String>,
     hex_text: (Token, Hex, String),
     /// Text of the R, G and B fields, while typed.
     channels: [Option<String>; 3],
@@ -203,6 +205,7 @@ impl ThemeEditor {
             confirm: false,
             message: None,
             import: None,
+            import_error: None,
             channels: Default::default(),
             hue: 0.0,
         }
@@ -241,7 +244,6 @@ impl ThemeEditor {
                 );
                 right.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, style::SPACE_2);
                 self.side_ui(&mut right, prefs, &failures);
-                self.import_ui(&mut right);
                 self.message_ui(&mut right, &failures);
                 ui.allocate_rect(body, egui::Sense::hover());
                 let mut left = None;
@@ -275,6 +277,7 @@ impl ThemeEditor {
                     Some(Footer::Cancel) => outcome = Outcome::Close,
                     Some(Footer::Import) => {
                         self.import = if importing { None } else { Some(String::new()) };
+                        self.import_error = None;
                     }
                     Some(Footer::Export) => {
                         self.message = Some(crate::settings_view::export_theme(&self.draft))
@@ -312,6 +315,7 @@ impl ThemeEditor {
                 }
                 ui.end_row();
             });
+        self.import_ui(ui);
         egui::ScrollArea::vertical().id_salt("theme-editor-tokens").max_height(ui.available_height()).show(
             ui,
             |ui| {
@@ -573,7 +577,7 @@ impl ThemeEditor {
                     egui::RichText::new(t!("settings-theme-import-hint")).font(style::monospace(style::TEXT_BODY)),
                 )
                 .font(style::monospace(style::TEXT_BODY))
-                .desired_width(ui.available_width() - 100.0);
+                .desired_width(ui.available_width() - 90.0);
             let field = components::field(ui, edit, None);
             if path.is_empty() && ui.memory(|memory| memory.focused().is_none()) {
                 field.request_focus();
@@ -590,9 +594,14 @@ impl ThemeEditor {
                 self.hex_text = (self.selected, self.selected.get(&self.draft), self.selected.get(&self.draft).to_string());
                 self.channels = Default::default();
                 self.import = None;
+                self.import_error = None;
             }
-            Some(Err(error)) => self.message = Some((false, error)),
+            Some(Err(error)) => self.import_error = Some(error),
             None => {}
+        }
+        if let Some(error) = &self.import_error {
+            let color = theme::current(ui.ctx()).danger.color32();
+            ui.add(egui::Label::new(egui::RichText::new(error).size(style::TEXT_CAPTION).color(color)).wrap());
         }
     }
 
@@ -683,7 +692,7 @@ fn preview(ui: &mut egui::Ui, draft: &AppTheme, terminal: &theme::TerminalTheme)
     painter.text(
         card.min + egui::vec2(8.0, 6.0),
         egui::Align2::LEFT_TOP,
-        "PDV 301",
+        "servidor-01",
         font.clone(),
         c(draft.text_strong),
     );
