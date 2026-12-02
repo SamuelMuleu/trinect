@@ -5027,7 +5027,14 @@ async fn open_session(
                 };
                 let _ = tx.send(Message::HostKeyChanged(tab, Box::new(key)));
             }
-            if let (shellview_ssh::Error::AuthFailed { .. }, Some(config)) = (&error, &target.ssh) {
+            // A key that does not open is corrected as a refused login is.
+            let refused = matches!(
+                error,
+                shellview_ssh::Error::AuthFailed { .. }
+                    | shellview_ssh::Error::KeyNeedsPassphrase
+                    | shellview_ssh::Error::Key(_)
+            );
+            if let (true, Some(config)) = (refused, &target.ssh) {
                 let _ = tx.send(Message::LoginRefused(tab, config.password.is_some()));
             }
             let no_answer = matches!(error, shellview_ssh::Error::Io(_) | shellview_ssh::Error::Timeout(_));

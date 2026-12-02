@@ -9,14 +9,16 @@ use std::io::Read;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Sense, Stroke, vec2};
 
 use crate::catalog::{
-    Connection, CredentialAuth, Forward, GroupCredential, clean_folder, group_credential, parse_tags,
+    Connection, CredentialAuth, Forward, GroupCredential, Services, clean_folder, group_credential,
+    parse_tags,
 };
 use crate::components;
+use crate::detect::{Detect, Found};
 use crate::i18n::t;
 use crate::icons::{self, Icon};
 use crate::style;
@@ -365,6 +367,11 @@ pub struct ConnectionForm {
     credentials: Option<BTreeMap<String, GroupCredential>>,
     /// The one line fields drawn last frame, where Enter sends the form.
     fields: Vec<egui::Id>,
+    /// The ports of the host that answer, to suggest its services.
+    detect: Option<Detect>,
+    /// The host as last seen and since when, so the ports are tested once
+    /// the typing stops.
+    host_typed: Option<(String, Instant)>,
 }
 
 impl ConnectionForm {
@@ -391,7 +398,73 @@ impl ConnectionForm {
             copy: false,
             credentials: None,
             fields: Vec::new(),
+            detect: None,
+            host_typed: None,
         }
+    }
+
+    /// Tests the SSH and VNC ports of the host once its text settles. A
+    /// new connection whose host answers VNC and not SSH, as a Windows
+    /// with a VNC server, keeps the screen alone. VNC that does not
+    /// answer changes nothing: it may listen only to the SSH tunnel.
+    fn detect_services(&mut self, ctx: &egui::Context) {
+        const SETTLED: Duration = Duration::from_millis(600);
+        let host = self.draft.connection.host.trim().to_string();
+        let ports = (parse_port(&self.draft.ssh_port), parse_port(&self.draft.vnc_port));
+        let (Some(ssh), Some(vnc)) = ports else { return };
+        if host.is_empty() || self.read_only() {
+            self.detect = None;
+            return;
+        }
+        let now = Instant::now();
+        let since = match &self.host_typed {
+            Some((typed, since)) if *typed == host => *since,
+            _ => {
+                self.host_typed = Some((host.clone(), now));
+                now
+            }
+        };
+        if now.duration_since(since) < SETTLED {
+            ctx.request_repaint_after(SETTLED);
+            return;
+        }
+        if !self.detect.as_ref().is_some_and(|detect| detect.is_for(&host, ssh, vnc)) {
+            self.detect = Some(Detect::start(ctx, &host, ssh, vnc));
+        }
+        if let Some(found) = self.detect.as_mut().and_then(Detect::arrived) {
+            self.suggest_services(found);
+        }
+    }
+
+    fn suggest_services(&mut self, found: Found) {
+        let services = &mut self.draft.connection.services;
+        if self.is_new && *services == Services::ALL && found.vnc && !found.ssh {
+            *services = Services { sftp: false, vnc: true, ssh: false };
+            self.initial.connection.services = *services;
+        }
+    }
+
+    /// What the ports said, under the services.
+    fn detect_text(&mut self) -> Option<String> {
+        let tunnels = self.draft.connection.services.vnc;
+        let detect = self.detect.as_mut()?;
+        let (ssh, vnc) = detect.ports();
+        let Some(found) = detect.found() else {
+            return Some(t!("quick-detect-testing", ssh = ssh, vnc = vnc));
+        };
+        let state = |open| if open { "open" } else { "closed" };
+        let answer = t!(
+            "quick-detect-found",
+            ssh = ssh,
+            ssh_state = state(found.ssh),
+            vnc = vnc,
+            vnc_state = state(found.vnc)
+        );
+        Some(match (found.ssh, found.vnc) {
+            (true, false) if tunnels => format!("{answer} {}", t!("editor-detect-tunnel")),
+            (false, true) => format!("{answer} {}", t!("editor-detect-no-ssh")),
+            _ => answer,
+        })
     }
 
     /// The editor of a connection just duplicated, "Editar a cópia".
@@ -508,6 +581,7 @@ impl ConnectionForm {
         credentials: &BTreeMap<String, GroupCredential>,
     ) -> FormResult {
         self.set_credentials(credentials);
+        self.detect_services(ctx);
         // Enter in a one line field sends the form, as Save does; the
         // field lets the focus go on that key, so it is read before.
         let focused = ctx.memory(|memory| memory.focused());
@@ -734,6 +808,10 @@ impl ConnectionForm {
                 components::field_error(ui, &error);
             }
             ui.add_space(style::SPACE_2);
+            if let Some(text) = self.detect_text() {
+                pane_note(ui, &text);
+                ui.add_space(style::SPACE_1);
+            }
             pane_note(ui, &t!("editor-services-note"));
         });
     }
@@ -774,7 +852,8 @@ impl ConnectionForm {
             ui.end_row();
             match self.draft.auth {
                 Auth::Password => {
-                    secret_row(ui, &t!("catalog-form-password"), &mut self.secrets[1], &saved_hint)
+                    secret_row(ui, &t!("catalog-form-password"), &mut self.secrets[1], &saved_hint);
+                    components::form_hint(ui, &t!("editor-password-vault"));
                 }
                 Auth::Key => {
                     self.key_file_row(ui);
@@ -1661,7 +1740,6 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
-    use crate::catalog::Services;
 
     fn ssh_form() -> ConnectionForm {
         let mut connection = Connection::new();
@@ -1766,6 +1844,30 @@ mod tests {
         assert!(form.draft.finish(&BTreeMap::new()).is_ok());
         form.draft.connection.services.vnc = true;
         assert!(form.draft.finish(&BTreeMap::new()).is_err());
+    }
+
+    #[test]
+    fn a_host_with_vnc_and_no_ssh_keeps_the_screen_alone() {
+        let new = |services| ConnectionForm::new(Connection { services, ..Connection::new() }, true, &[]);
+        let mut windows = new(Services::ALL);
+        windows.suggest_services(Found { ssh: false, vnc: true });
+        assert_eq!(windows.draft.connection.services, Services { sftp: false, vnc: true, ssh: false });
+        assert!(!windows.is_dirty(), "a suggestion is not a change of the user");
+
+        // VNC that does not answer may listen only to the SSH tunnel.
+        let mut linux = new(Services::ALL);
+        linux.suggest_services(Found { ssh: true, vnc: false });
+        assert_eq!(linux.draft.connection.services, Services::ALL);
+
+        // What the user picked stays, and so does a saved connection.
+        let picked = Services { sftp: true, vnc: true, ssh: false };
+        let mut form = new(picked);
+        form.suggest_services(Found { ssh: false, vnc: true });
+        assert_eq!(form.draft.connection.services, picked);
+        let mut saved =
+            ConnectionForm::new(Connection { services: Services::ALL, ..Connection::new() }, false, &[]);
+        saved.suggest_services(Found { ssh: false, vnc: true });
+        assert_eq!(saved.draft.connection.services, Services::ALL);
     }
 
     #[test]
