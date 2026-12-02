@@ -47,6 +47,19 @@ pub struct Preferences {
     pub layout: Layout,
     /// Size of the interface in percent, one of `UI_SCALES`.
     pub ui_scale: u16,
+    /// The layout a connection keeps ("Fixar layout desta conexão"), by
+    /// connection id.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub pinned_layouts: BTreeMap<String, PinnedLayout>,
+}
+
+/// The columns a connection opens with when its layout is pinned.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PinnedLayout {
+    /// SFTP, VNC and SSH minimized.
+    pub minimized: [bool; 3],
+    pub layout: Layout,
 }
 
 /// The columns every new session opens with: SFTP and SSH widths side by
@@ -70,6 +83,11 @@ impl Default for Layout {
         }
     }
 }
+
+/// `terminal_theme` that takes the colors of the app theme.
+pub const FOLLOW_APP: &str = "follow";
+/// The built-in light terminal theme.
+const LIGHT_TERMINAL: &str = "shellview-light";
 
 /// Widest a side column may be set, which the window may still narrow.
 pub const LAYOUT_WIDTH_MAX: f32 = 1200.0;
@@ -101,7 +119,7 @@ impl Default for Preferences {
         Self {
             language: Language::System,
             theme: theme::SYSTEM.into(),
-            terminal_theme: theme::SHELLVIEW_TERMINAL.into(),
+            terminal_theme: FOLLOW_APP.into(),
             release_key: egui::Key::ControlRight.name().to_string(),
             jpeg_quality: None,
             compress_level: None,
@@ -117,6 +135,7 @@ impl Default for Preferences {
             shortcuts: BTreeMap::new(),
             layout: Layout::default(),
             ui_scale: 100,
+            pinned_layouts: BTreeMap::new(),
         }
     }
 }
@@ -259,11 +278,37 @@ impl Preferences {
         self.app_themes().into_iter().find(|theme| theme.name == self.theme)
     }
 
-    /// A name no theme has gives ShellView's own.
+    /// A name no theme has gives ShellView's own. `FOLLOW_APP` is the dark
+    /// one here; `terminal_theme_for` resolves it against the app theme.
     pub fn terminal_theme(&self) -> TerminalTheme {
         let mut themes = self.terminal_themes();
         let chosen = themes.iter().position(|theme| theme.name == self.terminal_theme).unwrap_or(0);
         themes.swap_remove(chosen)
+    }
+
+    /// The terminal theme with the app showing `app`: the chosen one, or
+    /// with `FOLLOW_APP` the background and text of the app theme, as
+    /// `--term-bg` and `--term-fg` of the mockup.
+    pub fn terminal_theme_for(&self, app: &str) -> TerminalTheme {
+        if self.terminal_theme != FOLLOW_APP {
+            return self.terminal_theme();
+        }
+        let builtin = TerminalTheme::builtin();
+        let light = app == theme::LIGHT;
+        let base = if light { LIGHT_TERMINAL } else { theme::SHELLVIEW_TERMINAL };
+        let mut chosen =
+            builtin.into_iter().find(|theme| theme.name == base).unwrap_or_else(|| self.terminal_theme());
+        let colors = match app {
+            theme::NORD => Some(([0x24, 0x29, 0x33], [0xd8, 0xde, 0xe9])),
+            theme::DRACULA => Some(([0x21, 0x22, 0x2c], [0xf8, 0xf8, 0xf2])),
+            theme::HIGH_CONTRAST => Some(([0x00; 3], [0xff; 3])),
+            _ => None,
+        };
+        if let Some((background, foreground)) = colors {
+            chosen.background = theme::Hex(background);
+            chosen.foreground = theme::Hex(foreground);
+        }
+        chosen
     }
 
     pub fn known_hosts_path(&self) -> Option<PathBuf> {
@@ -332,6 +377,10 @@ mod tests {
             shortcuts: BTreeMap::from([("search".into(), "Ctrl+Shift+K".into())]),
             layout: Layout { sftp_width: 300.0, ssh_width: 500.0, sftp_height: 250.0, ssh_height: 400.0 },
             ui_scale: 110,
+            pinned_layouts: BTreeMap::from([(
+                "pdv301".into(),
+                PinnedLayout { minimized: [true, false, false], layout: Layout::default() },
+            )]),
         };
         let text = toml::to_string_pretty(&prefs).unwrap();
         assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), prefs);
@@ -424,5 +473,16 @@ mod tests {
         let restored = changed.restored();
         assert_eq!(restored.app_themes, changed.app_themes);
         assert_eq!(Preferences { app_themes: Vec::new(), ..restored }, Preferences::default());
+    }
+
+    #[test]
+    fn a_following_terminal_takes_the_colors_of_the_app_theme() {
+        let prefs = Preferences::default();
+        assert_eq!(prefs.terminal_theme, FOLLOW_APP);
+        assert_eq!(prefs.terminal_theme_for(theme::LIGHT).name, LIGHT_TERMINAL);
+        assert_eq!(prefs.terminal_theme_for(theme::DARK).name, theme::SHELLVIEW_TERMINAL);
+        assert_eq!(prefs.terminal_theme_for(theme::NORD).background, theme::Hex([0x24, 0x29, 0x33]));
+        let chosen = Preferences { terminal_theme: "gruvbox-dark".into(), ..Preferences::default() };
+        assert_eq!(chosen.terminal_theme_for(theme::LIGHT).name, "gruvbox-dark");
     }
 }

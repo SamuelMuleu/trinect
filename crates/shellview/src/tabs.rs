@@ -76,6 +76,10 @@ impl<T> Tabs<T> {
         Some(session)
     }
 
+    pub fn get(&self, id: TabId) -> Option<&T> {
+        self.open.iter().find(|(open, _)| *open == id).map(|(_, session)| session)
+    }
+
     pub fn get_mut(&mut self, id: TabId) -> Option<&mut T> {
         self.open.iter_mut().find(|(open, _)| *open == id).map(|(_, session)| session)
     }

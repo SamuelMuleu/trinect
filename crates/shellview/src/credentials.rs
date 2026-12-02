@@ -186,8 +186,9 @@ fn refusal(host: &str, refused: u32) -> String {
     t!("login-refused", host = host, tries = refused)
 }
 
-const LABEL_WIDTH: f32 = 80.0;
-const FIELD_WIDTH: f32 = style::FIELD_L;
+/// The label column of `.form` in the mockup, the field takes the rest.
+const LABEL_WIDTH: f32 = 136.0;
+const FIELD_WIDTH: f32 = f32::INFINITY;
 
 fn label(ui: &mut egui::Ui, text: &str) {
     ui.allocate_ui_with_layout(

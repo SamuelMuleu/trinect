@@ -4,8 +4,6 @@ app-no-config-dir = sem pasta de configuração: o catálogo não será salvo
 app-font-missing = fonte { $font } não encontrada; o terminal usa a padrão
 app-catalog-not-saved = catálogo não salvo: { $error }
 app-settings-not-saved = configurações não salvas: { $error }
-app-reconnecting = ({ $error }). Tentativa { $attempt }. O histórico do terminal e a fila de transferências foram mantidos.
-app-gave-up = ({ $error }). Parou após { $failures } tentativas. O histórico do terminal e a fila de transferências foram mantidos.
 app-disconnected = Conexão encerrada: { $error }
 app-disconnected-by-server = Conexão encerrada pelo servidor
 app-copy-of = { $name } (cópia)
@@ -23,7 +21,7 @@ app-delete = { $count ->
 }
 app-cancel = Cancelar
 app-close = Fechar
-app-import-title = Importar catálogo
+app-import-title = Importar catálogo TOML
 app-import = Importar
 app-export-title = Exportar catálogo
 app-export = Exportar
@@ -99,8 +97,8 @@ status-catalog = { $connections ->
     [1] 1 sessão aberta
    *[other] { $sessions } sessões abertas
 }
-status-session-hint = { $sidebar } lateral · { $cycle } troca de coluna
-status-session-hint-vnc = { $key } libera o teclado · { $sidebar } lateral · { $cycle } troca de coluna
+status-session-hint = { $sidebar } lateral · { $cycle } troca de coluna · F1 atalhos
+status-session-hint-vnc = { $key } libera o teclado · { $sidebar } lateral · { $cycle } troca de coluna · F1 atalhos
 status-session = { $name }: { $state ->
     [connecting] conectando
     [reconnecting] reconectando
@@ -131,7 +129,7 @@ failure-lost-title = A conexão com { $name } caiu
 failure-step = Conexão a { $name }
 failure-at = às { $time }
 failure-guidance = { $cause ->
-    [timeout] O host não respondeu a tempo. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta.
+    [timeout] O host não respondeu em { $seconds } s. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta { $port }.
     [refused] O host recusou a conexão. Confira a porta e se o serviço está no ar.
     [auth] O login foi recusado. Confira usuário, senha e chave no editor da conexão.
     [address] O endereço não foi encontrado. Confira o nome ou o IP no editor da conexão.
@@ -146,10 +144,22 @@ failure-ssh-closed = a conexão SSH foi encerrada
 lost-head = Conexão perdida
 lost-reconnect = Reconectar agora
 lost-stop = Parar
+lost-next = Nova tentativa em { $seconds } s, tentativa { $attempt } de { $max }.
+lost-trying = Tentando agora, tentativa { $attempt } de { $max }.
+lost-gave-up = Parou após { $max } tentativas.
+lost-kept = O histórico do terminal e a fila de transferências foram mantidos.
+lost-reason = { $cause ->
+    [timeout] tempo esgotado
+    [refused] conexão recusada
+    [auth] login recusado
+    [address] endereço não encontrado
+   *[other] { $error }
+}
 
-session-state-connected = conectada
-session-state-reconnecting = reconectando
-session-state-failed = falhou
+session-state-connected = Conectada
+session-state-reconnecting = Reconectando
+session-state-failed = Não conectou
+session-state-disconnected = Desconectada
 session-close-tab = Fechar a aba
 session-column-hint = Mostrar ou minimizar a coluna { $column }
 session-divider-width = Largura da coluna { $column }
@@ -221,3 +231,89 @@ ports-tip-local = Local: a porta { $listen } deste computador leva a { $host }:{
 ports-tip-remote = Remoto: a porta { $listen } de { $name } leva a { $host }:{ $port } visto deste computador.
 ports-start-failed = Encaminhamento { $forward } não iniciou: { $error }.
 session-via = via { $jump }
+app-maximize-column = Maximizar a coluna { $column } (duplo clique na barra)
+app-restore-column = Restaurar o layout anterior (duplo clique na barra)
+app-copy-path = Copiar caminho
+session-column-more = Mais ações desta coluna
+session-monitor = Monitor
+session-keys = Teclas
+session-keys-hint = Enviar Ctrl+Alt+Del, Ctrl+Alt+F1 a F7, Alt+Tab, Super e Print Screen
+session-keys-more = Teclas especiais…
+session-keys-head = Enviar ao servidor
+session-keys-console = Ctrl+Alt+F1 a F7: trocar de console
+session-view-only = Só ver, sem mexer
+session-clipboard = Área de transferência sincronizada
+session-clipboard-on = Área de transferência sincronizada: ligada. O que você copia aqui chega ao servidor e vice-versa.
+session-clipboard-off = Área de transferência: desligada. Nada é trocado com o servidor.
+session-snapshot = Guardar uma imagem da tela (PNG)
+session-snapshot-saved = Imagem salva em { $path }
+session-snapshot-failed = Imagem da tela não salva: { $error }
+session-snapshot-no-dir = sem pasta pessoal
+session-keys-print = Print Screen
+session-read-only = somente leitura
+session-info = Informações da conexão
+session-info-hint = Informações e observações da conexão
+session-info-host = Host
+session-info-ports = Portas
+session-info-user = Usuário
+session-info-auth = Autenticação
+session-info-auth-key = chave { $path }
+session-info-auth-password = senha do cofre
+session-info-forwards = Encaminhamentos
+session-info-jump = Salto
+session-info-group = Grupo
+session-info-tags = Tags
+session-info-notes = Observações
+session-info-no-notes = Nenhuma. Edite a conexão para anotar.
+session-info-edit = Editar a conexão…
+session-head-more = Mais dados desta sessão
+session-layout = Layout
+session-layout-hint = Layout desta sessão e informações da conexão
+session-layout-default = Usar este layout como padrão
+session-layout-pin = Fixar layout desta conexão
+session-layout-reset = Voltar ao layout padrão
+session-layout-default-done = Layout padrão: SFTP com { $sftp } px e SSH com { $ssh } px nas próximas sessões.
+session-layout-pinned = Layout fixado: { $name } abre sempre com estas colunas e larguras.
+session-layout-unpinned = { $name } volta a abrir com o layout padrão.
+session-column-failed = A sessão não conectou: { $column } não está aberto
+session-quick = Conexão rápida, não salva
+session-quick-save = Salvar no catálogo
+tab-hint = { $name } · { $host } · { $state ->
+    [connecting] Conectando
+    [reconnecting] Reconectando
+    [failed] Não conectou
+    [lost] Desconectada
+   *[connected] Conectada
+}
+session-state-connecting = Conectando
+connecting-now = conectando…
+connecting-waiting = aguardando
+connecting-jump = Salto { $jump }
+connecting-target = Destino { $name }
+connecting-via-jump = { $address } pelo salto
+failure-step-target = Destino
+failure-step-state = { $cause ->
+    [timeout] tempo esgotado em { $seconds } s
+    [refused] conexão recusada
+    [auth] login recusado
+    [address] endereço não encontrado
+   *[other] falhou às { $time }
+}
+tab-menu-reconnect = Reconectar
+tab-menu-duplicate = Duplicar a sessão
+tab-menu-save = Salvar no catálogo…
+tab-menu-close-others = Fechar as outras
+app-catalog-file = Arquivo
+quick-title = Conexão rápida a { $host }
+quick-user = Usuário
+quick-auth = Autenticação
+quick-auth-password = Senha
+quick-auth-key = Chave
+quick-auth-agent = Agente SSH
+quick-password = Senha
+quick-key = Arquivo da chave
+quick-nothing-saved = Nada daqui é salvo. Para guardar, use "Salvar no catálogo" depois de entrar.
+close-title = Desconectar { $name }?
+close-stops = Desconectar interrompe:
+close-no-ask = Não perguntar de novo para esta sessão
+close-stay = Continuar conectado

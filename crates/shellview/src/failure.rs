@@ -36,11 +36,6 @@ impl Failure {
             Stage::Lost => t!("failure-lost-title", name = name),
         }
     }
-
-    /// One sentence on what to check, from the kind of error.
-    pub fn guidance(&self) -> String {
-        t!("failure-guidance", cause = cause(&self.reason))
-    }
 }
 
 /// The Fluent selector of `failure-guidance` for a library message.

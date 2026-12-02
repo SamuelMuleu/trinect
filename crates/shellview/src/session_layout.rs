@@ -104,6 +104,27 @@ impl Columns {
     }
 }
 
+/// `toggleMax` of the mockup: maximizing a column minimizes the others
+/// and keeps what was minimized before; maximizing it again puts that
+/// back. `maximized` holds the column and that earlier state.
+pub fn toggle_maximized(
+    minimized: [bool; 3],
+    maximized: &mut Option<(usize, [bool; 3])>,
+    column: usize,
+) -> [bool; 3] {
+    match *maximized {
+        Some((current, before)) if current == column => {
+            *maximized = None;
+            before
+        }
+        _ => {
+            let before = maximized.map_or(minimized, |(_, before)| before);
+            *maximized = Some((column, before));
+            std::array::from_fn(|position| position != column)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,5 +197,18 @@ mod tests {
         assert_eq!(no_vnc.heights(600.0, 900.0, 0.75, [0.0; 3]), [340.0, 0.0, 559.0]);
         let sftp_strip = Columns { present: [true; 3], minimized: [true, false, false] };
         assert_eq!(sftp_strip.heights(1050.0, 800.0, 0.75, [0.0; 3]), [0.0, 800.0, 320.0]);
+    }
+
+    #[test]
+    fn maximizing_minimizes_the_others_and_restoring_brings_back_the_layout() {
+        let mut maximized = None;
+        let before = [true, false, false];
+        let shown = toggle_maximized(before, &mut maximized, 2);
+        assert_eq!(shown, [true, true, false]);
+        // Maximizing another column keeps the layout from before the first.
+        let shown = toggle_maximized(shown, &mut maximized, 1);
+        assert_eq!(shown, [true, false, true]);
+        assert_eq!(toggle_maximized(shown, &mut maximized, 1), before);
+        assert_eq!(maximized, None);
     }
 }

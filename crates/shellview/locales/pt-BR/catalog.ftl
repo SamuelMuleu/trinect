@@ -225,19 +225,19 @@ import-source-remmina-what = arquivos .remmina
 import-source-mremoteng = mRemoteNG
 import-source-mremoteng-what = confCons.xml
 import-source-putty = PuTTY
-import-source-putty-what = sessões salvas ou exportação .reg do registro
+import-source-putty-what = sessões salvas
 import-source-mobaxterm = MobaXterm
 import-source-mobaxterm-what = MobaXterm.ini ou .mxtsessions
 import-source-csv = Planilha CSV
 import-source-csv-what = uma linha por máquina
 import-path = Arquivo ou pasta
 import-path-hint = Caminho padrão do { $source }. Nada é gravado antes da prévia.
-import-template = Salvar modelo CSV
+import-template = Baixar modelo CSV
 import-template-saved = Modelo salvo em { $path }.
 import-next-columns = Próximo: colunas
 import-next-preview = Próximo: prévia
 import-back = Voltar
-import-columns-note = Diga o que cada coluna da planilha é. Separador: { $separator }; { $count ->
+import-columns-note = Diga o que cada coluna da planilha é. Separador detectado: { $separator }; { $count ->
     [1] 1 linha
    *[other] { $count } linhas
 } além do cabeçalho.
@@ -335,7 +335,11 @@ bulk-summary = { $total ->
 }: { $new ->
     [1] 1 conexão nova
    *[other] { $new } conexões novas
-}, { $duplicates } já no catálogo.
+}{ $duplicates ->
+    [0] {""}
+    [1] , 1 já no catálogo fica de fora
+   *[other] , { $duplicates } já no catálogo ficam de fora
+}.
 bulk-exists = já existe: { $name }
 bulk-create = Criar { $count }
 bulk-created = { $count ->
@@ -554,3 +558,11 @@ editor-inherit-agent = ssh-agent
 editor-inherit-via = via { $name }
 editor-key-pick = Escolher…
 editor-key-pick-none = Nenhuma chave com .pub em ~/.ssh
+import-separator-semicolon = ponto e vírgula
+import-separator-comma = vírgula
+import-separator-tab = tabulação
+import-destination-hint = Cada pasta da origem vira um grupo aqui dentro; grupo seu com o mesmo nome é reaproveitado
+import-ignored-show = Ver as entradas
+import-passwords-legend = Senhas
+import-done-no-passwords = Nenhuma senha importada: pedidas ao conectar
+bulk-credential = Credencial

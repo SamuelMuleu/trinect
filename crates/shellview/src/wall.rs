@@ -338,7 +338,7 @@ impl WallView {
             .resizable(false)
             .frame(
                 egui::Frame::NONE
-                    .fill(theme.surface.color32())
+                    .fill(theme.background.color32())
                     .inner_margin(egui::Margin::symmetric(style::SPACE_3 as i8, 0)),
             )
             .show(ui, |ui| self.head_ui(ui, prefs, others, &mut action));
@@ -376,10 +376,14 @@ impl WallView {
             .on_hover_text(t!("wall-head-hint"));
             ui.label(egui::RichText::new(t!("wall-rate-label")).size(style::TEXT_CAPTION));
             let mut rate = self.rate;
-            egui::ComboBox::from_id_salt("wall-rate").selected_text(rate.label()).show_ui(ui, |ui| {
-                for choice in WallRate::ALL {
-                    ui.selectable_value(&mut rate, choice, choice.label());
-                }
+            ui.scope(|ui| {
+                ui.spacing_mut().interact_size.y = style::CONTROL_HEIGHT_SMALL;
+                ui.spacing_mut().button_padding.y = 2.0;
+                egui::ComboBox::from_id_salt("wall-rate").selected_text(rate.label()).show_ui(ui, |ui| {
+                    for choice in WallRate::ALL {
+                        ui.selectable_value(&mut rate, choice, choice.label());
+                    }
+                });
             });
             if rate != self.rate {
                 self.rate = rate;
@@ -902,48 +906,65 @@ impl WallAsk {
                 };
                 components::note(ui, &note);
                 let theme = theme::current(ui.ctx());
-                egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = style::SPACE_1;
-                    for candidate in &mut self.candidates {
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut candidate.checked, "");
-                            ui.label(
-                                egui::RichText::new(&candidate.name)
-                                    .strong()
-                                    .color(theme.text_strong.color32()),
-                            );
-                            if let Some(down) = &candidate.down {
-                                ui.label(
-                                    egui::RichText::new(down)
-                                        .size(style::TEXT_CAPTION)
-                                        .color(theme.warn.color32()),
-                                );
+                let list = egui::Frame::NONE
+                    .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+                    .corner_radius(style::RADIUS_M)
+                    .inner_margin(egui::Margin::symmetric(8, 4));
+                list.show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    egui::ScrollArea::vertical().max_height(240.0).auto_shrink([false, true]).show(
+                        ui,
+                        |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.spacing_mut().interact_size.y = style::CONTROL_HEIGHT_SMALL;
+                            for candidate in &mut self.candidates {
+                                ui.horizontal(|ui| {
+                                    ui.set_height(style::CONTROL_HEIGHT_SMALL);
+                                    ui.checkbox(&mut candidate.checked, "");
+                                    ui.label(
+                                        egui::RichText::new(&candidate.name)
+                                            .strong()
+                                            .color(theme.text_strong.color32()),
+                                    );
+                                    if let Some(down) = &candidate.down {
+                                        ui.label(
+                                            egui::RichText::new(down)
+                                                .size(style::TEXT_CAPTION)
+                                                .color(theme.warn.color32()),
+                                        );
+                                    }
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        ui.label(
+                                            egui::RichText::new(&candidate.host)
+                                                .font(style::monospace(style::TEXT_CAPTION))
+                                                .color(theme.text_weak.color32()),
+                                        );
+                                    });
+                                });
                             }
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.label(
-                                    egui::RichText::new(&candidate.host)
-                                        .font(style::monospace(style::TEXT_CAPTION))
-                                        .color(theme.text_weak.color32()),
-                                );
-                            });
-                        });
-                    }
+                        },
+                    );
                 });
                 if self.skipped > 0 {
                     components::note(ui, &t!("wall-ask-skipped", count = self.skipped));
                 }
                 if !adding {
-                    ui.horizontal(|ui| {
-                        ui.label(t!("wall-rate-label"));
-                        egui::ComboBox::from_id_salt("wall-ask-rate")
-                            .width(160.0)
-                            .selected_text(self.rate.label())
-                            .show_ui(ui, |ui| {
-                                for choice in WallRate::ALL {
-                                    ui.selectable_value(&mut self.rate, choice, choice.label());
-                                }
-                            });
-                    });
+                    egui::Grid::new("wall-ask-form")
+                        .num_columns(2)
+                        .min_col_width(LABEL_WIDTH - style::SPACE_4)
+                        .spacing([style::SPACE_4, 0.0])
+                        .show(ui, |ui| {
+                            ui.label(t!("wall-rate-label"));
+                            egui::ComboBox::from_id_salt("wall-ask-rate")
+                                .width(160.0)
+                                .selected_text(self.rate.label())
+                                .show_ui(ui, |ui| {
+                                    for choice in WallRate::ALL {
+                                        ui.selectable_value(&mut self.rate, choice, choice.label());
+                                    }
+                                });
+                            ui.end_row();
+                        });
                 }
                 let down = self.candidates.iter().filter(|c| c.checked && c.down.is_some()).count();
                 let cost = match self.over() {
@@ -961,12 +982,19 @@ impl WallAsk {
                         kb = cost_kb(self.total(), self.rate)
                     )),
                 };
-                ui.label(cost);
-                if down > 0 && self.over().is_none() {
-                    ui.label(
-                        egui::RichText::new(t!("wall-ask-down", count = down)).color(theme.warn.color32()),
-                    );
-                }
+                egui::Frame::NONE
+                    .fill(theme.panel.color32())
+                    .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+                    .corner_radius(style::RADIUS_M)
+                    .inner_margin(egui::Margin::symmetric(12, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add(egui::Label::new(cost).wrap());
+                        if down > 0 && self.over().is_none() {
+                            let text = egui::RichText::new(t!("wall-ask-down", count = down));
+                            ui.add(egui::Label::new(text.color(theme.warn.color32())).wrap());
+                        }
+                    });
             });
             let count = self.checked().len();
             let ready = count > 0 && self.over().is_none();
@@ -994,6 +1022,9 @@ impl WallAsk {
         answer
     }
 }
+
+/// The label column of `.form`.
+const LABEL_WIDTH: f32 = 136.0;
 
 #[cfg(test)]
 mod tests {

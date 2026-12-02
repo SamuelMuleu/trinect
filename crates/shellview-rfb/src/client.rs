@@ -144,6 +144,8 @@ pub enum Event {
     Reconnecting {
         attempt: u32,
         error: Error,
+        /// Wait before the attempt starts.
+        delay: Duration,
     },
     Reconnected,
     /// `max_failures` attempts in a row failed; nothing more is tried until
@@ -369,7 +371,7 @@ async fn supervise(
                 backoff.attempts += 1;
             } else {
                 let delay = backoff.next_delay();
-                on_event(Event::Reconnecting { attempt: backoff.attempts, error: last_error });
+                on_event(Event::Reconnecting { attempt: backoff.attempts, error: last_error, delay });
                 tokio::select! {
                     _ = tokio::time::sleep(delay) => {}
                     _ = &mut control.shutdown => return,
