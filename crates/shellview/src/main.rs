@@ -512,7 +512,14 @@ impl ShellView {
     /// A theme picked or edited in the settings applies from the next
     /// frame on.
     fn sync_theme(&mut self, ctx: &egui::Context) {
-        let wanted = (self.prefs.app_theme(), self.prefs.terminal_theme());
+        // Following the system, the terminal changes with the light or dark
+        // theme the system asks for.
+        let shown = match self.prefs.app_theme() {
+            Some(chosen) => chosen.name,
+            None if ctx.system_theme() == Some(egui::Theme::Light) => theme::LIGHT.to_owned(),
+            None => theme::DARK.to_owned(),
+        };
+        let wanted = (self.prefs.app_theme(), self.prefs.terminal_theme_for(&shown));
         if self.themes.as_ref() == Some(&wanted) {
             return;
         }
