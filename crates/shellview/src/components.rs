@@ -423,7 +423,7 @@ pub fn text_area(ui: &mut Ui, edit: TextEdit<'_>, height: f32) -> Response {
 /// A 24 px field with 12 px text and a fixed `width`, as the color
 /// picker's `.cp-fields`.
 pub fn small_field(ui: &mut Ui, edit: TextEdit<'_>, width: f32) -> Response {
-    let edit = edit.id(ui.next_auto_id().with("field")).desired_width(width - 2.0 * 6.0);
+    let edit = edit.id(ui.next_auto_id().with("field")).desired_width(width);
     field_box_sized(ui, edit, false, Margin::symmetric(6, 0), style::CONTROL_HEIGHT_SMALL)
 }
 

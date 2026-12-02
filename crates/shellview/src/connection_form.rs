@@ -26,7 +26,7 @@ use crate::vault::{Change, Secret};
 const MESSAGE_HEIGHT: f32 = 36.0;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// A port field, `style="width:80px"` of the mockup.
-const FIELD_PORT: f32 = 80.0 - 2.0 * style::SPACE_2;
+const FIELD_PORT: f32 = 80.0;
 /// Two lines of notes, as `textarea rows="2"`.
 const NOTES_HEIGHT: f32 = 50.0;
 /// Columns of the forwards table, `.fw-table` of the mockup.
@@ -1011,7 +1011,7 @@ impl ConnectionForm {
                     egui::TextEdit::singleline(&mut row.listen)
                         .hint_text(egui::RichText::new("15432").font(font.clone()))
                         .font(font.clone())
-                        .desired_width(FORWARD_LISTEN - 2.0 * style::SPACE_2),
+                        .desired_width(FORWARD_LISTEN),
                     None,
                 );
                 if focus_last && index + 1 == count {
@@ -1019,9 +1019,7 @@ impl ConnectionForm {
                 }
                 components::field(
                     ui,
-                    egui::TextEdit::singleline(&mut row.host)
-                        .font(font.clone())
-                        .desired_width(host_width - 2.0 * style::SPACE_2),
+                    egui::TextEdit::singleline(&mut row.host).font(font.clone()).desired_width(host_width),
                     None,
                 );
                 components::field(
@@ -1029,7 +1027,7 @@ impl ConnectionForm {
                     egui::TextEdit::singleline(&mut row.port)
                         .hint_text(egui::RichText::new("5432").font(font.clone()))
                         .font(font.clone())
-                        .desired_width(FORWARD_PORT - 2.0 * style::SPACE_2),
+                        .desired_width(FORWARD_PORT),
                     None,
                 );
                 ui.allocate_ui(vec2(FORWARD_AUTO, style::CONTROL_HEIGHT), |ui| {
