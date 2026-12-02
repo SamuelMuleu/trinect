@@ -1,4 +1,5 @@
 mod address;
+mod bar;
 mod catalog;
 mod catalog_list;
 mod catalog_view;
@@ -15,6 +16,7 @@ mod icons;
 mod import;
 mod import_view;
 mod keyboard;
+mod menu;
 mod multi_run;
 mod multi_view;
 mod notices;
@@ -67,7 +69,7 @@ use crate::tabs::{CtrlHold, TabId, Tabs};
 use crate::target::{Secrets, Target};
 use crate::terminal::{TerminalColumn, TerminalSettings};
 use crate::vault::{Change, Secret};
-use crate::vnc_view::{VncView, send_ctrl_alt_del};
+use crate::vnc_view::VncView;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The VNC server as the SSH server reaches it.
@@ -181,6 +183,20 @@ struct Columns {
     /// The default layout of the preferences when the session opened,
     /// for the dividers not moved yet.
     defaults: prefs::Layout,
+    /// The maximized column and which were minimized before it.
+    maximized: Option<(usize, [bool; 3])>,
+}
+
+/// Applies a maximize asked in a column bar; showing or minimizing a
+/// column by hand ends the maximized layout, as `toggleCol` of the mockup.
+fn settle_maximized(columns: &mut Columns, before: [bool; 3], request: Option<usize>) {
+    let now = [columns.sftp, columns.vnc, columns.ssh];
+    if let Some(position) = request {
+        [columns.sftp, columns.vnc, columns.ssh] =
+            session_layout::toggle_maximized(now, &mut columns.maximized, position);
+    } else if now != before {
+        columns.maximized = None;
+    }
 }
 
 /// The stored size of each position, or its default where none is stored.
@@ -274,6 +290,8 @@ enum NoticeAction {
     /// Puts back the preferences replaced by "Restore default settings".
     RestorePrefs(Box<Preferences>),
     RestoreLayout(prefs::Layout),
+    /// Copies a path the notice named.
+    Copy(String),
 }
 
 struct ConfirmCommand {
@@ -2233,8 +2251,25 @@ impl ShellView {
                 |x: &&SavedCommand| folder.map_or(x.scope.is_empty(), |folder| x.applies_to(folder));
             column.saved = self.catalog.commands.iter().filter(applies).cloned().collect();
         }
-        let (disconnect, open_settings, action, stop) =
+        let (disconnect, open_settings, action, stop, saved) =
             session_ui(ui, id, session, grab, self.prefs.release_key(), &terminal);
+        match saved {
+            Some(Ok(path)) => {
+                let path = path.display().to_string();
+                let copy =
+                    notices::Action { label: t!("app-copy-path"), run: NoticeAction::Copy(path.clone()) };
+                self.notices.push(
+                    NoticeKind::Ok,
+                    t!("session-snapshot-saved", path = path),
+                    Some(copy),
+                    Instant::now(),
+                );
+            }
+            Some(Err(error)) => {
+                self.notices.error(t!("session-snapshot-failed", error = error), Instant::now())
+            }
+            None => {}
+        }
         let connection = tab.connection.clone();
         let editable = connection.as_ref().is_some_and(|id| self.catalog.get(id).is_some());
         let jump = session.jump.as_ref().map(|jump| jump.label.as_str());
@@ -2272,6 +2307,17 @@ impl ShellView {
                     grab.set_active(false);
                 }
                 self.settings = Some(SettingsView::at(&self.prefs, settings_view::Pane::Commands));
+            }
+            Some(terminal::Action::LogSaved(path)) => {
+                let path = path.display().to_string();
+                let copy =
+                    notices::Action { label: t!("app-copy-path"), run: NoticeAction::Copy(path.clone()) };
+                self.notices.push(
+                    NoticeKind::Ok,
+                    t!("terminal-log-saved", path = path),
+                    Some(copy),
+                    Instant::now(),
+                );
             }
             Some(terminal::Action::EditCommands) | None => {}
         }
@@ -2369,6 +2415,7 @@ impl ShellView {
                 }
             }
             Some(NoticeAction::RestoreLayout(old)) => self.prefs.layout = old,
+            Some(NoticeAction::Copy(text)) => ui.ctx().copy_text(text),
             None => {}
         }
     }
@@ -2592,7 +2639,7 @@ fn session_ui(
     grab: &mut KeyboardGrab,
     release_key: egui::Key,
     terminal: &TerminalSettings,
-) -> (bool, bool, Option<terminal::Action>, bool) {
+) -> (bool, bool, Option<terminal::Action>, bool, Option<Result<PathBuf, String>>) {
     let mut action = None;
     let theme = theme::current(ui.ctx());
     let state = match session.vnc.as_ref().and_then(|(_, view)| view.status.as_ref()) {
@@ -2630,6 +2677,10 @@ fn session_ui(
     }
     let services = session.services;
     let columns = &mut session.columns;
+    let before = [columns.sftp, columns.vnc, columns.ssh];
+    let maximized = columns.maximized.map(|(position, _)| position);
+    let mut max_request = None;
+    let mut saved = None;
     // The first open column of VNC, SSH and SFTP fills the middle; the
     // others sit beside it in their fixed order.
     let main = [
@@ -2718,11 +2769,31 @@ fn session_ui(
                 if position == 1 {
                     if let Some((vnc, view)) = &mut session.vnc {
                         let focus = focus_now == Some(1);
-                        vnc_column(&mut child, vnc, view, grab, release_key, minimized[1], focus);
+                        let max = maximized == Some(1);
+                        let name = &session.name;
+                        let bar = vnc_column(
+                            &mut child,
+                            name,
+                            vnc,
+                            view,
+                            grab,
+                            release_key,
+                            minimized[1],
+                            max,
+                            focus,
+                        );
+                        if bar.maximize {
+                            max_request = Some(1);
+                        }
+                        saved = bar.saved.or(saved.take());
                     }
                 } else {
-                    let column = SideColumn { position, focus: focus_now == Some(position) };
-                    column.show(
+                    let column = SideColumn {
+                        position,
+                        focus: focus_now == Some(position),
+                        maximized: maximized == Some(position),
+                    };
+                    let max = column.show(
                         &mut child,
                         minimized[position],
                         &mut session.terminal,
@@ -2731,11 +2802,15 @@ fn session_ui(
                         release_key,
                         &mut action,
                     );
+                    if max {
+                        max_request = Some(position);
+                    }
                 }
             }
         });
         columns.heights = sizes;
-        return (disconnect, open_settings, action, stop);
+        settle_maximized(columns, before, max_request);
+        return (disconnect, open_settings, action, stop, saved);
     }
     let mut sizes = columns.widths;
     for (side_left, positions) in [(true, left), (false, right)] {
@@ -2760,8 +2835,12 @@ fn session_ui(
                 if is_minimized {
                     minimized_strip(ui, title, false, minimized[position]);
                 } else {
-                    let column = SideColumn { position, focus: focus_now == Some(position) };
-                    column.show(
+                    let column = SideColumn {
+                        position,
+                        focus: focus_now == Some(position),
+                        maximized: maximized == Some(position),
+                    };
+                    let max = column.show(
                         ui,
                         minimized[position],
                         &mut session.terminal,
@@ -2770,6 +2849,9 @@ fn session_ui(
                         release_key,
                         &mut action,
                     );
+                    if max {
+                        max_request = Some(position);
+                    }
                 }
             });
             if !is_minimized {
@@ -2785,12 +2867,22 @@ fn session_ui(
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match main {
         Some(1) => {
             if let Some((vnc, view)) = &mut session.vnc {
-                vnc_column(ui, vnc, view, grab, release_key, minimized[1], focus_now == Some(1));
+                let (max, focus) = (maximized == Some(1), focus_now == Some(1));
+                let name = &session.name;
+                let bar = vnc_column(ui, name, vnc, view, grab, release_key, minimized[1], max, focus);
+                if bar.maximize {
+                    max_request = Some(1);
+                }
+                saved = bar.saved.or(saved.take());
             }
         }
         Some(position) => {
-            let column = SideColumn { position, focus: focus_now == Some(position) };
-            column.show(
+            let column = SideColumn {
+                position,
+                focus: focus_now == Some(position),
+                maximized: maximized == Some(position),
+            };
+            let max = column.show(
                 ui,
                 minimized[position],
                 &mut session.terminal,
@@ -2799,62 +2891,220 @@ fn session_ui(
                 release_key,
                 &mut action,
             );
+            if max {
+                max_request = Some(position);
+            }
         }
         None => {
             ui.centered_and_justified(|ui| ui.weak(t!("app-all-minimized")));
         }
     });
-    (disconnect, open_settings, action, stop)
+    settle_maximized(&mut session.columns, before, max_request);
+    (disconnect, open_settings, action, stop, saved)
 }
 
-/// The VNC column: its bar and the remote screen.
+/// What the VNC bar asked besides the column itself.
+#[derive(Default)]
+struct VncClick {
+    maximize: bool,
+    /// The picture of the screen was written, or why not.
+    saved: Option<Result<PathBuf, String>>,
+}
+
+/// The VNC column: its bar and the remote screen. The bar follows
+/// `vncCol` of the mockup; what does not fit goes to its "…" menu.
+#[allow(clippy::too_many_arguments)]
 fn vnc_column(
     ui: &mut egui::Ui,
+    name: &str,
     vnc: &Session,
     view: &mut VncView,
     grab: &mut KeyboardGrab,
     release_key: egui::Key,
     minimized: &mut bool,
+    maximized: bool,
     focus: bool,
-) {
+) -> VncClick {
     let theme = theme::current(ui.ctx());
     let key = crate::prefs::release_key_label(release_key);
-    let bar = column_bar(ui, COLUMN_TITLES[1], minimized, |ui, right| {
+    let mut click = VncClick::default();
+    let scale = [t!("session-fit"), "1:1".to_owned()];
+    let scale: Vec<&str> = scale.iter().map(String::as_str).collect();
+    let chip = if grab.is_active() {
+        let text = if grab.available() {
+            t!("session-grab-chip", key = key.clone())
+        } else {
+            t!("session-grab-partial-chip", key = key.clone())
+        };
+        Some((Icon::Keyboard, text))
+    } else if view.view_only {
+        Some((Icon::Eye, t!("session-view-only-chip")))
+    } else {
+        None
+    };
+    let mut fit = None;
+    let (bar, maximize) = column_bar(ui, 1, minimized, maximized, |ui, right| {
         if right {
-            let hint = if view.view_only { t!("session-view-only-on") } else { t!("session-view-only-off") };
-            if components::icon_toggle(ui, Icon::Eye, view.view_only, hint).clicked() {
-                view.view_only = !view.view_only;
+            let gap = ui.spacing().item_spacing.x;
+            let chip_width = chip.as_ref().map_or(0.0, |(_, text)| capture_chip_width(ui, text) + gap);
+            let monitors = !view.screens().is_empty();
+            let slots = [
+                bar::Slot::overflow(bar::segmented_width(ui, &scale), 1),
+                bar::Slot::overflow(if monitors { MONITOR_WIDTH } else { 0.0 }, 5),
+                bar::Slot::overflow(bar::width(ui, &t!("session-keys")), 3),
+                bar::Slot::overflow(bar::SQUARE, 6),
+                bar::Slot::overflow(bar::SQUARE, 7),
+                bar::Slot::overflow(bar::SQUARE, 8),
+            ];
+            let mut shown = bar::fit(&slots, chip_width, ui.available_width(), gap);
+            if !monitors {
+                shown.hidden[1] = false;
             }
-            let keys = ui.add_enabled_ui(!view.view_only, |ui| {
-                components::icon_button(ui, Icon::Keyboard, "Ctrl+Alt+Del")
-            });
-            if keys.inner.clicked() {
-                send_ctrl_alt_del(vnc);
+            if shown.more() {
+                let more = bar::button(ui, Icon::More, None, false, &t!("session-column-more"));
+                egui::Popup::menu(&more).show(|ui| {
+                    vnc_more_menu(ui, &shown.hidden, &scale, vnc, view, name, &mut click);
+                });
             }
+            if !shown.hidden[5]
+                && bar::button(ui, Icon::Camera, None, false, &t!("session-snapshot")).clicked()
+            {
+                click.saved = Some(save_vnc_screen(vnc, name));
+            }
+            if !shown.hidden[4] {
+                let hint = if view.clipboard_sync {
+                    t!("session-clipboard-on")
+                } else {
+                    t!("session-clipboard-off")
+                };
+                if bar::button(ui, Icon::Clipboard, None, view.clipboard_sync, &hint).clicked() {
+                    view.clipboard_sync = !view.clipboard_sync;
+                }
+            }
+            if !shown.hidden[3] {
+                let hint =
+                    if view.view_only { t!("session-view-only-on") } else { t!("session-view-only-off") };
+                if bar::button(ui, Icon::Eye, None, view.view_only, &hint).clicked() {
+                    view.view_only = !view.view_only;
+                }
+            }
+            if !shown.hidden[2] {
+                let label = t!("session-keys");
+                let keys = ui.add_enabled_ui(!view.view_only, |ui| {
+                    bar::button(ui, Icon::Keyboard, Some(&label), false, &t!("session-keys-hint"))
+                });
+                egui::Popup::menu(&keys.inner).show(|ui| keys_menu(ui, vnc));
+            }
+            fit = Some(shown);
             return;
         }
-        if grab.is_active() {
-            let text = if grab.available() {
-                t!("session-grab-chip", key = key.clone())
-            } else {
-                t!("session-grab-partial-chip", key = key.clone())
-            };
-            capture_chip(ui, &theme, Icon::Keyboard, &text);
-        } else if view.view_only {
-            capture_chip(ui, &theme, Icon::Eye, &t!("session-view-only-chip"))
-                .on_hover_text(t!("session-view-only-chip-hint"));
+        let Some(shown) = &fit else { return };
+        if let Some((icon, text)) = &chip {
+            let response = capture_chip(ui, &theme, *icon, text);
+            if view.view_only && !grab.is_active() {
+                response.on_hover_text(t!("session-view-only-chip-hint"));
+            }
         }
-        let options = [(Some(Icon::Ratio), t!("session-fit")), (Some(Icon::Square), "1:1".to_owned())];
-        let chosen = usize::from(view.actual_size);
-        if let Some(choice) = components::segmented(ui, &options, chosen, &t!("session-scale")) {
-            view.actual_size = choice == 1;
+        if !shown.hidden[0] {
+            let chosen = usize::from(view.actual_size);
+            if let Some(choice) = bar::segmented(ui, &scale, chosen, &t!("session-scale")) {
+                view.actual_size = choice == 1;
+            }
         }
-        monitor_picker(ui, view);
+        if !shown.hidden[1] {
+            monitor_picker(ui, view);
+        }
     });
+    click.maximize = maximize;
     if focus {
         bar.request_focus();
     }
     view.show(ui, vnc, grab);
+    click
+}
+
+/// Room the monitor picker takes in the VNC bar.
+const MONITOR_WIDTH: f32 = 160.0;
+
+/// The tools of the VNC bar that did not fit, in the "…" menu.
+fn vnc_more_menu(
+    ui: &mut egui::Ui,
+    hidden: &[bool],
+    scale: &[&str],
+    vnc: &Session,
+    view: &mut VncView,
+    name: &str,
+    click: &mut VncClick,
+) {
+    if hidden[0] {
+        menu::head(ui, None, &t!("session-scale"));
+        for (index, label) in scale.iter().enumerate() {
+            if menu::check(ui, label, usize::from(view.actual_size) == index).clicked() {
+                view.actual_size = index == 1;
+            }
+        }
+    }
+    if hidden[1] {
+        menu::head(ui, None, &t!("session-monitor"));
+        let screens = view.screens().to_vec();
+        if menu::check(ui, &t!("app-all-monitors", count = screens.len()), view.monitor.is_none()).clicked() {
+            view.monitor = None;
+        }
+        for (index, screen) in screens.iter().enumerate() {
+            let label =
+                t!("app-monitor", number = index + 1, width = screen.rect.width, height = screen.rect.height);
+            if menu::check(ui, &label, view.monitor == Some(screen.id)).clicked() {
+                view.monitor = Some(screen.id);
+            }
+        }
+    }
+    if hidden[2] && !view.view_only {
+        ui.menu_button(t!("session-keys-more"), |ui| keys_menu(ui, vnc));
+    }
+    if hidden[3] && menu::check(ui, &t!("session-view-only"), view.view_only).clicked() {
+        view.view_only = !view.view_only;
+    }
+    if hidden[4] && menu::check(ui, &t!("session-clipboard"), view.clipboard_sync).clicked() {
+        view.clipboard_sync = !view.clipboard_sync;
+    }
+    if hidden[5] && menu::item(ui, &t!("session-snapshot"), menu::Item::new(Icon::Camera)).clicked() {
+        click.saved = Some(save_vnc_screen(vnc, name));
+    }
+}
+
+/// `keysMenu` of the mockup: the combinations this machine would keep.
+fn keys_menu(ui: &mut egui::Ui, vnc: &Session) {
+    use vnc_view::SpecialKeys;
+    menu::head(ui, None, &t!("session-keys-head"));
+    let send = |ui: &mut egui::Ui, label: &str, combo: SpecialKeys| {
+        if menu::item(ui, label, menu::Item::default().enabled(true)).clicked() {
+            vnc_view::send_combo(vnc, combo);
+        }
+    };
+    send(ui, "Ctrl+Alt+Del", SpecialKeys::CtrlAltDel);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        ui.add_space(style::SPACE_2);
+        for number in 1..=7u8 {
+            let label = format!("F{number}");
+            let hint = format!("Ctrl+Alt+F{number}");
+            if bar::button_text(ui, &label, &hint).clicked() {
+                vnc_view::send_combo(vnc, SpecialKeys::Console(number));
+                ui.close();
+            }
+        }
+    });
+    menu::note(ui, &t!("session-keys-console"));
+    send(ui, "Alt+Tab", SpecialKeys::AltTab);
+    send(ui, "Super", SpecialKeys::Super);
+    send(ui, &t!("session-keys-print"), SpecialKeys::Print);
+}
+
+/// `~/Imagens/shellview`, or the home folder without a pictures folder.
+fn save_vnc_screen(vnc: &Session, name: &str) -> Result<PathBuf, String> {
+    let dirs = directories::UserDirs::new().ok_or_else(|| t!("session-snapshot-no-dir"))?;
+    let dir = dirs.picture_dir().unwrap_or(dirs.home_dir()).join("shellview");
+    vnc_view::save_screen(vnc, &dir, name).map_err(|error| error.to_string())
 }
 
 /// The divider of a session column (`.splitter` of the mockup): one point
@@ -3225,20 +3475,23 @@ fn meta_item(ui: &mut egui::Ui, icon: Icon, text: &str) -> egui::Response {
     .interact(egui::Sense::hover())
 }
 
-/// The 32 point bar of a session column: title, minimize at the right,
-/// then `tools(ui, true)` drawn right to left beside it and `tools(ui,
-/// false)` left to right in the room left. Returns the minimize button,
-/// where F6 puts the keyboard.
+/// The bar of a column (`colHead` of the mockup): title, tools, maximize
+/// and minimize; a double click on the bar maximizes too. `tools` is
+/// called with `true` for the tools at the right, drawn right to left,
+/// then with `false` for the ones after the title. Returns the minimize
+/// button, for F6, and whether maximize was asked.
 fn column_bar(
     ui: &mut egui::Ui,
-    title: &str,
+    position: usize,
     minimized: &mut bool,
+    maximized: bool,
     mut tools: impl FnMut(&mut egui::Ui, bool),
-) -> egui::Response {
+) -> (egui::Response, bool) {
     let theme = theme::current(ui.ctx());
-    let (rect, _) = ui.allocate_exact_size(
+    let title = COLUMN_TITLES[position];
+    let (rect, bar) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), style::COLUMN_BAR_HEIGHT),
-        egui::Sense::hover(),
+        egui::Sense::click(),
     );
     ui.painter().rect_filled(rect, 0.0, theme.panel.color32());
     ui.painter().hline(
@@ -3252,22 +3505,31 @@ fn column_bar(
     );
     let builder =
         egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center));
+    let mut maximize = bar.double_clicked();
     let minimize = ui
         .scope_builder(builder, |ui| {
-            ui.set_clip_rect(rect);
+            // Inside the stacked session the bar scrolls: it keeps the
+            // scroll area's clip so it never paints over the tabs.
+            ui.set_clip_rect(rect.intersect(ui.clip_rect()));
             ui.spacing_mut().item_spacing.x = style::SPACE_1;
             ui.label(
                 egui::RichText::new(title)
-                    .font(egui::FontId::new(style::TEXT_CAPTION, style::medium()))
+                    .font(egui::FontId::new(style::TEXT_CAPTION, style::semibold()))
                     .color(theme.text_strong.color32()),
             );
             ui.add_space(style::SPACE_2);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let minimize =
-                    components::icon_button(ui, Icon::Minus, t!("app-minimize-column", column = title));
+                let hint = t!("app-minimize-column", column = title);
+                let minimize = bar::button(ui, Icon::Minus, None, false, &hint);
                 if minimize.clicked() {
                     *minimized = true;
                 }
+                let (icon, hint) = if maximized {
+                    (Icon::Minimize, t!("app-restore-column"))
+                } else {
+                    (Icon::Maximize, t!("app-maximize-column", column = title))
+                };
+                maximize |= bar::button(ui, icon, None, maximized, &hint).clicked();
                 tools(ui, true);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| tools(ui, false));
                 minimize
@@ -3278,7 +3540,14 @@ fn column_bar(
     // The body starts under the bar's border: the item spacing would leave
     // a strip of the window's clear color between them.
     ui.add_space(rect.bottom() - ui.cursor().top());
-    minimize
+    (minimize, maximize)
+}
+
+/// Width of `capture_chip` with `text`.
+fn capture_chip_width(ui: &egui::Ui, text: &str) -> f32 {
+    let font = egui::FontId::proportional(style::TEXT_CAPTION);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER);
+    2.0 * 8.0 + 14.0 + ui.spacing().item_spacing.x + galley.size().x
 }
 
 /// "Full capture · Right Ctrl releases" or "View only" in the VNC bar, so
@@ -3350,6 +3619,7 @@ struct SideColumn {
     position: usize,
     /// F6 moved here this frame.
     focus: bool,
+    maximized: bool,
 }
 
 impl SideColumn {
@@ -3363,21 +3633,22 @@ impl SideColumn {
         settings: &TerminalSettings,
         release_key: egui::Key,
         action: &mut Option<terminal::Action>,
-    ) {
-        let title = COLUMN_TITLES[self.position];
-        match (self.position, terminal, sftp) {
+    ) -> bool {
+        let (position, maximized) = (self.position, self.maximized);
+        match (position, terminal, sftp) {
             (2, Some(terminal), _) => {
                 // The tools go first so the tabs know the room left.
-                column_bar(ui, title, minimized, |ui, right| {
+                let (_, maximize) = column_bar(ui, position, minimized, maximized, |ui, right| {
                     if right { terminal.tools_ui(ui) } else { terminal.tabs_ui(ui) }
                 });
                 if self.focus {
                     terminal.focus();
                 }
                 *action = terminal.show(ui, settings, release_key).or(action.take());
+                maximize
             }
             (0, _, Some(sftp)) => {
-                let bar = column_bar(ui, title, minimized, |ui, right| {
+                let (bar, maximize) = column_bar(ui, position, minimized, maximized, |ui, right| {
                     if right {
                         sftp.toolbar(ui);
                     }
@@ -3386,14 +3657,16 @@ impl SideColumn {
                     bar.request_focus();
                 }
                 sftp.show(ui);
+                maximize
             }
             _ => {
-                let bar = column_bar(ui, title, minimized, |_, _| {});
+                let (bar, maximize) = column_bar(ui, position, minimized, maximized, |_, _| {});
                 if self.focus {
                     bar.request_focus();
                 }
                 ui.add_space(style::SPACE_3);
                 ui.weak(t!("app-no-ssh-login"));
+                maximize
             }
         }
     }

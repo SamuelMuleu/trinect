@@ -40,6 +40,8 @@ pub enum Action {
     Multi,
     /// "Editar comandos…" in the commands menu.
     EditCommands,
+    /// The log of a tab stopped and is complete in this file.
+    LogSaved(std::path::PathBuf),
 }
 
 pub struct TermFont {

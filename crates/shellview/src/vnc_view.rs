@@ -36,6 +36,8 @@ pub struct VncView {
     pub gave_up: bool,
     /// "View only": no pointer, key or clipboard event reaches the server.
     pub view_only: bool,
+    /// The clipboard is exchanged with the server in both directions.
+    pub clipboard_sync: bool,
     last_pointer: Option<(u16, u16, u8)>,
     last_modifiers: Modifiers,
     /// Keysyms pressed and not yet released, released when focus leaves.
@@ -65,6 +67,7 @@ impl VncView {
             status: None,
             gave_up: false,
             view_only: false,
+            clipboard_sync: true,
             last_pointer: None,
             last_modifiers: Modifiers::NONE,
             held_keys: BTreeSet::new(),
@@ -90,7 +93,7 @@ impl VncView {
 
     /// Text the remote machine copied.
     pub fn remote_clipboard(&mut self, ctx: &egui::Context, text: String) {
-        if text != self.clipboard {
+        if self.clipboard_sync && text != self.clipboard {
             ctx.copy_text(text.clone());
             self.clipboard = text;
         }
@@ -297,7 +300,7 @@ impl VncView {
                 egui::Event::Copy => tap(session, copy_key),
                 egui::Event::Cut => tap(session, cut_key),
                 egui::Event::Paste(text) => {
-                    if text != self.clipboard {
+                    if self.clipboard_sync && text != self.clipboard {
                         session.send(Input::CutText(text.clone()));
                         self.clipboard = text;
                     }
@@ -355,13 +358,68 @@ fn tap(session: &Session, keysym: u32) {
     session.send(Input::Key { keysym, down: false });
 }
 
-pub fn send_ctrl_alt_del(session: &Session) {
-    for sym in [keysym::CONTROL_L, keysym::ALT_L, keysym::DELETE] {
+/// The combinations of the "Teclas" menu, which this machine would keep
+/// for itself when typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpecialKeys {
+    CtrlAltDel,
+    /// Ctrl+Alt+F1 to F7, to change the console.
+    Console(u8),
+    AltTab,
+    Super,
+    Print,
+}
+
+impl SpecialKeys {
+    pub fn keysyms(self) -> Vec<u32> {
+        match self {
+            Self::CtrlAltDel => vec![keysym::CONTROL_L, keysym::ALT_L, keysym::DELETE],
+            Self::Console(number) => {
+                vec![keysym::CONTROL_L, keysym::ALT_L, keysym::F1 + u32::from(number.clamp(1, 12)) - 1]
+            }
+            Self::AltTab => vec![keysym::ALT_L, keysym::TAB],
+            Self::Super => vec![keysym::SUPER_L],
+            Self::Print => vec![keysym::PRINT],
+        }
+    }
+}
+
+/// Presses the keys of `combo` in order and releases them backwards.
+pub fn send_combo(session: &Session, combo: SpecialKeys) {
+    let keys = combo.keysyms();
+    for &sym in &keys {
         session.send(Input::Key { keysym: sym, down: true });
     }
-    for sym in [keysym::DELETE, keysym::ALT_L, keysym::CONTROL_L] {
+    for &sym in keys.iter().rev() {
         session.send(Input::Key { keysym: sym, down: false });
     }
+}
+
+/// Writes the whole remote screen, at its size, as a PNG in `dir`.
+pub fn save_screen(
+    session: &Session,
+    dir: &std::path::Path,
+    name: &str,
+) -> std::io::Result<std::path::PathBuf> {
+    let (width, height, rgba) = {
+        let fb = session.framebuffer.lock().expect("framebuffer lock poisoned");
+        (u32::from(fb.width()), u32::from(fb.height()), fb.rgba().to_vec())
+    };
+    std::fs::create_dir_all(dir)?;
+    // As "PDV 301 2026-11-29 08-14-22.png".
+    let now = chrono::Local::now();
+    let stamp = format!("{} {}", now.format("%Y-%m-%d"), now.format("%H-%M-%S"));
+    let safe: String = name.chars().map(|c| if c == '/' || c == '\\' { '-' } else { c }).collect();
+    let path = dir.join(format!("{safe} {stamp}.png"));
+    let invalid = |error: png::EncodingError| std::io::Error::other(error.to_string());
+    let file = std::io::BufWriter::new(std::fs::File::create(&path)?);
+    let mut encoder = png::Encoder::new(file, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(invalid)?;
+    writer.write_image_data(&rgba).map_err(invalid)?;
+    writer.finish().map_err(invalid)?;
+    Ok(path)
 }
 
 fn uv_full() -> Rect {

@@ -25,10 +25,12 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, WeakUnboundedSender,
 use self::log::SessionLog;
 pub use self::view::Action;
 use self::view::TabView;
+use crate::bar;
 use crate::catalog::SavedCommand;
 use crate::components;
 use crate::i18n::t;
 use crate::icons::Icon;
+use crate::menu;
 use crate::sftp::{RemotePath, shell_quote};
 use crate::style;
 
@@ -163,8 +165,18 @@ impl Tab {
         Self { number, shared, commands, size, log_path: None, view: TabView::default() }
     }
 
+    /// What the shell put in the title (OSC 0 or 2), else "shell".
     pub fn title(&self) -> String {
-        lock(&self.shared.title).clone().unwrap_or_else(|| t!("terminal-tab-title", number = self.number))
+        lock(&self.shared.title).clone().unwrap_or_else(|| t!("terminal-tab-shell"))
+    }
+
+    /// "1 bash" of the tab in the bar: its number and title.
+    fn label(&self) -> String {
+        let label = t!("terminal-tab-title", number = self.number, title = self.title());
+        match self.status() {
+            TabStatus::Closed(_) => t!("terminal-tab-closed", title = label),
+            _ => label,
+        }
     }
 
     pub fn status(&self) -> TabStatus {
@@ -321,7 +333,11 @@ pub struct TerminalColumn {
 
 /// Narrowest terminal tab: "1 bash" whole, with its close button.
 const TAB_MIN: f32 = 88.0;
-const TAB_MAX: f32 = 136.0;
+/// Longest label of a tab before the ellipsis, `.ttab .lbl`.
+const LABEL_MAX: f32 = 96.0;
+/// Between two tabs, `.ttabs`.
+const TAB_GAP: f32 = 2.0;
+const CLOSE: f32 = style::CONTROL_HEIGHT_SMALL;
 /// Room kept for the "+N" button when some tabs do not fit.
 const MORE_WIDTH: f32 = 36.0;
 
@@ -341,10 +357,25 @@ fn shown_tabs(count: usize, active: usize, width: f32) -> Vec<usize> {
     shown
 }
 
+/// Width of a tab with `label`: 8 before it, 4 to the close button of 24
+/// and the outline, at least `TAB_MIN`.
+fn tab_width(ui: &egui::Ui, label: &str) -> f32 {
+    let font = egui::FontId::monospace(style::TEXT_CAPTION);
+    let text = ui.painter().layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER).size().x;
+    (style::SPACE_2 + text.min(LABEL_MAX) + style::SPACE_1 + CLOSE + 2.0).max(TAB_MIN)
+}
+
 /// A terminal tab of the SSH bar (`.ttab` of the mockup): mono 12, the
-/// active one on `selection` with an `accent` outline. Returns the tab and
-/// whether its close button was clicked.
-fn terminal_tab(ui: &mut egui::Ui, label: &str, active: bool, width: f32) -> (egui::Response, bool) {
+/// active one on `selection` with an `accent` outline, a red dot while it
+/// records its log. Returns the tab and whether its close button or the
+/// middle button was clicked.
+fn terminal_tab(
+    ui: &mut egui::Ui,
+    label: &str,
+    active: bool,
+    recording: bool,
+    width: f32,
+) -> (egui::Response, bool) {
     let theme = crate::theme::current(ui.ctx());
     let height = style::CONTROL_HEIGHT_SMALL;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
@@ -367,11 +398,17 @@ fn terminal_tab(ui: &mut egui::Ui, label: &str, active: bool, width: f32) -> (eg
         egui::StrokeKind::Inside,
     );
     let close_rect = egui::Rect::from_center_size(
-        egui::pos2(rect.right() - height / 2.0, rect.center().y),
-        egui::Vec2::splat(height - 4.0),
+        egui::pos2(rect.right() - 1.0 - CLOSE / 2.0, rect.center().y),
+        egui::Vec2::splat(CLOSE - 2.0),
     );
+    let mut left = rect.left() + style::SPACE_2;
+    if recording {
+        let dot = egui::pos2(left + style::STATE_DOT / 2.0, rect.center().y);
+        painter.circle_filled(dot, style::STATE_DOT / 2.0, theme.danger.color32());
+        left += style::STATE_DOT + style::SPACE_1;
+    }
     let text_rect = egui::Rect::from_min_max(
-        egui::pos2(rect.left() + style::SPACE_2, rect.top()),
+        egui::pos2(left, rect.top()),
         egui::pos2(close_rect.left() - style::SPACE_1, rect.bottom()),
     );
     let color = if active || hovered { theme.text_strong } else { theme.text };
@@ -391,10 +428,13 @@ fn terminal_tab(ui: &mut egui::Ui, label: &str, active: bool, width: f32) -> (eg
     if close.hovered() {
         ui.painter().rect_filled(close_rect, radius, theme.hover.color32());
     }
-    crate::icons::paint(ui.painter(), close_rect.shrink(4.0), Icon::X, theme.text_weak.color32());
+    let icon = egui::Rect::from_center_size(close_rect.center(), egui::Vec2::splat(bar::ICON));
+    let color = if close.hovered() { theme.text_strong } else { theme.text_weak };
+    crate::icons::paint(ui.painter(), icon, Icon::X, color.color32());
     let close = close.on_hover_text(t!("terminal-close-tab"));
     components::focus_ring(ui, &response, -style::STROKE_FOCUS);
-    (response, close.clicked())
+    let closed = close.clicked() || response.middle_clicked();
+    (response, closed)
 }
 
 impl TerminalColumn {
@@ -426,46 +466,51 @@ impl TerminalColumn {
         }
     }
 
-    /// The tabs of the column bar, down to `TAB_MIN` each, then "+N", and
-    /// the button for a new one.
+    /// The tabs of the column bar at the width of their label, down to
+    /// `TAB_MIN` each, then "+N", and the button for a new one.
     pub fn tabs_ui(&mut self, ui: &mut egui::Ui) {
-        let labels: Vec<String> = self
-            .tabs
-            .iter()
-            .map(|tab| match tab.status() {
-                TabStatus::Closed(_) => t!("terminal-tab-closed", title = tab.title()),
-                _ => tab.title(),
-            })
-            .collect();
-        ui.spacing_mut().item_spacing.x = style::SPACE_1;
+        let labels: Vec<String> = self.tabs.iter().map(Tab::label).collect();
+        let natural: Vec<f32> = labels.iter().map(|label| tab_width(ui, label)).collect();
+        ui.spacing_mut().item_spacing.x = TAB_GAP;
         let plus = style::CONTROL_HEIGHT_SMALL + style::SPACE_1;
         let room = (ui.available_width() - plus).max(TAB_MIN);
-        let shown = shown_tabs(labels.len(), self.active, room);
+        let wanted: f32 = natural.iter().map(|width| width + TAB_GAP).sum();
+        let shown = if wanted <= room + 0.5 {
+            (0..labels.len()).collect()
+        } else {
+            shown_tabs(labels.len(), self.active, room)
+        };
         let hidden = labels.len() - shown.len();
         let tabs_room = if hidden > 0 { room - MORE_WIDTH } else { room };
-        let width = (tabs_room / shown.len().max(1) as f32 - style::SPACE_1).clamp(TAB_MIN, TAB_MAX);
+        let shared = (tabs_room / shown.len().max(1) as f32 - TAB_GAP).max(TAB_MIN);
         let mut close = None;
         for &index in &shown {
-            let (response, closed) = terminal_tab(ui, &labels[index], index == self.active, width);
-            if response.clicked() {
+            let width = if wanted <= room + 0.5 { natural[index] } else { natural[index].min(shared) };
+            let active = index == self.active;
+            let hint =
+                t!("terminal-tab-hint", number = self.tabs[index].number, title = self.tabs[index].title());
+            let (response, closed) =
+                terminal_tab(ui, &labels[index], active, self.tabs[index].log_path.is_some(), width);
+            if response.on_hover_text(hint).clicked() {
                 self.active = index;
             }
-            if closed || response.middle_clicked() {
+            if closed {
                 close = Some(index);
             }
         }
+        ui.spacing_mut().item_spacing.x = style::SPACE_1;
         if hidden > 0 {
-            let more = ui.add(components::ghost(format!("+{hidden}")).small());
-            let more = more.on_hover_text(t!("terminal-more-tabs", count = hidden));
+            let more = bar::button_text(ui, &format!("+{hidden}"), &t!("terminal-more-tabs", count = hidden));
             egui::Popup::menu(&more).show(|ui| {
                 for (index, label) in labels.iter().enumerate() {
-                    if ui.selectable_label(index == self.active, label).clicked() {
+                    if menu::check(ui, label, index == self.active).clicked() {
                         self.active = index;
+                        ui.close();
                     }
                 }
             });
         }
-        if components::icon_button(ui, Icon::Plus, t!("terminal-new-tab")).clicked() {
+        if bar::button(ui, Icon::Plus, None, false, &t!("terminal-new-tab")).clicked() {
             self.new_tab = true;
         }
         if let Some(index) = close {
@@ -475,28 +520,80 @@ impl TerminalColumn {
     }
 
     /// Commands, "Em várias…", log and search at the right of the column
-    /// bar, drawn right to left.
+    /// bar, drawn right to left. As `fitBar` of the mockup, log and search
+    /// go to the "…" menu when the column is narrow, then Commands and
+    /// "Em várias…" lose their labels.
     pub fn tools_ui(&mut self, ui: &mut egui::Ui) {
-        if let Some(tab) = self.tabs.get_mut(self.active) {
-            if components::icon_button(ui, Icon::Search, t!("terminal-search-shortcut")).clicked() {
-                tab.view.open_search();
+        let gap = ui.spacing().item_spacing.x;
+        let recording = self.tabs.get(self.active).and_then(|tab| tab.log_path.clone());
+        let log_label =
+            if recording.is_some() { t!("terminal-log-recording-label") } else { t!("terminal-log") };
+        let tabs: f32 = self.tabs.iter().map(|tab| tab_width(ui, &tab.label()) + TAB_GAP).sum();
+        let fixed = tabs + gap + style::CONTROL_HEIGHT_SMALL;
+        let slots = [
+            bar::Slot::compact(bar::width(ui, &t!("terminal-commands"))),
+            bar::Slot::compact(bar::width(ui, &t!("terminal-multi"))),
+            bar::Slot::overflow(bar::width(ui, &log_label), 2),
+            bar::Slot::overflow(bar::SQUARE, 1),
+        ];
+        let fit = bar::fit(&slots, fixed, ui.available_width(), gap);
+        let has_tab = !self.tabs.is_empty();
+        let mut search = false;
+        let mut log = false;
+        if fit.more() {
+            let more = bar::button(ui, Icon::More, None, false, &t!("terminal-column-more"));
+            egui::Popup::menu(&more).show(|ui| {
+                if fit.hidden[2] {
+                    let label =
+                        if recording.is_some() { t!("terminal-log-stop") } else { t!("terminal-log-start") };
+                    let item = menu::Item::new(Icon::Log).enabled(has_tab);
+                    log |= menu::item(ui, &label, item).clicked();
+                }
+                if fit.hidden[3] {
+                    let item = menu::Item::new(Icon::Search).shortcut("Ctrl+Shift+F").enabled(has_tab);
+                    search |= menu::item(ui, &t!("terminal-search-hint"), item).clicked();
+                }
+            });
+        }
+        ui.add_enabled_ui(has_tab, |ui| {
+            if !fit.hidden[3] {
+                let hint = t!("terminal-search-button", key = "Ctrl+Shift+F");
+                let open = self.tabs.get(self.active).is_some_and(|tab| tab.view.search_open());
+                search |= bar::button(ui, Icon::Search, None, open, &hint).clicked();
             }
-            let logging = tab.log_path.is_some();
-            let hover = match &tab.log_path {
-                Some(path) => t!("terminal-log-recording", path = path.display().to_string()),
-                None => t!("terminal-log-hint"),
-            };
-            let log = components::ghost(t!("terminal-log")).icon(Icon::Log).small().on(logging);
-            if ui.add(log).on_hover_text(hover).clicked() {
-                self.error = tab.set_log(&self.session_name, !logging).err();
+            if !fit.hidden[2] {
+                log |= match &recording {
+                    Some(path) => {
+                        let hint = t!("terminal-log-recording", path = path.display().to_string());
+                        bar::recording(ui, &log_label, &hint).clicked()
+                    }
+                    None => bar::button(ui, Icon::Log, Some(&log_label), false, &t!("terminal-log-hint"))
+                        .clicked(),
+                };
+            }
+        });
+        if search && let Some(tab) = self.tabs.get_mut(self.active) {
+            tab.view.open_search();
+        }
+        if log && let Some(tab) = self.tabs.get_mut(self.active) {
+            let on = tab.log_path.is_none();
+            match tab.set_log(&self.session_name, on) {
+                Ok(()) => {
+                    if let Some(path) = recording {
+                        self.request = Some(Action::LogSaved(path));
+                    }
+                }
+                Err(error) => self.error = Some(error),
             }
         }
-        let many = components::ghost(t!("terminal-multi")).icon(Icon::Many).small();
-        if ui.add(many).on_hover_text(t!("terminal-multi-hint")).clicked() {
+        let label = |text: String| if fit.compact { None } else { Some(text) };
+        let multi = label(t!("terminal-multi"));
+        if bar::button(ui, Icon::Many, multi.as_deref(), false, &t!("terminal-multi-hint")).clicked() {
             self.request = Some(Action::Multi);
         }
-        let button = ui.add(components::ghost(t!("terminal-commands")).icon(Icon::Command).small());
-        let button = button.on_hover_text(t!("terminal-commands-hint"));
+        let commands = label(t!("terminal-commands"));
+        let button =
+            bar::button(ui, Icon::Command, commands.as_deref(), false, &t!("terminal-commands-hint"));
         let mut picked = None;
         egui::Popup::menu(&button).show(|ui| {
             picked = commands_menu(ui, &self.saved);
