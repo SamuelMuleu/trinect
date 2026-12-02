@@ -77,6 +77,7 @@ key-control-right = Right Ctrl
 
 shortcut-search = Search the catalog or connect to a host
 shortcut-new = New connection
+shortcut-open = Open a connection from any tab
 shortcut-sidebar = Sidebar: collapse in the catalog, show or hide in the session
 shortcut-undo = Undo the last move, delete or import
 shortcut-select-all = Select all visible

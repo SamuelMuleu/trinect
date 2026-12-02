@@ -77,6 +77,7 @@ key-control-right = Ctrl direito
 
 shortcut-search = Buscar no catálogo ou conectar a um host
 shortcut-new = Nova conexão
+shortcut-open = Abrir conexão de qualquer aba
 shortcut-sidebar = Lateral: recolher no catálogo, mostrar ou esconder na sessão
 shortcut-undo = Desfazer o último mover, excluir ou importar
 shortcut-select-all = Selecionar todas as visíveis

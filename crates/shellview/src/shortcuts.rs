@@ -13,6 +13,8 @@ use crate::i18n::t;
 pub enum Action {
     Search,
     New,
+    /// "Open a connection", over any tab.
+    Open,
     Sidebar,
     Undo,
     SelectAll,
@@ -22,9 +24,10 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 8] = [
+    pub const ALL: [Action; 9] = [
         Self::Search,
         Self::New,
+        Self::Open,
         Self::Sidebar,
         Self::Undo,
         Self::SelectAll,
@@ -38,6 +41,7 @@ impl Action {
         match self {
             Self::Search => "search",
             Self::New => "new",
+            Self::Open => "open",
             Self::Sidebar => "sidebar",
             Self::Undo => "undo",
             Self::SelectAll => "select-all",
@@ -52,6 +56,9 @@ impl Action {
         match self {
             Self::Search => ctrl(Key::K),
             Self::New => ctrl(Key::N),
+            // As the new tab of a terminal: Ctrl+T alone belongs to the
+            // remote shell.
+            Self::Open => KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::T),
             Self::Sidebar => ctrl(Key::B),
             Self::Undo => ctrl(Key::Z),
             Self::SelectAll => ctrl(Key::A),
@@ -65,6 +72,7 @@ impl Action {
         match self {
             Self::Search => t!("shortcut-search"),
             Self::New => t!("shortcut-new"),
+            Self::Open => t!("shortcut-open"),
             Self::Sidebar => t!("shortcut-sidebar"),
             Self::Undo => t!("shortcut-undo"),
             Self::SelectAll => t!("shortcut-select-all"),
@@ -76,7 +84,7 @@ impl Action {
 
     pub fn group(self) -> String {
         match self {
-            Self::Search | Self::New | Self::Sidebar | Self::Undo | Self::Settings => {
+            Self::Search | Self::New | Self::Open | Self::Sidebar | Self::Undo | Self::Settings => {
                 t!("shortcut-group-general")
             }
             Self::SelectAll | Self::Edit => t!("shortcut-group-catalog"),

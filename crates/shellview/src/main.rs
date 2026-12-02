@@ -22,6 +22,7 @@ mod menu;
 mod multi_run;
 mod multi_view;
 mod notices;
+mod opener;
 mod port_check;
 mod ports;
 mod prefs;
@@ -297,6 +298,8 @@ enum TabClick {
     Close(TabId),
     /// Show or hide the groups sidebar beside the session.
     Sidebar,
+    /// The "+" after the tabs: open a connection without leaving this one.
+    Open,
     /// From the menu of a tab.
     Reconnect(TabId),
     Duplicate(TabId),
@@ -361,6 +364,8 @@ struct ShellView {
     group_credential: Option<connection_form::GroupCredentialForm>,
     /// Open while the quick connection dialog is shown.
     quick: Option<ConnectForm>,
+    /// "Open a connection", the "+" of the tab bar.
+    opener: Option<opener::Opener>,
     /// The tab of the quick connection dialog: the one it waits on while
     /// connecting, or the failed one it opens again. The dialog stays open
     /// until the tab connects, or fails for another cause than the login.
@@ -478,6 +483,7 @@ impl ShellView {
             editor: None,
             group_credential: None,
             quick: None,
+            opener: None,
             quick_tab: None,
             confirm_delete: None,
             wall: None,
@@ -1210,6 +1216,10 @@ impl ShellView {
         if captured {
             return false;
         }
+        let keys = shortcuts::current(ctx);
+        if !self.dialog_open() && ctx.input_mut(|input| keys.pressed(input, shortcuts::Action::Open)) {
+            self.opener = Some(opener::Opener::default());
+        }
         for (index, key) in NUMBERS.into_iter().enumerate() {
             if ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, key)) {
                 self.sessions.activate_number(index + 1);
@@ -1890,6 +1900,7 @@ impl ShellView {
         self.file_dialog_ui(ctx);
         self.import_ui(ctx);
         self.bulk_ui(ctx);
+        self.opener_ui(ctx);
         self.quick_ui(ctx);
         self.shortcut_sheet_ui(ctx);
         self.ssh_import_ui(ctx);
@@ -2122,6 +2133,21 @@ impl ShellView {
         }
     }
 
+    /// "Open a connection": a catalog connection goes to its tab or opens
+    /// one, an address goes to the quick connection.
+    fn opener_ui(&mut self, ctx: &egui::Context) {
+        let Some(opener) = &mut self.opener else { return };
+        let open: Vec<&str> = self.sessions.iter().filter_map(|(_, tab)| tab.connection.as_deref()).collect();
+        let Some(picked) = opener.show(ctx, &self.catalog, &open) else { return };
+        self.opener = None;
+        match picked {
+            opener::Picked::Close => {}
+            opener::Picked::Open(id) => self.catalog_action(ctx, CatalogAction::Open(id)),
+            opener::Picked::Quick(target) => self.quick = Some(ConnectForm::quick(&target)),
+            opener::Picked::New => self.catalog_action(ctx, CatalogAction::New),
+        }
+    }
+
     fn quick_ui(&mut self, ctx: &egui::Context) {
         let connecting = self.quick_tab.is_some_and(|id| {
             matches!(self.sessions.get(id), Some(Tab { state: TabState::Connecting(_), .. }))
@@ -2267,6 +2293,7 @@ impl ShellView {
             || self.editor.is_some()
             || self.group_credential.is_some()
             || self.quick.is_some()
+            || self.opener.is_some()
             || self.confirm_delete.is_some()
             || self.file_dialog.is_some()
             || !self.host_key_questions.is_empty()
@@ -2990,6 +3017,7 @@ impl ShellView {
                 }
             }
             TabClick::Sidebar => self.session_side = !self.session_side,
+            TabClick::Open => self.opener = Some(opener::Opener::default()),
             TabClick::Reconnect(id) => {
                 self.sessions.activate(id);
                 self.retry_tab(ctx, id);
@@ -3195,6 +3223,11 @@ fn tab_bar(
                 } else if response.clicked() {
                     click = Some(TabClick::Activate(id));
                 }
+            }
+            ui.add_space(style::SPACE_1);
+            let hint = t!("tabs-open", key = shortcuts::current(ui.ctx()).text(shortcuts::Action::Open));
+            if components::icon_button(ui, Icon::Plus, hint).clicked() {
+                click = Some(TabClick::Open);
             }
         });
     });

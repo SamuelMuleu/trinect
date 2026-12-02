@@ -190,17 +190,20 @@ impl QuickTarget {
     }
 }
 
-/// The search offers "Connect to …" when the text reads as an address of
-/// a host the catalog does not have, and either looks like one (`@`, `:`
-/// or `.`) or finds no connection. A name the catalog knows shows only the
-/// connections.
+/// The search offers "Connect to …" when the text reads as an address
+/// and either looks like one (`@`, `:` or `.`) or finds no connection. The
+/// host of a catalog connection shows only the connections, unless the
+/// text names a user or a port and finds none: another login to that
+/// host, which would otherwise have no way in.
 pub fn quick_target(query: &str, catalog: &Catalog, shown: usize) -> Option<QuickTarget> {
     let text = query.trim();
     if text.is_empty() || text.contains(char::is_whitespace) || text.starts_with('#') {
         return None;
     }
     let target = QuickTarget::parse(text)?;
-    if catalog.connections.iter().any(|connection| connection.host.eq_ignore_ascii_case(&target.host)) {
+    let known = catalog.connections.iter().any(|c| c.host.eq_ignore_ascii_case(&target.host));
+    let bare = target.user.is_empty() && target.port.is_none();
+    if known && (bare || shown > 0) {
         return None;
     }
     (text.contains(['@', ':', '.']) || shown == 0).then_some(target)
@@ -411,7 +414,8 @@ mod tests {
         assert!(target("caixa1", 0).is_some());
         assert!(target("caixa1", 2).is_none(), "a loose name that finds connections shows only them");
         assert!(target("srv.local", 1).is_none(), "a host in the catalog shows only the connection");
-        assert!(target("root@SRV.LOCAL", 0).is_none());
+        assert!(target("root@SRV.LOCAL", 1).is_none());
+        assert!(target("root@SRV.LOCAL", 0).is_some(), "another login to a known host, nothing else to show");
         assert!(target("loja 117", 0).is_none());
         assert!(target("#pdv", 0).is_none());
         assert!(target("host:porta", 0).is_none());
