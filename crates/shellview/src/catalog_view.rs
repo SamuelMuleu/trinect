@@ -808,13 +808,9 @@ impl CatalogView {
     }
 
     /// The groups sidebar beside a session (`sessionSide` of the mockup),
-    /// always open. Returns what was asked, whether the rail button hid it
-    /// and whether a group was picked, which shows the catalog.
-    pub fn session_sidebar(
-        &mut self,
-        ui: &mut egui::Ui,
-        catalog: &Catalog,
-    ) -> (Option<CatalogAction>, bool, bool) {
+    /// always open. Returns what was asked and whether a group was picked,
+    /// which shows the catalog.
+    pub fn session_sidebar(&mut self, ui: &mut egui::Ui, catalog: &Catalog) -> (Option<CatalogAction>, bool) {
         let theme = theme::current(ui.ctx());
         let color_of = group_colors(ui, catalog);
         let mut action = None;
@@ -825,9 +821,9 @@ impl CatalogView {
             .exact_size(style::FOLDERS_PANEL)
             .frame(egui::Frame::NONE.fill(theme.panel.color32()))
             .show(ui, |ui| self.sidebar_ui(ui, catalog, &color_of, &mut action));
-        let hide = std::mem::replace(&mut self.rail, rail);
+        self.rail = rail;
         let picked = self.filter != filter;
-        (self.finish(ui.ctx(), catalog, action), hide, picked)
+        (self.finish(ui.ctx(), catalog, action), picked)
     }
 
     fn sidebar_ui(
@@ -847,14 +843,6 @@ impl CatalogView {
         brand::mark(ui.painter(), origin, theme.text_strong.color32(), theme.panel.color32());
         brand::word(ui.painter(), origin + vec2(brand::WORD_OFFSET, 0.0), theme.text_strong.color32());
         head_info(ui, head, t!("catalog-wordmark"));
-        let toggle = Rect::from_center_size(
-            Pos2::new(head.right() - 4.0 - style::CONTROL_HEIGHT_SMALL / 2.0, head.center().y),
-            egui::Vec2::splat(style::CONTROL_HEIGHT_SMALL),
-        );
-        let hide = icon_btn(Icon::Sidebar, t!("catalog-rail-hint")).ghost().small().large_icon();
-        if controls::place(ui, toggle, hide).clicked() {
-            self.rail = true;
-        }
 
         let count = |filter: Filter| catalog.connections.iter().filter(|c| filter.admits(c)).count();
         let side = egui::Margin { left: 8, right: 8, top: 0, bottom: 0 };
@@ -1318,29 +1306,18 @@ impl CatalogView {
         }
     }
 
-    /// `.collapsed`: the symbol, the button that opens the sidebar, the four
-    /// lists as icons and the settings.
+    /// `.collapsed`: the symbol, the four lists as icons and the settings.
     fn rail_ui(&mut self, ui: &mut egui::Ui, action: &mut Option<CatalogAction>) {
         let theme = theme::current(ui.ctx());
         let border = Stroke::new(style::STROKE_THIN, theme.border.color32());
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         let width = ui.available_width();
-        let button = style::CONTROL_HEIGHT_SMALL;
-        let head_height = 2.0 * style::SPACE_2 + brand::HEIGHT + style::SPACE_1 + button + style::STROKE_THIN;
-        let (head, _) = ui.allocate_exact_size(vec2(width, head_height), Sense::hover());
+        let (head, _) = ui.allocate_exact_size(vec2(width, BRAND_HEIGHT), Sense::hover());
         ui.painter().hline(head.x_range(), head.bottom() - style::STROKE_THIN / 2.0, border);
         let center = head.left() + (width - style::STROKE_THIN) / 2.0;
-        let origin = Pos2::new(center - brand::HEIGHT / 2.0, head.top() + style::SPACE_2);
+        let origin = Pos2::new(center - brand::HEIGHT / 2.0, head.center().y - brand::HEIGHT / 2.0);
         brand::mark(ui.painter(), origin, theme.text_strong.color32(), theme.panel.color32());
         head_info(ui, head, t!("catalog-wordmark"));
-        let toggle = Rect::from_min_size(
-            Pos2::new(center - button / 2.0, origin.y + brand::HEIGHT + style::SPACE_1),
-            egui::Vec2::splat(button),
-        );
-        let open = icon_btn(Icon::Sidebar, t!("catalog-rail-open-hint")).ghost().small().large_icon();
-        if controls::place(ui, toggle, open).clicked() {
-            self.rail = false;
-        }
         let side = egui::Margin { left: 8, right: 8, top: 8, bottom: 8 };
         egui::Frame::NONE.inner_margin(side).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = ROW_GAP;

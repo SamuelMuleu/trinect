@@ -60,7 +60,7 @@ use tokio::task::JoinHandle;
 
 use crate::catalog::{Catalog, Connection, SavedCommand, Services};
 use crate::catalog_list::UndoStack;
-use crate::catalog_view::{CatalogAction, CatalogView, RowState};
+use crate::catalog_view::{CatalogAction, CatalogView, RowState, controls};
 use crate::connection_form::{ConnectionForm, FormResult};
 use crate::fonts::MonoFont;
 use crate::form::ConnectForm;
@@ -303,7 +303,8 @@ enum TabClick {
     CloseWall,
     Activate(TabId),
     Close(TabId),
-    /// Show or hide the groups sidebar beside the session.
+    /// Show or hide the groups sidebar: beside the session, or as the
+    /// rail of the catalog.
     Sidebar,
     /// The "+" after the tabs: open a connection without leaving this one.
     Open,
@@ -972,7 +973,7 @@ impl ShellView {
 
     fn wall_ui(&mut self, ui: &mut egui::Ui, click: &mut Option<TabClick>, numbers: bool) {
         let ctx = ui.ctx().clone();
-        tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, false, click);
+        tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, None, click);
         let others: Vec<_> = self
             .catalog
             .connections
@@ -2589,7 +2590,8 @@ impl ShellView {
         let dialog_open = self.dialog_open();
         let wall_tab = self.wall_tab();
         let sessions = &self.sessions;
-        let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, wall_tab.as_ref(), numbers, false);
+        let side = Some(!self.catalog_view.rail);
+        let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, wall_tab.as_ref(), numbers, side);
         let state = |id: &str| {
             sessions
                 .iter()
@@ -2735,8 +2737,7 @@ impl ShellView {
             self.session_side = !self.session_side;
         }
         if self.session_side {
-            let (action, hide, picked) = self.catalog_view.session_sidebar(ui, &self.catalog);
-            self.session_side = !hide;
+            let (action, picked) = self.catalog_view.session_sidebar(ui, &self.catalog);
             if picked {
                 *click = Some(TabClick::Catalog);
             }
@@ -2744,9 +2745,7 @@ impl ShellView {
                 self.catalog_action(&ctx, action);
             }
         }
-        // The open sidebar has its own button in its header, where the
-        // catalog keeps it; the tab bar offers it only while it is hidden.
-        tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, !self.session_side, click);
+        tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, Some(self.session_side), click);
         let meta = self.sessions.get(id).map(|tab| {
             let columns = match &tab.state {
                 TabState::Open(session) => Some(&session.columns),
@@ -3062,7 +3061,8 @@ impl ShellView {
                     self.close_prompt = Some((id, busy));
                 }
             }
-            TabClick::Sidebar => self.session_side = !self.session_side,
+            TabClick::Sidebar if self.sessions.active().is_some() => self.session_side = !self.session_side,
+            TabClick::Sidebar => self.catalog_view.rail = !self.catalog_view.rail,
             TabClick::Open => self.opener = Some(opener::Opener::default()),
             TabClick::Reconnect(id) => {
                 self.sessions.activate(id);
@@ -3155,21 +3155,19 @@ fn tab_state(tab: &Tab) -> &'static str {
     }
 }
 
-/// `show_side` draws the button that shows the groups sidebar hidden
-/// beside a session.
 fn tab_bar_panel(
     ui: &mut egui::Ui,
     sessions: &Tabs<Tab>,
     wall: Option<WallTab>,
     numbers: bool,
-    show_side: bool,
+    side: Option<bool>,
     click: &mut Option<TabClick>,
 ) {
     egui::Panel::top("tab-bar")
         .exact_size(style::TAB_BAR_HEIGHT)
         .resizable(false)
         .frame(egui::Frame::NONE.fill(theme::current(ui.ctx()).panel.color32()))
-        .show(ui, |ui| *click = tab_bar(ui, sessions, wall.as_ref(), numbers, show_side));
+        .show(ui, |ui| *click = tab_bar(ui, sessions, wall.as_ref(), numbers, side));
 }
 
 struct WallTab {
@@ -3179,41 +3177,50 @@ struct WallTab {
     active: bool,
 }
 
-/// The tabs: Catalog, fixed on the left, the wall while it is open, then
-/// one per session in the order they opened.
+/// The button of the groups sidebar while `side` tells whether it is open,
+/// always in the first cell so it does not move when the sidebar does. Then
+/// the tabs: Catalog, fixed, the wall while it is open, and one per session
+/// in the order they opened.
 fn tab_bar(
     ui: &mut egui::Ui,
     sessions: &Tabs<Tab>,
     wall: Option<&WallTab>,
     numbers: bool,
-    show_side: bool,
+    side: Option<bool>,
 ) -> Option<TabClick> {
     let theme = theme::current(ui.ctx());
     let mut click = None;
     egui::ScrollArea::horizontal().auto_shrink(false).show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.horizontal(|ui| {
-            if show_side {
-                // 24 points at 4 from the edge, as `.tabs > .btn` of the mockup.
-                ui.add_space(style::SPACE_1);
-                if components::icon_toggle(ui, Icon::Sidebar, false, t!("tabs-sidebar-show")).clicked() {
+            if let Some(open) = side {
+                let height = ui.available_height().max(style::TAB_BAR_HEIGHT);
+                let size = egui::vec2(style::TAB_BAR_HEIGHT, height);
+                let (cell, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                let border = egui::Stroke::new(style::STROKE_THIN, theme.border.color32());
+                ui.painter().vline(cell.right() - 0.5, cell.y_range(), border);
+                let hint = if open { t!("catalog-rail-hint") } else { t!("catalog-rail-open-hint") };
+                let button = controls::icon_btn(Icon::Sidebar, hint).ghost().small().large_icon();
+                let place = egui::Rect::from_center_size(
+                    cell.center(),
+                    egui::Vec2::splat(style::CONTROL_HEIGHT_SMALL),
+                );
+                if controls::place(ui, place, button).clicked() {
                     click = Some(TabClick::Sidebar);
                 }
-                ui.add_space(style::SPACE_1);
             }
             let catalog = t!("tabs-catalog");
             let home = components::bar_tab(
                 ui,
                 components::BarTab {
                     title: &catalog,
-                    icon_only: true,
                     active: sessions.active().is_none() && !wall.is_some_and(|wall| wall.active),
-                    mark: components::TabMark::Icon(Icon::Home),
+                    mark: components::TabMark::Icon(Icon::Catalog),
                     number: None,
                     close: None,
                 },
             );
-            if home.response.on_hover_text(&catalog).clicked() {
+            if home.response.clicked() {
                 click = Some(TabClick::Catalog);
             }
             if let Some(wall) = wall {
@@ -3221,7 +3228,6 @@ fn tab_bar(
                     ui,
                     components::BarTab {
                         title: &wall.title,
-                        icon_only: false,
                         active: wall.active,
                         mark: components::TabMark::Icon(Icon::Wall),
                         number: None,
@@ -3248,7 +3254,6 @@ fn tab_bar(
                     ui,
                     components::BarTab {
                         title: &tab.name,
-                        icon_only: false,
                         active: sessions.active() == Some(id),
                         mark,
                         number: (numbers && index < 9).then_some(index + 1),

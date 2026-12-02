@@ -87,7 +87,6 @@ opener-quick-detail = conexão rápida
 opener-open-tab = { $host } · aba aberta
 opener-new = Nova conexão…
 tabs-close = Fechar a aba
-tabs-sidebar-show = Mostrar a lateral do catálogo (Ctrl+B)
 app-session-closed = Sessão com { $name } fechada.
 app-snapshot-bad-id = id de conexão inválido
 app-snapshot-bad-file = arquivo de imagem inválido

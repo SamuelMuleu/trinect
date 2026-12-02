@@ -61,7 +61,7 @@ pub enum Icon {
     Log,
     Alert,
     Check,
-    Home,
+    Catalog,
     Sidebar,
     Link,
     More,
@@ -201,7 +201,12 @@ impl Icon {
                 Part::Path("M12 9v4M12 17h.01"),
             ],
             Icon::Check => &[Part::Path("M20 6 9 17l-5-5")],
-            Icon::Home => &[Part::Path("M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z")],
+            // Two machines of a rack, each with its light.
+            Icon::Catalog => &[
+                Part::Rect([3.0, 4.0, 18.0, 7.0, 1.5]),
+                Part::Rect([3.0, 13.0, 18.0, 7.0, 1.5]),
+                Part::Path("M7 7.5h.01M7 16.5h.01"),
+            ],
             Icon::Sidebar => &[Part::Rect([3.0, 3.0, 18.0, 18.0, 2.0]), Part::Path("M9 3v18")],
             Icon::Link => &[
                 Part::Path("M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"),
@@ -602,7 +607,7 @@ mod tests {
         Icon::Log,
         Icon::Alert,
         Icon::Check,
-        Icon::Home,
+        Icon::Catalog,
         Icon::Sidebar,
         Icon::Link,
         Icon::More,

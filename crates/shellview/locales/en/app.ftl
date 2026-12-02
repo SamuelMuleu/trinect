@@ -87,7 +87,6 @@ opener-quick-detail = quick connection
 opener-open-tab = { $host } · tab open
 opener-new = New connection…
 tabs-close = Close the tab
-tabs-sidebar-show = Show the catalog sidebar (Ctrl+B)
 app-session-closed = Session with { $name } closed.
 app-snapshot-bad-id = invalid connection id
 app-snapshot-bad-file = invalid picture file
