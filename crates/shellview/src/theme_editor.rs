@@ -284,7 +284,8 @@ impl ThemeEditor {
                     }
                     Some(Footer::Save) if failures.is_empty() || self.confirm => {
                         save(prefs, self.draft.clone());
-                        outcome = Outcome::Saved(t!("theme-editor-saved", name = theme::label(theme::CUSTOM)));
+                        outcome =
+                            Outcome::Saved(t!("theme-editor-saved", name = theme::label(theme::CUSTOM)));
                     }
                     Some(Footer::Save) => self.confirm = true,
                 }
@@ -574,7 +575,8 @@ impl ThemeEditor {
         ui.horizontal(|ui| {
             let edit = egui::TextEdit::singleline(path)
                 .hint_text(
-                    egui::RichText::new(t!("settings-theme-import-hint")).font(style::monospace(style::TEXT_BODY)),
+                    egui::RichText::new(t!("settings-theme-import-hint"))
+                        .font(style::monospace(style::TEXT_BODY)),
                 )
                 .font(style::monospace(style::TEXT_BODY))
                 .desired_width(ui.available_width() - 90.0);
@@ -591,7 +593,11 @@ impl ThemeEditor {
             Some(Ok(theme)) => {
                 self.message = Some((true, t!("settings-theme-imported", name = theme.name.clone())));
                 self.draft = AppTheme { name: theme::CUSTOM.into(), ..theme };
-                self.hex_text = (self.selected, self.selected.get(&self.draft), self.selected.get(&self.draft).to_string());
+                self.hex_text = (
+                    self.selected,
+                    self.selected.get(&self.draft),
+                    self.selected.get(&self.draft).to_string(),
+                );
                 self.channels = Default::default();
                 self.import = None;
                 self.import_error = None;
@@ -601,7 +607,9 @@ impl ThemeEditor {
         }
         if let Some(error) = &self.import_error {
             let color = theme::current(ui.ctx()).danger.color32();
-            ui.add(egui::Label::new(egui::RichText::new(error).size(style::TEXT_CAPTION).color(color)).wrap());
+            ui.add(
+                egui::Label::new(egui::RichText::new(error).size(style::TEXT_CAPTION).color(color)).wrap(),
+            );
         }
     }
 

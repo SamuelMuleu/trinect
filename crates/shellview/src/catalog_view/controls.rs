@@ -243,7 +243,8 @@ impl egui::Widget for Btn {
                 + if self.icon.is_some() { self.icon_size + style::BUTTON_GAP } else { 0.0 }
         });
         if let Some(key) = &self.key
-            && label_width + style::SPACE_2 + key_cap_width(ui, key) <= rect.width() - 2.0 * (padding + style::STROKE_THIN)
+            && label_width + style::SPACE_2 + key_cap_width(ui, key)
+                <= rect.width() - 2.0 * (padding + style::STROKE_THIN)
         {
             key_cap(ui, Pos2::new(rect.right() - padding - style::STROKE_THIN, y), key);
         }

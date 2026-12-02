@@ -1191,7 +1191,8 @@ impl ShellView {
         match action {
             CatalogAction::Open(id) => {
                 // With a session of it open, its tab, not a second session.
-                let open = self.sessions.iter().find(|(_, tab)| tab.connection.as_deref() == Some(id.as_str()));
+                let open =
+                    self.sessions.iter().find(|(_, tab)| tab.connection.as_deref() == Some(id.as_str()));
                 match open.map(|(tab, _)| tab) {
                     Some(tab) => self.sessions.activate(tab),
                     None => self.open_connection(ctx, &id),
@@ -4367,8 +4368,9 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                 let gap = style::SPACE_3;
                 ui.spacing_mut().item_spacing.x = gap;
                 // What stays in the bar, measured as drawn below.
-                let state_width =
-                    state.as_ref().map_or(0.0, |state| 8.0 + 6.0 + measure(ui, &state.1, caption.clone()) + gap);
+                let state_width = state
+                    .as_ref()
+                    .map_or(0.0, |state| 8.0 + 6.0 + measure(ui, &state.1, caption.clone()) + gap);
                 let quick = if meta.group.is_none() && !ended { quick_chip_width(ui) + gap } else { 0.0 };
                 let switch = if columns.is_some() { 150.0 + gap } else { 0.0 };
                 let way_out = if ended {
@@ -4377,14 +4379,8 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                     measure(ui, &t!("app-disconnect"), egui::FontId::new(style::TEXT_BODY, style::medium()))
                         + 2.0 * style::BUTTON_PADDING
                 };
-                let fixed = state_width
-                    + bar::SQUARE
-                    + quick
-                    + switch
-                    + gap
-                    + style::CONTROL_HEIGHT
-                    + gap
-                    + way_out;
+                let fixed =
+                    state_width + bar::SQUARE + quick + switch + gap + style::CONTROL_HEIGHT + gap + way_out;
                 let meta_width = |icon: bool, text: &str| {
                     measure(ui, text, caption.clone()) + if icon { 18.0 } else { 0.0 }
                 };
@@ -4420,9 +4416,15 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                         if failed {
                             icons::paint(ui.painter(), mark, Icon::Alert, state.0.color32());
                         } else {
-                            ui.painter().circle_filled(mark.center(), style::STATE_DOT / 2.0, state.0.color32());
+                            ui.painter().circle_filled(
+                                mark.center(),
+                                style::STATE_DOT / 2.0,
+                                state.0.color32(),
+                            );
                         }
-                        ui.label(egui::RichText::new(&state.1).font(caption.clone()).color(theme.text.color32()));
+                        ui.label(
+                            egui::RichText::new(&state.1).font(caption.clone()).color(theme.text.color32()),
+                        );
                     });
                 }
                 let info = bar::button(ui, Icon::Info, None, false, &t!("session-info-hint"));

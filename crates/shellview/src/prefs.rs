@@ -322,11 +322,7 @@ impl Preferences {
     /// The terminal theme with the app showing `app`: the chosen one, or
     /// with `FOLLOW_APP` the one made from the colors of `app`.
     pub fn terminal_theme_for(&self, app: &AppTheme) -> TerminalTheme {
-        if self.terminal_theme == FOLLOW_APP {
-            TerminalTheme::from_app(app)
-        } else {
-            self.terminal_theme()
-        }
+        if self.terminal_theme == FOLLOW_APP { TerminalTheme::from_app(app) } else { self.terminal_theme() }
     }
 
     pub fn known_hosts_path(&self) -> Option<PathBuf> {
@@ -493,10 +489,7 @@ mod tests {
         changed.shortcuts.insert("search".into(), "Ctrl+B".into());
         let restored = changed.restored();
         assert_eq!(restored.custom_theme, changed.custom_theme);
-        assert_eq!(
-            Preferences { custom_theme: theme::custom_default(), ..restored },
-            Preferences::default()
-        );
+        assert_eq!(Preferences { custom_theme: theme::custom_default(), ..restored }, Preferences::default());
     }
 
     #[test]
@@ -543,7 +536,9 @@ mod tests {
         assert_eq!(load("theme = \"high-contrast\"").theme, theme::HIGH_CONTRAST);
 
         let saved = |name: &str, color: &str| {
-            format!("[[app_themes]]\nname = \"{name}\"\ndark = false\nbackground = \"{color}\"\nsurface = \"#ffffff\"\ntext = \"#202020\"\naccent = \"#006070\"\n")
+            format!(
+                "[[app_themes]]\nname = \"{name}\"\ndark = false\nbackground = \"{color}\"\nsurface = \"#ffffff\"\ntext = \"#202020\"\naccent = \"#006070\"\n"
+            )
         };
         let two = format!("{}{}", saved("Areia", "#f0e0c0"), saved("Mar", "#e0f0ff"));
         let in_use = load(&format!("theme = \"Mar\"\n{two}"));

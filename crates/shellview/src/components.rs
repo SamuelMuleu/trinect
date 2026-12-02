@@ -593,12 +593,16 @@ pub fn bar_tab(ui: &mut Ui, tab: BarTab<'_>) -> BarTabResponse {
         TabMark::Dot(_) => style::STATE_DOT,
         TabMark::Alert(_) => 12.0,
     };
-    let fixed = if tab.icon_only { 2.0 * style::SPACE_3 + mark_width } else { style::SPACE_3
-        + number_width.map_or(0.0, |width| width + style::SPACE_2)
-        + mark_width
-        + style::SPACE_2
-        + tab.close.map_or(0.0, |_| style::SPACE_2 + style::TAB_CLOSE)
-        + style::SPACE_1 };
+    let fixed = if tab.icon_only {
+        2.0 * style::SPACE_3 + mark_width
+    } else {
+        style::SPACE_3
+            + number_width.map_or(0.0, |width| width + style::SPACE_2)
+            + mark_width
+            + style::SPACE_2
+            + tab.close.map_or(0.0, |_| style::SPACE_2 + style::TAB_CLOSE)
+            + style::SPACE_1
+    };
     let title = if tab.icon_only { "" } else { tab.title };
     let galley = WidgetText::from(title).into_galley(
         ui,

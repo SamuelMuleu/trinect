@@ -949,8 +949,11 @@ impl CatalogView {
         egui::Frame::NONE.inner_margin(side).show(ui, |ui| {
             let key = shortcuts::current(ui.ctx()).text(Action::Settings);
             let hint = t!("catalog-settings-hint", key = key.as_str());
-            let settings =
-                btn(t!("catalog-settings")).ghost().icon(Icon::Settings).large_icon().key(key, ui.available_width());
+            let settings = btn(t!("catalog-settings"))
+                .ghost()
+                .icon(Icon::Settings)
+                .large_icon()
+                .key(key, ui.available_width());
             if ui.add(settings).on_hover_text(hint).clicked() {
                 *action = Some(CatalogAction::Settings);
             }

@@ -621,7 +621,8 @@ impl TerminalTheme {
     /// `warn`, blue `info`, cyan `accent`), as `--term-*` of the mockup.
     /// Each color is pushed toward the strong text until it reads at 4.5:1.
     pub fn from_app(app: &AppTheme) -> TerminalTheme {
-        let background = if app.dark { app.background.mix(Hex([0; 3]), 0.25) } else { app.background.mix(app.panel, 0.3) };
+        let background =
+            if app.dark { app.background.mix(Hex([0; 3]), 0.25) } else { app.background.mix(app.panel, 0.3) };
         let readable = |color: Hex| color.readable_on(background, app.text_strong, 4.5);
         let bright = |color: Hex| readable(color.mix(app.text_strong, 0.25));
         let normal = [app.danger, app.ok, app.warn, app.info, app.groups[5], app.accent];
