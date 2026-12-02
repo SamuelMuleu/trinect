@@ -844,7 +844,7 @@ impl CatalogView {
         let (head, _) = ui.allocate_exact_size(vec2(width, BRAND_HEIGHT), Sense::hover());
         ui.painter().hline(head.x_range(), head.bottom() - style::STROKE_THIN / 2.0, border);
         let origin = Pos2::new(head.left() + style::SPACE_3, head.center().y - brand::HEIGHT / 2.0);
-        brand::mark(ui.painter(), origin, theme.text_strong.color32());
+        brand::mark(ui.painter(), origin, theme.text_strong.color32(), theme.panel.color32());
         brand::word(ui.painter(), origin + vec2(brand::WORD_OFFSET, 0.0), theme.text_strong.color32());
         head_info(ui, head, t!("catalog-wordmark"));
         let toggle = Rect::from_center_size(
@@ -1331,7 +1331,7 @@ impl CatalogView {
         ui.painter().hline(head.x_range(), head.bottom() - style::STROKE_THIN / 2.0, border);
         let center = head.left() + (width - style::STROKE_THIN) / 2.0;
         let origin = Pos2::new(center - brand::HEIGHT / 2.0, head.top() + style::SPACE_2);
-        brand::mark(ui.painter(), origin, theme.text_strong.color32());
+        brand::mark(ui.painter(), origin, theme.text_strong.color32(), theme.panel.color32());
         head_info(ui, head, t!("catalog-wordmark"));
         let toggle = Rect::from_min_size(
             Pos2::new(center - button / 2.0, origin.y + brand::HEIGHT + style::SPACE_1),

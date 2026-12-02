@@ -292,13 +292,6 @@ pub fn paint_filled(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     paint(painter, rect, icon, color);
 }
 
-/// The letters of the "shellview" logotype that are drawn as lines
-/// (docs/marca), in its box of 77 by 16, curves flattened.
-pub fn wordmark_lines() -> Vec<Vec<Pos2>> {
-    const LINES: &str = "M6 7H3A2 2 0 0 0 3 11H4A2 2 0 0 1 4 15H1M10 0V16M10 10A3 3 0 0 1 16 10V16M20 11H28A4 4 0 1 0 24 15M32 0V16M36 0V16M50 6V16M54 11H62A4 4 0 1 0 58 15";
-    parse_path(LINES).into_iter().map(|(points, _)| points).collect()
-}
-
 /// A polyline with the round caps and joins of `stroke-linecap: round`;
 /// a segment of no length, like `h.01`, becomes a dot.
 fn stroked(points: Vec<Pos2>, closed: bool, stroke: Stroke) -> Vec<Shape> {
