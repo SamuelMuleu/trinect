@@ -299,3 +299,7 @@ failure-step-state = { $cause ->
     [address] endereço não encontrado
    *[other] falhou às { $time }
 }
+tab-menu-reconnect = Reconectar
+tab-menu-duplicate = Duplicar a sessão
+tab-menu-save = Salvar no catálogo…
+tab-menu-close-others = Fechar as outras

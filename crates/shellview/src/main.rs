@@ -280,6 +280,11 @@ enum TabClick {
     Close(TabId),
     /// Show or hide the groups sidebar beside the session.
     Sidebar,
+    /// From the menu of a tab.
+    Reconnect(TabId),
+    Duplicate(TabId),
+    CloseOthers(TabId),
+    SaveQuick(TabId),
 }
 
 /// The action of a notice of the status bar.
@@ -2611,7 +2616,7 @@ impl ShellView {
         }
     }
 
-    fn tab_click(&mut self, click: TabClick) {
+    fn tab_click(&mut self, ctx: &egui::Context, click: TabClick) {
         match click {
             TabClick::Catalog => {
                 self.sessions.show_catalog();
@@ -2625,6 +2630,29 @@ impl ShellView {
             TabClick::Activate(id) => self.sessions.activate(id),
             TabClick::Close(id) => self.close_tab(id),
             TabClick::Sidebar => self.session_side = !self.session_side,
+            TabClick::Reconnect(id) => {
+                self.sessions.activate(id);
+                self.retry_tab(ctx, id);
+            }
+            TabClick::Duplicate(id) => {
+                if let Some(connection) = self.sessions.get(id).and_then(|tab| tab.connection.clone()) {
+                    self.open_connection(ctx, &connection);
+                }
+            }
+            TabClick::CloseOthers(id) => {
+                let others: Vec<TabId> =
+                    self.sessions.iter().map(|(other, _)| other).filter(|&other| other != id).collect();
+                for other in others {
+                    self.close_tab(other);
+                }
+                self.sessions.activate(id);
+            }
+            TabClick::SaveQuick(id) => {
+                if let Some(Tab { state: TabState::Open(session), .. }) = self.sessions.get(id) {
+                    let connection = quick_connection(session);
+                    self.editor = Some(ConnectionForm::new(connection, true, &self.catalog.connections));
+                }
+            }
         }
     }
 }
@@ -2664,7 +2692,7 @@ impl eframe::App for ShellView {
         }
         self.dialogs_ui(&ctx);
         if let Some(click) = click {
-            self.tab_click(click);
+            self.tab_click(&ctx, click);
         }
         self.return_focus(&ctx, focused);
     }
@@ -2792,6 +2820,9 @@ fn tab_bar(
                     hint = format!("{hint} \u{b7} Ctrl+{}", index + 1);
                 }
                 let response = shown.response.on_hover_text(hint);
+                response.context_menu(|ui| {
+                    click = tab_menu(ui, id, tab).or(click.take());
+                });
                 if shown.close {
                     click = Some(TabClick::Close(id));
                 } else if response.clicked() {
@@ -2800,6 +2831,32 @@ fn tab_bar(
             }
         });
     });
+    click
+}
+
+/// `tabMenu` of the mockup: the name, then what to do with the session.
+fn tab_menu(ui: &mut egui::Ui, id: TabId, tab: &Tab) -> Option<TabClick> {
+    let mut click = None;
+    menu::head(ui, None, &tab.name);
+    let quick = tab.connection.is_none();
+    let open = matches!(tab.state, TabState::Open(_));
+    let reconnect = menu::Item::new(Icon::Refresh).enabled(!quick || tab.form.is_some());
+    if menu::item(ui, &t!("tab-menu-reconnect"), reconnect).clicked() {
+        click = Some(TabClick::Reconnect(id));
+    }
+    if menu::item(ui, &t!("tab-menu-duplicate"), menu::Item::new(Icon::Copy).enabled(!quick)).clicked() {
+        click = Some(TabClick::Duplicate(id));
+    }
+    if quick && open && menu::item(ui, &t!("tab-menu-save"), menu::Item::new(Icon::Star)).clicked() {
+        click = Some(TabClick::SaveQuick(id));
+    }
+    menu::separator(ui);
+    if menu::item(ui, &t!("tabs-close"), menu::Item::new(Icon::X)).clicked() {
+        click = Some(TabClick::Close(id));
+    }
+    if menu::item(ui, &t!("tab-menu-close-others"), menu::Item::default().enabled(true)).clicked() {
+        click = Some(TabClick::CloseOthers(id));
+    }
     click
 }
 

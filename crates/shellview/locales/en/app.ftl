@@ -296,3 +296,7 @@ failure-step-state = { $cause ->
     [address] address not found
    *[other] failed at { $time }
 }
+tab-menu-reconnect = Reconnect
+tab-menu-duplicate = Duplicate the session
+tab-menu-save = Save to the catalog…
+tab-menu-close-others = Close the others
