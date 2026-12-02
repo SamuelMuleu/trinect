@@ -12,7 +12,6 @@ catalog-view = Grid with the last screen of each connection, or compact list
 catalog-view-grid = Grid
 catalog-view-list = List
 catalog-tile-open = Open
-catalog-tile-go-to-tab = Go to tab
 catalog-tile-no-snapshot = No screen kept
 catalog-tile-no-snapshot-note = The screen is kept when the session closes
 catalog-tile-no-snapshot-short = no screen kept

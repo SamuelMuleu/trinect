@@ -12,7 +12,6 @@ catalog-view = Grade com a última tela de cada conexão, ou lista compacta
 catalog-view-grid = Grade
 catalog-view-list = Lista
 catalog-tile-open = Abrir
-catalog-tile-go-to-tab = Ir para a aba
 catalog-tile-no-snapshot = Sem imagem guardada
 catalog-tile-no-snapshot-note = A tela é guardada ao fechar a sessão
 catalog-tile-no-snapshot-short = sem imagem guardada

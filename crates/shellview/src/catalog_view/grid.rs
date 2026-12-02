@@ -236,12 +236,11 @@ impl CatalogView {
         star(ui, theme, &painter, star_cell.center(), connection.favorite, pointer);
         let mut right = l1.right() - style::SPACE_2;
         // As `.tile:hover .open-btn, .tile.sel .open-btn`.
-        let show_open = (over || picked) && self.picked.len() <= 1;
+        // With a session open, a double click goes to its tab instead.
+        let show_open = (over || picked) && self.picked.len() <= 1 && !state.is_session();
         let mut open_clicked = false;
         if show_open {
-            let label =
-                if state.is_session() { t!("catalog-tile-go-to-tab") } else { t!("catalog-tile-open") };
-            let open = btn(label).small();
+            let open = btn(t!("catalog-tile-open")).small();
             let button_width = open.natural_width(ui);
             let button = Rect::from_min_size(
                 Pos2::new(right - button_width, l1.center().y - style::CONTROL_HEIGHT_SMALL / 2.0),

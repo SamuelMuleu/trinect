@@ -2059,16 +2059,13 @@ impl CatalogView {
                     clip.galley(corner, galley, weak);
                 }
                 Column::Open => {
-                    // As `.open-btn`: on the row under the pointer and on the picked ones.
-                    if !(over || picked) {
+                    // As `.open-btn`: on the row under the pointer and on the
+                    // picked ones; with a session open, a double click goes
+                    // to its tab instead.
+                    if !(over || picked) || state.is_session() {
                         continue;
                     }
-                    let label = if state.is_session() {
-                        t!("catalog-tile-go-to-tab")
-                    } else {
-                        t!("catalog-tile-open")
-                    };
-                    let open = btn(label).small();
+                    let open = btn(t!("catalog-tile-open")).small();
                     let width = open.natural_width(ui);
                     let button = Rect::from_min_size(
                         Pos2::new(cell.right() - width, y - style::CONTROL_HEIGHT_SMALL / 2.0),

@@ -1189,7 +1189,14 @@ impl ShellView {
     fn catalog_action(&mut self, ctx: &egui::Context, action: CatalogAction) {
         let Some(action) = self.read_only_guard(action) else { return };
         match action {
-            CatalogAction::Open(id) => self.open_connection(ctx, &id),
+            CatalogAction::Open(id) => {
+                // With a session of it open, its tab, not a second session.
+                let open = self.sessions.iter().find(|(_, tab)| tab.connection.as_deref() == Some(id.as_str()));
+                match open.map(|(tab, _)| tab) {
+                    Some(tab) => self.sessions.activate(tab),
+                    None => self.open_connection(ctx, &id),
+                }
+            }
             CatalogAction::OpenOnly(id, services) => self.open_connection_only(ctx, &id, Some(services)),
             CatalogAction::OpenMany(ids) => {
                 for id in ids {
