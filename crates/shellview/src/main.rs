@@ -922,7 +922,7 @@ impl ShellView {
 
     fn wall_ui(&mut self, ui: &mut egui::Ui, click: &mut Option<TabClick>, numbers: bool) {
         let ctx = ui.ctx().clone();
-        tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, None, click);
+        tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, false, click);
         let others: Vec<_> = self
             .catalog
             .connections
@@ -2465,7 +2465,7 @@ impl ShellView {
         let dialog_open = self.dialog_open();
         let wall_tab = self.wall_tab();
         let sessions = &self.sessions;
-        let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, wall_tab.as_ref(), numbers, None);
+        let tabs = |ui: &mut egui::Ui| *click = tab_bar(ui, sessions, wall_tab.as_ref(), numbers, false);
         let state = |id: &str| {
             sessions
                 .iter()
@@ -2620,7 +2620,9 @@ impl ShellView {
                 self.catalog_action(&ctx, action);
             }
         }
-        tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, Some(self.session_side), click);
+        // The open sidebar has its own button in its header, where the
+        // catalog keeps it; the tab bar offers it only while it is hidden.
+        tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, !self.session_side, click);
         let meta = self.sessions.get(id).map(|tab| {
             let columns = match &tab.state {
                 TabState::Open(session) => Some(&session.columns),
@@ -3019,21 +3021,21 @@ fn tab_state(tab: &Tab) -> &'static str {
     }
 }
 
-/// `side` is whether the groups sidebar shows beside a session, `None`
-/// where it has no button.
+/// `show_side` draws the button that shows the groups sidebar hidden
+/// beside a session.
 fn tab_bar_panel(
     ui: &mut egui::Ui,
     sessions: &Tabs<Tab>,
     wall: Option<WallTab>,
     numbers: bool,
-    side: Option<bool>,
+    show_side: bool,
     click: &mut Option<TabClick>,
 ) {
     egui::Panel::top("tab-bar")
         .exact_size(style::TAB_BAR_HEIGHT)
         .resizable(false)
         .frame(egui::Frame::NONE.fill(theme::current(ui.ctx()).panel.color32()))
-        .show(ui, |ui| *click = tab_bar(ui, sessions, wall.as_ref(), numbers, side));
+        .show(ui, |ui| *click = tab_bar(ui, sessions, wall.as_ref(), numbers, show_side));
 }
 
 struct WallTab {
@@ -3050,18 +3052,17 @@ fn tab_bar(
     sessions: &Tabs<Tab>,
     wall: Option<&WallTab>,
     numbers: bool,
-    side: Option<bool>,
+    show_side: bool,
 ) -> Option<TabClick> {
     let theme = theme::current(ui.ctx());
     let mut click = None;
     egui::ScrollArea::horizontal().auto_shrink(false).show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.horizontal(|ui| {
-            if let Some(on) = side {
+            if show_side {
                 // 24 points at 4 from the edge, as `.tabs > .btn` of the mockup.
                 ui.add_space(style::SPACE_1);
-                let hint = if on { t!("tabs-sidebar-hide") } else { t!("tabs-sidebar-show") };
-                if components::icon_toggle(ui, Icon::Sidebar, on, hint).clicked() {
+                if components::icon_toggle(ui, Icon::Sidebar, false, t!("tabs-sidebar-show")).clicked() {
                     click = Some(TabClick::Sidebar);
                 }
                 ui.add_space(style::SPACE_1);

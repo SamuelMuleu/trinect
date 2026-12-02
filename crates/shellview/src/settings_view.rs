@@ -1804,9 +1804,13 @@ fn terminal_preview(ui: &mut egui::Ui, chosen: &TerminalTheme) {
         chosen.foreground,
         chosen.palette[6],
     ];
+    // A word that does not fit whole inside the box is left out, not cut.
     for (text, color) in line.split('|').zip(colors) {
         let galley = painter.layout_no_wrap(text.to_string(), font.clone(), color.color32());
         let width = galley.size().x;
+        if position.x + width > rect.right() - 10.0 {
+            break;
+        }
         painter.galley(position, galley, color.color32());
         position.x += width;
     }
