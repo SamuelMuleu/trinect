@@ -2069,6 +2069,13 @@ impl ShellView {
             return;
         };
         let mut trust = None;
+        // The catalog connection behind the address, named before it.
+        let name = self
+            .catalog
+            .connections
+            .iter()
+            .find(|c| c.host == question.host && c.ssh.port == question.port)
+            .map(|c| format!("{} ", c.name));
         let modal = components::dialog(ctx, egui::Id::unique("host-key"), style::DIALOG_M, |ui| {
             components::dialog_header(ui, Icon::Key, &t!("app-host-key-title"), None, false);
             components::dialog_body(ui, |ui| {
@@ -2077,6 +2084,9 @@ impl ShellView {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         ui.label(t!("app-host-key-first"));
+                        if let Some(name) = &name {
+                            ui.label(name);
+                        }
                         mono_strong(ui, &format!("{}:{}", question.host, question.port));
                         ui.label(t!("app-host-key-algorithm", algorithm = question.algorithm.as_str()));
                     });
