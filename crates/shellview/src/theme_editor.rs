@@ -732,9 +732,13 @@ fn preview(ui: &mut egui::Ui, draft: &AppTheme, terminal: &theme::TerminalTheme)
     ];
     let mono = style::monospace(style::TEXT_CAPTION);
     let mut x = term.left() + 8.0;
+    // A word that does not fit whole inside the box is left out, not cut.
     for (text, color) in line.split('|').zip(colors) {
         let galley = painter.layout_no_wrap(text.to_string(), mono.clone(), color.color32());
         let width = galley.size().x;
+        if x + width > term.right() - 8.0 {
+            break;
+        }
         painter.galley(egui::pos2(x, term.top() + 6.0), galley, color.color32());
         x += width;
     }

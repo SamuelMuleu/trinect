@@ -298,7 +298,7 @@ settings-required = Fill in this field.
 shortcut-settings = Settings
 settings-pixels = px
 # The terminal preview, cut at | into the parts painted in their colors.
-settings-terminal-preview = admin@servidor-01|:|~|$ tail app.log  |WARN| |ERROR| |192.0.2.10
+settings-terminal-preview = admin@srv01|:|~|$ tail app.log  |WARN| |ERROR| |192.0.2.10
 theme-editor-hex = Hex
 theme-editor-preview-on = Online
 settings-catalog-file = Catalog file
