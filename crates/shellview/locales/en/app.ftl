@@ -129,10 +129,15 @@ failure-at = at { $time }
 failure-guidance = { $cause ->
     [timeout] The host did not answer in { $seconds } s. Check that the machine is on, the address, and that the network lets port { $port } through.
     [refused] The host refused the connection. Check the port and that the service is running.
+    [no-ssh] SSH did not answer on port { $port }. If this machine only has the screen (a Windows with VNC and no SSH server, for one), open only the screen. SFTP and the terminal need an SSH server on it.
     [auth] The login was refused. Check user, password and key in the connection editor.
     [address] The address was not found. Check the name or IP in the connection editor.
    *[other] Check the connection details and the network, and try again.
 }
+failure-screen-only = Open only the screen
+failure-screen-only-hint = Unchecks SFTP and SSH of this connection and opens VNC straight on its port, without the tunnel.
+failure-screen-only-saved = { $name } now has VNC only. To go back, check SFTP and SSH in the connection editor.
+session-vnc-failed = { $name } opened without the screen: { $reason }. The terminal and the files are still available.
 failure-retry = Try again
 failure-edit = Edit connection
 failure-copy = Copy details

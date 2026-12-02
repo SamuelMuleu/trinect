@@ -176,6 +176,9 @@ struct OpenSession {
     jump: Option<target::Jump>,
     /// Through the SSH tunnel, the VNC port and the SSH port, with VNC.
     vnc_route: Option<(bool, u16, u16)>,
+    /// Why the screen of the connection is not in this session: the login
+    /// worked and VNC did not open.
+    vnc_failed: Option<String>,
 }
 
 /// Which session columns are minimized.
@@ -225,6 +228,9 @@ enum Message {
     /// The SSH server refused the login of the tab; `true` when a password
     /// was tried. The tab fails too.
     LoginRefused(TabId, bool),
+    /// The SSH port of the tab did not answer and the connection also has
+    /// a screen, which may be all the machine offers. The tab fails too.
+    SshUnreachable(TabId),
     Session(TabId, Event),
     /// A vault operation in the background ended.
     Vault(Result<(), String>),
@@ -276,6 +282,8 @@ enum TabState {
 /// What a click on the failure screen asks for.
 enum FailureClick {
     Retry,
+    /// Open the screen alone, straight to the VNC port.
+    ScreenOnly,
     Edit,
     Copy,
 }
@@ -376,6 +384,8 @@ struct ShellView {
     close_prompt: Option<(TabId, Vec<String>)>,
     /// Sessions whose disconnect no longer asks.
     close_no_ask: std::collections::HashSet<TabId>,
+    /// Tabs whose failure screen offers the screen alone.
+    ssh_unreachable: std::collections::HashSet<TabId>,
     /// While a dialog is open: the widget focused before it, to give the
     /// focus back on closing.
     focus_before_dialog: Option<Option<egui::Id>>,
@@ -486,6 +496,7 @@ impl ShellView {
             login_prompt: None,
             close_prompt: None,
             close_no_ask: std::collections::HashSet::new(),
+            ssh_unreachable: std::collections::HashSet::new(),
             focus_before_dialog: None,
             focus_returning: None,
             logins: HashMap::new(),
@@ -713,10 +724,45 @@ impl ShellView {
         }
     }
 
+    /// "Open only the screen" of a tab whose SSH port did not answer: the
+    /// connection drops SFTP and the terminal, which the machine does not
+    /// offer, and opens again straight to the VNC port.
+    fn screen_only(&mut self, ctx: &egui::Context, id: TabId) {
+        let Some(tab) = self.sessions.get_mut(id) else { return };
+        let screen = Services { sftp: false, vnc: true, ssh: false };
+        match tab.connection.clone() {
+            None => {
+                if let Some(form) = &mut tab.form {
+                    form.kind = form::Kind::Screen;
+                }
+            }
+            Some(connection) => {
+                let Some(connection) = self.catalog.get(&connection).cloned() else { return };
+                if !self.catalog.read_only(&connection.folder) {
+                    let text = t!("failure-screen-only-saved", name = connection.name.as_str());
+                    self.catalog.upsert(Connection { services: screen, ..connection });
+                    self.save_catalog();
+                    self.notices.push(NoticeKind::Ok, text, None, Instant::now());
+                } else {
+                    let jump = None;
+                    let target = PendingTarget::FromVault(Box::new(connection), jump, Some(screen));
+                    let spawn = self.connect_task(ctx, target);
+                    if let Some(tab) = self.sessions.get_mut(id) {
+                        tab.state = TabState::Connecting(spawn(id));
+                    }
+                    return;
+                }
+            }
+        }
+        self.retry_tab(ctx, id);
+    }
+
     /// Turns the tab into its failure screen; the session it held closes.
     fn fail(&mut self, id: TabId, stage: failure::Stage, reason: String) {
+        let screen_only = self.ssh_unreachable.remove(&id);
         let Some(tab) = self.sessions.get_mut(id) else { return };
-        let state = std::mem::replace(&mut tab.state, TabState::Failed(failure::Failure::new(stage, reason)));
+        let failure = failure::Failure { screen_only, ..failure::Failure::new(stage, reason) };
+        let state = std::mem::replace(&mut tab.state, TabState::Failed(failure));
         let (name, connection) = (tab.name.clone(), tab.connection.clone());
         if let TabState::Connecting(task) = &state {
             task.abort();
@@ -1005,6 +1051,11 @@ impl ShellView {
                         [columns.sftp, columns.vnc, columns.ssh] = minimized;
                         columns.defaults = pinned.layout;
                     }
+                    if let Some(reason) = &session.vnc_failed {
+                        let text =
+                            t!("session-vnc-failed", name = tab.name.as_str(), reason = reason.as_str());
+                        self.notices.error(text, Instant::now());
+                    }
                     let failed = session.ports.as_ref().map(ports::Ports::errors).unwrap_or_default();
                     if !failed.is_empty() {
                         self.notices.error(failed.join(" "), Instant::now());
@@ -1026,6 +1077,9 @@ impl ShellView {
                 }
                 Message::HostKey(question, reply) => self.host_key_questions.push_back((question, reply)),
                 Message::LoginRefused(tab, password_tried) => self.login_refused(tab, password_tried),
+                Message::SshUnreachable(tab) => {
+                    self.ssh_unreachable.insert(tab);
+                }
                 Message::HostKeyChanged(tab, key) => {
                     let name = self.sessions.get_mut(tab).map(|tab| tab.name.clone()).unwrap_or_default();
                     self.key_changed = Some(KeyChanged { tab, name, key: *key, forget: None });
@@ -2697,6 +2751,7 @@ impl ShellView {
                     || tab.connection.as_ref().is_some_and(|id| self.catalog.get(id).is_some());
                 match failure_ui(ui, &tab.name, failure, destination.as_ref(), editable) {
                     Some(FailureClick::Retry) => self.retry_tab(&ctx, id),
+                    Some(FailureClick::ScreenOnly) => self.screen_only(&ctx, id),
                     Some(FailureClick::Edit) => match tab.connection.clone() {
                         Some(connection) => self.catalog_action(&ctx, CatalogAction::Edit(connection)),
                         None => self.edit_quick(id),
@@ -4051,7 +4106,7 @@ fn failure_ui(
     let port = destination.map(|destination| destination.port);
     let guidance = t!(
         "failure-guidance",
-        cause = cause,
+        cause = if failure.screen_only { "no-ssh" } else { cause },
         seconds = timeout,
         port = port.map(|port| port.to_string()).unwrap_or_default()
     );
@@ -4121,6 +4176,14 @@ fn failure_ui(
                 ui.spacing_mut().item_spacing.x = style::SPACE_2;
                 if ui.add(components::primary(t!("failure-retry")).icon(Icon::Refresh)).clicked() {
                     click = Some(FailureClick::Retry);
+                }
+                if failure.screen_only
+                    && ui
+                        .add(components::button(t!("failure-screen-only")).icon(Icon::Monitor))
+                        .on_hover_text(t!("failure-screen-only-hint"))
+                        .clicked()
+                {
+                    click = Some(FailureClick::ScreenOnly);
                 }
                 if editable && ui.add(components::button(t!("failure-edit")).icon(Icon::Edit)).clicked() {
                     click = Some(FailureClick::Edit);
@@ -4879,9 +4942,15 @@ async fn open_session(
             if let (shellview_ssh::Error::AuthFailed { .. }, Some(config)) = (&error, &target.ssh) {
                 let _ = tx.send(Message::LoginRefused(tab, config.password.is_some()));
             }
+            let no_answer = matches!(error, shellview_ssh::Error::Io(_) | shellview_ssh::Error::Timeout(_));
+            if no_answer && target.services.vnc {
+                let _ = tx.send(Message::SshUnreachable(tab));
+            }
             format!("SSH {}: {error}", target.host)
         })?;
     }
+    let mut services = target.services;
+    let mut vnc_failed = None;
     let vnc = if target.services.vnc {
         let events_tx = tx.clone();
         let repaint = ctx.clone();
@@ -4890,17 +4959,26 @@ async fn open_session(
             repaint.request_repaint();
         };
         let link = ssh.as_ref().filter(|_| target.tunnel).map(|ssh| Arc::clone(&ssh.link));
-        let session = open_vnc(&target, link, options, on_event).await?;
-        Some((session, Box::new(VncView::new(release_key))))
+        match open_vnc(&target, link, options, on_event).await {
+            Ok(session) => Some((session, Box::new(VncView::new(release_key)))),
+            // The login worked: the terminal and SFTP open without the
+            // screen, which a server without VNC never had.
+            Err(error) if ssh.is_some() && services.uses_ssh_login() => {
+                services.vnc = false;
+                vnc_failed = Some(error);
+                None
+            }
+            Err(error) => return Err(error),
+        }
     } else {
         None
     };
-    let terminal = ssh.as_ref().filter(|_| target.services.ssh).map(|ssh| {
+    let terminal = ssh.as_ref().filter(|_| services.ssh).map(|ssh| {
         TerminalColumn::new(Arc::clone(&ssh.link), tokio::runtime::Handle::current(), target.name.clone())
     });
     let sftp = ssh
         .as_ref()
-        .filter(|_| target.services.sftp)
+        .filter(|_| services.sftp)
         .map(|ssh| SftpColumn::new(Arc::clone(&ssh.link), tokio::runtime::Handle::current(), ctx));
     let ports = match &ssh {
         Some(ssh) => Some(ports::Ports::connect(Arc::clone(&ssh.link), &target.forwards).await),
@@ -4910,13 +4988,13 @@ async fn open_session(
         ports,
         host: target.host.clone(),
         jump: target.jump.clone(),
-        vnc_route: target
-            .services
+        vnc_route: services
             .vnc
             .then(|| (target.tunnel, target.vnc_port, target.ssh.as_ref().map_or(22, |config| config.port))),
+        vnc_failed,
         name: target.name,
         address,
-        services: target.services,
+        services,
         vnc,
         ssh,
         terminal,
@@ -5070,6 +5148,33 @@ mod tests {
         app.edit_quick(tab);
         assert_eq!(app.quick_tab, Some(tab));
         assert!(app.quick.is_some() && app.sessions.get_mut(tab).unwrap().form.is_none());
+    }
+
+    #[test]
+    fn an_ssh_port_that_does_not_answer_offers_the_screen_alone() {
+        let runtime = Runtime::new().unwrap();
+        let (first, second) = (runtime.spawn(async {}), runtime.spawn(async {}));
+        let mut app = ShellView::new(runtime, None);
+        let mut open = |task| {
+            app.sessions.open_with(|_| Tab {
+                name: "pc".into(),
+                host: "10.0.0.9".into(),
+                connection: None,
+                form: None,
+                state: TabState::Connecting(task),
+            })
+        };
+        let (no_ssh, other) = (open(first), open(second));
+        app.tx.send(Message::SshUnreachable(no_ssh)).unwrap();
+        app.tx.send(Message::Failed(no_ssh, "SSH 10.0.0.9: Connection refused".into())).unwrap();
+        app.tx.send(Message::Failed(other, "SSH 10.0.0.9: Connection refused".into())).unwrap();
+        app.handle_messages(&egui::Context::default());
+        let offers = |app: &mut ShellView, id| match &app.sessions.get_mut(id).unwrap().state {
+            TabState::Failed(failure) => failure.screen_only,
+            _ => panic!("the tab did not fail"),
+        };
+        assert!(offers(&mut app, no_ssh));
+        assert!(!offers(&mut app, other));
     }
 
     #[test]

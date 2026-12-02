@@ -18,11 +18,14 @@ pub struct Failure {
     pub reason: String,
     /// Local time of the failure, `HH:MM:SS`.
     pub at: String,
+    /// The SSH port did not answer and the connection has a screen: the
+    /// machine may offer VNC alone, and the tab offers to open just that.
+    pub screen_only: bool,
 }
 
 impl Failure {
     pub fn new(stage: Stage, reason: String) -> Self {
-        Self { stage, reason, at: clock() }
+        Self { stage, reason, at: clock(), screen_only: false }
     }
 
     /// The text of "Copy details": what failed, the message and when.

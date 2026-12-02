@@ -129,10 +129,15 @@ failure-at = às { $time }
 failure-guidance = { $cause ->
     [timeout] O host não respondeu em { $seconds } s. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta { $port }.
     [refused] O host recusou a conexão. Confira a porta e se o serviço está no ar.
+    [no-ssh] O SSH não respondeu na porta { $port }. Se esta máquina só tem a tela (um Windows com VNC e sem servidor SSH, por exemplo), abra só a tela. SFTP e terminal precisam de um servidor SSH nela.
     [auth] O login foi recusado. Confira usuário, senha e chave no editor da conexão.
     [address] O endereço não foi encontrado. Confira o nome ou o IP no editor da conexão.
    *[other] Confira os dados da conexão e a rede, e tente de novo.
 }
+failure-screen-only = Abrir só a tela
+failure-screen-only-hint = Desmarca SFTP e SSH desta conexão e abre o VNC direto na porta dele, sem o túnel.
+failure-screen-only-saved = { $name } ficou só com VNC. Para voltar, marque SFTP e SSH no editor da conexão.
+session-vnc-failed = { $name } abriu sem a tela: { $reason }. Terminal e arquivos seguem disponíveis.
 failure-retry = Tentar de novo
 failure-edit = Editar conexão
 failure-copy = Copiar detalhes
