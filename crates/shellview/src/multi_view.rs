@@ -301,7 +301,7 @@ impl MultiWizard {
             ui.label(t!("multi-pick-in"));
             let name = |source: &Source| match source {
                 Source::Sessions => t!("multi-source-sessions"),
-                Source::Group(g) => t!("multi-source-group", name = g.as_str()),
+                Source::Group(g) => t!("multi-source-group", name = catalog.folder_label(g)),
             };
             egui::ComboBox::from_id_salt("multi-source")
                 .selected_text(name(&self.source))
@@ -393,13 +393,15 @@ impl MultiWizard {
                 true
             });
         let cell = |ui: &mut egui::Ui, width: f32, text: RichText| {
-            ui.add_sized(
-                [width, style::ROW_HEIGHT],
-                egui::Label::new(text).truncate().halign(egui::Align::Min),
-            );
+            let (rect, _) = ui.allocate_exact_size(vec2(width, style::ROW_HEIGHT), Sense::hover());
+            let layout = egui::Layout::left_to_right(egui::Align::Center);
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout));
+            child.add(egui::Label::new(text).truncate());
         };
         let size = style::TEXT_CAPTION;
-        cell(&mut row, column, RichText::new(&c.name).size(size).strong().color(theme.text_strong.color32()));
+        let name =
+            RichText::new(&c.name).font(style::strong(style::TEXT_BODY)).color(theme.text_strong.color32());
+        cell(&mut row, column, name);
         cell(&mut row, column, RichText::new(&c.host).font(FontId::monospace(size)).weak());
         let user = if c.ssh.user.is_empty() { "root" } else { c.ssh.user.as_str() };
         match why {
@@ -424,10 +426,9 @@ impl MultiWizard {
         let words = multi_run::danger_words(&self.command);
         let edit = egui::TextEdit::multiline(&mut self.command)
             .font(egui::TextStyle::Monospace)
-            .desired_rows(4)
             .desired_width(f32::INFINITY)
-            .hint_text(t!("multi-placeholder"));
-        let response = components::field(ui, edit, None);
+            .hint_text(RichText::new(t!("multi-placeholder")).monospace());
+        let response = command_field(ui, edit);
         if !words.is_empty() {
             ui.painter().rect_stroke(
                 response.rect,
@@ -444,12 +445,7 @@ impl MultiWizard {
             if words.is_empty() {
                 components::note(ui, &t!("multi-danger-note"));
             } else {
-                components::danger_box(
-                    ui,
-                    &t!("multi-danger-bold"),
-                    &words.join(", "),
-                    &t!("multi-danger-step2"),
-                );
+                danger_note(ui, &words, &t!("multi-danger-step2"));
             }
         });
         let folders: Vec<String> = self.targets(catalog).iter().map(|c| c.folder.clone()).collect();
@@ -495,9 +491,11 @@ impl MultiWizard {
         job.wrap.max_width = ui.available_width();
         ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap));
         let danger = multi_run::danger_words(&self.command);
-        egui::Grid::new("multi-review").num_columns(2).spacing([style::SPACE_3, style::SPACE_2]).show(
-            ui,
-            |ui| {
+        egui::Grid::new("multi-review")
+            .num_columns(2)
+            .spacing([style::SPACE_4, style::SPACE_2])
+            .min_col_width(LABEL_WIDTH - style::SPACE_4)
+            .show(ui, |ui| {
                 ui.label(t!("multi-order"));
                 let options = [(None, t!("multi-serial")), (None, t!("multi-parallel"))];
                 let chosen = usize::from(self.order == Order::Parallel);
@@ -518,18 +516,14 @@ impl MultiWizard {
                 };
                 components::note(ui, &hint);
                 ui.end_row();
-            },
-        );
+            });
         if !danger.is_empty() {
-            components::danger_box(
-                ui,
-                &t!("multi-danger-bold"),
-                &danger.join(", "),
-                &t!("multi-danger-review"),
-            );
-            egui::Grid::new("multi-confirm").num_columns(2).spacing([style::SPACE_3, style::SPACE_2]).show(
-                ui,
-                |ui| {
+            danger_note(ui, &danger, &t!("multi-danger-review"));
+            egui::Grid::new("multi-confirm")
+                .num_columns(2)
+                .spacing([style::SPACE_4, style::SPACE_2])
+                .min_col_width(LABEL_WIDTH - style::SPACE_4)
+                .show(ui, |ui| {
                     ui.label(t!("multi-confirm"));
                     let edit = egui::TextEdit::singleline(&mut self.typed)
                         .font(egui::TextStyle::Monospace)
@@ -543,37 +537,40 @@ impl MultiWizard {
                     ui.label("");
                     components::note(ui, &t!("multi-type-hint", count = count));
                     ui.end_row();
-                },
-            );
+                });
             self.typed = self.typed.trim().to_string();
         }
         if multi_run::has_sudo(&self.command) {
             bordered(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(
-                        vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL),
-                        Sense::hover(),
-                    );
-                    icons::paint(ui.painter(), rect, Icon::Key, theme.text.color32());
-                    ui.label(RichText::new(t!("multi-sudo-legend")).strong());
+                egui::Frame::NONE.inner_margin(egui::Margin::same(style::SPACE_3 as i8)).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = style::SPACE_2;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let (rect, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+                        icons::paint(ui.painter(), rect, Icon::Key, theme.text.color32());
+                        let legend =
+                            RichText::new(t!("multi-sudo-legend")).font(style::strong(style::TEXT_BODY));
+                        ui.label(legend.color(theme.text_strong.color32()));
+                    });
+                    egui::Grid::new("multi-sudo")
+                        .num_columns(2)
+                        .spacing([style::SPACE_4, style::SPACE_2])
+                        .min_col_width(LABEL_WIDTH - style::SPACE_4 - style::SPACE_3)
+                        .show(ui, |ui| {
+                            ui.label(t!("multi-sudo-password"));
+                            let edit = egui::TextEdit::singleline(&mut self.sudo_password)
+                                .password(true)
+                                .desired_width(f32::INFINITY);
+                            ui.add_enabled_ui(!self.no_password, |ui| components::field(ui, edit, None));
+                            ui.end_row();
+                            ui.label("");
+                            ui.checkbox(&mut self.no_password, t!("multi-nopasswd"));
+                            ui.end_row();
+                            ui.label("");
+                            components::note(ui, &t!("multi-sudo-hint", users = users.as_str()));
+                            ui.end_row();
+                        });
                 });
-                egui::Grid::new("multi-sudo").num_columns(2).spacing([style::SPACE_3, style::SPACE_2]).show(
-                    ui,
-                    |ui| {
-                        ui.label(t!("multi-sudo-password"));
-                        let edit = egui::TextEdit::singleline(&mut self.sudo_password)
-                            .password(true)
-                            .desired_width(240.0);
-                        ui.add_enabled(!self.no_password, edit);
-                        ui.end_row();
-                        ui.label("");
-                        ui.checkbox(&mut self.no_password, t!("multi-nopasswd"));
-                        ui.end_row();
-                        ui.label("");
-                        components::note(ui, &t!("multi-sudo-hint", users = users.as_str()));
-                        ui.end_row();
-                    },
-                );
             });
         }
     }
@@ -636,6 +633,7 @@ impl MultiWizard {
                 text.push('.');
                 text
             };
+            ui.add(egui::Label::new(RichText::new(status).size(style::TEXT_CAPTION).weak()).truncate());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let copy = components::button(t!("multi-copy-report")).icon(Icon::Copy).small();
                 if ui.add_enabled(busy == 0, copy).clicked() {
@@ -644,7 +642,6 @@ impl MultiWizard {
                 }
                 let again = components::button(t!("multi-retry")).icon(Icon::Refresh).small();
                 retry = ui.add_enabled(busy == 0 && failed + skipped > 0, again).clicked();
-                ui.add(egui::Label::new(RichText::new(status).size(style::TEXT_CAPTION).weak()).truncate());
             });
         });
         if retry {
@@ -803,6 +800,70 @@ fn result_row(ui: &mut egui::Ui, run: &MachineRun, comma: bool, theme: &crate::t
             });
     }
     clicked
+}
+
+/// The label column of `.form`.
+const LABEL_WIDTH: f32 = 136.0;
+/// `#multi-cmd`: room for four lines and a half.
+const COMMAND_HEIGHT: f32 = 86.0;
+
+/// The command field: 86 points, text and placeholder from the top left,
+/// with the outline of a field.
+fn command_field(ui: &mut egui::Ui, edit: egui::TextEdit<'_>) -> egui::Response {
+    let theme = crate::theme::current(ui.ctx());
+    let background = ui.painter().add(egui::Shape::Noop);
+    let response = ui.add(
+        edit.frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 6)))
+            .min_size(vec2(0.0, COMMAND_HEIGHT))
+            .text_color(theme.text_strong.color32()),
+    );
+    let radius = egui::CornerRadius::same(style::RADIUS_M);
+    ui.painter().set(background, egui::Shape::rect_filled(response.rect, radius, theme.background.color32()));
+    let (width, color) = if response.has_focus() {
+        (style::STROKE_FOCUS, theme.accent)
+    } else {
+        (style::STROKE_THIN, theme.border_strong)
+    };
+    ui.painter().rect_stroke(
+        response.rect,
+        radius,
+        Stroke::new(width, color.color32()),
+        egui::StrokeKind::Inside,
+    );
+    response
+}
+
+/// `.danger-box` of a dangerous command: the words in `.code` tags.
+fn danger_note(ui: &mut egui::Ui, words: &[String], after: &str) {
+    let theme = crate::theme::current(ui.ctx());
+    egui::Frame::NONE
+        .fill(theme.danger_bg.color32())
+        .stroke(Stroke::new(style::STROKE_THIN, theme.danger.color32()))
+        .corner_radius(style::RADIUS_M)
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let mut job = egui::text::LayoutJob::default();
+            let plain =
+                egui::TextFormat::simple(FontId::proportional(style::TEXT_BODY), theme.text_strong.color32());
+            let code = egui::TextFormat {
+                background: theme.background.color32(),
+                ..egui::TextFormat::simple(
+                    FontId::monospace(style::TEXT_CAPTION),
+                    theme.text_strong.color32(),
+                )
+            };
+            job.append(&t!("multi-danger-bold"), 0.0, plain.clone());
+            for (index, word) in words.iter().enumerate() {
+                if index > 0 {
+                    job.append(", ", 0.0, plain.clone());
+                }
+                job.append(word, 0.0, code.clone());
+            }
+            job.append(after, 0.0, plain);
+            job.wrap.max_width = ui.available_width();
+            ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap));
+        });
 }
 
 fn bordered<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
