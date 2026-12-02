@@ -135,6 +135,30 @@ pub fn raised_icon(ui: &mut Ui, icon: Icon, hint: &str) -> Response {
     response.on_hover_text(hint)
 }
 
+/// A 24 point text field of a column, `.col-head .field` and `.path`:
+/// `border_strong` at rest, the `accent` ring while editing.
+pub fn field(ui: &mut Ui, edit: egui::TextEdit<'_>) -> Response {
+    let theme = theme::current(ui.ctx());
+    let background = ui.painter().add(egui::Shape::Noop);
+    let response = ui.add(
+        edit.frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(6, 0)))
+            .min_size(vec2(0.0, SQUARE))
+            .align(egui::Align2::LEFT_CENTER)
+            .text_color(theme.text_strong.color32()),
+    );
+    let rect = response.rect;
+    let radius = CornerRadius::same(style::RADIUS_M);
+    ui.painter().set(background, egui::Shape::rect_filled(rect, radius, theme.background.color32()));
+    if response.has_focus() {
+        let ring = Stroke::new(style::STROKE_FOCUS, theme.accent.color32());
+        ui.painter().rect_stroke(rect.expand(1.0), radius, ring, StrokeKind::Inside);
+    } else {
+        let outline = Stroke::new(style::STROKE_THIN, theme.border_strong.color32());
+        ui.painter().rect_stroke(rect, radius, outline, StrokeKind::Inside);
+    }
+    response
+}
+
 const SEG_PADDING: f32 = style::SPACE_2;
 const SEG_HEIGHT: f32 = SQUARE - 2.0;
 

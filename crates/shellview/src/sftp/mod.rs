@@ -20,8 +20,8 @@ use edit::{Edit, EditState};
 
 use crate::components;
 use crate::i18n::t;
-use crate::icons::Icon;
-use crate::style;
+use crate::icons::{self, Icon};
+use crate::{bar, menu, style, theme};
 
 /// A remote path dragged out of the tree, for the terminal to paste.
 pub struct RemotePath(pub String);
@@ -91,12 +91,91 @@ enum Dialog {
 enum Action {
     Select(String),
     Toggle(String),
-    Enter(String),
+    /// "Abrir como raiz": the tree starts at the folder.
+    Root(String),
+    Sort(Sort),
     Edit(Entry),
     Download(Entry),
     Dialog(Dialog),
     CopyPath(String),
-    Refresh(String),
+}
+
+/// The columns of the tree besides the name, `FS_COLS` of the mockup.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Sort {
+    Name,
+    Size,
+    Modified,
+    Permissions,
+    Owner,
+}
+
+const COLUMNS: [Sort; 4] = [Sort::Size, Sort::Modified, Sort::Permissions, Sort::Owner];
+
+impl Sort {
+    fn width(self) -> f32 {
+        match self {
+            Sort::Name => 0.0,
+            Sort::Size => 64.0,
+            Sort::Modified => 116.0,
+            Sort::Permissions => 84.0,
+            Sort::Owner => 72.0,
+        }
+    }
+
+    fn title(self) -> String {
+        match self {
+            Sort::Name => t!("sftp-column-name"),
+            Sort::Size => t!("sftp-column-size"),
+            Sort::Modified => t!("sftp-column-modified"),
+            Sort::Permissions => t!("sftp-column-permissions"),
+            Sort::Owner => t!("sftp-column-owner"),
+        }
+    }
+
+    /// The text of `entry` in this column.
+    fn text(self, entry: &Entry) -> String {
+        match self {
+            Sort::Name => entry.name.clone(),
+            Sort::Size if entry.kind == EntryKind::Dir => String::new(),
+            Sort::Size => human_size(entry.size),
+            Sort::Modified => date(entry.modified),
+            Sort::Permissions => entry.mode.map(mode_string).unwrap_or_default(),
+            Sort::Owner => match (entry.uid, entry.gid) {
+                (Some(uid), Some(gid)) => format!("{uid}:{gid}"),
+                _ => String::new(),
+            },
+        }
+    }
+}
+
+/// Folders first, then by `key`, backwards when not `ascending`.
+fn sorted<'a>(entries: &'a [Entry], key: Sort, ascending: bool) -> Vec<&'a Entry> {
+    let mut entries: Vec<&Entry> = entries.iter().collect();
+    entries.sort_by(|a, b| {
+        let folders = (b.kind == EntryKind::Dir).cmp(&(a.kind == EntryKind::Dir));
+        let order = match key {
+            Sort::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            Sort::Size => a.size.cmp(&b.size),
+            Sort::Modified => a.modified.cmp(&b.modified),
+            Sort::Permissions => a.mode.cmp(&b.mode),
+            Sort::Owner => (a.uid, a.gid).cmp(&(b.uid, b.gid)),
+        };
+        folders.then(if ascending { order } else { order.reverse() })
+    });
+    entries
+}
+
+/// `dir` and each folder between it and `path`, the last one included.
+fn chain(root: &str, path: &str) -> Vec<String> {
+    let mut folders = Vec::new();
+    let mut current = path.to_string();
+    while current != root && current.len() > root.len() && current.starts_with(root) {
+        folders.push(current.clone());
+        current = sftp::parent(&current);
+    }
+    folders.reverse();
+    folders
 }
 
 type Cache = Arc<tokio::sync::Mutex<Option<Arc<Sftp>>>>;
@@ -108,8 +187,14 @@ pub struct SftpColumn {
     tx: Sender<Reply>,
     rx: Receiver<Reply>,
     ctx: egui::Context,
+    /// Where the tree starts, `/` until "Abrir como raiz".
     root: Option<String>,
+    /// The folder of the path field, open in the tree.
+    path: Option<String>,
     path_input: String,
+    sort: (Sort, bool),
+    /// Size, modified, permissions and owner shown.
+    columns: [bool; 4],
     dirs: HashMap<String, Listing>,
     expanded: HashSet<String>,
     selected: Option<String>,
@@ -148,7 +233,10 @@ impl SftpColumn {
             rx,
             ctx: ctx.clone(),
             root: None,
+            path: None,
             path_input: String::new(),
+            sort: (Sort::Name, true),
+            columns: [true, false, false, false],
             dirs: HashMap::new(),
             expanded: HashSet::new(),
             selected: None,
@@ -222,13 +310,39 @@ impl SftpColumn {
         );
     }
 
+    /// The tree starts at `path`, open there.
     fn set_root(&mut self, path: String) {
-        self.path_input = path.clone();
         self.expanded.clear();
         self.dirs.clear();
-        self.selected = None;
         self.load(&path);
-        self.root = Some(path);
+        self.root = Some(path.clone());
+        self.go(path);
+    }
+
+    /// Opens `path` in the tree, with each folder above it, and shows it in
+    /// the path field, as `fsGo` of the mockup. A folder outside the root
+    /// takes the tree back to `/`.
+    fn go(&mut self, path: String) {
+        let root = self.root.clone().unwrap_or_else(|| "/".into());
+        if path != root && chain(&root, &path).is_empty() {
+            self.expanded.clear();
+            self.dirs.clear();
+            self.root = Some("/".into());
+            self.load("/");
+            return self.go(path);
+        }
+        if !self.dirs.contains_key(&root) {
+            self.load(&root);
+        }
+        for folder in chain(&root, &path) {
+            self.expanded.insert(folder.clone());
+            if !matches!(self.dirs.get(&folder), Some(Listing::Loaded(_))) {
+                self.load(&folder);
+            }
+        }
+        self.path_input = path.clone();
+        self.selected = Some(path.clone());
+        self.path = Some(path);
     }
 
     /// Reads the open folders again, keeping what is expanded.
@@ -246,8 +360,8 @@ impl SftpColumn {
             && self.followed.as_ref() != Some(&cwd)
         {
             self.followed = Some(cwd.clone());
-            if self.root.as_ref() != Some(&cwd) {
-                self.set_root(cwd);
+            if self.path.as_ref() != Some(&cwd) {
+                self.go(cwd);
             }
         }
     }
@@ -339,7 +453,8 @@ impl SftpColumn {
         match reply {
             Reply::Home(path) => {
                 if self.root.is_none() {
-                    self.set_root(path);
+                    self.root = Some("/".into());
+                    self.go(path);
                 }
             }
             Reply::Listed(path, result) => {
@@ -526,7 +641,7 @@ impl SftpColumn {
         match self.selected.as_deref().and_then(|path| self.find(path)) {
             Some(entry) if entry.kind == EntryKind::Dir => Some(entry.path.clone()),
             Some(entry) => Some(sftp::parent(&entry.path)),
-            None => self.root.clone(),
+            None => self.path.clone().or_else(|| self.root.clone()),
         }
     }
 
@@ -539,31 +654,60 @@ impl SftpColumn {
 
     pub fn show(&mut self, ui: &mut egui::Ui) {
         let column = ui.max_rect();
+        let theme = theme::current(ui.ctx());
         egui::Frame::NONE
             .inner_margin(egui::Margin::same(style::SPACE_2 as i8))
             .show(ui, |ui| self.path_bar(ui));
+        let mut actions = Vec::new();
+        if let Some(root) = self.root.clone().filter(|root| root != "/") {
+            self.root_bar(ui, &root, &mut actions);
+        }
         if let Some(error) = self.error.clone() {
             ui.horizontal(|ui| {
-                if components::icon_button(ui, Icon::X, t!("sftp-dismiss-error")).clicked() {
+                ui.add_space(style::SPACE_2);
+                if bar::button(ui, Icon::X, None, false, &t!("sftp-dismiss-error")).clicked() {
                     self.error = None;
                 }
-                ui.colored_label(ui.visuals().warn_fg_color, error);
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(error).color(theme.danger.color32()).size(style::TEXT_CAPTION),
+                    )
+                    .wrap(),
+                );
             });
         }
-        let mut actions = Vec::new();
         let transfers_max = transfers_max_height(ui.available_height());
         egui::Panel::bottom("sftp-transfers")
             .resizable(true)
+            .frame(egui::Frame::NONE.fill(theme.panel.color32()))
             .default_size(style::TRANSFERS_PANEL.min(transfers_max))
-            .size_range(style::CONTROL_HEIGHT_SMALL.min(transfers_max)..=transfers_max)
+            .size_range(style::COLUMN_BAR_HEIGHT.min(transfers_max)..=transfers_max)
             .show(ui, |ui| self.transfers_ui(ui));
+        let shown: Vec<Sort> =
+            COLUMNS.iter().zip(self.columns).filter(|(_, on)| *on).map(|(sort, _)| *sort).collect();
+        self.header(ui, &shown, &mut actions);
         egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
             if let Some(root) = self.root.clone() {
-                self.rows(ui, &root, 0, &mut actions);
+                self.rows(ui, &root, 0, &shown, &mut actions);
             } else {
-                ui.weak(t!("sftp-opening"));
+                ui.add_space(style::SPACE_2);
+                ui.horizontal(|ui| {
+                    ui.add_space(style::SPACE_2);
+                    ui.weak(t!("sftp-opening"));
+                });
             }
         });
+        let typing = ui.ctx().egui_wants_keyboard_input();
+        let pointer_in = ui.ctx().pointer_hover_pos().is_some_and(|pos| column.contains(pos));
+        if pointer_in
+            && !typing
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F2))
+            && let Some(entry) = self.selected.as_deref().and_then(|path| self.find(path))
+        {
+            actions
+                .push(Action::Dialog(Dialog::Rename { path: entry.path.clone(), name: entry.name.clone() }));
+        }
         for action in actions {
             self.apply(ui.ctx(), action);
         }
@@ -571,200 +715,329 @@ impl SftpColumn {
         self.dialog_ui(ui.ctx());
     }
 
+    /// `.root-bar`: the tree starts elsewhere than `/`, with the way back.
+    fn root_bar(&self, ui: &mut egui::Ui, root: &str, actions: &mut Vec<Action>) {
+        let theme = theme::current(ui.ctx());
+        ui.horizontal(|ui| {
+            ui.set_height(bar::SQUARE);
+            ui.add_space(style::SPACE_2);
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(bar::ICON), egui::Sense::hover());
+            icons::paint(ui.painter(), rect, Icon::Folder, theme.text_weak.color32());
+            ui.label(
+                egui::RichText::new(t!("sftp-root"))
+                    .size(style::TEXT_CAPTION)
+                    .color(theme.text_weak.color32()),
+            );
+            ui.label(
+                egui::RichText::new(root).monospace().size(style::TEXT_CAPTION).color(theme.text.color32()),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(style::SPACE_2);
+                if bar::button_text(ui, &t!("sftp-root-back"), "").clicked() {
+                    actions.push(Action::Root("/".into()));
+                }
+            });
+        });
+    }
+
     /// The tools of the SFTP column bar, right to left as in `sftpCol` of
-    /// the mockup: the menu holds what does not fit a 32 px bar.
+    /// the mockup: up, refresh, upload and the menu.
     pub fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let more = components::icon_button(ui, Icon::More, t!("sftp-more"));
+        let more = bar::button(ui, Icon::More, None, false, &t!("sftp-more"));
         egui::Popup::menu(&more).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-            if ui.button(t!("sftp-new-folder-hint")).clicked()
-                && let Some(dir) = self.target_dir()
+            let dir = self.target_dir();
+            let base =
+                dir.as_deref().map(|dir| sftp::file_name(dir).to_string()).filter(|name| !name.is_empty());
+            let label = t!("sftp-new-folder-in", dir = base.unwrap_or_else(|| "/".into()));
+            if menu::item(ui, &label, menu::Item::new(Icon::Plus).enabled(dir.is_some())).clicked()
+                && let Some(dir) = dir
             {
                 self.dialog = Some(Dialog::NewFolder { parent: dir, name: String::new() });
-                ui.close();
             }
-            ui.separator();
-            ui.checkbox(&mut self.show_hidden, t!("sftp-hidden-hint"));
+            menu::separator(ui);
+            if menu::check(ui, &t!("sftp-hidden-hint"), self.show_hidden).clicked() {
+                self.show_hidden = !self.show_hidden;
+            }
             let can_follow = self.followed.is_some() || !self.follow_terminal;
             let follow = ui
-                .add_enabled(
-                    can_follow,
-                    egui::Checkbox::new(&mut self.follow_terminal, t!("sftp-follow-hint")),
-                )
+                .add_enabled_ui(can_follow, |ui| {
+                    menu::check(ui, &t!("sftp-follow-hint"), self.follow_terminal)
+                })
+                .inner
                 .on_disabled_hover_text(t!("sftp-follow-unavailable"));
-            if follow.changed() && self.follow_terminal {
+            if follow.clicked() {
+                self.follow_terminal = !self.follow_terminal;
                 // Picks up the terminal's directory on the next frame.
                 self.followed = None;
             }
+            menu::head(ui, None, &t!("sftp-columns"));
+            for (index, sort) in COLUMNS.iter().enumerate() {
+                if menu::check(ui, &sort.title(), self.columns[index]).clicked() {
+                    self.columns[index] = !self.columns[index];
+                }
+            }
         });
-        if components::icon_button(ui, Icon::Upload, t!("sftp-upload-hint")).clicked()
+        if bar::button(
+            ui,
+            Icon::Upload,
+            None,
+            false,
+            &t!("sftp-upload-to", dir = self.target_dir().unwrap_or_default()),
+        )
+        .clicked()
             && let Some(dir) = self.target_dir()
         {
             self.dialog = Some(Dialog::Upload { dir, local: String::new() });
         }
-        if components::icon_button(ui, Icon::Refresh, t!("sftp-refresh")).clicked() {
+        if bar::button(ui, Icon::Refresh, None, false, &t!("sftp-refresh")).clicked() {
             self.refresh();
         }
-        if components::icon_button(ui, Icon::Up, t!("sftp-up-hint")).clicked()
-            && let Some(root) = self.root.clone()
+        if bar::button(ui, Icon::Up, None, false, &t!("sftp-up-hint")).clicked()
+            && let Some(path) = self.path.clone()
         {
-            self.set_root(sftp::parent(&root));
+            self.go(sftp::parent(&path));
         }
     }
 
-    /// The remote folder field under the bar (`.path` of the mockup).
+    /// The remote folder field under the bar (`.path` of the mockup): 24
+    /// points high, in mono.
     fn path_bar(&mut self, ui: &mut egui::Ui) {
-        let path = components::field(
+        let path = bar::field(
             ui,
             egui::TextEdit::singleline(&mut self.path_input)
+                .font(style::monospace(style::TEXT_MONO))
                 .desired_width(f32::INFINITY)
                 .hint_text(t!("sftp-path-hint")),
-            None,
-        );
+        )
+        .on_hover_text(t!("sftp-path-tip"));
         if path.lost_focus()
             && ui.input(|input| input.key_pressed(egui::Key::Enter))
             && !self.path_input.is_empty()
         {
-            self.set_root(self.path_input.trim_end_matches('/').to_string().max("/".to_string()));
+            self.go(self.path_input.trim_end_matches('/').to_string().max("/".to_string()));
         }
     }
 
-    fn rows(&mut self, ui: &mut egui::Ui, dir: &str, depth: usize, actions: &mut Vec<Action>) {
+    /// The 24 point head of the tree: "Nome" and the other columns shown,
+    /// each sorting the tree on click, with an arrow on the one in use.
+    fn header(&self, ui: &mut egui::Ui, shown: &[Sort], actions: &mut Vec<Action>) {
+        let theme = theme::current(ui.ctx());
+        let (rect, _) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), TREE_ROW), egui::Sense::hover());
+        let mut right = rect.right() - style::SPACE_2;
+        let mut cells: Vec<(Sort, egui::Rect)> = shown
+            .iter()
+            .rev()
+            .map(|&sort| {
+                let cell = egui::Rect::from_x_y_ranges(right - sort.width()..=right, rect.y_range());
+                right = cell.left() - style::SPACE_2;
+                (sort, cell)
+            })
+            .collect();
+        cells.push((
+            Sort::Name,
+            egui::Rect::from_x_y_ranges(rect.left() + style::SPACE_2..=right, rect.y_range()),
+        ));
+        for (sort, cell) in cells {
+            let response =
+                ui.interact(cell, ui.scope_id().with(("sftp-sort", sort as u8)), egui::Sense::click());
+            let active = self.sort.0 == sort;
+            let color = if response.hovered() || active { theme.text_strong } else { theme.text_weak };
+            let mut title = sort.title();
+            if active {
+                title.push_str(if self.sort.1 { " ↑" } else { " ↓" });
+            }
+            let font = egui::FontId::new(style::TEXT_CAPTION, style::medium());
+            let align =
+                if sort == Sort::Name { egui::Align2::LEFT_CENTER } else { egui::Align2::RIGHT_CENTER };
+            let at = if sort == Sort::Name { cell.left_center() } else { cell.right_center() };
+            ui.painter().text(at, align, title, font, color.color32());
+            if response.on_hover_text(t!("sftp-sort-hint")).clicked() {
+                actions.push(Action::Sort(sort));
+            }
+        }
+    }
+
+    fn rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        dir: &str,
+        depth: usize,
+        shown: &[Sort],
+        actions: &mut Vec<Action>,
+    ) {
+        let note = |ui: &mut egui::Ui, text: String, color: egui::Color32| {
+            ui.horizontal(|ui| {
+                ui.set_height(TREE_ROW);
+                ui.add_space(style::SPACE_2 + (depth + 1) as f32 * style::TREE_INDENT + bar::ICON);
+                ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).color(color));
+            });
+        };
+        let theme = theme::current(ui.ctx());
         let entries = match self.dirs.get(dir) {
             Some(Listing::Loaded(entries)) => entries.clone(),
-            Some(Listing::Failed(error)) => {
-                ui.horizontal(|ui| {
-                    ui.add_space((depth + 1) as f32 * style::TREE_INDENT);
-                    ui.colored_label(ui.visuals().warn_fg_color, error);
-                });
-                return;
-            }
-            Some(Listing::Loading) | None => {
-                ui.horizontal(|ui| {
-                    ui.add_space((depth + 1) as f32 * style::TREE_INDENT);
-                    ui.weak(t!("sftp-loading"));
-                });
-                return;
-            }
+            Some(Listing::Failed(error)) => return note(ui, error.clone(), theme.danger.color32()),
+            Some(Listing::Loading) | None => return note(ui, t!("sftp-loading"), theme.text_weak.color32()),
         };
-        let visible: Vec<&Entry> =
-            entries.iter().filter(|entry| self.show_hidden || !entry.is_hidden()).collect();
+        let visible: Vec<&Entry> = sorted(&entries, self.sort.0, self.sort.1)
+            .into_iter()
+            .filter(|entry| self.show_hidden || !entry.is_hidden())
+            .collect();
         if visible.is_empty() {
-            ui.horizontal(|ui| {
-                ui.add_space((depth + 1) as f32 * style::TREE_INDENT);
-                ui.weak(t!("sftp-empty"));
-            });
+            note(ui, t!("sftp-empty"), theme.text_weak.color32());
         }
         for entry in visible {
             let expanded = self.expanded.contains(&entry.path);
-            self.row(ui, entry, depth, expanded, actions);
+            self.row(ui, entry, depth, expanded, shown, actions);
             if expanded {
-                self.rows(ui, &entry.path, depth + 1, actions);
+                self.rows(ui, &entry.path, depth + 1, shown, actions);
             }
         }
     }
 
-    fn row(&self, ui: &mut egui::Ui, entry: &Entry, depth: usize, expanded: bool, actions: &mut Vec<Action>) {
+    /// A row of `.ftree`: 24 points, 14 of indent per level, the arrow of a
+    /// folder, its icon, the name and the columns in mono at the right.
+    fn row(
+        &self,
+        ui: &mut egui::Ui,
+        entry: &Entry,
+        depth: usize,
+        expanded: bool,
+        shown: &[Sort],
+        actions: &mut Vec<Action>,
+    ) {
+        let theme = theme::current(ui.ctx());
         let dir = entry.kind == EntryKind::Dir;
-        ui.horizontal(|ui| {
-            ui.add_space(depth as f32 * style::TREE_INDENT);
-            if dir {
-                let arrow = if expanded { "▾" } else { "▸" };
-                if ui.add(egui::Label::new(arrow).sense(egui::Sense::click())).clicked() {
-                    actions.push(Action::Toggle(entry.path.clone()));
-                }
-            } else {
-                ui.add_space(style::SPACE_4);
+        let width = ui.available_width().max(self.min_width(shown));
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(width, TREE_ROW), egui::Sense::click_and_drag());
+        let selected = self.selected.as_ref() == Some(&entry.path);
+        let hovered = response.hovered();
+        let painter = ui.painter();
+        if selected || hovered {
+            let fill = if selected { theme.selection } else { theme.hover };
+            painter.rect_filled(rect, 0.0, fill.color32());
+        }
+        let color = if selected || hovered { theme.text_strong } else { theme.text };
+        let y = rect.center().y;
+        let mut x = rect.left() + style::SPACE_2 + depth as f32 * style::TREE_INDENT;
+        let arrow =
+            egui::Rect::from_center_size(egui::pos2(x + bar::ICON / 2.0, y), egui::Vec2::splat(bar::ICON));
+        if dir {
+            let toggle = ui.interact(arrow.expand(4.0), response.id.with("toggle"), egui::Sense::click());
+            let icon = if expanded { Icon::Down } else { Icon::Right };
+            icons::paint(painter, arrow, icon, theme.text_weak.color32());
+            if toggle.clicked() {
+                actions.push(Action::Toggle(entry.path.clone()));
             }
-            let name = if entry.symlink { format!("{} →", entry.name) } else { entry.name.clone() };
-            let selected = self.selected.as_ref() == Some(&entry.path);
-            let details = match entry.kind {
-                EntryKind::File => format!("{}  {}", human_size(entry.size), date(entry.modified)),
-                _ => date(entry.modified),
-            };
-            let button = egui::Button::selectable(selected, name)
-                .right_text(egui::RichText::new(details).weak().small())
-                .truncate()
-                .sense(egui::Sense::click_and_drag());
-            let response = ui.add_sized([ui.available_width(), style::TREE_ROW_HEIGHT], button);
-            let response = response.on_hover_text(format!(
-                "{}\n{} {}",
-                entry.path,
-                entry.mode.map(mode_string).unwrap_or_default(),
-                match (entry.uid, entry.gid) {
-                    (Some(uid), Some(gid)) => t!("sftp-owner-ids", uid = uid, gid = gid),
-                    _ => String::new(),
-                }
-            ));
-            if response.clicked() || response.secondary_clicked() {
-                actions.push(Action::Select(entry.path.clone()));
+        }
+        x = arrow.right() + 6.0;
+        let kind =
+            egui::Rect::from_center_size(egui::pos2(x + bar::ICON / 2.0, y), egui::Vec2::splat(bar::ICON));
+        icons::paint(painter, kind, if dir { Icon::Folder } else { Icon::File }, theme.text_weak.color32());
+        x = kind.right() + 6.0;
+        let mut right = rect.right() - style::SPACE_2;
+        for &sort in shown.iter().rev() {
+            let text = sort.text(entry);
+            painter.text(
+                egui::pos2(right, y),
+                egui::Align2::RIGHT_CENTER,
+                text,
+                style::monospace(style::TEXT_MONO),
+                theme.text_weak.color32(),
+            );
+            right -= sort.width() + style::SPACE_2;
+        }
+        let name = if entry.symlink { format!("{} →", entry.name) } else { entry.name.clone() };
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            name,
+            style::proportional(style::TEXT_CAPTION),
+            color.color32(),
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(style::SPACE_6));
+        let galley = painter.layout_job(job);
+        painter.galley(egui::pos2(x, y - galley.size().y / 2.0), galley, color.color32());
+        components::focus_ring(ui, &response, -style::STROKE_FOCUS);
+        let response = response.on_hover_text(format!(
+            "{}\n{} {}",
+            entry.path,
+            entry.mode.map(mode_string).unwrap_or_default(),
+            match (entry.uid, entry.gid) {
+                (Some(uid), Some(gid)) => t!("sftp-owner-ids", uid = uid, gid = gid),
+                _ => String::new(),
             }
-            if response.double_clicked() {
-                actions.push(match entry.kind {
-                    EntryKind::Dir => Action::Enter(entry.path.clone()),
-                    _ => Action::Edit(entry.clone()),
-                });
-            }
-            response.dnd_set_drag_payload(RemotePath(entry.path.clone()));
-            if response.dragged() {
-                drag_label(ui.ctx(), &entry.name);
-            }
-            response.context_menu(|ui| self.menu(ui, entry, actions));
-        });
+        ));
+        if response.clicked() || response.secondary_clicked() {
+            actions.push(Action::Select(entry.path.clone()));
+        }
+        if response.double_clicked() {
+            actions.push(match entry.kind {
+                EntryKind::Dir => Action::Toggle(entry.path.clone()),
+                _ => Action::Edit(entry.clone()),
+            });
+        }
+        response.dnd_set_drag_payload(RemotePath(entry.path.clone()));
+        if response.dragged() {
+            drag_label(ui.ctx(), &entry.name);
+        }
+        response.context_menu(|ui| self.menu(ui, entry, actions));
     }
 
+    /// Narrowest row: the name and the columns shown, so the tree scrolls
+    /// sideways instead of cutting them.
+    fn min_width(&self, shown: &[Sort]) -> f32 {
+        2.0 * style::SPACE_2 + 160.0 + shown.iter().map(|sort| sort.width() + style::SPACE_2).sum::<f32>()
+    }
+
+    /// `fsMenu` of the mockup: the name, then what can be done with it.
     fn menu(&self, ui: &mut egui::Ui, entry: &Entry, actions: &mut Vec<Action>) {
         let dir = entry.kind == EntryKind::Dir;
-        if dir && ui.button(t!("sftp-menu-open-as-root")).clicked() {
-            actions.push(Action::Enter(entry.path.clone()));
+        menu::head(ui, None, &entry.name);
+        if dir && menu::item(ui, &t!("sftp-menu-open-as-root"), menu::Item::new(Icon::Folder)).clicked() {
+            actions.push(Action::Root(entry.path.clone()));
         }
-        if !dir && ui.button(t!("sftp-menu-open-in-editor")).clicked() {
+        if !dir && menu::item(ui, &t!("sftp-menu-open-in-editor"), menu::Item::new(Icon::Edit)).clicked() {
             actions.push(Action::Edit(entry.clone()));
         }
-        if ui
-            .button(t!("sftp-download"))
-            .on_hover_text(t!("sftp-to-dir", dir = self.download_dir.as_str()))
-            .clicked()
-        {
-            actions.push(Action::Download(entry.clone()));
-        }
         if dir {
-            if ui.button(t!("sftp-menu-upload-here")).clicked() {
+            if menu::item(ui, &t!("sftp-menu-upload-here"), menu::Item::new(Icon::Upload)).clicked() {
                 actions
                     .push(Action::Dialog(Dialog::Upload { dir: entry.path.clone(), local: String::new() }));
             }
-            if ui.button(t!("sftp-menu-new-folder")).clicked() {
+            if menu::item(ui, &t!("sftp-menu-new-folder"), menu::Item::new(Icon::Plus)).clicked() {
                 actions.push(Action::Dialog(Dialog::NewFolder {
                     parent: entry.path.clone(),
                     name: String::new(),
                 }));
             }
-            if ui.button(t!("sftp-refresh")).clicked() {
-                actions.push(Action::Refresh(entry.path.clone()));
-            }
         }
-        ui.separator();
-        if ui.button(t!("sftp-menu-rename")).clicked() {
+        let download = t!("sftp-download-in", dir = home_short(&self.download_dir));
+        if menu::item(ui, &download, menu::Item::new(Icon::Download)).clicked() {
+            actions.push(Action::Download(entry.clone()));
+        }
+        if menu::item(ui, &t!("sftp-menu-rename"), menu::Item::new(Icon::Edit).shortcut("F2")).clicked() {
             actions
                 .push(Action::Dialog(Dialog::Rename { path: entry.path.clone(), name: entry.name.clone() }));
         }
-        if ui.button(t!("sftp-menu-permissions")).clicked() {
+        if menu::item(ui, &t!("sftp-menu-permissions"), menu::Item::new(Icon::Key)).clicked() {
             let mode = entry.mode.unwrap_or(0);
             let uid = entry.uid.map(|uid| uid.to_string()).unwrap_or_default();
             let gid = entry.gid.map(|gid| gid.to_string()).unwrap_or_default();
             actions.push(Action::Dialog(Dialog::Permissions {
                 path: entry.path.clone(),
                 mode,
-                octal: format!("{mode:04o}"),
+                octal: format!("{:03o}", mode & 0o777),
                 original: (mode, uid.clone(), gid.clone()),
                 uid,
                 gid,
             }));
         }
-        if ui.button(t!("sftp-menu-copy-path")).clicked() {
+        if menu::item(ui, &t!("sftp-menu-copy-path"), menu::Item::new(Icon::Copy)).clicked() {
             actions.push(Action::CopyPath(entry.path.clone()));
         }
-        ui.separator();
-        if ui.button(t!("sftp-menu-delete")).clicked() {
+        menu::separator(ui);
+        if menu::item(ui, &t!("sftp-menu-delete"), menu::Item::new(Icon::Trash).danger()).clicked() {
             actions.push(Action::Dialog(Dialog::Delete { path: entry.path.clone(), dir }));
         }
     }
@@ -777,10 +1050,14 @@ impl SftpColumn {
                     self.expanded.insert(path.clone());
                     self.load(&path);
                 }
+                self.selected = Some(path);
             }
-            Action::Enter(path) => {
+            Action::Root(path) => {
                 self.follow_terminal = false;
                 self.set_root(path);
+            }
+            Action::Sort(sort) => {
+                self.sort = if self.sort.0 == sort { (sort, !self.sort.1) } else { (sort, true) };
             }
             Action::Edit(entry) => {
                 if let Some(edit) = self.edits.iter().position(|edit| edit.remote == entry.path) {
@@ -792,7 +1069,6 @@ impl SftpColumn {
             Action::Download(entry) => self.download(entry),
             Action::Dialog(dialog) => self.dialog = Some(dialog),
             Action::CopyPath(path) => ctx.copy_text(path),
-            Action::Refresh(path) => self.load(&path),
         }
     }
 
@@ -823,90 +1099,190 @@ impl SftpColumn {
         }
     }
 
+    /// `.transfers` of the mockup: a 32 point bar with the title, how many
+    /// run, failed and ended, and "Limpar"; then one item per job.
     fn transfers_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.strong(t!("sftp-transfers"));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button(t!("sftp-clear")).on_hover_text(t!("sftp-clear-hint")).clicked() {
-                    self.transfers.clear_finished();
-                }
-            });
-        });
-        ui.horizontal(|ui| {
-            ui.label(t!("sftp-download-to"));
-            if ui.small_button(t!("sftp-open-folder")).on_hover_text(t!("sftp-open-folder-hint")).clicked() {
-                self.error = edit::open_with_system(Path::new(&self.download_dir)).err();
+        let theme = theme::current(ui.ctx());
+        let jobs = self.transfers.jobs();
+        let running = jobs
+            .iter()
+            .filter(|job| {
+                matches!(job.state, JobState::Waiting | JobState::Running | JobState::Retrying { .. })
+            })
+            .count();
+        let failed =
+            jobs.iter().filter(|job| matches!(job.state, JobState::Failed(_) | JobState::Cancelled)).count();
+        let done = jobs.iter().filter(|job| job.state == JobState::Done).count();
+        let (rect, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), style::COLUMN_BAR_HEIGHT),
+            egui::Sense::hover(),
+        );
+        let painter = ui.painter();
+        painter.hline(
+            rect.x_range(),
+            rect.top() + 0.5,
+            egui::Stroke::new(style::STROKE_THIN, theme.border.color32()),
+        );
+        painter.hline(
+            rect.x_range(),
+            rect.bottom() - 0.5,
+            egui::Stroke::new(style::STROKE_THIN, theme.border.color32()),
+        );
+        let inner = rect.shrink2(egui::vec2(style::SPACE_3, 0.0));
+        let mut bar_ui = ui.new_child(
+            egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        bar_ui.spacing_mut().item_spacing.x = style::SPACE_2;
+        bar_ui.label(
+            egui::RichText::new(t!("sftp-transfers"))
+                .font(style::strong(style::TEXT_CAPTION))
+                .color(theme.text_strong.color32()),
+        );
+        let summary = if jobs.is_empty() {
+            t!("sftp-transfers-none")
+        } else {
+            t!("sftp-transfers-summary", running = running, failed = failed, done = done)
+        };
+        bar_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if done > 0 && bar::button_text(ui, &t!("sftp-clear"), &t!("sftp-clear-hint")).clicked() {
+                self.transfers.clear_finished();
             }
-            components::field(
-                ui,
-                egui::TextEdit::singleline(&mut self.download_dir).desired_width(f32::INFINITY),
-                None,
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(summary).size(style::TEXT_CAPTION).color(theme.text_weak.color32()),
+                )
+                .truncate(),
             );
         });
         egui::ScrollArea::vertical().id_salt("sftp-jobs").auto_shrink(false).show(ui, |ui| {
-            let jobs = self.transfers.jobs();
+            ui.spacing_mut().item_spacing.y = 0.0;
             if jobs.is_empty() && self.edits.is_empty() {
-                ui.weak(t!("sftp-transfers-empty"));
+                egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(t!("sftp-transfers-empty"))
+                                .size(style::TEXT_CAPTION)
+                                .color(theme.text_weak.color32()),
+                        )
+                        .wrap(),
+                    );
+                });
             }
             for job in jobs.iter().rev() {
-                let arrow = match job.request.direction {
-                    Direction::Upload => "↑",
-                    Direction::Download => "↓",
-                };
-                let name = format!("{arrow} {}", job.request.name());
-                ui.horizontal(|ui| {
-                    ui.label(name).on_hover_text(format!(
-                        "{}\n{}",
-                        job.request.remote,
-                        job.request.local.display()
-                    ));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match &job.state {
+                self.job_ui(ui, job);
+            }
+            self.edits_ui(ui);
+        });
+    }
+
+    /// One transfer: icon, name in mono and its button, a thin bar and
+    /// what came of it.
+    fn job_ui(&mut self, ui: &mut egui::Ui, job: &shellview_ssh::transfer::Job) {
+        let theme = theme::current(ui.ctx());
+        let download = job.request.direction == Direction::Download;
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = style::SPACE_1;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(bar::ICON), egui::Sense::hover());
+                let icon = if download { Icon::Download } else { Icon::Upload };
+                icons::paint(ui.painter(), rect, icon, theme.text.color32());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    match &job.state {
                         JobState::Failed(_) | JobState::Cancelled => {
-                            if ui.small_button(t!("sftp-retry")).clicked() {
+                            if bar::button_text(ui, &t!("sftp-retry"), "").clicked() {
                                 self.transfers.retry(job.id);
+                            }
+                        }
+                        JobState::Done if download => {
+                            if bar::button_text(ui, &t!("sftp-open-folder"), &t!("sftp-open-folder-hint"))
+                                .clicked()
+                            {
+                                let folder =
+                                    job.request.local.parent().unwrap_or(Path::new(&self.download_dir));
+                                self.error = edit::open_with_system(folder).err();
                             }
                         }
                         JobState::Done => {}
                         _ => {
-                            if ui.small_button(t!("sftp-cancel-job")).clicked() {
+                            if bar::button_text(ui, &t!("sftp-cancel-job"), "").clicked() {
                                 self.transfers.cancel(job.id);
                             }
                         }
-                    });
+                    }
+                    let name = egui::RichText::new(job.request.name())
+                        .monospace()
+                        .size(style::TEXT_CAPTION)
+                        .color(theme.text_strong.color32());
+                    ui.add(egui::Label::new(name).truncate()).on_hover_text(format!(
+                        "{}\n{}",
+                        job.request.remote,
+                        job.request.local.display()
+                    ));
                 });
-                let fraction = match job.total {
-                    Some(total) if total > 0 => job.done as f32 / total as f32,
-                    Some(_) => 1.0,
-                    None => 0.0,
-                };
-                let status = match &job.state {
-                    JobState::Waiting => t!("sftp-job-waiting"),
-                    JobState::Running => {
-                        let done = human_size(job.done);
-                        let total = job.total.map(human_size).unwrap_or_else(|| "?".into());
-                        match job.resumed_from {
-                            Some(from) => {
-                                t!(
-                                    "sftp-job-progress-resumed",
-                                    done = done,
-                                    total = total,
-                                    from = human_size(from)
-                                )
-                            }
-                            None => t!("sftp-job-progress", done = done, total = total),
-                        }
+            });
+            let fraction = match job.total {
+                Some(total) if total > 0 => job.done as f32 / total as f32,
+                Some(_) => 1.0,
+                None => 0.0,
+            };
+            let failed = matches!(job.state, JobState::Failed(_));
+            let fill = match job.state {
+                JobState::Done => theme.ok,
+                JobState::Failed(_) | JobState::Cancelled => theme.danger,
+                _ => theme.accent,
+            };
+            let (track, _) =
+                ui.allocate_exact_size(egui::vec2(ui.available_width(), 4.0), egui::Sense::hover());
+            ui.painter().rect_filled(track, 2.0, theme.border.color32());
+            let filled = egui::Rect::from_min_size(
+                track.min,
+                egui::vec2(track.width() * fraction.clamp(0.0, 1.0), track.height()),
+            );
+            ui.painter().rect_filled(filled, 2.0, fill.color32());
+            let target = if download {
+                home_short(
+                    &job.request.local.parent().map(|dir| dir.display().to_string()).unwrap_or_default(),
+                )
+            } else {
+                sftp::parent(&job.request.remote)
+            };
+            let status = match &job.state {
+                JobState::Waiting => t!("sftp-job-waiting"),
+                JobState::Running => {
+                    let done = human_size(job.done);
+                    let total = job.total.map(human_size).unwrap_or_else(|| "?".into());
+                    match job.resumed_from {
+                        Some(from) => t!(
+                            "sftp-job-progress-resumed",
+                            done = done,
+                            total = total,
+                            from = human_size(from)
+                        ),
+                        None => t!("sftp-job-progress", done = done, total = total),
                     }
-                    JobState::Retrying { attempt, error } => {
-                        t!("sftp-job-retrying", error = error.as_str(), attempt = *attempt)
-                    }
-                    JobState::Done => t!("sftp-job-done", size = human_size(job.done)),
-                    JobState::Failed(error) => t!("sftp-job-failed", error = error.as_str()),
-                    JobState::Cancelled => t!("sftp-job-cancelled"),
-                };
-                ui.add(egui::ProgressBar::new(fraction).desired_height(14.0).text(status));
-            }
-            self.edits_ui(ui);
+                }
+                JobState::Retrying { attempt, error } => {
+                    t!("sftp-job-retrying", error = error.as_str(), attempt = *attempt)
+                }
+                JobState::Done => t!("sftp-job-done", size = human_size(job.done), dir = target),
+                JobState::Failed(error) => t!("sftp-job-failed", error = error.as_str()),
+                JobState::Cancelled => t!("sftp-job-cancelled"),
+            };
+            let color = if failed { theme.danger } else { theme.text_weak };
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(status).size(style::TEXT_CAPTION).color(color.color32()),
+                )
+                .wrap(),
+            );
         });
+        let rect = ui.min_rect();
+        ui.painter().hline(
+            rect.x_range(),
+            ui.cursor().top() - 0.5,
+            egui::Stroke::new(style::STROKE_THIN, theme.border.color32()),
+        );
     }
 
     fn edits_ui(&mut self, ui: &mut egui::Ui) {
@@ -957,68 +1333,115 @@ impl SftpColumn {
         }
     }
 
+    /// The windows of the column in the dialog frame of the mockup: 44
+    /// point head with icon and X, body, and Cancelar before the action at
+    /// the right.
     fn dialog_ui(&mut self, ctx: &egui::Context) {
         let Some(dialog) = &mut self.dialog else { return };
+        let theme = theme::current(ctx);
         let mut close = false;
         let mut confirm = false;
-        let modal = components::modal(ctx, egui::Id::unique("sftp-dialog")).show(ctx, |ui| {
-            ui.set_width(style::DIALOG_S);
-            match dialog {
+        let (icon, title, width) = match dialog {
+            Dialog::NewFolder { .. } => (Icon::Plus, t!("sftp-new-folder-title"), style::DIALOG_S),
+            Dialog::Rename { .. } => (Icon::Edit, t!("sftp-rename-title"), style::DIALOG_S),
+            Dialog::Delete { .. } => (Icon::Trash, t!("sftp-delete-title"), style::DIALOG_S),
+            Dialog::Permissions { .. } => (Icon::Key, t!("sftp-permissions-title"), style::DIALOG_M),
+            Dialog::Upload { .. } => (Icon::Upload, t!("sftp-upload-title"), style::DIALOG_M),
+        };
+        let count = match dialog {
+            Dialog::Delete { path, dir: true } => match self.dirs.get(path.as_str()) {
+                Some(Listing::Loaded(entries)) => Some(entries.len()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let modal = components::dialog(ctx, egui::Id::unique("sftp-dialog"), width, |ui| {
+            close |= components::dialog_header(ui, icon, &title, None, true);
+            components::dialog_body(ui, |ui| match dialog {
                 Dialog::NewFolder { parent, name } => {
-                    ui.heading(t!("sftp-new-folder-title"));
-                    ui.weak(parent.as_str());
+                    in_folder(ui, parent);
                     confirm |= text_field(ui, name);
                 }
                 Dialog::Rename { path, name } => {
-                    ui.heading(t!("sftp-rename-title"));
-                    ui.weak(path.as_str());
+                    in_folder(ui, path);
                     confirm |= text_field(ui, name);
                 }
                 Dialog::Delete { path, dir } => {
-                    ui.heading(t!("sftp-delete"));
-                    ui.label(if *dir {
-                        t!("sftp-delete-folder-confirm", path = path.as_str())
-                    } else {
-                        t!("sftp-delete-file-confirm", path = path.as_str())
-                    });
+                    let mut job = egui::text::LayoutJob::default();
+                    let plain =
+                        egui::TextFormat::simple(style::proportional(style::TEXT_BODY), theme.text.color32());
+                    let mono = egui::TextFormat::simple(
+                        style::monospace(style::TEXT_BODY),
+                        theme.text_strong.color32(),
+                    );
+                    let (before, after) = match (*dir, count) {
+                        (true, Some(count)) => {
+                            (t!("sftp-delete-before"), t!("sftp-delete-folder-after", count = count))
+                        }
+                        (true, None) => (t!("sftp-delete-before"), t!("sftp-delete-folder-after-unknown")),
+                        (false, _) => (t!("sftp-delete-before"), t!("sftp-delete-file-after")),
+                    };
+                    job.append(&before, 0.0, plain.clone());
+                    job.append(path, 0.0, mono);
+                    job.append(&after, 0.0, plain);
+                    job.wrap.max_width = ui.available_width();
+                    ui.label(job);
+                    components::note(ui, &t!("sftp-delete-no-trash"));
                 }
                 Dialog::Permissions { path, mode, octal, uid, gid, .. } => {
-                    ui.heading(t!("sftp-permissions-title"));
-                    ui.weak(path.as_str());
+                    egui::Frame::NONE
+                        .fill(theme.panel.color32())
+                        .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+                        .corner_radius(style::RADIUS_M)
+                        .inner_margin(egui::Margin::symmetric(8, 6))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            mono_label(ui, path, theme.text_strong.color32());
+                        });
                     permissions_grid(ui, mode, octal);
-                    ui.horizontal(|ui| {
-                        ui.label(t!("sftp-uid"));
-                        components::field(
-                            ui,
-                            egui::TextEdit::singleline(uid).desired_width(style::FIELD_PORT),
-                            None,
-                        );
-                        ui.label(t!("sftp-gid"));
-                        components::field(
-                            ui,
-                            egui::TextEdit::singleline(gid).desired_width(style::FIELD_PORT),
-                            None,
-                        );
-                    });
-                    ui.weak(t!("sftp-owner-note"));
+                    egui::Grid::new("sftp-owner")
+                        .num_columns(2)
+                        .spacing([style::SPACE_4, style::SPACE_2])
+                        .min_col_width(104.0)
+                        .show(ui, |ui| {
+                            ui.label(t!("sftp-owner"));
+                            components::field(
+                                ui,
+                                egui::TextEdit::singleline(uid).desired_width(style::FIELD_PORT),
+                                None,
+                            );
+                            ui.end_row();
+                            ui.label(t!("sftp-group"));
+                            components::field(
+                                ui,
+                                egui::TextEdit::singleline(gid).desired_width(style::FIELD_PORT),
+                                None,
+                            );
+                            ui.end_row();
+                        });
+                    components::note(ui, &t!("sftp-owner-note"));
                 }
                 Dialog::Upload { dir, local } => {
-                    ui.heading(t!("sftp-upload-title"));
-                    ui.weak(t!("sftp-to-dir", dir = dir.as_str()));
+                    in_folder(ui, dir);
                     ui.label(t!("sftp-upload-local"));
                     confirm |= text_field(ui, local);
                 }
-            }
-            ui.add_space(style::SPACE_2);
-            ui.horizontal(|ui| {
-                let label = match dialog {
-                    Dialog::Delete { .. } => t!("sftp-delete"),
-                    Dialog::Upload { .. } => t!("sftp-upload-title"),
-                    _ => t!("sftp-apply"),
-                };
-                confirm |= ui.add(components::primary(label)).clicked();
-                close |= ui.add(components::button(t!("sftp-cancel"))).clicked();
             });
+            components::dialog_footer(
+                ui,
+                |_| {},
+                |ui| {
+                    close |= ui.add(components::button(t!("sftp-cancel"))).clicked();
+                    let action = match dialog {
+                        Dialog::Delete { .. } => components::danger(t!("sftp-delete")),
+                        Dialog::Upload { .. } => components::primary(t!("sftp-upload-send")),
+                        Dialog::NewFolder { .. } => components::primary(t!("sftp-create")),
+                        Dialog::Rename { .. } => components::primary(t!("sftp-rename-apply")),
+                        Dialog::Permissions { .. } => components::primary(t!("sftp-apply")),
+                    };
+                    confirm |= ui.add(action).clicked();
+                },
+            );
         });
         close |= modal.should_close();
         if confirm {
@@ -1112,41 +1535,83 @@ fn text_field(ui: &mut egui::Ui, text: &mut String) -> bool {
     submitted
 }
 
+/// "em `pasta`" over the field of a window of the column.
+fn in_folder(ui: &mut egui::Ui, path: &str) {
+    let theme = theme::current(ui.ctx());
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = style::SPACE_1;
+        ui.label(egui::RichText::new(t!("sftp-in")).color(theme.text_weak.color32()));
+        mono_label(ui, path, theme.text_strong.color32());
+    });
+}
+
+fn mono_label(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
+    ui.add(
+        egui::Label::new(egui::RichText::new(text).font(style::monospace(style::TEXT_MONO)).color(color))
+            .wrap(),
+    );
+}
+
+/// The grid of read, write and execute for owner, group and others, and
+/// the octal value with the `rwxr-xr-x` it gives.
 fn permissions_grid(ui: &mut egui::Ui, mode: &mut u32, octal: &mut String) {
-    egui::Grid::new("sftp-permissions").show(ui, |ui| {
-        ui.label("");
-        for title in [t!("sftp-permission-read"), t!("sftp-permission-write"), t!("sftp-permission-execute")]
-        {
-            ui.label(title);
-        }
-        ui.end_row();
-        for (row, who) in
-            [t!("sftp-permission-owner"), t!("sftp-permission-group"), t!("sftp-permission-others")]
-                .into_iter()
-                .enumerate()
-        {
-            ui.label(who);
-            for column in 0..3 {
-                let bit = 1 << (8 - (row * 3 + column));
-                let mut on = *mode & bit != 0;
-                if ui.checkbox(&mut on, "").changed() {
-                    *mode ^= bit;
-                    *octal = format!("{:04o}", *mode);
-                }
+    let theme = theme::current(ui.ctx());
+    egui::Grid::new("sftp-permissions")
+        .num_columns(4)
+        .spacing([style::SPACE_4, style::SPACE_2])
+        .min_col_width(64.0)
+        .show(ui, |ui| {
+            ui.label("");
+            for title in
+                [t!("sftp-permission-read"), t!("sftp-permission-write"), t!("sftp-permission-execute")]
+            {
+                ui.label(
+                    egui::RichText::new(title).size(style::TEXT_CAPTION).color(theme.text_weak.color32()),
+                );
             }
             ui.end_row();
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.label(t!("sftp-octal"));
-        if components::field(ui, egui::TextEdit::singleline(octal).desired_width(style::FIELD_TINY), None)
-            .changed()
-            && let Ok(parsed) = u32::from_str_radix(octal.trim(), 8)
-            && parsed <= 0o7777
-        {
-            *mode = parsed;
-        }
-    });
+            for (row, who) in
+                [t!("sftp-permission-owner"), t!("sftp-permission-group"), t!("sftp-permission-others")]
+                    .into_iter()
+                    .enumerate()
+            {
+                ui.label(who);
+                for column in 0..3 {
+                    let bit = 1 << (8 - (row * 3 + column));
+                    let mut on = *mode & bit != 0;
+                    if ui.checkbox(&mut on, "").changed() {
+                        *mode ^= bit;
+                        *octal = format!("{:03o}", *mode & 0o777);
+                    }
+                }
+                ui.end_row();
+            }
+            ui.label(t!("sftp-octal"));
+            ui.horizontal(|ui| {
+                let field = egui::TextEdit::singleline(octal)
+                    .font(style::monospace(style::TEXT_MONO))
+                    .desired_width(style::FIELD_TINY);
+                if components::field(ui, field, None).changed()
+                    && let Ok(parsed) = u32::from_str_radix(octal.trim(), 8)
+                    && parsed <= 0o7777
+                {
+                    *mode = (*mode & !0o7777) | parsed;
+                }
+                ui.label(
+                    egui::RichText::new(mode_string(*mode)).monospace().color(theme.text_weak.color32()),
+                );
+            });
+            ui.end_row();
+        });
+}
+
+/// `~/Downloads` for a folder under the home folder.
+fn home_short(path: &str) -> String {
+    let home = directories::UserDirs::new().map(|dirs| dirs.home_dir().display().to_string());
+    match home {
+        Some(home) if path.starts_with(&home) && !home.is_empty() => format!("~{}", &path[home.len()..]),
+        _ => path.to_string(),
+    }
 }
 
 fn drag_label(ctx: &egui::Context, name: &str) {
@@ -1197,6 +1662,9 @@ fn unique_local(dir: &Path, name: &str) -> PathBuf {
         .unwrap_or(first)
 }
 
+/// Rows and head of the tree, `.ftree` of the mockup.
+const TREE_ROW: f32 = style::TREE_ROW_HEIGHT;
+
 /// The transfer queue takes at most a third of the column below the path
 /// bar, as `.transfers { max-height: 33% }`, so a short column keeps the tree.
 fn transfers_max_height(below_path: f32) -> f32 {
@@ -1232,6 +1700,43 @@ fn mode_string(mode: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tree_opens_each_folder_down_to_the_path() {
+        assert_eq!(chain("/", "/home/pdv"), vec!["/home".to_string(), "/home/pdv".to_string()]);
+        assert_eq!(
+            chain("/home", "/home/pdv/logs"),
+            vec!["/home/pdv".to_string(), "/home/pdv/logs".to_string()]
+        );
+        assert!(chain("/home/pdv", "/etc").is_empty());
+        assert!(chain("/", "/").is_empty());
+    }
+
+    #[test]
+    fn folders_come_first_in_any_order() {
+        let entry = |name: &str, kind: EntryKind, size: u64| Entry {
+            name: name.into(),
+            path: format!("/{name}"),
+            kind,
+            symlink: false,
+            size,
+            modified: None,
+            mode: None,
+            uid: None,
+            gid: None,
+        };
+        let entries = [
+            entry("b.log", EntryKind::File, 1),
+            entry("logs", EntryKind::Dir, 0),
+            entry("A.txt", EntryKind::File, 9),
+        ];
+        let names = |key, ascending| {
+            sorted(&entries, key, ascending).iter().map(|e| e.name.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(names(Sort::Name, true), ["logs", "A.txt", "b.log"]);
+        assert_eq!(names(Sort::Size, false), ["logs", "A.txt", "b.log"]);
+        assert_eq!(names(Sort::Size, true), ["logs", "b.log", "A.txt"]);
+    }
 
     #[test]
     fn quotes_paths_for_the_shell_only_when_needed() {

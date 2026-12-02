@@ -18,7 +18,6 @@ use eframe::egui::{
 use super::links::{self, Target};
 use super::{GridSize, Proxy, Shared, keys, lock, palette};
 use crate::bar;
-use crate::components;
 use crate::fonts::TERMINAL_FAMILY;
 use crate::i18n::t;
 use crate::icons::Icon;
@@ -412,9 +411,8 @@ impl TabView {
         let field = egui::TextEdit::singleline(&mut search.query)
             .hint_text(t!("terminal-search-placeholder"))
             .font(style::proportional(style::TEXT_CAPTION))
-            .min_size(Vec2::new(0.0, bar::SQUARE))
             .desired_width((ui.available_width() - tools).max(style::FIELD_TINY));
-        let field = components::field(ui, field, None);
+        let field = bar::field(ui, field);
         if std::mem::take(&mut search.focus_field) {
             field.request_focus();
         }
