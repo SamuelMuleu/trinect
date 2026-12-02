@@ -189,7 +189,7 @@ impl Ports {
         let mut action: Option<(usize, bool)> = None;
         let mut remove = None;
         let mut add = false;
-        let response = components::dialog(ctx, egui::Id::unique("ports-dialog"), 640.0, |ui| {
+        let response = components::dialog(ctx, egui::Id::unique("ports-dialog"), style::DIALOG_L, |ui| {
             close = components::dialog_header(ui, Icon::Plug, &t!("ports-title", name = name), None, true);
             components::dialog_body(ui, |ui| {
                 let route = match jump {
@@ -198,9 +198,17 @@ impl Ports {
                 };
                 components::note(ui, &route);
                 if self.forwards.is_empty() {
-                    components::note(ui, &t!("ports-empty"));
+                    boxed(ui, theme.panel.color32(), |ui| components::note(ui, &t!("ports-empty")));
                 }
+                let count = self.forwards.len();
+                let list = egui::Frame::NONE
+                    .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+                    .corner_radius(style::RADIUS_M);
+                let mut list_ui = (count > 0).then(|| list.begin(ui));
                 for (index, running) in self.forwards.iter().enumerate() {
+                    let Some(prepared) = list_ui.as_mut() else { break };
+                    let ui = &mut prepared.content_ui;
+                    ui.spacing_mut().item_spacing.y = 0.0;
                     let forward = &running.forward;
                     let (color, label) = match &running.state {
                         State::Active(_) => (theme.ok, t!("ports-active")),
@@ -225,7 +233,19 @@ impl Ports {
                             name = name
                         )
                     };
-                    ui.horizontal(|ui| {
+                    let (row, _) =
+                        ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW), egui::Sense::hover());
+                    if index + 1 < count {
+                        ui.painter().hline(
+                            row.x_range(),
+                            row.bottom() - 0.5,
+                            egui::Stroke::new(style::STROKE_THIN, theme.border.color32()),
+                        );
+                    }
+                    let layout = egui::Layout::left_to_right(egui::Align::Center);
+                    let inner = row.shrink2(egui::vec2(style::SPACE_3, 0.0));
+                    let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(layout));
+                    row_ui.horizontal_centered(|ui| {
                         ui.spacing_mut().item_spacing.x = style::SPACE_2;
                         let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
                         ui.painter().circle_filled(dot.center(), 4.0, color.color32());
@@ -241,7 +261,7 @@ impl Ports {
                             },
                         );
                         let kind = if forward.remote { "-R" } else { "-L" };
-                        ui.label(egui::RichText::new(kind).monospace().size(style::TEXT_CAPTION).weak());
+                        badge(ui, kind);
                         let from = if forward.remote { server.to_string() } else { "localhost".into() };
                         ui.label(
                             egui::RichText::new(format!(
@@ -287,54 +307,77 @@ impl Ports {
                         });
                     });
                 }
-                ui.add_space(style::SPACE_1);
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-                    icons::paint(ui.painter(), rect, Icon::Plus, theme.text_weak.color32());
-                    ui.label(egui::RichText::new(t!("ports-adhoc")).size(style::TEXT_CAPTION).weak());
-                });
-                let draft = &mut self.draft;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = style::SPACE_1;
-                    let kind = if draft.remote { t!("ports-kind-remote") } else { t!("ports-kind-local") };
-                    egui::ComboBox::from_id_salt("ports-kind").selected_text(kind).width(112.0).show_ui(
-                        ui,
-                        |ui| {
-                            ui.selectable_value(&mut draft.remote, false, t!("ports-kind-local"));
-                            ui.selectable_value(&mut draft.remote, true, t!("ports-kind-remote"));
-                        },
-                    );
-                    let mono = egui::TextStyle::Monospace;
-                    components::field(
-                        ui,
-                        egui::TextEdit::singleline(&mut draft.listen)
-                            .hint_text(t!("ports-port"))
-                            .font(mono.clone())
-                            .desired_width(64.0),
-                        None,
-                    );
-                    ui.label(egui::RichText::new("→").weak());
-                    components::field(
-                        ui,
-                        egui::TextEdit::singleline(&mut draft.host).font(mono.clone()).desired_width(180.0),
-                        None,
-                    );
-                    ui.label(egui::RichText::new(":").weak());
-                    components::field(
-                        ui,
-                        egui::TextEdit::singleline(&mut draft.port)
-                            .hint_text(t!("ports-port"))
-                            .font(mono)
-                            .desired_width(64.0),
-                        None,
-                    );
-                    add = ui.add(components::primary(t!("ports-start"))).clicked();
-                });
-                if let Some(error) = &draft.error {
-                    ui.label(
-                        egui::RichText::new(error).size(style::TEXT_CAPTION).color(theme.danger.color32()),
-                    );
+                if let Some(prepared) = list_ui {
+                    prepared.end(ui);
                 }
+                let draft = &mut self.draft;
+                let fieldset = egui::Frame::NONE
+                    .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+                    .corner_radius(style::RADIUS_M)
+                    .inner_margin(egui::Margin::symmetric(12, 10));
+                fieldset.show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = style::SPACE_2;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                        icons::paint(ui.painter(), rect, Icon::Plus, theme.text.color32());
+                        let legend =
+                            egui::RichText::new(t!("ports-adhoc")).font(style::strong(style::TEXT_BODY));
+                        ui.label(legend.color(theme.text_strong.color32()));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = style::SPACE_1;
+                        let kind =
+                            if draft.remote { t!("ports-kind-remote") } else { t!("ports-kind-local") };
+                        egui::ComboBox::from_id_salt("ports-kind").selected_text(kind).width(112.0).show_ui(
+                            ui,
+                            |ui| {
+                                ui.selectable_value(&mut draft.remote, false, t!("ports-kind-local"));
+                                ui.selectable_value(&mut draft.remote, true, t!("ports-kind-remote"));
+                            },
+                        );
+                        let mono = egui::TextStyle::Monospace;
+                        components::field(
+                            ui,
+                            egui::TextEdit::singleline(&mut draft.listen)
+                                .hint_text(egui::RichText::new(t!("ports-port")).monospace())
+                                .font(mono.clone())
+                                .desired_width(64.0),
+                            None,
+                        );
+                        ui.label(egui::RichText::new("→").weak());
+                        // The host takes what the port, ":" and "Iniciar" leave.
+                        let start = 2.0 * style::BUTTON_PADDING + 60.0;
+                        let host_width = ui.available_width() - 76.0 - start - 3.0 * style::SPACE_1 - 8.0;
+                        components::field(
+                            ui,
+                            egui::TextEdit::singleline(&mut draft.host)
+                                .font(mono.clone())
+                                .desired_width(host_width),
+                            None,
+                        );
+                        ui.label(egui::RichText::new(":").weak());
+                        components::field(
+                            ui,
+                            egui::TextEdit::singleline(&mut draft.port)
+                                .hint_text(egui::RichText::new(t!("ports-port")).monospace())
+                                .font(mono)
+                                .desired_width(64.0),
+                            None,
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            add = ui.add(components::primary(t!("ports-start"))).clicked();
+                        });
+                    });
+                    if let Some(error) = &draft.error {
+                        ui.label(
+                            egui::RichText::new(error)
+                                .size(style::TEXT_CAPTION)
+                                .color(theme.danger.color32()),
+                        );
+                    }
+                });
                 if editable {
                     ui.horizontal(|ui| {
                         components::note(ui, &t!("ports-fixed"));
@@ -364,4 +407,36 @@ impl Ports {
         }
         click
     }
+}
+
+/// A row of the forwards list, `.port-row` of the mockup.
+const ROW: f32 = 36.0;
+
+/// `.note-box`: text in a bordered box on `fill`.
+fn boxed(ui: &mut egui::Ui, fill: egui::Color32, content: impl FnOnce(&mut egui::Ui)) {
+    let theme = theme::current(ui.ctx());
+    egui::Frame::NONE
+        .fill(fill)
+        .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+        .corner_radius(style::RADIUS_M)
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            content(ui);
+        });
+}
+
+/// `.badge`: "-L" or "-R" in an outlined tag.
+fn badge(ui: &mut egui::Ui, text: &str) {
+    let theme = theme::current(ui.ctx());
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        egui::FontId::monospace(style::TEXT_CAPTION),
+        theme.text.color32(),
+    );
+    let size = galley.size() + egui::vec2(8.0, 2.0);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let stroke = egui::Stroke::new(style::STROKE_THIN, theme.border_strong.color32());
+    ui.painter().rect_stroke(rect, style::RADIUS_S, stroke, egui::StrokeKind::Inside);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, theme.text.color32());
 }
