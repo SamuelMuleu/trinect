@@ -361,7 +361,7 @@ impl SftpColumn {
             }
         }
         self.path_input = path.clone();
-        self.selection.only(&path);
+        self.selection.focus(&path);
         self.reveal = true;
         self.rows = None;
         self.path = Some(path);
@@ -751,6 +751,13 @@ impl SftpColumn {
         let rows = Arc::new(match &self.root {
             Some(root) => tree::flatten(root, &self.dirs, &view),
             None => Vec::new(),
+        });
+        // An item the tree no longer shows (hidden, collapsed, removed)
+        // leaves the selection; one in a folder still loading stays.
+        let shown: HashSet<&str> = rows.iter().filter_map(Row::path).collect();
+        let dirs = &self.dirs;
+        self.selection.retain(|path| {
+            shown.contains(path) || !matches!(dirs.get(&sftp::parent(path)), Some(Listing::Loaded(_)))
         });
         self.rows = Some(Arc::clone(&rows));
         rows
@@ -1606,7 +1613,9 @@ impl SftpColumn {
             }
             let now = ui.input(|input| input.time);
             self.rates.retain(|id, _| jobs.iter().any(|job| job.id == *id && job.state == JobState::Running));
-            for job in jobs.iter().filter(|job| job.state == JobState::Running) {
+            // Measured from `started`, which sets the total and the resumed
+            // offset; before it `done` is 0 and a resume would look instant.
+            for job in jobs.iter().filter(|job| job.state == JobState::Running && job.total.is_some()) {
                 let rate =
                     self.rates.entry(job.id).or_insert(Rate { at: now, done: job.done, per_second: 0.0 });
                 let elapsed = now - rate.at;

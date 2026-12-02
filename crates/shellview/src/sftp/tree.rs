@@ -281,6 +281,19 @@ impl Selection {
         self.cursor = Some(path.to_string());
     }
 
+    /// The keyboard cursor on `path` with nothing selected, so a key that
+    /// acts on the selection does not reach a folder the user only went to.
+    pub fn focus(&mut self, path: &str) {
+        self.paths.clear();
+        self.anchor = Some(path.to_string());
+        self.cursor = Some(path.to_string());
+    }
+
+    /// Drops the selected items for which `keep` is false.
+    pub fn retain(&mut self, mut keep: impl FnMut(&str) -> bool) {
+        self.paths.retain(|path| keep(path));
+    }
+
     /// Ctrl+click: `path` joins or leaves the others.
     pub fn toggle(&mut self, path: &str) {
         if !self.paths.remove(path) {
@@ -475,5 +488,19 @@ mod tests {
         selection.all(&rows);
         let names: Vec<String> = selection.entries(&rows).into_iter().map(|entry| entry.path).collect();
         assert_eq!(names, ["/logs", "/vazia", "/a.txt", "/b.log"]);
+    }
+
+    #[test]
+    fn going_to_a_folder_leaves_nothing_to_delete() {
+        let rows = sample();
+        let mut selection = Selection::default();
+        selection.all(&rows);
+        selection.focus("/logs");
+        assert_eq!(selection.cursor(), Some("/logs"));
+        assert!(selection.entries(&rows).is_empty());
+        selection.extend(&rows, "/vazia");
+        assert_eq!(selection.len(), 4);
+        selection.retain(|path| path != "/logs/app-2.log");
+        assert_eq!(selection.len(), 3);
     }
 }
