@@ -208,6 +208,12 @@ impl Default for Checker {
 }
 
 impl Checker {
+    /// Whether the automatic round is due now: only with `periodic` on,
+    /// once per period, and never over a running round.
+    pub fn automatic_due(&mut self, periodic: bool, now: Instant) -> bool {
+        periodic && self.schedule.due(now) && !self.is_running()
+    }
+
     pub fn is_running(&self) -> bool {
         self.round.is_some()
     }
@@ -262,9 +268,11 @@ impl Checker {
         None
     }
 
-    /// What the catalog draws this frame.
-    pub fn view(&self) -> CheckView {
+    /// What the catalog draws this frame, `periodic` as the preferences
+    /// say.
+    pub fn view(&self, periodic: bool) -> CheckView {
         CheckView {
+            periodic,
             states: self.results.iter().map(|(id, result)| (id.clone(), result.state)).collect(),
             running: self.running.clone(),
             progress: self.round.as_ref().map(|round| (round.done, round.total)),
@@ -283,6 +291,8 @@ pub struct CheckView {
     pub progress: Option<(usize, usize)>,
     /// Unix seconds of the newest result.
     pub last_at: Option<u64>,
+    /// The periodic check is on.
+    pub periodic: bool,
 }
 
 impl CheckView {
@@ -342,6 +352,20 @@ mod tests {
         connection.services.ssh = true;
         connection.ssh.port = 2222;
         assert_eq!(Probe::of(&connection, &[], &Preferences::default()).ports(), vec![2222, 5900]);
+    }
+
+    #[test]
+    fn checks_only_by_hand_unless_periodic() {
+        let mut checker = Checker::default();
+        let start = Instant::now();
+        assert!(!Preferences::default().periodic_check);
+        assert!(!checker.automatic_due(false, start));
+        assert!(!checker.automatic_due(false, start + 3 * EVERY));
+        assert!(checker.automatic_due(true, start));
+        assert!(!checker.automatic_due(true, start + Duration::from_secs(1)));
+        assert!(checker.automatic_due(true, start + EVERY));
+        let old: Preferences = toml::from_str("auto_reconnect = true\n").unwrap();
+        assert!(!old.periodic_check);
     }
 
     #[test]
@@ -439,10 +463,10 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         };
         assert_eq!((round.done, round.total), (2, 2));
-        assert_eq!(checker.view().state(&up.id), Some(CheckState::Up));
-        assert_eq!(checker.view().state(&down.id), Some(CheckState::Down));
+        assert_eq!(checker.view(false).state(&up.id), Some(CheckState::Up));
+        assert_eq!(checker.view(false).state(&down.id), Some(CheckState::Down));
         assert!(checker.running.is_empty());
-        let view = checker.view();
+        let view = checker.view(false);
         assert_eq!(view.progress, None);
         assert_eq!(
             view.summary([up.id.as_str(), down.id.as_str()].into_iter()),

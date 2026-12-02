@@ -39,7 +39,7 @@ settings-compression = Compression
 settings-server-default = server default
 settings-compression-hint = 0 fastest, 9 smallest
 settings-auto-reconnect = Automatic reconnection
-settings-auto-reconnect-hint = reconnect when the network drops
+settings-auto-reconnect-hint = retry the VNC screen when the network drops; SSH alone ends the session
 
 settings-thumbnail-quality = Quality
 settings-thumbnail-params = JPEG { $jpeg }, compression { $compression }, up to { $width } px wide; also changes in the grid itself
@@ -268,13 +268,16 @@ settings-pane-connection = Connection
 settings-pane-data = Data
 settings-reconnect = When the connection drops
 settings-check-title = Machine state
+settings-check-when = When
+settings-check-periodic = Check every connection every { $minutes } min
+settings-check-manual-hint = Off, it checks only when you ask: "Check all" in the "…" menu of the catalog or "Check state" in the group menu.
 settings-check-what = What is tested
 settings-check-what-text = It only opens and closes a TCP connection on the port of each checked service (through the jump host, if any). No data is sent.
 settings-check-cost = Cost
 settings-check-cost-text = { $count ->
     [0] No connection in the catalog.
-    [one] 1 connection every { $minutes } min: about { $ports } port tests each time, up to { $parallel } at once.
-   *[other] { $count } connections every { $minutes } min: about { $ports } port tests each time, up to { $parallel } at once.
+    [one] 1 connection: about { $ports } port tests each check, up to { $parallel } at once.
+   *[other] { $count } connections: about { $ports } port tests each check, up to { $parallel } at once.
 }
 settings-data-note = Groups, connections, tags, notes and commands. Passwords stay in the system keyring, never in this file.
 settings-open-folder = Open the folder

@@ -26,6 +26,9 @@ pub struct Preferences {
     /// Tight and ZRLE compression 0..=9; `None` leaves it to the server.
     pub compress_level: Option<u8>,
     pub auto_reconnect: bool,
+    /// Checks the state of every connection every `port_check::EVERY`;
+    /// off, only "Verificar tudo" and the group menu check.
+    pub periodic_check: bool,
     pub thumbnail_quality: ThumbnailQuality,
     /// `None` uses ShellView's own file in the config folder.
     pub known_hosts: Option<PathBuf>,
@@ -124,6 +127,7 @@ impl Default for Preferences {
             jpeg_quality: None,
             compress_level: None,
             auto_reconnect: true,
+            periodic_check: false,
             thumbnail_quality: ThumbnailQuality::Low,
             known_hosts: None,
             ssh_keys_dir: None,
@@ -378,6 +382,7 @@ mod tests {
             jpeg_quality: Some(6),
             compress_level: Some(2),
             auto_reconnect: false,
+            periodic_check: true,
             thumbnail_quality: ThumbnailQuality::High,
             known_hosts: Some("/tmp/kh".into()),
             ssh_keys_dir: None,

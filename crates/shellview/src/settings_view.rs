@@ -411,6 +411,14 @@ impl SettingsView {
             ui.spacing_mut().item_spacing.y = 0.0;
             components::section_title(ui, &t!("settings-check-title"));
             components::form_grid(ui, "check", |ui| {
+                components::form_label(ui, &t!("settings-check-when"));
+                components::checkbox(
+                    ui,
+                    &mut prefs.periodic_check,
+                    t!("settings-check-periodic", minutes = crate::port_check::EVERY.as_secs() / 60),
+                );
+                ui.end_row();
+                components::form_hint(ui, &t!("settings-check-manual-hint"));
                 components::form_label(ui, &t!("settings-check-what"));
                 note_box(ui, &t!("settings-check-what-text"));
                 ui.end_row();

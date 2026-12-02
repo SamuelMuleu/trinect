@@ -2433,12 +2433,14 @@ impl ShellView {
         }
     }
 
-    /// Takes the results that arrived and starts the automatic round when
-    /// due; an automatic round over a running one is skipped.
+    /// Takes the results that arrived and, with the periodic check on,
+    /// starts the automatic round when due; an automatic round over a
+    /// running one is skipped.
     fn check_tick(&mut self, ctx: &egui::Context) {
         self.checker.poll();
         let now = Instant::now();
-        if self.checker.schedule.due(now) && !self.checker.is_running() {
+        let periodic = self.prefs.periodic_check;
+        if self.checker.automatic_due(periodic, now) {
             let connections: Vec<&Connection> = self.catalog.connections.iter().collect();
             self.checker.start(
                 self.runtime.handle(),
@@ -2448,10 +2450,10 @@ impl ShellView {
                 port_check::Scope::All,
             );
         }
-        self.catalog_view.checks = self.checker.view();
+        self.catalog_view.checks = self.checker.view(periodic);
         if self.checker.is_running() {
             ctx.request_repaint_after(Duration::from_millis(100));
-        } else {
+        } else if periodic {
             ctx.request_repaint_after(self.checker.schedule.wait(now));
         }
     }

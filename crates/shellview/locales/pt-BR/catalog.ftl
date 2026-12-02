@@ -366,6 +366,7 @@ catalog-check-group-hint = Testa as portas de cada conexão deste grupo, até { 
 catalog-check-progress = Verificando { $done } de { $total }, até { $max } por vez
 catalog-check-cancel = Cancelar
 catalog-checked-at = Verificado às { $time }, de novo a cada { $minutes } min
+catalog-checked-at-manual = Verificado às { $time }
 catalog-sum-up = { $count ->
     [one] { $count } ligada
    *[other] { $count } ligadas

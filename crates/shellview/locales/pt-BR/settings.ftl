@@ -39,7 +39,7 @@ settings-compression = Compressão
 settings-server-default = a do servidor
 settings-compression-hint = 0 rápida, 9 menor
 settings-auto-reconnect = Reconexão automática
-settings-auto-reconnect-hint = reconectar quando a rede cair
+settings-auto-reconnect-hint = tentar de novo a tela VNC quando a rede cair; o SSH sozinho encerra a sessão
 
 settings-thumbnail-quality = Qualidade
 settings-thumbnail-params = JPEG { $jpeg }, compressão { $compression }, até { $width } px de largura; também muda na própria grade
@@ -268,13 +268,16 @@ settings-pane-connection = Conexão
 settings-pane-data = Dados
 settings-reconnect = Ao perder a conexão
 settings-check-title = Estado das máquinas
+settings-check-when = Quando
+settings-check-periodic = Verificar todas as conexões a cada { $minutes } min
+settings-check-manual-hint = Desligado, só verifica quando você pede: "Verificar tudo" no menu "…" do catálogo ou "Verificar estado" no menu do grupo.
 settings-check-what = O que é testado
 settings-check-what-text = Só abre e fecha uma conexão TCP na porta de cada serviço marcado (pelo salto, se houver). Nenhum dado é enviado.
 settings-check-cost = Custo
 settings-check-cost-text = { $count ->
     [0] Nenhuma conexão no catálogo.
-    [one] 1 conexão a cada { $minutes } min: cerca de { $ports } testes de porta por vez, até { $parallel } ao mesmo tempo.
-   *[other] { $count } conexões a cada { $minutes } min: cerca de { $ports } testes de porta por vez, até { $parallel } ao mesmo tempo.
+    [one] 1 conexão: cerca de { $ports } testes de porta a cada verificação, até { $parallel } ao mesmo tempo.
+   *[other] { $count } conexões: cerca de { $ports } testes de porta a cada verificação, até { $parallel } ao mesmo tempo.
 }
 settings-data-note = Grupos, conexões, tags, observações e comandos. Senhas ficam no cofre do sistema, nunca neste arquivo.
 settings-open-folder = Abrir a pasta
