@@ -2,6 +2,7 @@
 //! files open in the local editor, all on the session's SSH connection.
 
 mod edit;
+mod tree;
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -17,6 +18,7 @@ use shellview_ssh::{Link, Transfers};
 use tokio::runtime::Handle;
 
 use edit::{Edit, EditState};
+use tree::{COLUMNS, Listing, Note, Row, Selection, Sort, chain};
 
 use crate::components;
 use crate::i18n::t;
@@ -32,12 +34,6 @@ pub fn shell_quote(path: &str) -> String {
     let plain =
         !path.is_empty() && path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+,:@%=".contains(c));
     if plain { path.to_string() } else { format!("'{}'", path.replace('\'', r"'\''")) }
-}
-
-enum Listing {
-    Loading,
-    Loaded(Vec<Entry>),
-    Failed(String),
 }
 
 enum Reply {
@@ -70,8 +66,7 @@ enum Dialog {
         name: String,
     },
     Delete {
-        path: String,
-        dir: bool,
+        entries: Vec<Entry>,
     },
     Permissions {
         path: String,
@@ -90,6 +85,11 @@ enum Dialog {
 /// What a row of the tree asks for, applied after the tree is drawn.
 enum Action {
     Select(String),
+    /// Ctrl+click: the item joins or leaves the selection.
+    ToggleSelect(String),
+    /// Shift+click: everything from the last item clicked to this one.
+    Extend(String),
+    ClearSelection,
     Toggle(String),
     /// "Abrir como raiz": the tree starts at the folder.
     Root(String),
@@ -98,84 +98,6 @@ enum Action {
     Download(Entry),
     Dialog(Dialog),
     CopyPath(String),
-}
-
-/// The columns of the tree besides the name, `FS_COLS` of the mockup.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Sort {
-    Name,
-    Size,
-    Modified,
-    Permissions,
-    Owner,
-}
-
-const COLUMNS: [Sort; 4] = [Sort::Size, Sort::Modified, Sort::Permissions, Sort::Owner];
-
-impl Sort {
-    fn width(self) -> f32 {
-        match self {
-            Sort::Name => 0.0,
-            Sort::Size => 64.0,
-            Sort::Modified => 116.0,
-            Sort::Permissions => 84.0,
-            Sort::Owner => 72.0,
-        }
-    }
-
-    fn title(self) -> String {
-        match self {
-            Sort::Name => t!("sftp-column-name"),
-            Sort::Size => t!("sftp-column-size"),
-            Sort::Modified => t!("sftp-column-modified"),
-            Sort::Permissions => t!("sftp-column-permissions"),
-            Sort::Owner => t!("sftp-column-owner"),
-        }
-    }
-
-    /// The text of `entry` in this column.
-    fn text(self, entry: &Entry) -> String {
-        match self {
-            Sort::Name => entry.name.clone(),
-            Sort::Size if entry.kind == EntryKind::Dir => String::new(),
-            Sort::Size => human_size(entry.size),
-            Sort::Modified => date(entry.modified),
-            Sort::Permissions => entry.mode.map(mode_string).unwrap_or_default(),
-            Sort::Owner => match (entry.uid, entry.gid) {
-                (Some(uid), Some(gid)) => format!("{uid}:{gid}"),
-                _ => String::new(),
-            },
-        }
-    }
-}
-
-/// Folders first, then by `key`, backwards when not `ascending`.
-fn sorted(entries: &[Entry], key: Sort, ascending: bool) -> Vec<&Entry> {
-    let mut entries: Vec<&Entry> = entries.iter().collect();
-    entries.sort_by(|a, b| {
-        let folders = (b.kind == EntryKind::Dir).cmp(&(a.kind == EntryKind::Dir));
-        let order = match key {
-            Sort::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-            Sort::Size => a.size.cmp(&b.size),
-            Sort::Modified => a.modified.cmp(&b.modified),
-            Sort::Permissions => a.mode.cmp(&b.mode),
-            Sort::Owner => (a.uid, a.gid).cmp(&(b.uid, b.gid)),
-        };
-        folders.then(if ascending { order } else { order.reverse() })
-    });
-    entries
-}
-
-/// `dir` and each folder between it and `path`, the last one included.
-fn chain(root: &str, path: &str) -> Vec<String> {
-    let mut folders = Vec::new();
-    let mut current = path.to_string();
-    while current != root && current.len() > root.len() && current.starts_with(root) {
-        folders.push(current.clone());
-        current = sftp::parent(&current);
-    }
-    folders.reverse();
-    folders
 }
 
 type Cache = Arc<tokio::sync::Mutex<Option<Arc<Sftp>>>>;
@@ -197,7 +119,20 @@ pub struct SftpColumn {
     columns: [bool; 4],
     dirs: HashMap<String, Listing>,
     expanded: HashSet<String>,
-    selected: Option<String>,
+    selection: Selection,
+    /// The rows of the tree, built again after anything they show changes.
+    rows: Option<Arc<Vec<Row>>>,
+    /// Holds the keyboard focus of the tree.
+    tree_id: egui::Id,
+    /// The cursor row is scrolled into view on the next frame.
+    reveal: bool,
+    /// A window of the column closed: the keyboard goes back to the tree
+    /// on the next frame, once the window no longer holds the focus.
+    refocus: bool,
+    /// The bar of several selected items was shown in the last frame.
+    batch_shown: bool,
+    /// What was typed over the tree to jump to a name, and when.
+    typed: (String, f64),
     show_hidden: bool,
     follow_terminal: bool,
     /// The terminal directory last followed.
@@ -239,7 +174,13 @@ impl SftpColumn {
             columns: [true, false, false, false],
             dirs: HashMap::new(),
             expanded: HashSet::new(),
-            selected: None,
+            selection: Selection::default(),
+            rows: None,
+            tree_id: egui::Id::unique(("sftp-tree", number)),
+            reveal: false,
+            refocus: false,
+            batch_shown: false,
+            typed: (String::new(), 0.0),
             show_hidden: false,
             follow_terminal: true,
             followed: None,
@@ -295,7 +236,11 @@ impl SftpColumn {
     }
 
     fn load(&mut self, path: &str) {
-        self.dirs.insert(path.to_string(), Listing::Loading);
+        // A folder already shown keeps its items until the new ones arrive.
+        if !matches!(self.dirs.get(path), Some(Listing::Loaded(_))) {
+            self.dirs.insert(path.to_string(), Listing::Loading);
+        }
+        self.rows = None;
         let path = path.to_string();
         let failed = path.clone();
         self.task(
@@ -341,7 +286,9 @@ impl SftpColumn {
             }
         }
         self.path_input = path.clone();
-        self.selected = Some(path.clone());
+        self.selection.only(&path);
+        self.reveal = true;
+        self.rows = None;
         self.path = Some(path);
     }
 
@@ -466,6 +413,7 @@ impl SftpColumn {
     }
 
     fn reply(&mut self, reply: Reply) {
+        self.rows = None;
         match reply {
             Reply::Home(path) => {
                 if self.root.is_none() {
@@ -654,11 +602,25 @@ impl SftpColumn {
     /// The folder new files go to: the selected one, or the selected file's
     /// folder, or the root.
     fn target_dir(&self) -> Option<String> {
-        match self.selected.as_deref().and_then(|path| self.find(path)) {
+        match self.selection.cursor().and_then(|path| self.find(path)) {
             Some(entry) if entry.kind == EntryKind::Dir => Some(entry.path.clone()),
             Some(entry) => Some(sftp::parent(&entry.path)),
             None => self.path.clone().or_else(|| self.root.clone()),
         }
+    }
+
+    /// The rows of the tree, top to bottom.
+    fn tree_rows(&mut self) -> Arc<Vec<Row>> {
+        if let Some(rows) = &self.rows {
+            return Arc::clone(rows);
+        }
+        let view = tree::View { expanded: &self.expanded, sort: self.sort, show_hidden: self.show_hidden };
+        let rows = Arc::new(match &self.root {
+            Some(root) => tree::flatten(root, &self.dirs, &view),
+            None => Vec::new(),
+        });
+        self.rows = Some(Arc::clone(&rows));
+        rows
     }
 
     fn find(&self, path: &str) -> Option<&Entry> {
@@ -702,28 +664,63 @@ impl SftpColumn {
             .show(ui, |ui| self.transfers_ui(ui));
         let shown: Vec<Sort> =
             COLUMNS.iter().zip(self.columns).filter(|(_, on)| *on).map(|(sort, _)| *sort).collect();
+        let rows = self.tree_rows();
+        let batch = self.selection.len() > 1;
+        // The bar takes room from the tree: keep the cursor row in view.
+        self.reveal |= std::mem::replace(&mut self.batch_shown, batch) != batch;
+        if batch {
+            egui::Panel::bottom("sftp-batch")
+                .resizable(false)
+                .frame(egui::Frame::NONE.fill(theme.selection.color32()))
+                .show(ui, |ui| self.batch_bar(ui, &rows, &mut actions));
+        }
         self.header(ui, &shown, &mut actions);
-        egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            if let Some(root) = self.root.clone() {
-                self.rows(ui, &root, 0, &shown, &mut actions);
-            } else {
+        // Under the rows, so a click on the empty part of the tree lands here.
+        let area = ui.interact(ui.available_rect_before_wrap(), self.tree_id, egui::Sense::click());
+        if area.clicked() {
+            area.request_focus();
+            actions.push(Action::ClearSelection);
+        }
+        if std::mem::take(&mut self.refocus) {
+            area.request_focus();
+        }
+        let focused = area.has_focus();
+        if focused {
+            let filter = egui::EventFilter {
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                escape: true,
+                tab: false,
+            };
+            ui.memory_mut(|memory| memory.set_focus_lock_filter(self.tree_id, filter));
+        }
+        let page = (ui.available_height() / TREE_ROW).floor().max(2.0) as isize - 1;
+        let reveal = std::mem::take(&mut self.reveal)
+            .then(|| self.selection.cursor().and_then(|path| tree::position(&rows, path)))
+            .flatten();
+        if self.root.is_none() {
+            ui.add_space(style::SPACE_2);
+            ui.horizontal(|ui| {
                 ui.add_space(style::SPACE_2);
-                ui.horizontal(|ui| {
-                    ui.add_space(style::SPACE_2);
-                    ui.weak(t!("sftp-opening"));
-                });
-            }
-        });
-        let typing = ui.ctx().egui_wants_keyboard_input();
-        let pointer_in = ui.ctx().pointer_hover_pos().is_some_and(|pos| column.contains(pos));
-        if pointer_in
-            && !typing
-            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F2))
-            && let Some(entry) = self.selected.as_deref().and_then(|path| self.find(path))
-        {
-            actions
-                .push(Action::Dialog(Dialog::Rename { path: entry.path.clone(), name: entry.name.clone() }));
+                ui.weak(t!("sftp-opening"));
+            });
+        } else {
+            egui::ScrollArea::both().auto_shrink(false).show_rows(ui, TREE_ROW, rows.len(), |ui, range| {
+                if let Some(index) = reveal {
+                    let top = ui.max_rect().top() + (index as f32 - range.start as f32) * TREE_ROW;
+                    let row = egui::Rect::from_min_size(
+                        egui::pos2(ui.clip_rect().left(), top),
+                        egui::vec2(1.0, TREE_ROW),
+                    );
+                    ui.scroll_to_rect(row, None);
+                }
+                for row in &rows[range] {
+                    self.row(ui, row, &shown, focused, &mut actions);
+                }
+            });
+        }
+        if focused && self.dialog.is_none() {
+            self.keys(ui, &rows, page, &mut actions);
         }
         for action in actions {
             self.apply(ui.ctx(), action);
@@ -775,6 +772,7 @@ impl SftpColumn {
             menu::separator(ui);
             if menu::check(ui, &t!("sftp-hidden-hint"), self.show_hidden).clicked() {
                 self.show_hidden = !self.show_hidden;
+                self.rows = None;
             }
             let can_follow = self.followed.is_some() || !self.follow_terminal;
             let follow = ui
@@ -876,65 +874,231 @@ impl SftpColumn {
         }
     }
 
-    fn rows(
-        &mut self,
-        ui: &mut egui::Ui,
-        dir: &str,
-        depth: usize,
-        shown: &[Sort],
-        actions: &mut Vec<Action>,
-    ) {
-        let note = |ui: &mut egui::Ui, text: String, color: egui::Color32| {
-            ui.horizontal(|ui| {
-                ui.set_height(TREE_ROW);
-                ui.add_space(style::SPACE_2 + (depth + 1) as f32 * style::TREE_INDENT + bar::ICON);
-                ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).color(color));
-            });
-        };
-        let theme = theme::current(ui.ctx());
-        let entries = match self.dirs.get(dir) {
-            Some(Listing::Loaded(entries)) => entries.clone(),
-            Some(Listing::Failed(error)) => return note(ui, error.clone(), theme.danger.color32()),
-            Some(Listing::Loading) | None => return note(ui, t!("sftp-loading"), theme.text_weak.color32()),
-        };
-        let visible: Vec<&Entry> = sorted(&entries, self.sort.0, self.sort.1)
-            .into_iter()
-            .filter(|entry| self.show_hidden || !entry.is_hidden())
-            .collect();
-        if visible.is_empty() {
-            note(ui, t!("sftp-empty"), theme.text_weak.color32());
-        }
-        for entry in visible {
-            let expanded = self.expanded.contains(&entry.path);
-            self.row(ui, entry, depth, expanded, shown, actions);
-            if expanded {
-                self.rows(ui, &entry.path, depth + 1, shown, actions);
+    /// The keyboard over the tree: arrows, Home, End and the page keys move
+    /// the cursor (with Shift, select up to it), right and left open and
+    /// close a folder, Enter opens, and typing jumps to a name.
+    fn keys(&mut self, ui: &egui::Ui, rows: &Arc<Vec<Row>>, page: isize, actions: &mut Vec<Action>) {
+        use egui::{Key, Modifiers};
+        let cursor = self.selection.cursor().and_then(|path| tree::position(rows, path));
+        let last = rows.len().saturating_sub(1);
+        let moves = [
+            (Key::ArrowUp, cursor, -1),
+            (Key::ArrowDown, cursor, 1),
+            (Key::PageUp, cursor, -page),
+            (Key::PageDown, cursor, page),
+            (Key::Home, Some(0), 0),
+            (Key::End, Some(last), 0),
+        ];
+        let mut target = None;
+        ui.input_mut(|input| {
+            for (key, from, by) in moves {
+                // Shift first: a pattern without it also takes Shift+key.
+                for (modifiers, extend) in [(Modifiers::SHIFT, true), (Modifiers::NONE, false)] {
+                    if input.consume_key(modifiers, key) {
+                        target = tree::step(rows, from, by).map(|index| (index, extend));
+                    }
+                }
+            }
+        });
+        let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
+        let current = cursor.map(|index| &rows[index]);
+        if pressed(Key::ArrowRight)
+            && let Some(Row::Entry { entry, expanded, .. }) = current
+            && entry.kind == EntryKind::Dir
+        {
+            if *expanded {
+                let inside = cursor.map(|index| index + 1).filter(|&next| rows[next].entry().is_some());
+                target = inside.zip(Some(false));
+            } else {
+                actions.push(Action::Toggle(entry.path.clone()));
             }
         }
+        if pressed(Key::ArrowLeft)
+            && let Some(index) = cursor
+        {
+            match &rows[index] {
+                Row::Entry { entry, expanded: true, .. } => actions.push(Action::Toggle(entry.path.clone())),
+                _ => target = tree::parent_row(rows, index).zip(Some(false)),
+            }
+        }
+        let entry = current.and_then(Row::entry);
+        if pressed(Key::Enter)
+            && let Some(entry) = entry
+        {
+            actions.push(match entry.kind {
+                EntryKind::Dir => Action::Toggle(entry.path.clone()),
+                _ => Action::Edit(entry.clone()),
+            });
+        }
+        if pressed(Key::F2)
+            && let Some(entry) = entry
+        {
+            actions
+                .push(Action::Dialog(Dialog::Rename { path: entry.path.clone(), name: entry.name.clone() }));
+        }
+        if pressed(Key::Delete) {
+            let entries = self.selection.entries(rows);
+            if !entries.is_empty() {
+                actions.push(Action::Dialog(Dialog::Delete { entries }));
+            }
+        }
+        if pressed(Key::Backspace)
+            && let Some(path) = self.path.clone()
+        {
+            self.go(sftp::parent(&path));
+        }
+        if pressed(Key::Escape)
+            && let Some(entry) = entry
+        {
+            self.selection.only(&entry.path);
+        }
+        if pressed(Key::F5) {
+            self.refresh();
+        }
+        if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::A)) {
+            self.selection.all(rows);
+        }
+        let (copy, typed, now) = ui.input(|input| {
+            let copy = input.events.iter().any(|event| matches!(event, egui::Event::Copy));
+            let typed: String = input
+                .events
+                .iter()
+                .filter_map(|event| match event {
+                    egui::Event::Text(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            (copy, typed, input.time)
+        });
+        if copy {
+            let paths: Vec<String> =
+                self.selection.entries(rows).into_iter().map(|entry| entry.path).collect();
+            if !paths.is_empty() {
+                actions.push(Action::CopyPath(paths.join("\n")));
+            }
+        }
+        if !typed.is_empty() {
+            let fresh = now - self.typed.1 > TYPE_AHEAD_SECONDS;
+            if fresh {
+                self.typed.0.clear();
+            }
+            self.typed.0.push_str(&typed);
+            self.typed.1 = now;
+            target = tree::find_prefix(rows, cursor, &self.typed.0, !fresh).zip(Some(false)).or(target);
+        }
+        if let Some((index, extend)) = target
+            && let Some(path) = rows[index].path()
+        {
+            if extend {
+                self.selection.extend(rows, path);
+            } else {
+                self.selection.only(path);
+            }
+            self.reveal = true;
+        }
+    }
+
+    /// `.fs-batch` of the mockup: how many are selected, their size, and
+    /// what can be done with all of them.
+    fn batch_bar(&self, ui: &mut egui::Ui, rows: &[Row], actions: &mut Vec<Action>) {
+        let theme = theme::current(ui.ctx());
+        let entries = self.selection.entries(rows);
+        let bytes: u64 =
+            entries.iter().filter(|entry| entry.kind == EntryKind::File).map(|entry| entry.size).sum();
+        let rect = ui.max_rect();
+        ui.painter().hline(
+            rect.x_range(),
+            rect.top() + 0.5,
+            egui::Stroke::new(style::STROKE_THIN, theme.accent.color32()),
+        );
+        egui::Frame::NONE.inner_margin(egui::Margin::same(style::SPACE_2 as i8)).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(style::SPACE_1, style::SPACE_1);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if bar::button(ui, Icon::X, None, false, &t!("sftp-selection-clear")).clicked() {
+                        actions.push(Action::ClearSelection);
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let mut title = t!("sftp-selected", count = self.selection.len());
+                        if bytes > 0 {
+                            title = format!("{title} · {}", human_size(bytes));
+                        }
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(title)
+                                    .font(style::strong(style::TEXT_CAPTION))
+                                    .color(theme.text_strong.color32()),
+                            )
+                            .truncate(),
+                        );
+                    });
+                });
+            });
+            ui.horizontal(|ui| {
+                let download = t!("sftp-download-in", dir = home_short(&self.download_dir));
+                if bar::button_text(ui, &t!("sftp-download"), &download).clicked() {
+                    actions.extend(entries.iter().cloned().map(Action::Download));
+                }
+                if bar::button_text(ui, &t!("sftp-menu-delete"), "").clicked() {
+                    actions.push(Action::Dialog(Dialog::Delete { entries: entries.clone() }));
+                }
+            });
+        });
     }
 
     /// A row of `.ftree`: 24 points, 14 of indent per level, the arrow of a
     /// folder, its icon, the name and the columns in mono at the right.
-    fn row(
-        &self,
-        ui: &mut egui::Ui,
-        entry: &Entry,
-        depth: usize,
-        expanded: bool,
-        shown: &[Sort],
-        actions: &mut Vec<Action>,
-    ) {
+    fn row(&self, ui: &mut egui::Ui, row: &Row, shown: &[Sort], focused: bool, actions: &mut Vec<Action>) {
         let theme = theme::current(ui.ctx());
-        let dir = entry.kind == EntryKind::Dir;
         let width = ui.available_width().max(self.min_width(shown));
+        let (entry, depth, expanded) = match row {
+            Row::Entry { entry, depth, expanded } => (entry, *depth, *expanded),
+            Row::Note { depth, note } => {
+                let (rect, response) =
+                    ui.allocate_exact_size(egui::vec2(width, TREE_ROW), egui::Sense::hover());
+                let (text, color) = match note {
+                    Note::Loading => (t!("sftp-loading"), theme.text_weak),
+                    Note::Empty => (t!("sftp-empty"), theme.text_weak),
+                    Note::Failed(error) => (error.clone(), theme.danger),
+                };
+                let x = rect.left() + style::SPACE_2 + (depth + 1) as f32 * style::TREE_INDENT + bar::ICON;
+                let mut job = egui::text::LayoutJob::simple_singleline(
+                    text.clone(),
+                    style::proportional(style::TEXT_CAPTION),
+                    color.color32(),
+                );
+                job.wrap = egui::text::TextWrapping::truncate_at_width(rect.right() - style::SPACE_2 - x);
+                let galley = ui.painter().layout_job(job);
+                let cut = galley.elided;
+                ui.painter().galley(
+                    egui::pos2(x, rect.center().y - galley.size().y / 2.0),
+                    galley,
+                    color.color32(),
+                );
+                if cut {
+                    response.on_hover_text(text);
+                }
+                return;
+            }
+        };
+        let dir = entry.kind == EntryKind::Dir;
+        // Not focusable: the tree takes the keyboard as one widget.
         let (rect, response) =
-            ui.allocate_exact_size(egui::vec2(width, TREE_ROW), egui::Sense::click_and_drag());
-        let selected = self.selected.as_ref() == Some(&entry.path);
+            ui.allocate_exact_size(egui::vec2(width, TREE_ROW), egui::Sense::CLICK | egui::Sense::DRAG);
+        let selected = self.selection.contains(&entry.path);
         let hovered = response.hovered();
         let painter = ui.painter();
         if selected || hovered {
             let fill = if selected { theme.selection } else { theme.hover };
             painter.rect_filled(rect, 0.0, fill.color32());
+        }
+        if focused && self.selection.cursor() == Some(entry.path.as_str()) {
+            painter.rect_stroke(
+                rect,
+                0.0,
+                egui::Stroke::new(style::STROKE_THIN, theme.accent.color32()),
+                egui::StrokeKind::Inside,
+            );
         }
         let color = if selected || hovered { theme.text_strong } else { theme.text };
         let y = rect.center().y;
@@ -942,7 +1106,7 @@ impl SftpColumn {
         let arrow =
             egui::Rect::from_center_size(egui::pos2(x + bar::ICON / 2.0, y), egui::Vec2::splat(bar::ICON));
         if dir {
-            let toggle = ui.interact(arrow.expand(4.0), response.id.with("toggle"), egui::Sense::click());
+            let toggle = ui.interact(arrow.expand(4.0), response.id.with("toggle"), egui::Sense::CLICK);
             let icon = if expanded { Icon::Down } else { Icon::Right };
             icons::paint(painter, arrow, icon, theme.text_weak.color32());
             if toggle.clicked() {
@@ -952,7 +1116,13 @@ impl SftpColumn {
         x = arrow.right() + 6.0;
         let kind =
             egui::Rect::from_center_size(egui::pos2(x + bar::ICON / 2.0, y), egui::Vec2::splat(bar::ICON));
-        icons::paint(painter, kind, if dir { Icon::Folder } else { Icon::File }, theme.text_weak.color32());
+        let icon = match (dir, expanded, entry.symlink) {
+            (true, true, _) => Icon::FolderOpen,
+            (true, false, _) => Icon::Folder,
+            (false, _, true) => Icon::Link,
+            (false, _, false) => Icon::File,
+        };
+        icons::paint(painter, kind, icon, theme.text_weak.color32());
         x = kind.right() + 6.0;
         let mut right = rect.right() - style::SPACE_2;
         for &sort in shown.iter().rev() {
@@ -975,7 +1145,6 @@ impl SftpColumn {
         job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(style::SPACE_6));
         let galley = painter.layout_job(job);
         painter.galley(egui::pos2(x, y - galley.size().y / 2.0), galley, color.color32());
-        components::focus_ring(ui, &response, -style::STROKE_FOCUS);
         let response = response.on_hover_text(format!(
             "{}\n{} {}",
             entry.path,
@@ -985,10 +1154,25 @@ impl SftpColumn {
                 _ => String::new(),
             }
         ));
-        if response.clicked() || response.secondary_clicked() {
+        let modifiers = ui.input(|input| input.modifiers);
+        if response.clicked() || response.secondary_clicked() || response.drag_started() {
+            ui.memory_mut(|memory| memory.request_focus(self.tree_id));
+        }
+        if response.clicked() {
+            actions.push(if modifiers.shift {
+                Action::Extend(entry.path.clone())
+            } else if modifiers.command {
+                Action::ToggleSelect(entry.path.clone())
+            } else {
+                Action::Select(entry.path.clone())
+            });
+        }
+        // The menu of several items acts on the selection; a click outside
+        // it starts over with the item under the pointer.
+        if response.secondary_clicked() && !selected {
             actions.push(Action::Select(entry.path.clone()));
         }
-        if response.double_clicked() {
+        if response.double_clicked() && !modifiers.shift && !modifiers.command {
             actions.push(match entry.kind {
                 EntryKind::Dir => Action::Toggle(entry.path.clone()),
                 _ => Action::Edit(entry.clone()),
@@ -998,13 +1182,37 @@ impl SftpColumn {
         if response.dragged() {
             drag_label(ui.ctx(), &entry.name);
         }
-        response.context_menu(|ui| self.menu(ui, entry, actions));
+        response.context_menu(|ui| {
+            if selected && self.selection.len() > 1 {
+                self.menu_many(ui, actions);
+            } else {
+                self.menu(ui, entry, actions);
+            }
+        });
     }
 
     /// Narrowest row: the name and the columns shown, so the tree scrolls
     /// sideways instead of cutting them.
     fn min_width(&self, shown: &[Sort]) -> f32 {
         2.0 * style::SPACE_2 + 160.0 + shown.iter().map(|sort| sort.width() + style::SPACE_2).sum::<f32>()
+    }
+
+    /// The menu of a selection of several items.
+    fn menu_many(&self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+        let entries = self.rows.as_ref().map(|rows| self.selection.entries(rows)).unwrap_or_default();
+        menu::head(ui, None, &t!("sftp-selected", count = self.selection.len()));
+        let download = t!("sftp-download-in", dir = home_short(&self.download_dir));
+        if menu::item(ui, &download, menu::Item::new(Icon::Download)).clicked() {
+            actions.extend(entries.iter().cloned().map(Action::Download));
+        }
+        if menu::item(ui, &t!("sftp-menu-copy-paths"), menu::Item::new(Icon::Copy)).clicked() {
+            let paths: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
+            actions.push(Action::CopyPath(paths.join("\n")));
+        }
+        menu::separator(ui);
+        if menu::item(ui, &t!("sftp-menu-delete"), menu::Item::new(Icon::Trash).danger()).clicked() {
+            actions.push(Action::Dialog(Dialog::Delete { entries }));
+        }
     }
 
     /// `fsMenu` of the mockup: the name, then what can be done with it.
@@ -1055,25 +1263,33 @@ impl SftpColumn {
         }
         menu::separator(ui);
         if menu::item(ui, &t!("sftp-menu-delete"), menu::Item::new(Icon::Trash).danger()).clicked() {
-            actions.push(Action::Dialog(Dialog::Delete { path: entry.path.clone(), dir }));
+            actions.push(Action::Dialog(Dialog::Delete { entries: vec![entry.clone()] }));
         }
     }
 
     fn apply(&mut self, ctx: &egui::Context, action: Action) {
         match action {
-            Action::Select(path) => self.selected = Some(path),
+            Action::Select(path) => self.selection.only(&path),
+            Action::ToggleSelect(path) => self.selection.toggle(&path),
+            Action::Extend(path) => {
+                let rows = self.tree_rows();
+                self.selection.extend(&rows, &path);
+            }
+            Action::ClearSelection => self.selection.clear(),
             Action::Toggle(path) => {
                 if !self.expanded.remove(&path) {
                     self.expanded.insert(path.clone());
                     self.load(&path);
                 }
-                self.selected = Some(path);
+                self.rows = None;
+                self.selection.only(&path);
             }
             Action::Root(path) => {
                 self.follow_terminal = false;
                 self.set_root(path);
             }
             Action::Sort(sort) => {
+                self.rows = None;
                 self.sort = if self.sort.0 == sort { (sort, !self.sort.1) } else { (sort, true) };
             }
             Action::Edit(entry) => {
@@ -1373,8 +1589,11 @@ impl SftpColumn {
             Dialog::Upload { .. } => (Icon::Upload, t!("sftp-upload-title"), style::DIALOG_M),
         };
         let count = match dialog {
-            Dialog::Delete { path, dir: true } => match self.dirs.get(path.as_str()) {
-                Some(Listing::Loaded(entries)) => Some(entries.len()),
+            Dialog::Delete { entries } => match entries.as_slice() {
+                [entry] if entry.kind == EntryKind::Dir => match self.dirs.get(entry.path.as_str()) {
+                    Some(Listing::Loaded(items)) => Some(items.len()),
+                    _ => None,
+                },
                 _ => None,
             },
             _ => None,
@@ -1390,7 +1609,7 @@ impl SftpColumn {
                     in_folder(ui, path);
                     confirm |= text_field(ui, name);
                 }
-                Dialog::Delete { path, dir } => {
+                Dialog::Delete { entries } => {
                     let mut job = egui::text::LayoutJob::default();
                     let plain =
                         egui::TextFormat::simple(style::proportional(style::TEXT_BODY), theme.text.color32());
@@ -1398,16 +1617,28 @@ impl SftpColumn {
                         style::monospace(style::TEXT_BODY),
                         theme.text_strong.color32(),
                     );
-                    let (before, after) = match (*dir, count) {
-                        (true, Some(count)) => {
-                            (t!("sftp-delete-before"), t!("sftp-delete-folder-after", count = count))
+                    match entries.as_slice() {
+                        [entry] => {
+                            let after = match (entry.kind == EntryKind::Dir && !entry.symlink, count) {
+                                (true, Some(count)) => t!("sftp-delete-folder-after", count = count),
+                                (true, None) => t!("sftp-delete-folder-after-unknown"),
+                                (false, _) => t!("sftp-delete-file-after"),
+                            };
+                            job.append(&t!("sftp-delete-before"), 0.0, plain.clone());
+                            job.append(&entry.path, 0.0, mono);
+                            job.append(&after, 0.0, plain);
                         }
-                        (true, None) => (t!("sftp-delete-before"), t!("sftp-delete-folder-after-unknown")),
-                        (false, _) => (t!("sftp-delete-before"), t!("sftp-delete-file-after")),
-                    };
-                    job.append(&before, 0.0, plain.clone());
-                    job.append(path, 0.0, mono);
-                    job.append(&after, 0.0, plain);
+                        many => {
+                            job.append(&t!("sftp-delete-many", count = many.len()), 0.0, plain);
+                            for entry in many.iter().take(DELETE_LIST) {
+                                job.append(&format!("\n{}", entry.path), 0.0, mono.clone());
+                            }
+                            if many.len() > DELETE_LIST {
+                                let more = t!("sftp-delete-more", count = many.len() - DELETE_LIST);
+                                job.append(&format!("\n{more}"), 0.0, mono);
+                            }
+                        }
+                    }
                     job.wrap.max_width = ui.available_width();
                     ui.label(job);
                     components::note(ui, &t!("sftp-delete-no-trash"));
@@ -1468,6 +1699,9 @@ impl SftpColumn {
             );
         });
         close |= modal.should_close();
+        if confirm || close {
+            self.refocus = true;
+        }
         if confirm {
             let dialog = self.dialog.take();
             if let Some(dialog) = dialog {
@@ -1491,20 +1725,30 @@ impl SftpColumn {
             Dialog::Rename { path, name } => {
                 let parent = sftp::parent(&path);
                 let to = sftp::join(&parent, name.trim());
-                if self.selected.as_ref() == Some(&path) {
-                    self.selected = Some(to.clone());
-                }
+                self.selection.renamed(&path, &to);
                 self.change(vec![parent], move |sftp| {
                     let (from, to) = (path.clone(), to.clone());
                     async move { sftp.rename(&from, &to).await }
                 });
             }
-            Dialog::Delete { path, .. } => {
-                let parent = sftp::parent(&path);
-                self.expanded.remove(&path);
-                self.change(vec![parent], move |sftp| {
-                    let path = path.clone();
-                    async move { sftp.remove(&path).await }
+            Dialog::Delete { entries } => {
+                let mut parents: Vec<String> =
+                    entries.iter().map(|entry| sftp::parent(&entry.path)).collect();
+                parents.sort();
+                parents.dedup();
+                let paths: Vec<String> = entries.into_iter().map(|entry| entry.path).collect();
+                for path in &paths {
+                    self.expanded.remove(path);
+                }
+                self.selection.clear();
+                self.change(parents, move |sftp| {
+                    let paths = paths.clone();
+                    async move {
+                        for path in &paths {
+                            sftp.remove(path).await?;
+                        }
+                        Ok(())
+                    }
                 });
             }
             Dialog::Permissions { path, mode, uid, gid, original, .. } => {
@@ -1686,6 +1930,12 @@ fn unique_local(dir: &Path, name: &str) -> PathBuf {
         .unwrap_or(first)
 }
 
+/// How long a pause starts a new name when typing over the tree.
+const TYPE_AHEAD_SECONDS: f64 = 1.0;
+
+/// Paths the window of "Excluir" lists before "and N more".
+const DELETE_LIST: usize = 8;
+
 /// Rows and head of the tree, `.ftree` of the mockup.
 const TREE_ROW: f32 = style::TREE_ROW_HEIGHT;
 
@@ -1724,43 +1974,6 @@ fn mode_string(mode: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_tree_opens_each_folder_down_to_the_path() {
-        assert_eq!(chain("/", "/home/pdv"), vec!["/home".to_string(), "/home/pdv".to_string()]);
-        assert_eq!(
-            chain("/home", "/home/pdv/logs"),
-            vec!["/home/pdv".to_string(), "/home/pdv/logs".to_string()]
-        );
-        assert!(chain("/home/pdv", "/etc").is_empty());
-        assert!(chain("/", "/").is_empty());
-    }
-
-    #[test]
-    fn folders_come_first_in_any_order() {
-        let entry = |name: &str, kind: EntryKind, size: u64| Entry {
-            name: name.into(),
-            path: format!("/{name}"),
-            kind,
-            symlink: false,
-            size,
-            modified: None,
-            mode: None,
-            uid: None,
-            gid: None,
-        };
-        let entries = [
-            entry("b.log", EntryKind::File, 1),
-            entry("logs", EntryKind::Dir, 0),
-            entry("A.txt", EntryKind::File, 9),
-        ];
-        let names = |key, ascending| {
-            sorted(&entries, key, ascending).iter().map(|e| e.name.clone()).collect::<Vec<_>>()
-        };
-        assert_eq!(names(Sort::Name, true), ["logs", "A.txt", "b.log"]);
-        assert_eq!(names(Sort::Size, false), ["logs", "A.txt", "b.log"]);
-        assert_eq!(names(Sort::Size, true), ["logs", "b.log", "A.txt"]);
-    }
 
     #[test]
     fn quotes_paths_for_the_shell_only_when_needed() {
