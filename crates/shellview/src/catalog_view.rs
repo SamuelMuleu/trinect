@@ -39,6 +39,8 @@ pub enum CatalogAction {
     DeleteFolder(String),
     Favorite(Vec<String>, bool),
     GroupColor(String, Option<[u8; 3]>),
+    /// "Credenciais padrão do grupo…" of this group.
+    GroupCredential(String),
     Undo,
     Import,
     ImportFrom(crate::import::Source),
@@ -961,6 +963,9 @@ impl CatalogView {
                 .any(|c| c.services.ssh && (c.folder == folder || c.folder.starts_with(&prefix)));
             if ui.add_enabled(ssh, egui::Button::new(t!("multi-group-menu"))).clicked() {
                 *action = Some(CatalogAction::Multi(folder.to_string()));
+            }
+            if ui.button(t!("group-credential-menu")).clicked() {
+                *action = Some(CatalogAction::GroupCredential(folder.to_string()));
             }
             ui.separator();
             if ui.button(t!("catalog-rename")).clicked() {

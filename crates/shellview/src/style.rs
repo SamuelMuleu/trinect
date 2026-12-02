@@ -103,8 +103,6 @@ pub const TILE_GAP: f32 = SPACE_3;
 /// `.dialog.wide`: the settings, the connection editor and the theme
 /// editor, border included.
 pub const DIALOG_WIDE: egui::Vec2 = egui::vec2(760.0, 540.0);
-/// Height of a dialog's title row, `.dh`.
-pub const DIALOG_HEADER: f32 = 44.0;
 /// Height of a dialog's button row, `.df`.
 pub const DIALOG_FOOTER: f32 = 48.0;
 /// The left column of the settings window and of the connection editor.

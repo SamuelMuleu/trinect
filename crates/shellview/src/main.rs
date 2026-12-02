@@ -316,6 +316,7 @@ struct ShellView {
     /// Last screen of each VNC connection, drawn by the catalog grid.
     gallery: snapshot::Gallery,
     editor: Option<ConnectionForm>,
+    group_credential: Option<connection_form::GroupCredentialForm>,
     /// Open while the quick connection dialog is shown.
     quick: Option<ConnectForm>,
     /// The tab the quick connection dialog waits on; the dialog stays open
@@ -419,6 +420,7 @@ impl ShellView {
             session_side: false,
             gallery: snapshot::Gallery::new(snapshot::default_dir()),
             editor: None,
+            group_credential: None,
             quick: None,
             quick_tab: None,
             confirm_delete: None,
@@ -1267,6 +1269,10 @@ impl ShellView {
             }
             CatalogAction::Export => self.file_dialog = Some(FileDialog::Export(default_export_path())),
             CatalogAction::Settings => self.settings = Some(SettingsView::new(&self.prefs)),
+            CatalogAction::GroupCredential(group) => {
+                self.group_credential =
+                    Some(connection_form::GroupCredentialForm::new(&self.catalog, &group));
+            }
             CatalogAction::CheckAll => self.check(port_check::Scope::All),
             CatalogAction::CheckGroup(folder) => self.check(port_check::Scope::Group(folder)),
             CatalogAction::Wall(ids) => self.ask_wall(&ids),
@@ -1580,7 +1586,7 @@ impl ShellView {
                 .filter(|folder| !self.catalog.read_only(folder) || *folder == editor.folder())
                 .map(|folder| (folder.clone(), self.catalog.folder_label(folder)))
                 .collect();
-            match editor.show(ctx, &folders) {
+            match editor.show(ctx, &folders, &self.catalog.folder_credentials) {
                 FormResult::Open => {}
                 FormResult::Cancel => self.editor = None,
                 FormResult::Save { connection, changes, connect } => {
@@ -1590,6 +1596,31 @@ impl ShellView {
                     if connect {
                         self.open_connection(ctx, &id);
                     }
+                }
+            }
+        }
+        if let Some(form) = &mut self.group_credential {
+            match form.show(ctx) {
+                connection_form::GroupCredentialResult::Open => {}
+                connection_form::GroupCredentialResult::Cancel => self.group_credential = None,
+                connection_form::GroupCredentialResult::Save { credential, password } => {
+                    let group = form.group().to_string();
+                    self.group_credential = None;
+                    let removed = credential.is_none();
+                    let ids = self.catalog.set_group_credential(&group, credential);
+                    self.save_catalog();
+                    let text = if removed {
+                        t!("group-credential-removed")
+                    } else {
+                        t!("group-credential-saved", count = ids.len())
+                    };
+                    if let Some(password) = password {
+                        let change = Change::Set(password);
+                        self.vault_task(ctx, move || {
+                            ids.iter().try_for_each(|id| vault::apply(id, Secret::SshPassword, &change))
+                        });
+                    }
+                    self.notices.push(NoticeKind::Info, text, None, Instant::now());
                 }
             }
         }
@@ -1879,6 +1910,7 @@ impl ShellView {
         self.settings.is_some()
             || self.multi.is_some()
             || self.editor.is_some()
+            || self.group_credential.is_some()
             || self.quick.is_some()
             || self.confirm_delete.is_some()
             || self.file_dialog.is_some()

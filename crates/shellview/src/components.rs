@@ -413,6 +413,13 @@ pub fn field(ui: &mut Ui, edit: TextEdit<'_>, error: Option<&str>) -> Response {
     .inner
 }
 
+/// `textarea.field`: a multiline `field` at least `height` tall, with the
+/// 6 px top and bottom margin of the mockup.
+pub fn text_area(ui: &mut Ui, edit: TextEdit<'_>, height: f32) -> Response {
+    let edit = edit.id(ui.next_auto_id().with("field"));
+    field_box_sized(ui, edit, false, Margin::symmetric(style::SPACE_2 as i8, 6), height)
+}
+
 /// A `field` of a form grid, whose error takes a row of its own
 /// (`field_error`), so the label stays level with the field.
 pub fn form_field(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool) -> Response {
@@ -510,14 +517,20 @@ pub fn paint_key(ui: &Ui, rect: Rect, key: &str) {
 }
 
 fn field_box(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool, margin: Margin) -> Response {
+    field_box_sized(ui, edit, invalid, margin, style::CONTROL_HEIGHT)
+}
+
+fn field_box_sized(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool, margin: Margin, height: f32) -> Response {
+    // A taller field is a text area, whose text starts at the top.
+    let align = if height > style::CONTROL_HEIGHT { Align2::LEFT_TOP } else { Align2::LEFT_CENTER };
     let theme = theme::current(ui.ctx());
     let enabled = ui.is_enabled();
     let background = ui.painter().add(Shape::Noop);
     let text_color = if enabled { theme.text_strong } else { theme.text_weak };
     let response = ui.add(
         edit.frame(Frame::NONE.inner_margin(margin))
-            .min_size(vec2(0.0, style::CONTROL_HEIGHT))
-            .align(Align2::LEFT_CENTER)
+            .min_size(vec2(0.0, height))
+            .align(align)
             .text_color(text_color.color32()),
     );
     let rect = response.rect;
