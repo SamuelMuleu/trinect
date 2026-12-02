@@ -2183,6 +2183,13 @@ impl CatalogView {
             *action =
                 Some(CatalogAction::OpenOnly(id.clone(), crate::catalog::Services { ssh: true, ..none }));
         }
+        if services.sftp
+            && (services.vnc || services.ssh)
+            && ui.add(menu_item(t!("catalog-open-files")).icon(Icon::Folder)).clicked()
+        {
+            *action =
+                Some(CatalogAction::OpenOnly(id.clone(), crate::catalog::Services { sftp: true, ..none }));
+        }
         if ui.add(menu_item(t!("team-copy-host")).icon(Icon::Copy)).clicked() {
             *action = Some(CatalogAction::CopyHost(connection.host.clone()));
         }

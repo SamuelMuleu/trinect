@@ -146,7 +146,7 @@ editor-name-hint = Se ficar vazio, usa o host
 editor-group = Grupo
 editor-no-group = (sem grupo)
 editor-notes = Observações
-editor-notes-hint = Ex.: balança na ttyS1; reiniciar só fora do pico
+editor-notes-hint = Ex.: reiniciar só fora do pico
 editor-services = Serviços desta máquina
 editor-service-sftp = arquivos
 editor-service-vnc = tela
@@ -517,6 +517,7 @@ sheet-about = Sobre o shellview
 sheet-change = Mudar os atalhos…
 catalog-open-screen = Abrir só a tela
 catalog-open-terminal = Abrir só o terminal
+catalog-open-files = Abrir só os arquivos
 catalog-empty-first-end = .
 ## Importar do ~/.ssh/config (ssh_import_view.rs)
 ssh-import-title = Importar do ~/.ssh/config

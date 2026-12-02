@@ -146,7 +146,7 @@ editor-name-hint = Left empty, the host is used
 editor-group = Group
 editor-no-group = (no group)
 editor-notes = Notes
-editor-notes-hint = E.g.: scale on ttyS1; restart only off peak
+editor-notes-hint = E.g.: restart only off peak
 editor-services = Services of this machine
 editor-service-sftp = files
 editor-service-vnc = screen
@@ -499,6 +499,7 @@ sheet-about = About shellview
 sheet-change = Change the shortcuts…
 catalog-open-screen = Open only the screen
 catalog-open-terminal = Open only the terminal
+catalog-open-files = Open only the files
 catalog-empty-first-end = .
 ## Importar do ~/.ssh/config (ssh_import_view.rs)
 ssh-import-title = Import from ~/.ssh/config
