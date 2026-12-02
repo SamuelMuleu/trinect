@@ -38,7 +38,8 @@ pub enum Token {
     DangerBg,
 }
 
-/// The tokens in the order of the list, under their group heading.
+/// The tokens in the order of the list, under their group heading, as the
+/// mockup's editor groups them.
 const GROUPS: [(&str, &[Token]); 5] = [
     (
         "theme-editor-group-surfaces",
@@ -52,14 +53,24 @@ const GROUPS: [(&str, &[Token]); 5] = [
             Token::Scrim,
         ],
     ),
-    ("theme-editor-group-lines", &[Token::Border, Token::BorderStrong]),
-    ("theme-editor-group-text", &[Token::Text, Token::TextStrong, Token::TextWeak, Token::OnAccent]),
-    ("theme-editor-group-accent", &[Token::Accent, Token::AccentFill]),
+    ("theme-editor-group-text", &[Token::Text, Token::TextStrong, Token::TextWeak]),
+    ("theme-editor-group-accent", &[Token::Accent, Token::AccentFill, Token::OnAccent]),
     (
         "theme-editor-group-states",
         &[Token::Ok, Token::Warn, Token::Danger, Token::Info, Token::WarnBg, Token::DangerBg],
     ),
+    ("theme-editor-group-lines", &[Token::Border, Token::BorderStrong]),
 ];
+
+/// Outline of the picker's knobs, on any color.
+const STROKE_KNOB: f32 = 1.0;
+/// The color sample of a token row.
+const SWATCH: f32 = 17.0;
+/// Height of a token row of the list.
+const TOKEN_ROW: f32 = 21.0;
+/// The saturation and value square and the hue bar of the color picker.
+const PICKER: egui::Vec2 = egui::vec2(386.0, 140.0);
+const HUE_BAR: f32 = 12.0;
 
 impl Token {
     #[cfg(test)]
@@ -91,6 +102,15 @@ impl Token {
             Token::Info => "info",
             Token::WarnBg => "warn_bg",
             Token::DangerBg => "danger_bg",
+        }
+    }
+
+    /// The name shown in the list, as the mockup's CSS tokens: `bg`,
+    /// `text-strong`.
+    fn label(self) -> String {
+        match self {
+            Token::Background => "bg".into(),
+            token => token.name().replace('_', "-"),
         }
     }
 
@@ -187,6 +207,10 @@ pub struct ThemeEditor {
     confirm: bool,
     message: Option<(bool, String)>,
     hex_text: (Token, Hex, String),
+    /// Text of the R, G and B fields, while typed.
+    channels: [Option<String>; 3],
+    /// The hue of the picker, kept while the color has none (grey).
+    hue: f32,
 }
 
 impl ThemeEditor {
@@ -212,20 +236,20 @@ impl ThemeEditor {
             selected: Token::Background,
             confirm: false,
             message: None,
+            channels: Default::default(),
+            hue: 0.0,
         }
     }
 
     /// "Criar tema": a copy of `source` under a free name, even of a
     /// custom theme.
     pub fn copy(prefs: &Preferences, mut source: AppTheme) -> Self {
-        let taken = crate::settings_view::theme_names(prefs);
-        source.name = theme::copy_name(
-            &theme::label(&source.name),
-            &taken.iter().map(String::as_str).collect::<Vec<_>>(),
-        );
-        let mut editor = Self::open(prefs, source);
-        editor.editing = None;
-        editor
+        if prefs.app_themes.iter().any(|custom| custom.name == source.name) {
+            let taken = crate::settings_view::theme_names(prefs);
+            source.name =
+                theme::copy_name(&source.name, &taken.iter().map(String::as_str).collect::<Vec<_>>());
+        }
+        Self::open(prefs, source)
     }
 
     pub fn show(&mut self, ctx: &egui::Context, prefs: &mut Preferences) -> Outcome {
@@ -236,17 +260,33 @@ impl ThemeEditor {
                 if components::dialog_header(ui, Icon::Edit, &t!("theme-editor-title"), None, true) {
                     outcome = Outcome::Close;
                 }
-                components::dialog_body(ui, |ui| {
-                    ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width(style::THEME_EDITOR_LIST);
-                            self.list_ui(ui, &failures);
-                        });
-                        ui.add_space(style::SPACE_4);
-                        ui.vertical(|ui| self.side_ui(ui, &failures));
-                    });
-                    self.message_ui(ui, &failures);
-                });
+                let body_height = ui.available_height() - style::DIALOG_FOOTER;
+                let body =
+                    egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), body_height));
+                let list =
+                    egui::Rect::from_min_size(body.min, egui::vec2(style::THEME_EDITOR_LIST, body_height));
+                let current = theme::current(ui.ctx());
+                ui.painter().vline(
+                    list.right() - style::STROKE_THIN / 2.0,
+                    list.y_range(),
+                    egui::Stroke::new(style::STROKE_THIN, current.border.color32()),
+                );
+                let mut left = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(list.shrink2(egui::vec2(style::SPACE_3, style::SPACE_3)))
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                self.list_ui(&mut left, &failures);
+                let side = egui::Rect::from_min_max(egui::pos2(list.right(), body.top()), body.max);
+                let mut right = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(side.shrink2(egui::vec2(style::SPACE_4, style::SPACE_3)))
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                right.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, style::SPACE_2);
+                self.side_ui(&mut right, prefs, &failures);
+                self.message_ui(&mut right, &failures);
+                ui.allocate_rect(body, egui::Sense::hover());
                 let editing = self.editing.is_some();
                 let mut left = None;
                 let mut right = None;
@@ -330,67 +370,97 @@ impl ThemeEditor {
 
     fn list_ui(&mut self, ui: &mut egui::Ui, failures: &[theme::Failure]) {
         let current = theme::current(ui.ctx());
-        ui.spacing_mut().item_spacing.y = style::SPACE_1;
-        egui::Grid::new("theme-editor-head").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-            ui.label(t!("settings-theme-name"));
-            components::field(
-                ui,
-                egui::TextEdit::singleline(&mut self.draft.name).desired_width(style::FIELD_S),
-                None,
-            );
-            ui.end_row();
-            ui.label(t!("theme-editor-base"));
-            let options = [(None, t!("theme-editor-base-dark")), (None, t!("theme-editor-base-light"))];
-            if let Some(index) =
-                components::segmented(ui, &options, usize::from(!self.draft.dark), &t!("theme-editor-base"))
-            {
-                self.draft.dark = index == 0;
-            }
-            ui.end_row();
-            ui.label(t!("theme-editor-scrim-opacity"));
-            ui.add(egui::Slider::new(&mut self.draft.scrim_opacity, 0..=100).suffix(" %"));
-            ui.end_row();
-        });
+        ui.spacing_mut().item_spacing.y = style::SPACE_2;
+        egui::Grid::new("theme-editor-head")
+            .num_columns(2)
+            .min_col_width(60.0)
+            .spacing(egui::vec2(style::SPACE_2, style::SPACE_2))
+            .show(ui, |ui| {
+                ui.label(t!("settings-theme-name"));
+                components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut self.draft.name).desired_width(f32::INFINITY),
+                    None,
+                );
+                ui.end_row();
+                ui.label(t!("theme-editor-base"));
+                let options = [(None, t!("theme-editor-base-dark")), (None, t!("theme-editor-base-light"))];
+                if let Some(index) = components::segmented_small(
+                    ui,
+                    &options,
+                    usize::from(!self.draft.dark),
+                    &t!("theme-editor-base"),
+                ) {
+                    self.draft.dark = index == 0;
+                }
+                ui.end_row();
+            });
         egui::ScrollArea::vertical().id_salt("theme-editor-tokens").max_height(ui.available_height()).show(
             ui,
             |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
                 for (group, tokens) in GROUPS {
                     ui.add_space(style::SPACE_2);
-                    ui.weak(crate::i18n::text(group, None));
+                    let heading = crate::i18n::text(group, None).to_uppercase();
+                    ui.label(egui::RichText::new(heading).size(11.0).color(current.text_weak.color32()));
+                    ui.add_space(style::SPACE_1);
                     for &token in tokens {
                         let color = token.get(&self.draft);
                         let bad = token.failures(failures);
-                        let row = ui.horizontal(|ui| {
-                            let (swatch, _) =
-                                ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-                            ui.painter().rect_filled(swatch, style::RADIUS_S, color.color32());
-                            ui.painter().rect_stroke(
-                                swatch,
-                                style::RADIUS_S,
-                                egui::Stroke::new(style::STROKE_THIN, current.border_strong.color32()),
-                                egui::StrokeKind::Inside,
-                            );
-                            let on = self.selected == token;
-                            let clicked = ui
-                                .selectable_label(on, egui::RichText::new(token.name()).monospace())
-                                .clicked();
-                            ui.weak(egui::RichText::new(color.to_string()).monospace());
-                            if let Some(worst) = bad.iter().min_by(|a, b| a.ratio.total_cmp(&b.ratio)) {
-                                ui.label(
-                                    egui::RichText::new(format!("{:.2}", worst.ratio))
-                                        .color(current.danger.color32()),
-                                )
-                                .on_hover_text(
-                                    bad.iter()
-                                        .map(|failure| failure_text(failure))
-                                        .collect::<Vec<_>>()
-                                        .join("\n"),
-                                );
-                            }
-                            clicked
+                        let (row, response) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width(), TOKEN_ROW),
+                            egui::Sense::click(),
+                        );
+                        let on = self.selected == token;
+                        response.widget_info(|| {
+                            egui::WidgetInfo::selected(egui::Role::Button, true, on, token.label())
                         });
-                        if row.inner {
+                        let painter = ui.painter();
+                        if on || response.hovered() {
+                            let fill = if on { current.selection } else { current.hover };
+                            painter.rect_filled(row, style::RADIUS_M, fill.color32());
+                        }
+                        let swatch = egui::Rect::from_min_size(
+                            egui::pos2(row.left() + style::SPACE_2, row.center().y - SWATCH / 2.0),
+                            egui::vec2(SWATCH, SWATCH),
+                        );
+                        painter.rect(
+                            swatch,
+                            style::RADIUS_S,
+                            color.color32(),
+                            egui::Stroke::new(style::STROKE_THIN, current.border_strong.color32()),
+                            egui::StrokeKind::Inside,
+                        );
+                        let mono = style::monospace(style::TEXT_CAPTION);
+                        painter.text(
+                            egui::pos2(swatch.right() + style::SPACE_2, row.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            token.label(),
+                            mono.clone(),
+                            current.text.color32(),
+                        );
+                        let hex_color = if bad.is_empty() { current.text_weak } else { current.danger };
+                        painter.text(
+                            egui::pos2(row.right() - style::SPACE_2, row.center().y),
+                            egui::Align2::RIGHT_CENTER,
+                            color.to_string(),
+                            mono,
+                            hex_color.color32(),
+                        );
+                        components::focus_ring(ui, &response, -style::STROKE_FOCUS);
+                        let response = if bad.is_empty() {
+                            response
+                        } else {
+                            response.on_hover_text(
+                                bad.iter()
+                                    .map(|failure| failure_text(failure))
+                                    .collect::<Vec<_>>()
+                                    .join("\n"),
+                            )
+                        };
+                        if response.clicked() {
                             self.selected = token;
+                            self.channels = Default::default();
                         }
                     }
                 }
@@ -398,49 +468,181 @@ impl ThemeEditor {
         );
     }
 
-    fn side_ui(&mut self, ui: &mut egui::Ui, failures: &[theme::Failure]) {
+    fn side_ui(&mut self, ui: &mut egui::Ui, prefs: &Preferences, failures: &[theme::Failure]) {
         let current = theme::current(ui.ctx());
         ui.horizontal(|ui| {
-            ui.weak(t!("theme-editor-editing"));
-            ui.strong(egui::RichText::new(self.selected.name()).monospace());
+            ui.spacing_mut().item_spacing.x = style::SPACE_1;
+            ui.label(egui::RichText::new(t!("theme-editor-editing")).size(style::TEXT_CAPTION).weak());
+            ui.label(
+                egui::RichText::new(self.selected.label())
+                    .font(style::monospace(style::TEXT_CAPTION))
+                    .strong()
+                    .color(current.text_strong.color32()),
+            );
         });
-        let mut color = self.selected.get(&self.draft).color32();
-        if egui::widgets::color_picker::color_picker_color32(
-            ui,
-            &mut color,
-            egui::color_picker::Alpha::Opaque,
-        ) {
-            self.selected.set(&mut self.draft, Hex([color.r(), color.g(), color.b()]));
+        let shown = self.selected.get(&self.draft);
+        if let Some(color) = self.picker(ui, shown) {
+            self.selected.set(&mut self.draft, color);
+            self.channels = Default::default();
         }
         let shown = self.selected.get(&self.draft);
         if self.hex_text.0 != self.selected || self.hex_text.1 != shown {
             self.hex_text = (self.selected, shown, shown.to_string());
         }
-        let edit = components::field(
-            ui,
-            egui::TextEdit::singleline(&mut self.hex_text.2)
-                .font(egui::TextStyle::Monospace)
-                .desired_width(90.0),
-            None,
-        );
-        if edit.changed()
-            && let Some(hex) = Hex::parse(self.hex_text.2.trim())
-        {
-            self.selected.set(&mut self.draft, hex);
-            self.hex_text.1 = hex;
-        }
-        preview(ui, &self.draft);
-        if failures.is_empty() {
-            ui.label(
-                egui::RichText::new(t!("theme-editor-contrast-ok", count = theme::pair_count()))
-                    .color(current.ok.color32()),
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let caption = |ui: &mut egui::Ui, text: &str| {
+                ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).color(current.text.color32()));
+            };
+            caption(ui, &t!("theme-editor-hex"));
+            let edit = components::small_field(
+                ui,
+                egui::TextEdit::singleline(&mut self.hex_text.2).font(style::monospace(style::TEXT_CAPTION)),
+                84.0,
             );
-        } else {
-            ui.strong(t!("theme-editor-contrast-fails", count = failures.len()));
-            for failure in failures {
-                ui.label(egui::RichText::new(failure_text(failure)).color(current.danger.color32()));
+            if edit.changed()
+                && let Some(hex) = Hex::parse(self.hex_text.2.trim())
+            {
+                self.selected.set(&mut self.draft, hex);
+                self.hex_text.1 = hex;
+            }
+            for (index, name) in ["R", "G", "B"].into_iter().enumerate() {
+                caption(ui, name);
+                let value = self.selected.get(&self.draft).0[index];
+                let text = self.channels[index].get_or_insert_with(|| value.to_string());
+                let field = components::small_field(
+                    ui,
+                    egui::TextEdit::singleline(text).font(style::monospace(style::TEXT_CAPTION)),
+                    58.0,
+                );
+                if field.changed()
+                    && let Ok(number) = text.trim().parse::<u8>()
+                {
+                    let mut color = self.selected.get(&self.draft);
+                    color.0[index] = number;
+                    self.selected.set(&mut self.draft, color);
+                }
+                if field.lost_focus() {
+                    self.channels[index] = None;
+                }
+            }
+            let (swatch, _) =
+                ui.allocate_exact_size(egui::Vec2::splat(style::CONTROL_HEIGHT_SMALL), egui::Sense::hover());
+            ui.painter().rect(
+                swatch,
+                style::RADIUS_M,
+                self.selected.get(&self.draft).color32(),
+                egui::Stroke::new(style::STROKE_THIN, current.border_strong.color32()),
+                egui::StrokeKind::Inside,
+            );
+        });
+        preview(ui, &self.draft, &prefs.terminal_theme());
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 16.0), egui::Sense::hover());
+            let color = if failures.is_empty() { current.ok } else { current.danger };
+            ui.painter().circle_filled(dot.center(), 4.0, color.color32());
+            let text = if failures.is_empty() {
+                t!("theme-editor-contrast-ok", count = theme::pair_count())
+            } else {
+                t!("theme-editor-contrast-fails", count = failures.len())
+            };
+            ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).color(current.text.color32()));
+        });
+        for failure in failures.iter().take(3) {
+            ui.label(
+                egui::RichText::new(failure_text(failure))
+                    .size(style::TEXT_CAPTION)
+                    .color(current.danger.color32()),
+            );
+        }
+    }
+
+    /// The saturation and value square over the hue bar; returns the color
+    /// picked this frame.
+    fn picker(&mut self, ui: &mut egui::Ui, shown: Hex) -> Option<Hex> {
+        let current = theme::current(ui.ctx());
+        let hsva = egui::ecolor::Hsva::from_srgb(shown.0);
+        if hsva.s > 0.0 && hsva.v > 0.0 {
+            self.hue = hsva.h;
+        }
+        let width = ui.available_width().min(PICKER.x);
+        let (square, area) =
+            ui.allocate_exact_size(egui::vec2(width, PICKER.y), egui::Sense::click_and_drag());
+        let (bar, slider) = ui.allocate_exact_size(egui::vec2(width, HUE_BAR), egui::Sense::click_and_drag());
+        let painter = ui.painter();
+        let steps = 24;
+        let mut mesh = egui::Mesh::default();
+        for row in 0..=steps {
+            for column in 0..=steps {
+                let (s, v) = (column as f32 / steps as f32, 1.0 - row as f32 / steps as f32);
+                let color: Color32 = egui::ecolor::Hsva::new(self.hue, s, v, 1.0).into();
+                mesh.colored_vertex(
+                    egui::pos2(
+                        square.left() + s * square.width(),
+                        square.top() + (1.0 - v) * square.height(),
+                    ),
+                    color,
+                );
             }
         }
+        let side = steps + 1;
+        for row in 0..steps {
+            for column in 0..steps {
+                let corner = row * side + column;
+                mesh.add_triangle(corner, corner + 1, corner + side);
+                mesh.add_triangle(corner + 1, corner + side, corner + side + 1);
+            }
+        }
+        let mut hue_mesh = egui::Mesh::default();
+        for step in 0..=36 {
+            let h = step as f32 / 36.0;
+            let color: Color32 = egui::ecolor::Hsva::new(h, 1.0, 1.0, 1.0).into();
+            let x = bar.left() + h * bar.width();
+            hue_mesh.colored_vertex(egui::pos2(x, bar.top()), color);
+            hue_mesh.colored_vertex(egui::pos2(x, bar.bottom()), color);
+            if step > 0 {
+                let index = step * 2;
+                hue_mesh.add_triangle(index - 2, index - 1, index);
+                hue_mesh.add_triangle(index - 1, index, index + 1);
+            }
+        }
+        painter.add(mesh);
+        painter.add(hue_mesh);
+        let border = egui::Stroke::new(style::STROKE_THIN, current.border_strong.color32());
+        painter.rect_stroke(square, style::RADIUS_M, border, egui::StrokeKind::Inside);
+        painter.rect_stroke(bar, style::RADIUS_S, border, egui::StrokeKind::Inside);
+        let knob = egui::pos2(
+            square.left() + hsva.s * square.width(),
+            square.top() + (1.0 - hsva.v) * square.height(),
+        );
+        painter.circle_stroke(knob, 6.0, egui::Stroke::new(2.0, Color32::WHITE));
+        painter.circle_stroke(knob, 7.0, egui::Stroke::new(STROKE_KNOB, Color32::BLACK));
+        let x = bar.left() + self.hue * bar.width();
+        let handle =
+            egui::Rect::from_center_size(egui::pos2(x, bar.center().y), egui::vec2(6.0, HUE_BAR + 4.0));
+        painter.rect(
+            handle,
+            style::RADIUS_S,
+            Color32::WHITE,
+            egui::Stroke::new(STROKE_KNOB, Color32::BLACK),
+            egui::StrokeKind::Outside,
+        );
+        let mut picked = None;
+        if let Some(pointer) = area.interact_pointer_pos()
+            && (area.dragged() || area.clicked())
+        {
+            let s = ((pointer.x - square.left()) / square.width()).clamp(0.0, 1.0);
+            let v = 1.0 - ((pointer.y - square.top()) / square.height()).clamp(0.0, 1.0);
+            picked = Some(egui::ecolor::Hsva::new(self.hue, s, v, 1.0));
+        }
+        if let Some(pointer) = slider.interact_pointer_pos()
+            && (slider.dragged() || slider.clicked())
+        {
+            self.hue = ((pointer.x - bar.left()) / bar.width()).clamp(0.0, 1.0);
+            picked = Some(egui::ecolor::Hsva::new(self.hue, hsva.s, hsva.v, 1.0));
+        }
+        picked.map(|hsva| Hex(hsva.to_srgb()))
     }
 
     fn message_ui(&mut self, ui: &mut egui::Ui, failures: &[theme::Failure]) {
@@ -466,11 +668,15 @@ fn failure_text(failure: &theme::Failure) -> String {
     )
 }
 
+/// Height of the preview of the edited theme.
+const PREVIEW_HEIGHT: f32 = 160.0;
+
 /// A catalog and session in miniature, painted only with the edited
-/// colors.
-fn preview(ui: &mut egui::Ui, draft: &AppTheme) {
+/// colors, and a line of the terminal theme in use.
+fn preview(ui: &mut egui::Ui, draft: &AppTheme, terminal: &theme::TerminalTheme) {
     let c = |hex: Hex| -> Color32 { hex.color32() };
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 132.0), egui::Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), PREVIEW_HEIGHT), egui::Sense::hover());
     let painter = ui.painter_at(rect);
     let font = egui::FontId::proportional(style::TEXT_BODY);
     let stroke = |hex: Hex| egui::Stroke::new(style::STROKE_THIN, c(hex));
@@ -530,13 +736,41 @@ fn preview(ui: &mut egui::Ui, draft: &AppTheme) {
         font.clone(),
         c(draft.text_strong),
     );
+    let address =
+        painter.layout_no_wrap("192.0.2.31".into(), style::monospace(style::TEXT_CAPTION), c(draft.text));
+    let address_width = address.size().x;
+    painter.galley(card.min + egui::vec2(8.0, 25.0), address, c(draft.text));
+    let dot = card.min + egui::vec2(8.0 + address_width + 10.0, 32.0);
+    painter.circle_filled(dot, 4.0, c(draft.ok));
     painter.text(
-        card.min + egui::vec2(8.0, 24.0),
-        egui::Align2::LEFT_TOP,
-        "192.0.2.31  ●",
-        font.clone(),
-        c(draft.ok),
+        dot + egui::vec2(8.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        t!("theme-editor-preview-on"),
+        egui::FontId::proportional(style::TEXT_CAPTION),
+        c(draft.text_weak),
     );
+    let term =
+        egui::Rect::from_min_size(egui::pos2(left, card.bottom() + 8.0), egui::vec2(card.width(), 44.0));
+    painter.rect_filled(term, style::RADIUS_M, terminal.background.color32());
+    let line = t!("settings-terminal-preview");
+    let colors = [
+        terminal.palette[2],
+        terminal.foreground,
+        terminal.palette[4],
+        terminal.foreground,
+        terminal.palette[3],
+        terminal.foreground,
+        terminal.palette[1],
+    ];
+    let mono = style::monospace(style::TEXT_CAPTION);
+    let mut x = term.left() + 8.0;
+    for (text, color) in line.split('|').zip(colors) {
+        let galley = painter.layout_no_wrap(text.to_string(), mono.clone(), color.color32());
+        let width = galley.size().x;
+        painter.galley(egui::pos2(x, term.top() + 6.0), galley, color.color32());
+        x += width;
+    }
+    let card = term;
     let states = [
         (t!("theme-editor-preview-down"), draft.danger),
         (t!("theme-editor-preview-ssh"), draft.warn),

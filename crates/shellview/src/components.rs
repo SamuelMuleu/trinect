@@ -420,6 +420,13 @@ pub fn text_area(ui: &mut Ui, edit: TextEdit<'_>, height: f32) -> Response {
     field_box_sized(ui, edit, false, Margin::symmetric(style::SPACE_2 as i8, 6), height)
 }
 
+/// A 24 px field with 12 px text and a fixed `width`, as the color
+/// picker's `.cp-fields`.
+pub fn small_field(ui: &mut Ui, edit: TextEdit<'_>, width: f32) -> Response {
+    let edit = edit.id(ui.next_auto_id().with("field")).desired_width(width - 2.0 * 6.0);
+    field_box_sized(ui, edit, false, Margin::symmetric(6, 0), style::CONTROL_HEIGHT_SMALL)
+}
+
 /// A `field` of a form grid, whose error takes a row of its own
 /// (`field_error`), so the label stays level with the field.
 pub fn form_field(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool) -> Response {

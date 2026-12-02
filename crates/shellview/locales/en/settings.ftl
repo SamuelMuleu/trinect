@@ -134,9 +134,8 @@ theme-editor-title = Custom theme
 theme-editor-base = Base
 theme-editor-base-dark = Dark
 theme-editor-base-light = Light
-theme-editor-scrim-opacity = Scrim opacity
-theme-editor-group-surfaces = Surfaces
-theme-editor-group-lines = Lines
+theme-editor-group-surfaces = Background and surfaces
+theme-editor-group-lines = Outlines
 theme-editor-group-text = Text
 theme-editor-group-accent = Accent
 theme-editor-group-states = States
@@ -310,3 +309,5 @@ shortcut-settings = Settings
 settings-pixels = px
 # The terminal preview, cut at | into the parts painted in their colors.
 settings-terminal-preview = pdv@pdv301|:|~|$ tail app.log  |WARN| |ERROR| |192.0.2.10
+theme-editor-hex = Hex
+theme-editor-preview-on = Online
