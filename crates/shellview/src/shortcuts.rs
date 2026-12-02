@@ -18,11 +18,20 @@ pub enum Action {
     SelectAll,
     Edit,
     Cycle,
+    Settings,
 }
 
 impl Action {
-    pub const ALL: [Action; 7] =
-        [Self::Search, Self::New, Self::Sidebar, Self::Undo, Self::SelectAll, Self::Edit, Self::Cycle];
+    pub const ALL: [Action; 8] = [
+        Self::Search,
+        Self::New,
+        Self::Sidebar,
+        Self::Undo,
+        Self::SelectAll,
+        Self::Edit,
+        Self::Cycle,
+        Self::Settings,
+    ];
 
     /// Name of the action in the preferences file.
     pub fn id(self) -> &'static str {
@@ -34,6 +43,7 @@ impl Action {
             Self::SelectAll => "select-all",
             Self::Edit => "edit",
             Self::Cycle => "cycle",
+            Self::Settings => "settings",
         }
     }
 
@@ -47,6 +57,7 @@ impl Action {
             Self::SelectAll => ctrl(Key::A),
             Self::Edit => KeyboardShortcut::new(Modifiers::NONE, Key::F2),
             Self::Cycle => KeyboardShortcut::new(Modifiers::NONE, Key::F6),
+            Self::Settings => ctrl(Key::Comma),
         }
     }
 
@@ -59,12 +70,15 @@ impl Action {
             Self::SelectAll => t!("shortcut-select-all"),
             Self::Edit => t!("shortcut-edit"),
             Self::Cycle => t!("shortcut-cycle"),
+            Self::Settings => t!("shortcut-settings"),
         }
     }
 
     pub fn group(self) -> String {
         match self {
-            Self::Search | Self::New | Self::Sidebar | Self::Undo => t!("shortcut-group-general"),
+            Self::Search | Self::New | Self::Sidebar | Self::Undo | Self::Settings => {
+                t!("shortcut-group-general")
+            }
             Self::SelectAll | Self::Edit => t!("shortcut-group-catalog"),
             Self::Cycle => t!("shortcut-group-sessions"),
         }
@@ -85,7 +99,10 @@ pub fn format(combo: KeyboardShortcut) -> String {
     if mods.shift {
         parts.push("Shift");
     }
-    parts.push(combo.logical_key.name());
+    // "Ctrl+," as the mockup writes it; Plus keeps its name, the
+    // separator being "+".
+    let key = combo.logical_key;
+    parts.push(if key == Key::Plus { key.name() } else { key.symbol_or_name() });
     parts.join("+")
 }
 
@@ -284,11 +301,12 @@ mod tests {
 
     #[test]
     fn text_goes_and_comes_back() {
-        for text in ["Ctrl+K", "Ctrl+Alt+Shift+F5", "F6", "Alt+Comma", "Ctrl+Shift+PageUp"] {
+        for text in ["Ctrl+K", "Ctrl+Alt+Shift+F5", "F6", "Alt+,", "Ctrl+Plus", "Ctrl+Shift+PageUp"] {
             assert_eq!(format(combo(text)), text);
         }
         assert_eq!(parse("Hyper+K"), None);
         assert_eq!(parse("Ctrl+Nothing"), None);
+        assert_eq!(parse("Alt+Comma"), parse("Alt+,"), "files written before keep their key");
     }
 
     #[test]

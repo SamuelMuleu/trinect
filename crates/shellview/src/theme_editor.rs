@@ -215,11 +215,24 @@ impl ThemeEditor {
         }
     }
 
+    /// "Criar tema": a copy of `source` under a free name, even of a
+    /// custom theme.
+    pub fn copy(prefs: &Preferences, mut source: AppTheme) -> Self {
+        let taken = crate::settings_view::theme_names(prefs);
+        source.name = theme::copy_name(
+            &theme::label(&source.name),
+            &taken.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        let mut editor = Self::open(prefs, source);
+        editor.editing = None;
+        editor
+    }
+
     pub fn show(&mut self, ctx: &egui::Context, prefs: &mut Preferences) -> Outcome {
         let mut outcome = Outcome::Open;
         let failures = self.draft.contrast_failures();
         let response =
-            components::dialog(ctx, egui::Id::unique("theme-editor"), style::SETTINGS_WIDTH, |ui| {
+            components::dialog_fixed(ctx, egui::Id::unique("theme-editor"), style::DIALOG_WIDE, |ui| {
                 if components::dialog_header(ui, Icon::Edit, &t!("theme-editor-title"), None, true) {
                     outcome = Outcome::Close;
                 }
@@ -338,10 +351,9 @@ impl ThemeEditor {
             ui.add(egui::Slider::new(&mut self.draft.scrim_opacity, 0..=100).suffix(" %"));
             ui.end_row();
         });
-        egui::ScrollArea::vertical()
-            .id_salt("theme-editor-tokens")
-            .max_height(style::THEME_EDITOR_HEIGHT)
-            .show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("theme-editor-tokens").max_height(ui.available_height()).show(
+            ui,
+            |ui| {
                 for (group, tokens) in GROUPS {
                     ui.add_space(style::SPACE_2);
                     ui.weak(crate::i18n::text(group, None));
@@ -382,7 +394,8 @@ impl ThemeEditor {
                         }
                     }
                 }
-            });
+            },
+        );
     }
 
     fn side_ui(&mut self, ui: &mut egui::Ui, failures: &[theme::Failure]) {

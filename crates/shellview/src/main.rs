@@ -1316,6 +1316,9 @@ impl ShellView {
         let synced = match result {
             Ok(synced) => synced,
             Err(error) => {
+                if let Some(settings) = &mut self.settings {
+                    settings.team_failed(&id, &error);
+                }
                 self.notices.error(t!("team-sync-failed", team = name, error = error), now);
                 return;
             }
@@ -1526,6 +1529,7 @@ impl ShellView {
             let commands = self.catalog.commands.clone();
             let mut open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref(), &mut self.catalog);
             let team_request = settings.take_team_request();
+            let catalog_request = settings.take_catalog_request();
             let (changed, deleted) = settings.take_command_changes();
             // The window closes, as in the mockup, so its Undo is in reach.
             if let Some(old) = settings.take_restored() {
@@ -1555,6 +1559,9 @@ impl ShellView {
             }
             if changed {
                 self.save_catalog();
+            }
+            if let Some(action) = catalog_request {
+                self.catalog_action(ctx, action);
             }
             match team_request {
                 Some(settings_view::TeamRequest::Add(source)) => self.add_team(ctx, source),
@@ -2409,6 +2416,13 @@ impl eframe::App for ShellView {
         self.sync_language();
         self.sync_theme(&ctx);
         shortcuts::set_current(&ctx, shortcuts::Shortcuts::from_prefs(&self.prefs.shortcuts));
+        if ctx.zoom_factor() != self.prefs.zoom() {
+            ctx.set_zoom_factor(self.prefs.zoom());
+        }
+        let keys = shortcuts::current(&ctx);
+        if !self.dialog_open() && ctx.input_mut(|input| keys.pressed(input, shortcuts::Action::Settings)) {
+            self.settings = Some(SettingsView::new(&self.prefs));
+        }
         self.sync_terminal_font(&ctx);
         self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
         let numbers = self.tab_shortcuts(&ctx);

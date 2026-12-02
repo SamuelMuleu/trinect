@@ -27,7 +27,6 @@ pub struct Preferences {
     /// Tight and ZRLE compression 0..=9; `None` leaves it to the server.
     pub compress_level: Option<u8>,
     pub auto_reconnect: bool,
-    pub thumbnail_rate: ThumbnailRate,
     pub thumbnail_quality: ThumbnailQuality,
     /// `None` uses ShellView's own file in the config folder.
     pub known_hosts: Option<PathBuf>,
@@ -46,6 +45,8 @@ pub struct Preferences {
     /// (`shortcuts::Action::id`), as "Ctrl+Shift+K".
     pub shortcuts: BTreeMap<String, String>,
     pub layout: Layout,
+    /// Size of the interface in percent, one of `UI_SCALES`.
+    pub ui_scale: u16,
 }
 
 /// The columns every new session opens with: SFTP and SSH widths side by
@@ -89,6 +90,9 @@ impl Layout {
     }
 }
 
+/// Sizes of the interface offered, in percent.
+pub const UI_SCALES: [u16; 4] = [90, 100, 110, 125];
+
 pub const FONT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=32.0;
 pub const SCROLLBACK_LINES: std::ops::RangeInclusive<usize> = 0..=100_000;
 
@@ -102,7 +106,6 @@ impl Default for Preferences {
             jpeg_quality: None,
             compress_level: None,
             auto_reconnect: true,
-            thumbnail_rate: ThumbnailRate::PerSecond,
             thumbnail_quality: ThumbnailQuality::Low,
             known_hosts: None,
             ssh_keys_dir: None,
@@ -113,6 +116,7 @@ impl Default for Preferences {
             terminal_themes: Vec::new(),
             shortcuts: BTreeMap::new(),
             layout: Layout::default(),
+            ui_scale: 100,
         }
     }
 }
@@ -136,37 +140,6 @@ impl Language {
             Language::System => t!("language-system"),
             Language::PtBr => t!("language-pt-br"),
             Language::En => t!("language-en"),
-        }
-    }
-}
-
-/// How often a thumbnail of the grid asks its server for a new picture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ThumbnailRate {
-    Every5Seconds,
-    Every2Seconds,
-    PerSecond,
-    TwicePerSecond,
-    FivePerSecond,
-}
-
-impl ThumbnailRate {
-    pub const ALL: [ThumbnailRate; 5] = [
-        ThumbnailRate::Every5Seconds,
-        ThumbnailRate::Every2Seconds,
-        ThumbnailRate::PerSecond,
-        ThumbnailRate::TwicePerSecond,
-        ThumbnailRate::FivePerSecond,
-    ];
-
-    pub fn label(self) -> String {
-        match self {
-            ThumbnailRate::Every5Seconds => t!("rate-every-5-seconds"),
-            ThumbnailRate::Every2Seconds => t!("rate-every-2-seconds"),
-            ThumbnailRate::PerSecond => t!("rate-per-second"),
-            ThumbnailRate::TwicePerSecond => t!("rate-twice-per-second"),
-            ThumbnailRate::FivePerSecond => t!("rate-five-per-second"),
         }
     }
 }
@@ -255,6 +228,12 @@ impl Preferences {
         }
     }
 
+    /// The zoom of the interface, `ui_scale` within the sizes offered.
+    pub fn zoom(&self) -> f32 {
+        let scale = if UI_SCALES.contains(&self.ui_scale) { self.ui_scale } else { 100 };
+        f32::from(scale) / 100.0
+    }
+
     /// Built-in app themes, then the user's.
     /// The defaults, keeping the themes the user made, as "Restore
     /// default settings" does; the catalog, the vault and the known hosts
@@ -339,7 +318,6 @@ mod tests {
             jpeg_quality: Some(6),
             compress_level: Some(2),
             auto_reconnect: false,
-            thumbnail_rate: ThumbnailRate::Every5Seconds,
             thumbnail_quality: ThumbnailQuality::High,
             known_hosts: Some("/tmp/kh".into()),
             ssh_keys_dir: None,
@@ -353,10 +331,13 @@ mod tests {
             }],
             shortcuts: BTreeMap::from([("search".into(), "Ctrl+Shift+K".into())]),
             layout: Layout { sftp_width: 300.0, ssh_width: 500.0, sftp_height: 250.0, ssh_height: 400.0 },
+            ui_scale: 110,
         };
         let text = toml::to_string_pretty(&prefs).unwrap();
         assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), prefs);
         assert_eq!(prefs.release_key(), egui::Key::Pause);
+        assert_eq!(prefs.zoom(), 1.1);
+        assert_eq!(Preferences { ui_scale: 300, ..Preferences::default() }.zoom(), 1.0);
         assert_eq!(prefs.app_theme().unwrap().name, theme::DARK);
         assert_eq!(prefs.terminal_theme(), prefs.terminal_themes[0]);
 
@@ -409,22 +390,18 @@ mod tests {
     }
 
     #[test]
-    fn thumbnails_default_to_one_frame_per_second_and_strong_jpeg() {
+    fn thumbnails_default_to_strong_jpeg() {
         let prefs = Preferences::default();
-        assert_eq!(prefs.thumbnail_rate, ThumbnailRate::PerSecond);
         let low = prefs.thumbnail_quality.params();
         assert!(low.jpeg_quality <= 2 && low.compress_level == 9);
-        // Every step of either setting is slower or faster, worse or better,
-        // than the one before it.
+        // Every step is worse or better than the one before it.
         for pair in ThumbnailQuality::ALL.windows(2) {
             let (worse, better) = (pair[0].params(), pair[1].params());
             assert!(worse.jpeg_quality < better.jpeg_quality && worse.max_width < better.max_width);
             assert!(worse.compress_level >= better.compress_level);
         }
         let text = toml::to_string(&prefs).unwrap();
-        assert!(
-            text.contains("thumbnail_rate = \"per-second\"") && text.contains("thumbnail_quality = \"low\"")
-        );
+        assert!(text.contains("thumbnail_quality = \"low\""));
     }
 
     #[test]

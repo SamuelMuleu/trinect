@@ -5,7 +5,7 @@ settings-language = Language
 language-system = System default
 language-pt-br = Português (Brasil)
 language-en = English
-settings-release-key = Key that releases the keyboard
+settings-release-key = Release the captured keyboard
 
 settings-appearance = Appearance
 settings-app-theme = App theme
@@ -40,15 +40,8 @@ settings-compression-hint = 0 fastest, 9 smallest
 settings-auto-reconnect = Automatic reconnection
 settings-auto-reconnect-hint = reconnect when the network drops
 
-settings-thumbnails = Thumbnail grid
-settings-thumbnail-rate = Rate
 settings-thumbnail-quality = Quality
 settings-thumbnail-params = JPEG { $jpeg }, compression { $compression }, up to { $width } px wide; also changes in the grid itself
-rate-every-5-seconds = 1 frame every 5 s
-rate-every-2-seconds = 1 frame every 2 s
-rate-per-second = 1 frame/s
-rate-twice-per-second = 2 frames/s
-rate-five-per-second = 5 frames/s
 quality-minimal = Minimal
 quality-low = Low
 quality-medium = Medium
@@ -87,7 +80,7 @@ shortcut-sidebar = Sidebar: collapse in the catalog, show or hide in the session
 shortcut-undo = Undo the last move, delete or import
 shortcut-select-all = Select all visible
 shortcut-edit = Edit the connection or rename the group
-shortcut-cycle = Move focus to the next column
+shortcut-cycle = Move the focus to the next column (with Shift, the previous one)
 shortcut-group-general = General
 shortcut-group-catalog = Catalog
 shortcut-group-sessions = Sessions
@@ -101,7 +94,7 @@ settings-shortcut-release = { $combo } releases the captured keyboard; pick anot
 settings-shortcut-fixed = { $combo } is fixed: it types, moves through lists or switches sessions.
 settings-shortcut-system = { $combo } is reserved by the system: it may never reach shellview.
 settings-shortcut-ctrl-alt = With the VNC screen captured, { $combo } goes to the remote machine, not to shellview.
-settings-shortcut-fixed-note = Arrows, Enter, Esc, Delete and Ctrl+1 to 9 are fixed.
+settings-shortcut-fixed-note = Arrows, Enter, Esc, Delete and Ctrl+1 to 9 are fixed. Avoid F8 to release the keyboard: the checkout app uses "F8 Cancel".
 settings-theme-text-weak = Weak text
 settings-theme-panel = Panel
 settings-theme-contrast = Contrast
@@ -128,7 +121,7 @@ settings-pane-diagnostics = Diagnostics
 settings-pane-about = About
 settings-version = Version { $version }
 settings-updates-note = shellview does not go online to look for updates. New versions are on the project's GitHub Releases.
-settings-privacy-note = shellview sends no usage data. Passwords stay in the system keyring, never in the catalog or the preferences.
+settings-privacy-note = On its own it only reaches the network to test whether the catalog machines answer, opening and closing a TCP connection. Everything else is the connections you open and the team catalog sync when you ask for it. Passwords stay in the system keyring, never in the catalog or the preferences.
 settings-diagnostics-note = The log goes to standard error; RUST_LOG=debug shows every step of the connections.
 settings-about-description = Remote access client that brings VNC, SSH and SFTP to the same host in one window.
 settings-about-version = Version
@@ -136,7 +129,7 @@ settings-about-license = License
 settings-about-repository = Repository
 settings-theme-create = Create theme…
 settings-theme-edit = Edit theme
-settings-theme-follow-system = Follow the system theme
+settings-theme-follow-system = Follow the system theme: light by day, dark at night
 theme-editor-title = Custom theme
 theme-editor-base = Base
 theme-editor-base-dark = Dark
@@ -178,7 +171,7 @@ settings-layout-sftp-height = SFTP height
 settings-layout-ssh-height = SSH height
 settings-narrow-hint = Without room for the columns side by side, they stack one under the other.
 settings-layout-restore = Restore the default layout…
-settings-layout-restore-text = SFTP at { $sftp } px, SSH at { $ssh } px and factory heights when stacked.
+settings-layout-restore-text = SFTP at { $sftp } px, SSH at { $ssh } px, the three columns in view and factory heights when stacked.
 settings-restore-title = Restore
 settings-restore-button = Restore default settings…
 settings-restore-reset = Back to the defaults: theme, language, shortcuts, layout, terminal, thumbnails, VNC and SSH.
@@ -216,6 +209,7 @@ team-syncing-short = syncing…
 team-synced-at = Synced at { $at }
 team-never-synced = Not synced yet
 team-state = { $state } · { $count ->
+    [0] 0 connections
     [one] 1 connection
    *[other] { $count } connections
 }
@@ -275,3 +269,44 @@ team-group-rw-hint = Team catalog: changes go to everyone at the sync
 team-form-title = Team connection
 team-form-ro = Read-only: comes from the team catalog { $team }. To change it, copy it to your catalog.
 team-form-rw = Team catalog { $team }: what you save goes to everyone at the next sync. The password stays in your vault only.
+settings-pane-connection = Connection
+settings-pane-data = Data
+settings-reconnect = When the connection drops
+settings-check-title = Machine state
+settings-check-what = What is tested
+settings-check-what-text = It only opens and closes a TCP connection on the port of each checked service (through the jump host, if any). No data is sent.
+settings-check-cost = Cost
+settings-check-cost-text = { $count ->
+    [0] No connection in the catalog.
+    [one] 1 connection every { $minutes } min: about { $ports } port tests each time, up to { $parallel } at once.
+   *[other] { $count } connections every { $minutes } min: about { $ports } port tests each time, up to { $parallel } at once.
+}
+settings-data-note = Groups, connections, tags, notes and commands. Passwords stay in the system keyring, never in this file.
+settings-open-folder = Open the folder
+settings-export-toml = Export TOML…
+settings-import-toml = Import TOML…
+settings-import-other = Import from elsewhere
+settings-import-ssh = Import from ~/.ssh/config…
+settings-import-program = Import from another program…
+settings-import-note = Shows a preview before importing. Passwords never come from the file.
+settings-restore-button-title = Restore default settings
+settings-layout-restore-title = Restore the default layout
+settings-theme-new-title = Create theme
+settings-theme-copy-from = Copy from
+settings-theme-create-edit = Create and edit
+settings-theme-import-toml = Import TOML theme…
+theme-copy-name = { $name } (copy)
+theme-copy-name-n = { $name } (copy { $number })
+settings-ui-scale = Interface size
+settings-language-hint = The new language applies when shellview opens again.
+settings-about-system = System
+settings-privacy-title = No telemetry. shellview sends no usage data.
+settings-shortcut-search = Search action or key
+settings-shortcut-none = No action with "{ $query }".
+settings-shortcut-back-to = Back to { $key }
+settings-release-only = To release the keyboard, use one key alone among { $keys }.
+settings-required = Fill in this field.
+shortcut-settings = Settings
+settings-pixels = px
+# The terminal preview, cut at | into the parts painted in their colors.
+settings-terminal-preview = pdv@pdv301|:|~|$ tail app.log  |WARN| |ERROR| |192.0.2.10

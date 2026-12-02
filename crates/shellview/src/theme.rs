@@ -278,8 +278,8 @@ fn light() -> AppTheme {
 impl AppTheme {
     pub fn builtin() -> Vec<AppTheme> {
         vec![
-            light(),
             dark(),
+            light(),
             tokens(
                 NORD,
                 true,
@@ -639,11 +639,15 @@ pub fn label(name: &str) -> String {
     }
 }
 
-/// A free name for a copy of `name`: "name 2", "name 3"... among `taken`.
+/// A free name for a copy of `name`: "name (cópia)", then "name (cópia 2)"...
+/// among `taken`.
 pub fn copy_name(name: &str, taken: &[&str]) -> String {
     let base = label(name);
-    (2..)
-        .map(|number| format!("{base} {number}"))
+    (1..)
+        .map(|number| match number {
+            1 => t!("theme-copy-name", name = base.as_str()),
+            number => t!("theme-copy-name-n", name = base.as_str(), number = number),
+        })
         .find(|candidate| !taken.contains(&candidate.as_str()))
         .unwrap()
 }
@@ -728,7 +732,7 @@ mod tests {
 
     #[test]
     fn copies_get_a_free_name() {
-        assert_eq!(copy_name("Meu", &["Meu", "Meu 2"]), "Meu 3");
-        assert_eq!(copy_name("gruvbox-dark", &[]), "Gruvbox Dark 2");
+        assert_eq!(copy_name("Meu", &["Meu", "Meu (cópia)"]), "Meu (cópia 2)");
+        assert_eq!(copy_name("gruvbox-dark", &[]), "Gruvbox Dark (cópia)");
     }
 }
