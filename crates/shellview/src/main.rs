@@ -221,7 +221,6 @@ enum ConflictChoice {
 }
 
 /// Width of "Conflito em …": the mockup's 480 px plus room for its footer.
-const CONFLICT_WIDTH: f32 = 520.0;
 
 fn team_copy_notes(notes: &str, team: &str) -> String {
     let copied = t!("team-copied-note", team = team);
@@ -1403,9 +1402,7 @@ impl ShellView {
             None => t!("team-conflict-deleted"),
         };
         let (mut choice, mut copy) = (None, false);
-        // 480 px of the mockup leave 448 for three buttons that take 467 in the
-        // egui font; wider so "Copiar para o meu catálogo" is not overdrawn.
-        components::dialog(ctx, egui::Id::unique("team-conflict"), CONFLICT_WIDTH, |ui| {
+        components::dialog(ctx, egui::Id::unique("team-conflict"), style::DIALOG_M, |ui| {
             components::dialog_header(
                 ui,
                 Icon::Alert,
@@ -1414,34 +1411,40 @@ impl ShellView {
                 false,
             );
             components::dialog_body(ui, |ui| {
-                ui.label(t!("team-conflict-text", team = source.name.as_str()));
-                egui::Grid::new("team-conflict-sides").num_columns(2).spacing(style::GRID_SETTINGS).show(
-                    ui,
-                    |ui| {
-                        ui.weak(t!("team-conflict-mine"));
+                ui.add(egui::Label::new(t!("team-conflict-text", team = source.name.as_str())).wrap());
+                // `.info-box`: 12 px rows, the label in a 104 px column.
+                egui::Grid::new("team-conflict-sides")
+                    .num_columns(2)
+                    .min_col_width(104.0)
+                    .spacing([8.0, 4.0])
+                    .show(ui, |ui| {
+                        let caption =
+                            |text: String| egui::RichText::new(text).size(style::TEXT_CAPTION).weak();
+                        ui.label(caption(t!("team-conflict-mine")));
                         mono_strong(ui, &address(&conflict.mine));
                         ui.end_row();
-                        ui.weak(t!("team-conflict-theirs"));
+                        ui.label(caption(t!("team-conflict-theirs")));
                         mono_strong(ui, &address(&conflict.theirs));
                         ui.end_row();
-                    },
-                );
+                    });
             });
+            // The three buttons do not fit in 480 px: "Manter a minha" wraps
+            // to a row of its own, as the mockup's `flex-wrap`.
             components::dialog_footer(
                 ui,
+                |_| {},
                 |ui| {
                     copy = ui.add(components::button(t!("team-copy-to-mine")).icon(Icon::Copy)).clicked();
-                },
-                |ui| {
                     if ui.add(components::button(t!("team-use-theirs"))).clicked() {
                         choice = Some(ConflictChoice::Theirs);
                     }
-                    let keep = ui.add(components::primary(t!("team-keep-mine")));
-                    if keep.clicked() {
-                        choice = Some(ConflictChoice::Mine);
-                    }
                 },
             );
+            let keep =
+                components::dialog_footer_row(ui, |ui| ui.add(components::primary(t!("team-keep-mine"))));
+            if keep.clicked() {
+                choice = Some(ConflictChoice::Mine);
+            }
         });
         let Some(choice) = choice.or(copy.then_some(ConflictChoice::Copy)) else { return };
         let (team_id, team_name) = (pending.team.clone(), source.name.clone());

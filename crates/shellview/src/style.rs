@@ -15,7 +15,6 @@ pub const SPACE_EMPTY: f32 = 64.0;
 
 /// Column and row gaps of label/field grids.
 pub const GRID_COMPACT: [f32; 2] = [SPACE_2, SPACE_2];
-pub const GRID_SETTINGS: [f32; 2] = [SPACE_4, SPACE_3];
 
 /// Group color swatch.
 pub const RADIUS_S: u8 = 2;
