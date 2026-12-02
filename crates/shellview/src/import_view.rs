@@ -245,6 +245,7 @@ impl ImportWizard {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 0.0;
+                ui.spacing_mut().interact_size.y = style::CONTROL_HEIGHT_SMALL;
                 for source in Source::ALL {
                     ui.horizontal(|ui| {
                         ui.set_height(style::CONTROL_HEIGHT_SMALL);
@@ -309,6 +310,7 @@ impl ImportWizard {
         let width = ui.available_width();
         let tracks = [Track::Share(1.0, 0.0), Track::Share(1.0, 0.0), Track::Fixed(MAP_SELECT)];
         let widths = track_widths(&tracks, width, style::SPACE_3);
+        ui.spacing_mut().item_spacing.y = style::SPACE_1 + 2.0;
         for (index, head) in self.csv.head.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = style::SPACE_3;
@@ -317,9 +319,15 @@ impl ImportWizard {
                         egui::RichText::new(text).font(style::monospace(style::TEXT_BODY)).color(color);
                     egui::Label::new(text).truncate()
                 };
-                ui.add_sized([widths[0], style::CONTROL_HEIGHT], mono(head, theme.text_strong.color32()));
+                let left = egui::Layout::left_to_right(egui::Align::Center);
+                let size = |width: f32| egui::vec2(width, style::CONTROL_HEIGHT);
+                ui.allocate_ui_with_layout(size(widths[0]), left, |ui| {
+                    ui.add(mono(head, theme.text_strong.color32()))
+                });
                 let sample = first.get(index).cloned().unwrap_or_default();
-                ui.add_sized([widths[1], style::CONTROL_HEIGHT], mono(&sample, theme.text_weak.color32()));
+                ui.allocate_ui_with_layout(size(widths[1]), left, |ui| {
+                    ui.add(mono(&sample, theme.text_weak.color32()))
+                });
                 let field = &mut self.fields[index];
                 egui::ComboBox::from_id_salt(("import-field", index))
                     .width(MAP_SELECT - style::SPACE_4)
