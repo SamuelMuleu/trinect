@@ -414,7 +414,7 @@ struct ShellView {
     /// The language the text is formatted in.
     language: Language,
     /// The app and terminal themes in use, to apply a change once.
-    themes: Option<(Option<theme::AppTheme>, theme::TerminalTheme)>,
+    themes: Option<(theme::AppTheme, theme::TerminalTheme)>,
 }
 
 impl ShellView {
@@ -543,34 +543,17 @@ impl ShellView {
     /// A theme picked or edited in the settings applies from the next
     /// frame on.
     fn sync_theme(&mut self, ctx: &egui::Context) {
-        // Following the system, the terminal changes with the light or dark
-        // theme the system asks for.
-        let shown = match self.prefs.app_theme() {
-            Some(chosen) => chosen.name,
-            None if ctx.system_theme() == Some(egui::Theme::Light) => theme::LIGHT.to_owned(),
-            None => theme::DARK.to_owned(),
-        };
-        let wanted = (self.prefs.app_theme(), self.prefs.terminal_theme_for(&shown));
+        let chosen = self.prefs.app_theme();
+        let terminal = self.prefs.terminal_theme_for(&chosen);
+        let wanted = (chosen, terminal);
         if self.themes.as_ref() == Some(&wanted) {
             return;
         }
-        match &wanted.0 {
-            Some(chosen) => {
-                ctx.set_visuals_of(chosen.egui_theme(), chosen.visuals());
-                ctx.set_theme(chosen.egui_theme());
-                theme::set_current(ctx, chosen.clone(), chosen.clone());
-            }
-            None => {
-                let builtin = theme::AppTheme::builtin();
-                let pick = |name: &str| builtin.iter().find(|theme| theme.name == name).cloned().unwrap();
-                let (light, dark) = (pick(theme::LIGHT), pick(theme::DARK));
-                ctx.set_visuals_of(light.egui_theme(), light.visuals());
-                ctx.set_visuals_of(dark.egui_theme(), dark.visuals());
-                ctx.set_theme(egui::ThemePreference::System);
-                theme::set_current(ctx, light, dark);
-            }
-        }
-        terminal::palette::set_current(wanted.1.colors());
+        let (chosen, terminal) = &wanted;
+        ctx.set_visuals_of(chosen.egui_theme(), chosen.visuals());
+        ctx.set_theme(chosen.egui_theme());
+        theme::set_current(ctx, chosen.clone(), chosen.clone());
+        terminal::palette::set_current(terminal.colors());
         ctx.request_repaint();
         self.themes = Some(wanted);
     }
@@ -1206,7 +1189,15 @@ impl ShellView {
     fn catalog_action(&mut self, ctx: &egui::Context, action: CatalogAction) {
         let Some(action) = self.read_only_guard(action) else { return };
         match action {
-            CatalogAction::Open(id) => self.open_connection(ctx, &id),
+            CatalogAction::Open(id) => {
+                // With a session of it open, its tab, not a second session.
+                let open =
+                    self.sessions.iter().find(|(_, tab)| tab.connection.as_deref() == Some(id.as_str()));
+                match open.map(|(tab, _)| tab) {
+                    Some(tab) => self.sessions.activate(tab),
+                    None => self.open_connection(ctx, &id),
+                }
+            }
             CatalogAction::OpenOnly(id, services) => self.open_connection_only(ctx, &id, Some(services)),
             CatalogAction::OpenMany(ids) => {
                 for id in ids {
@@ -2443,12 +2434,14 @@ impl ShellView {
         }
     }
 
-    /// Takes the results that arrived and starts the automatic round when
-    /// due; an automatic round over a running one is skipped.
+    /// Takes the results that arrived and, with the periodic check on,
+    /// starts the automatic round when due; an automatic round over a
+    /// running one is skipped.
     fn check_tick(&mut self, ctx: &egui::Context) {
         self.checker.poll();
         let now = Instant::now();
-        if self.checker.schedule.due(now) && !self.checker.is_running() {
+        let periodic = self.prefs.periodic_check;
+        if self.checker.automatic_due(periodic, now) {
             let connections: Vec<&Connection> = self.catalog.connections.iter().collect();
             self.checker.start(
                 self.runtime.handle(),
@@ -2458,10 +2451,10 @@ impl ShellView {
                 port_check::Scope::All,
             );
         }
-        self.catalog_view.checks = self.checker.view();
+        self.catalog_view.checks = self.checker.view(periodic);
         if self.checker.is_running() {
             ctx.request_repaint_after(Duration::from_millis(100));
-        } else {
+        } else if periodic {
             ctx.request_repaint_after(self.checker.schedule.wait(now));
         }
     }
@@ -2641,16 +2634,13 @@ impl ShellView {
             TabState::Connecting(_) => {
                 let theme = theme::current(&ctx);
                 let connection = tab.connection.as_deref().and_then(|id| self.catalog.get(id));
-                let address = connection.map(connection_address);
                 let destination = connection.map(|c| Destination::of(c, &self.catalog));
                 let jump =
                     connection.and_then(|c| target::Jump::resolve(&c.ssh.jump, &self.catalog.connections));
                 let head = Head {
                     tab: id,
-                    state: (theme.warn, t!("session-state-connecting")),
+                    state: Some((theme.warn, t!("session-state-connecting"))),
                     failed: false,
-                    name: &tab.name,
-                    address: address.as_deref(),
                     columns: connection.map(|c| (c.services, None)),
                     ended: false,
                     jump: jump.as_ref(),
@@ -2667,17 +2657,14 @@ impl ShellView {
             TabState::Failed(failure) => {
                 let theme = theme::current(&ctx);
                 let connection = tab.connection.as_deref().and_then(|id| self.catalog.get(id));
-                let address = connection.map(connection_address);
                 let destination = connection.map(|c| Destination::of(c, &self.catalog));
                 let services = connection.map(|c| (c.services, None));
                 let jump =
                     connection.and_then(|c| target::Jump::resolve(&c.ssh.jump, &self.catalog.connections));
                 let head = Head {
                     tab: id,
-                    state: (theme.danger, t!("session-state-failed")),
+                    state: Some((theme.danger, t!("session-state-failed"))),
                     failed: true,
-                    name: &tab.name,
-                    address: address.as_deref(),
                     columns: services,
                     ended: true,
                     jump: jump.as_ref(),
@@ -3084,13 +3071,14 @@ fn tab_bar(
                 ui,
                 components::BarTab {
                     title: &catalog,
+                    icon_only: true,
                     active: sessions.active().is_none() && !wall.is_some_and(|wall| wall.active),
                     mark: components::TabMark::Icon(Icon::Home),
                     number: None,
                     close: None,
                 },
             );
-            if home.response.clicked() {
+            if home.response.on_hover_text(&catalog).clicked() {
                 click = Some(TabClick::Catalog);
             }
             if let Some(wall) = wall {
@@ -3098,6 +3086,7 @@ fn tab_bar(
                     ui,
                     components::BarTab {
                         title: &wall.title,
+                        icon_only: false,
                         active: wall.active,
                         mark: components::TabMark::Icon(Icon::Wall),
                         number: None,
@@ -3124,6 +3113,7 @@ fn tab_bar(
                     ui,
                     components::BarTab {
                         title: &tab.name,
+                        icon_only: false,
                         active: sessions.active() == Some(id),
                         mark,
                         number: (numbers && index < 9).then_some(index + 1),
@@ -3197,18 +3187,6 @@ fn quick_connect_window(target: &terminal::links::Target) -> Result<(), String> 
     };
     command.arg(address);
     command.spawn().map(drop).map_err(|error| t!("app-new-window-failed", error = error.to_string()))
-}
-
-/// `user@host:port` of SSH, or `host:port` of VNC, for the header of a
-/// catalog connection.
-fn connection_address(connection: &Connection) -> String {
-    if connection.services.uses_ssh_login() {
-        let user = &connection.ssh.user;
-        let at = if user.is_empty() { String::new() } else { format!("{user}@") };
-        format!("{at}{}:{}", connection.host, connection.ssh.port)
-    } else {
-        format!("{}:{}", connection.host, connection.vnc.port)
-    }
 }
 
 /// The VNC route of a catalog connection for the session header: through
@@ -3374,9 +3352,9 @@ fn session_ui(
     let theme = theme::current(ui.ctx());
     let lost = session.vnc.as_ref().map(|(_, view)| (view.status.is_some(), view.gave_up));
     let state = match lost {
-        Some((_, true)) => (theme.danger, t!("session-state-disconnected")),
-        Some((true, false)) => (theme.warn, t!("session-state-reconnecting")),
-        _ => (theme.ok, t!("session-state-connected")),
+        Some((_, true)) => Some((theme.danger, t!("session-state-disconnected"))),
+        Some((true, false)) => Some((theme.warn, t!("session-state-reconnecting"))),
+        _ => None,
     };
     // With the screen given up and no SSH, nothing is connected any more.
     let ended = lost.is_some_and(|(_, gave_up)| gave_up) && session.ssh.is_none();
@@ -3384,8 +3362,6 @@ fn session_ui(
         tab,
         state,
         failed: false,
-        name: &session.name,
-        address: Some(&session.address),
         columns: Some((session.services, Some(&mut session.columns))),
         ended,
         jump: session.jump.as_ref(),
@@ -4268,12 +4244,11 @@ const COLUMN_TITLES: [&str; 3] = ["SFTP", "VNC", "SSH"];
 /// What the header of a session shows.
 struct Head<'a> {
     tab: TabId,
-    /// Color of the mark and the word for the state.
-    state: (theme::Hex, String),
+    /// Color of the mark and the word for the state; `None` while
+    /// connected, which the tab's dot already shows.
+    state: Option<(theme::Hex, String)>,
     /// The connection did not open: an alert instead of the dot.
     failed: bool,
-    name: &'a str,
-    address: Option<&'a str>,
     /// The services, and the columns of an open session for the SFTP, VNC
     /// and SSH trio; without columns the trio is shown disabled.
     columns: Option<(Services, Option<&'a mut Columns>)>,
@@ -4343,7 +4318,7 @@ const HEAD_OVERFLOW: [u8; 4] = [2, 3, 4, 5];
 fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
     let theme = theme::current(ui.ctx());
     let mut click = HeadClick::default();
-    let Head { tab, state, failed, name, address, mut columns, ended, jump, vnc, ports, meta } = head;
+    let Head { tab, state, failed, mut columns, ended, jump, vnc, ports, meta } = head;
     let caption = egui::FontId::proportional(style::TEXT_CAPTION);
     let measure = |ui: &egui::Ui, text: &str, font: egui::FontId| {
         ui.painter().layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER).size().x
@@ -4393,11 +4368,9 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                 let gap = style::SPACE_3;
                 ui.spacing_mut().item_spacing.x = gap;
                 // What stays in the bar, measured as drawn below.
-                let state_width = 8.0 + 6.0 + measure(ui, &state.1, caption.clone());
-                let name_width = measure(ui, name, style::strong(style::TEXT_EMPHASIS))
-                    + address.map_or(0.0, |address| {
-                        style::SPACE_2 + measure(ui, address, egui::FontId::monospace(style::TEXT_CAPTION))
-                    });
+                let state_width = state
+                    .as_ref()
+                    .map_or(0.0, |state| 8.0 + 6.0 + measure(ui, &state.1, caption.clone()) + gap);
                 let quick = if meta.group.is_none() && !ended { quick_chip_width(ui) + gap } else { 0.0 };
                 let switch = if columns.is_some() { 150.0 + gap } else { 0.0 };
                 let way_out = if ended {
@@ -4406,17 +4379,8 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                     measure(ui, &t!("app-disconnect"), egui::FontId::new(style::TEXT_BODY, style::medium()))
                         + 2.0 * style::BUTTON_PADDING
                 };
-                let fixed = state_width
-                    + gap
-                    + name_width
-                    + gap
-                    + bar::SQUARE
-                    + quick
-                    + switch
-                    + gap
-                    + style::CONTROL_HEIGHT
-                    + gap
-                    + way_out;
+                let fixed =
+                    state_width + bar::SQUARE + quick + switch + gap + style::CONTROL_HEIGHT + gap + way_out;
                 let meta_width = |icon: bool, text: &str| {
                     measure(ui, text, caption.clone()) + if icon { 18.0 } else { 0.0 }
                 };
@@ -4445,44 +4409,24 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                 for (hidden, present) in fit.hidden.iter_mut().zip(present) {
                     *hidden &= present;
                 }
-                // With everything in the menu and still no room, the name
-                // and address give way instead of passing under the buttons.
-                let shown: f32 = slots
-                    .iter()
-                    .zip(&fit.hidden)
-                    .filter(|(slot, hidden)| !**hidden && slot.full > 0.0)
-                    .map(|(slot, _)| gap + slot.full)
-                    .sum::<f32>()
-                    + if fit.more() { gap + style::CONTROL_HEIGHT } else { 0.0 };
-                let host_room = (name_width - (fixed + shown - room)).min(name_width).max(0.0);
-
-                ui.scope(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    let (mark, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
-                    if failed {
-                        icons::paint(ui.painter(), mark, Icon::Alert, state.0.color32());
-                    } else {
-                        ui.painter().circle_filled(mark.center(), style::STATE_DOT / 2.0, state.0.color32());
-                    }
-                    ui.label(egui::RichText::new(&state.1).font(caption.clone()).color(theme.text.color32()));
-                });
-                ui.scope(|ui| {
-                    ui.spacing_mut().item_spacing.x = style::SPACE_2;
-                    ui.set_max_width(host_room);
-                    let name = egui::RichText::new(name)
-                        .font(style::strong(style::TEXT_EMPHASIS))
-                        .color(theme.text_strong.color32());
-                    ui.add(egui::Label::new(name).truncate());
-                    if let Some(address) = address
-                        && ui.available_width() > style::SPACE_6
-                    {
-                        let address = egui::RichText::new(address)
-                            .monospace()
-                            .size(style::TEXT_CAPTION)
-                            .color(theme.text_weak.color32());
-                        ui.add(egui::Label::new(address).truncate());
-                    }
-                });
+                if let Some(state) = &state {
+                    ui.scope(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let (mark, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                        if failed {
+                            icons::paint(ui.painter(), mark, Icon::Alert, state.0.color32());
+                        } else {
+                            ui.painter().circle_filled(
+                                mark.center(),
+                                style::STATE_DOT / 2.0,
+                                state.0.color32(),
+                            );
+                        }
+                        ui.label(
+                            egui::RichText::new(&state.1).font(caption.clone()).color(theme.text.color32()),
+                        );
+                    });
+                }
                 let info = bar::button(ui, Icon::Info, None, false, &t!("session-info-hint"));
                 egui::Popup::menu(&info).show(|ui| {
                     click.edit |= session_info(ui, meta);
@@ -4551,7 +4495,7 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                     }
                     let layout = bar::raised_icon(ui, Icon::Sliders, &t!("session-layout-hint"));
                     egui::Popup::menu(&layout).show(|ui| {
-                        click.layout = layout_menu(ui, meta, &mut click.edit);
+                        click.layout = layout_menu(ui, meta);
                     });
                     if let Some((services, columns)) = &mut columns {
                         let present = [services.sftp, services.vnc, services.ssh];
@@ -4691,9 +4635,9 @@ fn session_info(ui: &mut egui::Ui, meta: &HeadMeta) -> bool {
     menu::item(ui, &t!("session-info-edit"), menu::Item::new(Icon::Edit).shortcut("F2")).clicked()
 }
 
-/// `sessionOptions` of the mockup: the layout of the session and the
-/// connection's data.
-fn layout_menu(ui: &mut egui::Ui, meta: &HeadMeta, edit: &mut bool) -> Option<LayoutAsk> {
+/// `sessionOptions` of the mockup: the layout of the session. The
+/// connection's data are in the (i) box only.
+fn layout_menu(ui: &mut egui::Ui, meta: &HeadMeta) -> Option<LayoutAsk> {
     let mut ask = None;
     menu::head(ui, None, &t!("session-layout"));
     if menu::item(ui, &t!("session-layout-default"), menu::Item::new(Icon::Grid)).clicked() {
@@ -4706,10 +4650,6 @@ fn layout_menu(ui: &mut egui::Ui, meta: &HeadMeta, edit: &mut bool) -> Option<La
     if menu::item(ui, &t!("session-layout-reset"), reset).clicked() {
         ask = Some(LayoutAsk::Reset);
     }
-    menu::separator(ui);
-    ui.menu_button(t!("session-info"), |ui| {
-        *edit |= session_info(ui, meta);
-    });
     ask
 }
 

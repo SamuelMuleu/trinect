@@ -25,8 +25,8 @@ settings-theme-bright-colors = Bright colors
 settings-theme-cursor = Cursor
 settings-theme-selection = Selection
 settings-theme-hint = Built-in themes do not change: copy one to edit it. Changes apply at once, open sessions included.
-theme-system = System default
 theme-light = Light
+theme-custom = Custom
 theme-dark = Dark
 theme-high-contrast = High contrast
 theme-shellview-dark = shellview dark
@@ -39,9 +39,9 @@ settings-compression = Compression
 settings-server-default = server default
 settings-compression-hint = 0 fastest, 9 smallest
 settings-auto-reconnect = Automatic reconnection
-settings-auto-reconnect-hint = reconnect when the network drops
+settings-auto-reconnect-hint = retry the VNC screen when the network drops
 
-settings-thumbnail-quality = Quality
+settings-thumbnail-quality = Grid thumbnails
 settings-thumbnail-params = JPEG { $jpeg }, compression { $compression }, up to { $width } px wide; also changes in the grid itself
 quality-minimal = Minimal
 quality-low = Low
@@ -107,7 +107,7 @@ settings-theme-no-home = No home folder to save the theme in.
 settings-theme-import = Import theme
 settings-theme-import-hint = ~/theme.shellview-theme.toml
 settings-theme-import-button = Import
-settings-theme-imported = Theme { $name } imported and applied.
+settings-theme-imported = Colors of { $name } loaded. Save to apply them.
 settings-theme-import-contrast = Theme refused: { $count ->
     [one] one pair falls
    *[other] { $count } pairs fall
@@ -115,22 +115,13 @@ settings-theme-import-contrast = Theme refused: { $count ->
 settings-pane-catalog = Catalog
 settings-pane-session = Session
 settings-pane-keyboard = Keyboard
-settings-pane-team = Team
-settings-pane-updates = Updates
-settings-pane-privacy = Privacy
-settings-pane-diagnostics = Diagnostics
 settings-pane-about = About
-settings-version = Version { $version }
-settings-updates-note = shellview does not go online to look for updates. New versions are on the project's GitHub Releases.
-settings-privacy-note = On its own it only reaches the network to test whether the catalog machines answer, opening and closing a TCP connection. Everything else is the connections you open and the team catalog sync when you ask for it. Passwords stay in the system keyring, never in the catalog or the preferences.
+settings-privacy-note = On its own it only reaches the network to test whether the catalog machines answer, opening and closing a TCP connection, and it does not look for updates. Everything else is the connections you open and the team catalog sync when you ask for it. Passwords stay in the system keyring, never in the catalog or the preferences.
 settings-diagnostics-note = The log goes to standard error; RUST_LOG=debug shows every step of the connections.
 settings-about-description = Remote access client that brings VNC, SSH and SFTP to the same host in one window.
 settings-about-version = Version
 settings-about-license = License
 settings-about-repository = Repository
-settings-theme-create = Create theme…
-settings-theme-edit = Edit theme
-settings-theme-follow-system = Follow the system theme: light by day, dark at night
 theme-editor-title = Custom theme
 theme-editor-base = Base
 theme-editor-base-dark = Dark
@@ -141,10 +132,8 @@ theme-editor-group-text = Text
 theme-editor-group-accent = Accent
 theme-editor-group-states = States
 theme-editor-editing = Editing
-theme-editor-duplicate = Duplicate
 theme-editor-save = Save
 theme-editor-saved = Theme { $name } saved and applied.
-theme-editor-name-empty = Give the theme a name.
 theme-editor-contrast-ok = All { $count } pairs are above their minimum.
 theme-editor-contrast-fails = { $count ->
     [one] 1 pair below its minimum
@@ -175,7 +164,7 @@ settings-layout-restore-text = SFTP at { $sftp } px, SSH at { $ssh } px, the thr
 settings-restore-title = Restore
 settings-restore-button = Restore default settings…
 settings-restore-reset = Back to the defaults: theme, language, shortcuts, layout, terminal, thumbnails, VNC and SSH.
-settings-restore-kept = Kept as they are: catalog, passwords in the vault, known host keys and the themes you made.
+settings-restore-kept = Kept as they are: catalog, passwords in the vault, known host keys, the colors of the Custom theme and the terminal themes you made.
 settings-restore-confirm = Restore
 settings-pane-commands = Commands
 settings-commands-note = They appear in the Commands button of the terminal. Those of a group apply to its connections and its subgroups.
@@ -270,16 +259,18 @@ team-form-title = Team connection
 team-form-ro = Read-only: comes from the team catalog { $team }. To change it, copy it to your catalog.
 team-form-rw = Team catalog { $team }: what you save goes to everyone at the next sync. The password stays in your vault only.
 settings-pane-connection = Connection
-settings-pane-data = Data
 settings-reconnect = When the connection drops
 settings-check-title = Machine state
+settings-check-when = When
+settings-check-periodic = Check every connection every { $minutes } min
+settings-check-manual-hint = Off, it checks only when you ask: "Check all" in the "…" menu of the catalog or "Check state" in the group menu.
 settings-check-what = What is tested
 settings-check-what-text = It only opens and closes a TCP connection on the port of each checked service (through the jump host, if any). No data is sent.
 settings-check-cost = Cost
 settings-check-cost-text = { $count ->
     [0] No connection in the catalog.
-    [one] 1 connection every { $minutes } min: about { $ports } port tests each time, up to { $parallel } at once.
-   *[other] { $count } connections every { $minutes } min: about { $ports } port tests each time, up to { $parallel } at once.
+    [one] 1 connection: about { $ports } port tests each check, up to { $parallel } at once.
+   *[other] { $count } connections: about { $ports } port tests each check, up to { $parallel } at once.
 }
 settings-data-note = Groups, connections, tags, notes and commands. Passwords stay in the system keyring, never in this file.
 settings-open-folder = Open the folder
@@ -291,10 +282,8 @@ settings-import-program = Import from another program…
 settings-import-note = Shows a preview before importing. Passwords never come from the file.
 settings-restore-button-title = Restore default settings
 settings-layout-restore-title = Restore the default layout
-settings-theme-new-title = Create theme
-settings-theme-copy-from = Copy from
-settings-theme-create-edit = Create and edit
 settings-theme-import-toml = Import TOML theme…
+settings-theme-custom-hint = Your theme: click to pick it and edit its colors
 theme-copy-name = { $name } (copy)
 theme-copy-name-n = { $name } (copy { $number })
 settings-ui-scale = Interface size
@@ -309,6 +298,13 @@ settings-required = Fill in this field.
 shortcut-settings = Settings
 settings-pixels = px
 # The terminal preview, cut at | into the parts painted in their colors.
-settings-terminal-preview = pdv@pdv301|:|~|$ tail app.log  |WARN| |ERROR| |192.0.2.10
+settings-terminal-preview = admin@servidor-01|:|~|$ tail app.log  |WARN| |ERROR| |192.0.2.10
 theme-editor-hex = Hex
 theme-editor-preview-on = Online
+settings-catalog-file = Catalog file
+settings-team-title = Team catalogs
+settings-about-files = Settings
+settings-about-releases = Releases on GitHub
+settings-about-copy = Copy version and system
+settings-about-copied = Copied
+settings-diagnostics-title = Diagnostics

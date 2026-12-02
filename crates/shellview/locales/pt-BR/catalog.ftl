@@ -12,7 +12,6 @@ catalog-view = Grade com a última tela de cada conexão, ou lista compacta
 catalog-view-grid = Grade
 catalog-view-list = Lista
 catalog-tile-open = Abrir
-catalog-tile-go-to-tab = Ir para a aba
 catalog-tile-no-snapshot = Sem imagem guardada
 catalog-tile-no-snapshot-note = A tela é guardada ao fechar a sessão
 catalog-tile-no-snapshot-short = sem imagem guardada
@@ -147,7 +146,7 @@ editor-name-hint = Se ficar vazio, usa o host
 editor-group = Grupo
 editor-no-group = (sem grupo)
 editor-notes = Observações
-editor-notes-hint = Ex.: balança na ttyS1; reiniciar só fora do pico
+editor-notes-hint = Ex.: reiniciar só fora do pico
 editor-services = Serviços desta máquina
 editor-service-sftp = arquivos
 editor-service-vnc = tela
@@ -367,6 +366,7 @@ catalog-check-group-hint = Testa as portas de cada conexão deste grupo, até { 
 catalog-check-progress = Verificando { $done } de { $total }, até { $max } por vez
 catalog-check-cancel = Cancelar
 catalog-checked-at = Verificado às { $time }, de novo a cada { $minutes } min
+catalog-checked-at-manual = Verificado às { $time }
 catalog-sum-up = { $count ->
     [one] { $count } ligada
    *[other] { $count } ligadas
@@ -517,6 +517,7 @@ sheet-about = Sobre o shellview
 sheet-change = Mudar os atalhos…
 catalog-open-screen = Abrir só a tela
 catalog-open-terminal = Abrir só o terminal
+catalog-open-files = Abrir só os arquivos
 catalog-empty-first-end = .
 ## Importar do ~/.ssh/config (ssh_import_view.rs)
 ssh-import-title = Importar do ~/.ssh/config

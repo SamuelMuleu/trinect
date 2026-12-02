@@ -562,7 +562,9 @@ pub enum TabMark {
 /// `Ctrl+number` badge while `number` is set, the mark, the title cut at
 /// 240 points and the close button when `close` names it.
 pub struct BarTab<'a> {
+    /// Shown, or with `icon_only` only the accessible name.
     pub title: &'a str,
+    pub icon_only: bool,
     pub active: bool,
     pub mark: TabMark,
     pub number: Option<usize>,
@@ -591,13 +593,18 @@ pub fn bar_tab(ui: &mut Ui, tab: BarTab<'_>) -> BarTabResponse {
         TabMark::Dot(_) => style::STATE_DOT,
         TabMark::Alert(_) => 12.0,
     };
-    let fixed = style::SPACE_3
-        + number_width.map_or(0.0, |width| width + style::SPACE_2)
-        + mark_width
-        + style::SPACE_2
-        + tab.close.map_or(0.0, |_| style::SPACE_2 + style::TAB_CLOSE)
-        + style::SPACE_1;
-    let galley = WidgetText::from(tab.title).into_galley(
+    let fixed = if tab.icon_only {
+        2.0 * style::SPACE_3 + mark_width
+    } else {
+        style::SPACE_3
+            + number_width.map_or(0.0, |width| width + style::SPACE_2)
+            + mark_width
+            + style::SPACE_2
+            + tab.close.map_or(0.0, |_| style::SPACE_2 + style::TAB_CLOSE)
+            + style::SPACE_1
+    };
+    let title = if tab.icon_only { "" } else { tab.title };
+    let galley = WidgetText::from(title).into_galley(
         ui,
         Some(TextWrapMode::Truncate),
         style::TAB_MAX_WIDTH - fixed,

@@ -49,17 +49,15 @@ pub struct SettingsView {
     scrollback_text: Option<String>,
     /// Width and height fields of the default layout, as typed.
     layout_text: [Option<String>; 4],
-    /// Path typed to import a theme file, while the row is open.
-    theme_import: Option<String>,
     /// Result of the last theme export or import: `true` when it worked.
     theme_message: Option<(bool, String)>,
     pane: Pane,
     /// The theme editor, drawn in place of the settings while open.
     editor: Option<ThemeEditor>,
-    /// "Criar tema": the theme the copy starts from, while it is open.
-    new_theme: Option<String>,
     /// "Restore default settings" asks in its own window.
     confirm_restore: bool,
+    /// "Copiar informações" was clicked while the pane is open.
+    about_copied: bool,
     /// The preferences before a restore, for the app to offer Undo.
     restored: Option<Preferences>,
     /// "Restore the default layout" asks in its own window.
@@ -183,6 +181,7 @@ impl SettingsView {
                 let chosen = Pane::ALL.iter().position(|pane| *pane == self.pane).unwrap_or(0);
                 if let Some(index) = components::side_nav(ui, nav, &labels, chosen) {
                     self.pane = Pane::ALL[index];
+                    self.about_copied = false;
                     self.recording = None;
                     self.shortcut_check = None;
                 }
@@ -213,7 +212,6 @@ impl SettingsView {
                 open = false;
             }
         }
-        self.new_theme_ui(ctx, prefs);
         self.restore_dialog(ctx, prefs);
         self.layout_dialog(ctx, prefs);
         if self.catalog_request.is_some() {
@@ -323,63 +321,6 @@ impl SettingsView {
         }
     }
 
-    /// `newThemeDialog` of the mockup: the theme to copy, then the editor.
-    fn new_theme_ui(&mut self, ctx: &egui::Context, prefs: &Preferences) {
-        let Some(source) = &mut self.new_theme else { return };
-        let themes = prefs.app_themes();
-        let mut answer = None;
-        let response =
-            components::dialog(ctx, egui::Id::unique("settings-new-theme"), style::DIALOG_S, |ui| {
-                if components::dialog_header(ui, Icon::Plus, &t!("settings-theme-new-title"), None, true) {
-                    answer = Some(false);
-                }
-                components::dialog_body(ui, |ui| {
-                    components::form_grid(ui, "new-theme", |ui| {
-                        components::form_label(ui, &t!("settings-theme-copy-from"));
-                        egui::ComboBox::from_id_salt("new-theme-source")
-                            .selected_text(theme::label(source))
-                            .width(ui.available_width())
-                            .show_ui(ui, |ui| {
-                                for choice in &themes {
-                                    ui.selectable_value(
-                                        source,
-                                        choice.name.clone(),
-                                        theme::label(&choice.name),
-                                    );
-                                }
-                            });
-                        ui.end_row();
-                    });
-                });
-                components::dialog_footer(
-                    ui,
-                    |_| {},
-                    |ui| {
-                        if ui.add(components::button(t!("app-cancel"))).clicked() {
-                            answer = Some(false);
-                        }
-                        if ui.add(components::primary(t!("settings-theme-create-edit"))).clicked() {
-                            answer = Some(true);
-                        }
-                    },
-                );
-            });
-        if response.should_close() {
-            answer = Some(false);
-        }
-        match answer {
-            Some(true) => {
-                let source = themes.into_iter().find(|choice| &choice.name == source);
-                self.new_theme = None;
-                if let Some(source) = source {
-                    self.editor = Some(ThemeEditor::copy(prefs, source));
-                }
-            }
-            Some(false) => self.new_theme = None,
-            None => {}
-        }
-    }
-
     fn pane_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -389,24 +330,19 @@ impl SettingsView {
     ) {
         match self.pane {
             Pane::Appearance => self.appearance_ui(ui, prefs),
-            Pane::Catalog => catalog_ui(ui, prefs),
             Pane::Session => self.layout_ui(ui, prefs),
             Pane::Terminal => self.terminal_ui(ui, prefs, fonts),
             Pane::Keyboard => self.keyboard_ui(ui, prefs),
             Pane::Commands => self.commands_ui(ui, catalog),
-            Pane::Connection => self.connection_ui(ui, prefs, catalog),
-            Pane::Team => self.team_ui(ui, catalog),
-            Pane::Data => self.data_ui(ui),
-            Pane::Updates => {
-                components::section_title(ui, &t!("settings-version", version = VERSION));
-                components::note(ui, &t!("settings-updates-note"));
-            }
-            Pane::Privacy => {
-                privacy_box(ui);
+            Pane::Connection => {
+                self.connection_ui(ui, prefs, catalog);
                 self.host_keys_ui(ui, prefs);
             }
-            Pane::Diagnostics => self.diagnostics_ui(ui),
-            Pane::About => about_ui(ui),
+            Pane::Catalog => {
+                self.data_ui(ui);
+                self.team_ui(ui, catalog);
+            }
+            Pane::About => self.about_ui(ui),
         }
     }
 }
@@ -473,6 +409,14 @@ impl SettingsView {
             ui.spacing_mut().item_spacing.y = 0.0;
             components::section_title(ui, &t!("settings-check-title"));
             components::form_grid(ui, "check", |ui| {
+                components::form_label(ui, &t!("settings-check-when"));
+                components::checkbox(
+                    ui,
+                    &mut prefs.periodic_check,
+                    t!("settings-check-periodic", minutes = crate::port_check::EVERY.as_secs() / 60),
+                );
+                ui.end_row();
+                components::form_hint(ui, &t!("settings-check-manual-hint"));
                 components::form_label(ui, &t!("settings-check-what"));
                 note_box(ui, &t!("settings-check-what-text"));
                 ui.end_row();
@@ -522,6 +466,7 @@ impl SettingsView {
                     &t!("settings-compression-hint"),
                 );
                 ui.end_row();
+                thumbnail_rows(ui, prefs);
             });
         });
         self.ssh_ui(ui, prefs);
@@ -574,7 +519,7 @@ impl SettingsView {
         let path = catalog_path();
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            components::section_title(ui, &t!("settings-pane-catalog"));
+            components::section_title(ui, &t!("settings-catalog-file"));
             components::fingerprint_box(ui, &path.as_deref().map(home_relative).unwrap_or_default());
             ui.add_space(6.0);
             components::note(ui, &t!("settings-data-note"));
@@ -617,20 +562,16 @@ impl SettingsView {
         });
     }
 
-    fn diagnostics_ui(&mut self, ui: &mut egui::Ui) {
-        components::note(ui, &t!("settings-diagnostics-note"));
-        let restore = components::danger(t!("settings-restore-button")).icon(Icon::Refresh);
-        if ui.add(restore).clicked() {
-            self.confirm_restore = true;
-        }
-    }
-
     /// The `equipe` pane of the mockup: one row per source in one box, then
     /// the form to add one.
     fn team_ui(&mut self, ui: &mut egui::Ui, catalog: &Catalog) {
         use crate::team::{Kind, Mode, Source};
         let theme = theme::current(ui.ctx());
-        components::note(ui, &t!("settings-team-note"));
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, &t!("settings-team-title"));
+            components::note(ui, &t!("settings-team-note"));
+        });
         egui::Frame::new()
             .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
             .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
@@ -993,90 +934,126 @@ const KEY_DEFAULT: f32 = 72.0;
 /// Height of a shortcut row, `.kb-row`.
 const KEY_ROW: f32 = 36.0;
 
-fn catalog_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
-    components::form_grid(ui, "catalog", |ui| {
-        components::form_label(ui, &t!("settings-thumbnail-quality"));
-        egui::ComboBox::from_id_salt("thumbnail-quality")
-            .width(SELECT_M)
-            .selected_text(prefs.thumbnail_quality.label())
-            .show_ui(ui, |ui| {
-                for quality in ThumbnailQuality::ALL {
-                    ui.selectable_value(&mut prefs.thumbnail_quality, quality, quality.label());
-                }
-            });
-        ui.end_row();
-        let params = prefs.thumbnail_quality.params();
-        components::form_hint(
-            ui,
-            &t!(
-                "settings-thumbnail-params",
-                jpeg = params.jpeg_quality,
-                compression = params.compress_level,
-                width = params.max_width
-            ),
-        );
-    });
+/// Quality of the grid thumbnails, in the VNC section: what the server is
+/// asked for the small screens.
+fn thumbnail_rows(ui: &mut egui::Ui, prefs: &mut Preferences) {
+    components::form_label(ui, &t!("settings-thumbnail-quality"));
+    egui::ComboBox::from_id_salt("thumbnail-quality")
+        .width(SELECT_M)
+        .selected_text(prefs.thumbnail_quality.label())
+        .show_ui(ui, |ui| {
+            for quality in ThumbnailQuality::ALL {
+                ui.selectable_value(&mut prefs.thumbnail_quality, quality, quality.label());
+            }
+        });
+    ui.end_row();
+    let params = prefs.thumbnail_quality.params();
+    components::form_hint(
+        ui,
+        &t!(
+            "settings-thumbnail-params",
+            jpeg = params.jpeg_quality,
+            compression = params.compress_level,
+            width = params.max_width
+        ),
+    );
 }
 
-fn about_ui(ui: &mut egui::Ui) {
-    let theme = theme::current(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = style::SPACE_3;
-        let (mark, _) = ui.allocate_exact_size(egui::Vec2::splat(32.0), egui::Sense::hover());
-        // The bars of `about-mark`, on its 16 point grid.
-        let unit = mark.width() / 16.0;
-        for (x, width) in [(0.0, 2.0), (4.0, 6.0), (12.0, 4.0)] {
-            let bar = egui::Rect::from_min_size(
-                mark.min + egui::vec2(x * unit, 0.0),
-                egui::vec2(width * unit, mark.height()),
-            );
-            ui.painter().rect_filled(bar, 0.0, theme.text_strong.color32());
-        }
+impl SettingsView {
+    /// `sobre` of the mockup: what the app is, the facts asked in a bug
+    /// report, where it keeps its files, privacy once, and the way back to
+    /// the defaults.
+    fn about_ui(&mut self, ui: &mut egui::Ui) {
+        let theme = theme::current(ui.ctx());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = style::SPACE_3;
+            let (mark, _) = ui.allocate_exact_size(egui::Vec2::splat(32.0), egui::Sense::hover());
+            // The bars of `about-mark`, on its 16 point grid.
+            let unit = mark.width() / 16.0;
+            for (x, width) in [(0.0, 2.0), (4.0, 6.0), (12.0, 4.0)] {
+                let bar = egui::Rect::from_min_size(
+                    mark.min + egui::vec2(x * unit, 0.0),
+                    egui::vec2(width * unit, mark.height()),
+                );
+                ui.painter().rect_filled(bar, 0.0, theme.text_strong.color32());
+            }
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = style::SPACE_1;
+                ui.label(
+                    egui::RichText::new(APP_NAME)
+                        .font(style::strong(style::TEXT_SECTION))
+                        .color(theme.text_strong.color32()),
+                );
+                ui.add(egui::Label::new(t!("settings-about-description")).wrap());
+            });
+        });
+        let system = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+        let folder = catalog_path()
+            .and_then(|path| path.parent().map(home_relative))
+            .unwrap_or_else(|| t!("settings-no-config-dir"));
+        let rows = [
+            (t!("settings-about-version"), VERSION.to_string(), true),
+            (t!("settings-about-system"), system.clone(), true),
+            (t!("settings-about-license"), LICENSE.to_string(), false),
+            (t!("settings-about-repository"), REPOSITORY.to_string(), true),
+            (t!("settings-about-files"), folder, true),
+        ];
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = style::SPACE_1;
-            ui.label(
-                egui::RichText::new(APP_NAME)
-                    .font(style::strong(style::TEXT_SECTION))
-                    .color(theme.text_strong.color32()),
-            );
-            ui.add(egui::Label::new(t!("settings-about-description")).wrap());
+            ui.spacing_mut().interact_size.y = 0.0;
+            for (label, value, mono) in rows {
+                ui.horizontal(|ui| {
+                    let (cell, _) = ui.allocate_exact_size(egui::vec2(104.0, 17.0), egui::Sense::hover());
+                    ui.painter().text(
+                        cell.left_center(),
+                        egui::Align2::LEFT_CENTER,
+                        label,
+                        egui::FontId::proportional(style::TEXT_CAPTION),
+                        theme.text_weak.color32(),
+                    );
+                    let font = if mono {
+                        style::monospace(style::TEXT_CAPTION)
+                    } else {
+                        egui::FontId::proportional(style::TEXT_CAPTION)
+                    };
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(value).font(font).color(theme.text_strong.color32()),
+                        )
+                        .selectable(true)
+                        .truncate(),
+                    );
+                });
+            }
         });
-    });
-    let system = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
-    let rows = [
-        (t!("settings-about-version"), VERSION.to_string(), false),
-        (t!("settings-about-system"), system, false),
-        (t!("settings-about-license"), LICENSE.to_string(), false),
-        (t!("settings-about-repository"), REPOSITORY.to_string(), true),
-    ];
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = style::SPACE_1;
-        ui.spacing_mut().interact_size.y = 0.0;
-        for (label, value, mono) in rows {
-            ui.horizontal(|ui| {
-                let (cell, _) = ui.allocate_exact_size(egui::vec2(104.0, 17.0), egui::Sense::hover());
-                ui.painter().text(
-                    cell.left_center(),
-                    egui::Align2::LEFT_CENTER,
-                    label,
-                    egui::FontId::proportional(style::TEXT_CAPTION),
-                    theme.text_weak.color32(),
+        ui.horizontal_wrapped(|ui| {
+            if ui.add(components::button(t!("settings-about-releases")).icon(Icon::External)).clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{REPOSITORY}/releases")));
+            }
+            if ui.add(components::button(t!("settings-about-copy")).icon(Icon::Copy)).clicked() {
+                ui.ctx().copy_text(format!("{APP_NAME} {VERSION} ({system})"));
+                self.about_copied = true;
+            }
+            if self.about_copied {
+                ui.label(
+                    egui::RichText::new(t!("settings-about-copied"))
+                        .size(style::TEXT_CAPTION)
+                        .color(theme.ok.color32()),
                 );
-                let font = if mono {
-                    style::monospace(style::TEXT_CAPTION)
-                } else {
-                    egui::FontId::proportional(style::TEXT_CAPTION)
-                };
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(value).font(font).color(theme.text_strong.color32()),
-                    )
-                    .selectable(true),
-                );
-            });
-        }
-    });
-    privacy_box(ui);
+            }
+        });
+        privacy_box(ui);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, &t!("settings-diagnostics-title"));
+            components::note(ui, &t!("settings-diagnostics-note"));
+            ui.add_space(style::SPACE_3);
+            let restore = components::danger(t!("settings-restore-button")).icon(Icon::Refresh);
+            if ui.add(restore).clicked() {
+                self.confirm_restore = true;
+            }
+        });
+    }
 }
 
 /// `privacyHtml` of the mockup, with what the app really reaches.
@@ -1108,49 +1085,6 @@ impl SettingsView {
             ui.spacing_mut().item_spacing.y = 0.0;
             components::section_title(ui, &t!("settings-app-theme"));
             self.theme_grid(ui, prefs);
-            ui.add_space(style::SPACE_2);
-            ui.horizontal(|ui| {
-                if ui.add(components::button(t!("settings-theme-create")).icon(Icon::Plus)).clicked() {
-                    // "Follow the system" starts from the built-in theme on screen.
-                    let shown = if ui.visuals().dark_mode { theme::DARK } else { theme::LIGHT };
-                    let source =
-                        prefs.app_theme().map(|theme| theme.name).unwrap_or_else(|| shown.to_string());
-                    self.new_theme = Some(source);
-                }
-                let import = components::button(t!("settings-theme-import-toml")).icon(Icon::Import);
-                if ui.add(import.on(self.theme_import.is_some())).clicked() {
-                    self.theme_import = match self.theme_import {
-                        Some(_) => None,
-                        None => Some(String::new()),
-                    };
-                }
-            });
-            if let Some(mut path) = self.theme_import.take() {
-                ui.add_space(style::SPACE_2);
-                let mut keep = true;
-                ui.horizontal(|ui| {
-                    let edit = egui::TextEdit::singleline(&mut path)
-                        .hint_text(
-                            egui::RichText::new(t!("settings-theme-import-hint"))
-                                .font(style::monospace(style::TEXT_BODY)),
-                        )
-                        .font(style::monospace(style::TEXT_BODY))
-                        .desired_width(ui.available_width() - 100.0);
-                    let field = components::field(ui, edit, None);
-                    if path.is_empty() && ui.memory(|memory| memory.focused().is_none()) {
-                        field.request_focus();
-                    }
-                    let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                    if ui.add(components::primary(t!("settings-theme-import-button"))).clicked() || enter {
-                        let message = import_theme(prefs, &path);
-                        keep = !message.0;
-                        self.theme_message = Some(message);
-                    }
-                });
-                if keep {
-                    self.theme_import = Some(path);
-                }
-            }
             if let Some((ok, message)) = &self.theme_message {
                 ui.add_space(style::SPACE_2);
                 let theme = theme::current(ui.ctx());
@@ -1162,18 +1096,13 @@ impl SettingsView {
                     .wrap(),
                 );
             }
-            ui.add_space(style::SPACE_2);
-            let mut follow = prefs.theme == theme::SYSTEM;
-            if components::checkbox(ui, &mut follow, t!("settings-theme-follow-system")).changed() {
-                prefs.theme = if follow { theme::SYSTEM } else { theme::DARK }.into();
-            }
         });
         components::form_grid(ui, "appearance", |ui| {
             components::form_label(ui, &t!("settings-terminal-theme"));
             self.terminal_theme_picker(ui, prefs);
             ui.end_row();
             ui.label("");
-            terminal_preview(ui, &prefs.terminal_theme_for(&theme::current(ui.ctx()).name));
+            terminal_preview(ui, &prefs.terminal_theme_for(&theme::current(ui.ctx())));
             ui.end_row();
             if let Some(index) =
                 prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme)
@@ -1227,19 +1156,20 @@ impl SettingsView {
         });
     }
 
-    /// `.themes` of the mockup: a grid of three cards, the custom ones
-    /// with their edit button under them.
+    /// `.themes` of the mockup: the four app themes in one row of cards;
+    /// "Personalizado" also opens its editor.
     fn theme_grid(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         let current = theme::current(ui.ctx());
         let gap = style::SPACE_2;
-        let width = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
-        let customs: Vec<String> = prefs.app_themes.iter().map(|custom| custom.name.clone()).collect();
-        for row in prefs.app_themes().chunks(3) {
+        let themes = prefs.app_themes();
+        let columns = themes.len() as f32;
+        let width = ((ui.available_width() - (columns - 1.0) * gap) / columns).floor();
+        for row in themes.chunks(themes.len()) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(gap, style::SPACE_1);
                 for choice in row {
                     let on = prefs.theme == choice.name;
-                    let custom = customs.contains(&choice.name);
+                    let custom = choice.name == theme::CUSTOM;
                     ui.vertical(|ui| {
                         ui.set_width(width);
                         let name = egui::WidgetText::from(theme::label(&choice.name)).into_galley(
@@ -1320,14 +1250,13 @@ impl SettingsView {
                         );
                         if response.clicked() {
                             prefs.theme = choice.name.clone();
+                            if custom {
+                                self.editor = Some(ThemeEditor::open(prefs));
+                            }
                         }
                         components::focus_ring(ui, &response, style::FOCUS_OFFSET);
-                        if custom
-                            && ui
-                                .add(components::ghost(t!("settings-theme-edit")).icon(Icon::Edit).small())
-                                .clicked()
-                        {
-                            self.editor = Some(ThemeEditor::open(prefs, choice.clone()));
+                        if custom {
+                            response.on_hover_text(t!("settings-theme-custom-hint"));
                         }
                     });
                 }
@@ -1339,7 +1268,7 @@ impl SettingsView {
     fn terminal_theme_picker(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         let themes = prefs.terminal_themes();
         let custom = prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme);
-        let shown = prefs.terminal_theme_for(&theme::current(ui.ctx()).name);
+        let shown = prefs.terminal_theme_for(&theme::current(ui.ctx()));
         let selected = if prefs.terminal_theme == crate::prefs::FOLLOW_APP {
             t!("settings-terminal-follow")
         } else {
@@ -1808,7 +1737,7 @@ fn key_button(ui: &mut egui::Ui, key: &str, recording: bool) -> egui::Response {
 pub(crate) fn theme_names(prefs: &Preferences) -> Vec<String> {
     let app = prefs.app_themes().into_iter().map(|theme| theme.name);
     let terminal = prefs.terminal_themes().into_iter().map(|theme| theme.name);
-    std::iter::once(theme::SYSTEM.to_string()).chain(app).chain(terminal).collect()
+    app.chain(terminal).collect()
 }
 
 /// The name field of an edited theme; returns the new name once it is
@@ -1920,40 +1849,23 @@ pub(crate) fn export_theme(edited: &AppTheme) -> (bool, String) {
     }
 }
 
-/// Adds the theme in the file at `path` and picks it; a taken name gets a
-/// copy name.
-fn import_theme(prefs: &mut Preferences, path: &str) -> (bool, String) {
+/// The theme in the file at `path`, refused when it does not read or falls
+/// below the minimum contrast.
+pub(crate) fn read_theme_file(path: &str) -> Result<AppTheme, String> {
     let path = path.trim();
     let path = match path.strip_prefix("~/") {
         Some(rest) => std::env::home_dir().map(|home| home.join(rest)).unwrap_or_else(|| PathBuf::from(path)),
         None => PathBuf::from(path),
     };
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) => return (false, format!("{}: {error}", path.display())),
-    };
-    match AppTheme::from_toml(&text) {
-        Ok(mut imported) => {
-            let taken = theme_names(prefs);
-            if taken.contains(&imported.name) {
-                imported.name =
-                    theme::copy_name(&imported.name, &taken.iter().map(String::as_str).collect::<Vec<_>>());
-            }
-            let message = t!("settings-theme-imported", name = imported.name.clone());
-            prefs.theme = imported.name.clone();
-            prefs.app_themes.push(imported);
-            (true, message)
-        }
-        Err(theme::ImportError::Invalid(error)) => (false, format!("{}: {error}", path.display())),
-        Err(theme::ImportError::Contrast(failures)) => (
-            false,
-            t!(
-                "settings-theme-import-contrast",
-                count = failures.len(),
-                pairs = failures.iter().map(|failure| failure.pair).collect::<Vec<_>>().join(", ")
-            ),
+    let text = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    AppTheme::from_toml(&text).map_err(|error| match error {
+        theme::ImportError::Invalid(error) => format!("{}: {error}", path.display()),
+        theme::ImportError::Contrast(failures) => t!(
+            "settings-theme-import-contrast",
+            count = failures.len(),
+            pairs = failures.iter().map(|failure| failure.pair).collect::<Vec<_>>().join(", ")
         ),
-    }
+    })
 }
 
 /// The first key press while recording, taken from the frame's events so
@@ -2043,51 +1955,36 @@ fn open_folder(folder: &std::path::Path) -> Result<(), String> {
 pub enum Pane {
     #[default]
     Appearance,
-    Catalog,
     Session,
     Terminal,
     Keyboard,
     Commands,
     Connection,
-    Team,
-    Data,
-    Updates,
-    Privacy,
-    Diagnostics,
+    Catalog,
     About,
 }
 
 impl Pane {
-    pub const ALL: [Pane; 13] = [
+    pub const ALL: [Pane; 8] = [
         Pane::Appearance,
-        Pane::Catalog,
         Pane::Session,
         Pane::Terminal,
         Pane::Keyboard,
         Pane::Commands,
         Pane::Connection,
-        Pane::Team,
-        Pane::Data,
-        Pane::Updates,
-        Pane::Privacy,
-        Pane::Diagnostics,
+        Pane::Catalog,
         Pane::About,
     ];
 
     fn label(self) -> String {
         match self {
             Pane::Appearance => t!("settings-appearance"),
-            Pane::Catalog => t!("settings-pane-catalog"),
             Pane::Session => t!("settings-pane-session"),
             Pane::Terminal => t!("settings-terminal"),
             Pane::Keyboard => t!("settings-pane-keyboard"),
             Pane::Commands => t!("settings-pane-commands"),
             Pane::Connection => t!("settings-pane-connection"),
-            Pane::Team => t!("settings-pane-team"),
-            Pane::Data => t!("settings-pane-data"),
-            Pane::Updates => t!("settings-pane-updates"),
-            Pane::Privacy => t!("settings-pane-privacy"),
-            Pane::Diagnostics => t!("settings-pane-diagnostics"),
+            Pane::Catalog => t!("settings-pane-catalog"),
             Pane::About => t!("settings-pane-about"),
         }
     }

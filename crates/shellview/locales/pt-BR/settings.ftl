@@ -25,8 +25,8 @@ settings-theme-bright-colors = Cores brilhantes
 settings-theme-cursor = Cursor
 settings-theme-selection = Seleção
 settings-theme-hint = Os temas prontos não mudam: copie um para editar. As mudanças valem na hora, inclusive na sessão aberta.
-theme-system = Do sistema
 theme-light = Claro
+theme-custom = Personalizado
 theme-dark = Escuro
 theme-high-contrast = Alto contraste
 theme-shellview-dark = shellview escuro
@@ -39,9 +39,9 @@ settings-compression = Compressão
 settings-server-default = a do servidor
 settings-compression-hint = 0 rápida, 9 menor
 settings-auto-reconnect = Reconexão automática
-settings-auto-reconnect-hint = reconectar quando a rede cair
+settings-auto-reconnect-hint = tentar de novo a tela VNC quando a rede cair
 
-settings-thumbnail-quality = Qualidade
+settings-thumbnail-quality = Miniaturas da grade
 settings-thumbnail-params = JPEG { $jpeg }, compressão { $compression }, até { $width } px de largura; também muda na própria grade
 quality-minimal = Mínima
 quality-low = Baixa
@@ -107,7 +107,7 @@ settings-theme-no-home = Sem pasta pessoal para salvar o tema.
 settings-theme-import = Importar tema
 settings-theme-import-hint = ~/tema.shellview-theme.toml
 settings-theme-import-button = Importar
-settings-theme-imported = Tema { $name } importado e aplicado.
+settings-theme-imported = Cores de { $name } carregadas. Salve para aplicar.
 settings-theme-import-contrast = Tema recusado: { $count ->
     [one] um par fica
    *[other] { $count } pares ficam
@@ -115,22 +115,13 @@ settings-theme-import-contrast = Tema recusado: { $count ->
 settings-pane-catalog = Catálogo
 settings-pane-session = Sessão
 settings-pane-keyboard = Teclado
-settings-pane-team = Equipe
-settings-pane-updates = Atualizações
-settings-pane-privacy = Privacidade
-settings-pane-diagnostics = Diagnóstico
 settings-pane-about = Sobre
-settings-version = Versão { $version }
-settings-updates-note = O shellview não consulta a rede para buscar atualizações. As versões novas ficam no GitHub Releases do projeto.
-settings-privacy-note = Por conta própria, ele só acessa a rede para testar se as máquinas do catálogo respondem, abrindo e fechando uma conexão TCP. O resto são as conexões que você abre e a sincronização do catálogo da equipe quando você manda. Senhas ficam no cofre do sistema, nunca no catálogo nem nas preferências.
+settings-privacy-note = Por conta própria, ele só acessa a rede para testar se as máquinas do catálogo respondem, abrindo e fechando uma conexão TCP, e não procura atualizações. O resto são as conexões que você abre e a sincronização do catálogo da equipe quando você manda. Senhas ficam no cofre do sistema, nunca no catálogo nem nas preferências.
 settings-diagnostics-note = O log vai para a saída de erro; RUST_LOG=debug mostra cada passo das conexões.
 settings-about-description = Cliente de acesso remoto que junta VNC, SSH e SFTP para o mesmo host numa janela.
 settings-about-version = Versão
 settings-about-license = Licença
 settings-about-repository = Repositório
-settings-theme-create = Criar tema…
-settings-theme-edit = Editar tema
-settings-theme-follow-system = Acompanhar o tema do sistema: claro de dia, escuro à noite
 theme-editor-title = Tema personalizado
 theme-editor-base = Base
 theme-editor-base-dark = Escura
@@ -141,10 +132,8 @@ theme-editor-group-text = Texto
 theme-editor-group-accent = Acento
 theme-editor-group-states = Estados
 theme-editor-editing = Editando
-theme-editor-duplicate = Duplicar
 theme-editor-save = Salvar
 theme-editor-saved = Tema { $name } salvo e aplicado.
-theme-editor-name-empty = Dê um nome ao tema.
 theme-editor-contrast-ok = Todos os { $count } pares passam do mínimo.
 theme-editor-contrast-fails = { $count ->
     [one] 1 par abaixo do mínimo
@@ -175,7 +164,7 @@ settings-layout-restore-text = SFTP com { $sftp } px, SSH com { $ssh } px, as tr
 settings-restore-title = Restaurar
 settings-restore-button = Restaurar configurações padrão…
 settings-restore-reset = Voltam ao padrão: tema, idioma, atalhos, layout, terminal, miniaturas, VNC e SSH.
-settings-restore-kept = Ficam como estão: catálogo, senhas no cofre, chaves de host conhecidas e temas que você criou.
+settings-restore-kept = Ficam como estão: catálogo, senhas no cofre, chaves de host conhecidas, as cores do tema Personalizado e os temas de terminal que você criou.
 settings-restore-confirm = Restaurar
 settings-pane-commands = Comandos
 settings-commands-note = Aparecem no botão Comandos do terminal. Os de um grupo valem para as conexões dele e dos subgrupos.
@@ -270,16 +259,18 @@ team-form-title = Conexão da equipe
 team-form-ro = Somente leitura: vem do catálogo da equipe { $team }. Para mudar, copie para o seu catálogo.
 team-form-rw = Catálogo da equipe { $team }: o que você salvar vai para todos na próxima sincronização. A senha fica só no seu cofre.
 settings-pane-connection = Conexão
-settings-pane-data = Dados
 settings-reconnect = Ao perder a conexão
 settings-check-title = Estado das máquinas
+settings-check-when = Quando
+settings-check-periodic = Verificar todas as conexões a cada { $minutes } min
+settings-check-manual-hint = Desligado, só verifica quando você pede: "Verificar tudo" no menu "…" do catálogo ou "Verificar estado" no menu do grupo.
 settings-check-what = O que é testado
 settings-check-what-text = Só abre e fecha uma conexão TCP na porta de cada serviço marcado (pelo salto, se houver). Nenhum dado é enviado.
 settings-check-cost = Custo
 settings-check-cost-text = { $count ->
     [0] Nenhuma conexão no catálogo.
-    [one] 1 conexão a cada { $minutes } min: cerca de { $ports } testes de porta por vez, até { $parallel } ao mesmo tempo.
-   *[other] { $count } conexões a cada { $minutes } min: cerca de { $ports } testes de porta por vez, até { $parallel } ao mesmo tempo.
+    [one] 1 conexão: cerca de { $ports } testes de porta a cada verificação, até { $parallel } ao mesmo tempo.
+   *[other] { $count } conexões: cerca de { $ports } testes de porta a cada verificação, até { $parallel } ao mesmo tempo.
 }
 settings-data-note = Grupos, conexões, tags, observações e comandos. Senhas ficam no cofre do sistema, nunca neste arquivo.
 settings-open-folder = Abrir a pasta
@@ -291,10 +282,8 @@ settings-import-program = Importar de outro programa…
 settings-import-note = Mostra uma prévia antes de importar. Senhas nunca vêm do arquivo.
 settings-restore-button-title = Restaurar configurações padrão
 settings-layout-restore-title = Restaurar o layout padrão
-settings-theme-new-title = Criar tema
-settings-theme-copy-from = Copiar de
-settings-theme-create-edit = Criar e editar
 settings-theme-import-toml = Importar tema TOML…
+settings-theme-custom-hint = Seu tema: clique para escolher e editar as cores
 theme-copy-name = { $name } (cópia)
 theme-copy-name-n = { $name } (cópia { $number })
 settings-ui-scale = Tamanho da interface
@@ -309,6 +298,13 @@ settings-required = Preencha este campo.
 shortcut-settings = Configurações
 settings-pixels = px
 # The terminal preview, cut at | into the parts painted in their colors.
-settings-terminal-preview = pdv@pdv301|:|~|$ tail app.log  |WARN| |ERROR| |192.0.2.10
+settings-terminal-preview = admin@servidor-01|:|~|$ tail app.log  |WARN| |ERROR| |192.0.2.10
 theme-editor-hex = Hex
 theme-editor-preview-on = Ligado
+settings-catalog-file = Arquivo do catálogo
+settings-team-title = Catálogos da equipe
+settings-about-files = Configuração
+settings-about-releases = Versões no GitHub
+settings-about-copy = Copiar versão e sistema
+settings-about-copied = Copiado
+settings-diagnostics-title = Diagnóstico

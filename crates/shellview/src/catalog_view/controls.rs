@@ -236,7 +236,16 @@ impl egui::Widget for Btn {
                 painter.galley(Pos2::new(x, y - galley.size().y / 2.0), galley, text);
             }
         }
-        if let Some(key) = &self.key {
+        // A key cap that would run into the label is left out; the label
+        // matters more.
+        let label_width = self.text.as_ref().map_or(0.0, |label| {
+            painter.layout_no_wrap(label.clone(), self.font(), text).size().x
+                + if self.icon.is_some() { self.icon_size + style::BUTTON_GAP } else { 0.0 }
+        });
+        if let Some(key) = &self.key
+            && label_width + style::SPACE_2 + key_cap_width(ui, key)
+                <= rect.width() - 2.0 * (padding + style::STROKE_THIN)
+        {
             key_cap(ui, Pos2::new(rect.right() - padding - style::STROKE_THIN, y), key);
         }
         components::focus_ring(ui, &response, style::FOCUS_OFFSET);

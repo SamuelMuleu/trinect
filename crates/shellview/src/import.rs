@@ -787,9 +787,13 @@ pub fn ip_range(from: &str, to: &str) -> Result<Vec<Ipv4Addr>, RangeError> {
     Ok((a[3]..=b[3]).map(|last| Ipv4Addr::new(a[0], a[1], a[2], last)).collect())
 }
 
-/// "Estação {n}" with `{n}` counting from `start`.
-pub fn bulk_name(pattern: &str, start: u32, index: usize) -> String {
-    pattern.replace("{n}", &(start as usize + index).to_string())
+/// "servidor-{n}" with `{n}` counting from `start`, as typed: a start
+/// with leading zeros ("01") keeps that many digits.
+pub fn bulk_name(pattern: &str, start: &str, index: usize) -> String {
+    let start = start.trim();
+    let first: usize = start.parse().unwrap_or(1);
+    let width = if start.len() > 1 && start.starts_with('0') { start.len() } else { 0 };
+    pattern.replace("{n}", &format!("{:0width$}", first + index))
 }
 
 #[cfg(test)]
@@ -1068,6 +1072,9 @@ mod tests {
         assert_eq!(ip_range("192.0.2.9", "192.0.2.1"), Err(RangeError::Order));
         assert_eq!(ip_range("192.0.2.0", "192.0.2.255"), Err(RangeError::TooMany));
         assert_eq!(ip_range("x", "192.0.2.1"), Err(RangeError::Network));
-        assert_eq!(bulk_name("Estação {n}", 501, 2), "Estação 503");
+        assert_eq!(bulk_name("Estação {n}", "501", 2), "Estação 503");
+        assert_eq!(bulk_name("servidor-{n}", "01", 0), "servidor-01");
+        assert_eq!(bulk_name("servidor-{n}", "01", 11), "servidor-12");
+        assert_eq!(bulk_name("servidor-{n}", "x", 1), "servidor-2");
     }
 }

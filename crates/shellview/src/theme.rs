@@ -25,6 +25,21 @@ impl Hex {
         Rgb { r: self.0[0], g: self.0[1], b: self.0[2] }
     }
 
+    /// `amount` of the way from this color to `other`.
+    pub fn mix(self, other: Hex, amount: f32) -> Hex {
+        let channel = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * amount).round() as u8;
+        Hex(std::array::from_fn(|index| channel(self.0[index], other.0[index])))
+    }
+
+    /// This color moved toward `toward` in steps of a tenth until it reads
+    /// at `minimum` on `background`, or `toward` itself.
+    pub fn readable_on(self, background: Hex, toward: Hex, minimum: f32) -> Hex {
+        (0..=10)
+            .map(|step| self.mix(toward, step as f32 / 10.0))
+            .find(|color| contrast(*color, background) >= minimum)
+            .unwrap_or(toward)
+    }
+
     pub fn parse(text: &str) -> Option<Self> {
         let digits = text.strip_prefix('#')?;
         if digits.len() != 6 {
@@ -166,14 +181,11 @@ impl From<AppThemeFile> for AppTheme {
     }
 }
 
-/// The value of `Preferences::theme` that follows the system between the
-/// built-in light and dark themes.
-pub const SYSTEM: &str = "system";
 pub const LIGHT: &str = "light";
 pub const DARK: &str = "dark";
-pub const NORD: &str = "nord";
 pub const HIGH_CONTRAST: &str = "high-contrast";
-pub const DRACULA: &str = "dracula";
+/// The one theme the user edits, "Personalizado".
+pub const CUSTOM: &str = "custom";
 
 const DEFAULT_GROUPS: [Hex; 6] = [
     Hex::new(0x6d7cff),
@@ -275,23 +287,37 @@ fn light() -> AppTheme {
     )
 }
 
+/// What "Personalizado" starts with: the official Dracula palette
+/// (draculatheme.com, MIT), weak text, strong border and red lightened to
+/// pass 4.5:1 and 3:1.
+pub fn custom_default() -> AppTheme {
+    tokens(
+        CUSTOM,
+        true,
+        [
+            0x282a36, 0x21222c, 0x2f3241, 0x44475a, 0x4d5066, 0x44475a, 0x9a9fc6, 0xf8f8f2, 0xffffff,
+            0xc6cbe6, 0xbd93f9, 0xbd93f9, 0x21222c, 0x44475a, 0x50fa7b, 0xf1fa8c, 0xffb0b0, 0x8be9fd,
+            0x3a3b3a, 0x43303a,
+        ],
+        0x000000,
+        60,
+        [
+            Hex::new(0xbd93f9),
+            Hex::new(0x8be9fd),
+            Hex::new(0x50fa7b),
+            Hex::new(0xffb86c),
+            Hex::new(0xff5555),
+            Hex::new(0xff79c6),
+        ],
+    )
+}
+
 impl AppTheme {
+    /// The themes that come with the app, without "Personalizado".
     pub fn builtin() -> Vec<AppTheme> {
         vec![
             dark(),
             light(),
-            tokens(
-                NORD,
-                true,
-                [
-                    0x2e3440, 0x292e39, 0x3b4252, 0x434c5e, 0x485267, 0x4c566a, 0x8691a8, 0xd8dee9, 0xeceff4,
-                    0xc0c8d5, 0x88c0d0, 0x88c0d0, 0x2e3440, 0x3c4a57, 0xa3be8c, 0xebcb8b, 0xf4adb3, 0x81a1c1,
-                    0x48494a, 0x49444f,
-                ],
-                0x000000,
-                50,
-                DEFAULT_GROUPS,
-            ),
             // Meta AAA: text at 7:1, icons and outlines at 4.5:1.
             tokens(
                 HIGH_CONTRAST,
@@ -310,27 +336,6 @@ impl AppTheme {
                     Hex::new(0xffd84a),
                     Hex::new(0xff9fb2),
                     Hex::new(0xd4b5ff),
-                ],
-            ),
-            // Official Dracula palette (draculatheme.com, MIT); weak text,
-            // strong border and red lightened to pass 4.5:1 and 3:1.
-            tokens(
-                DRACULA,
-                true,
-                [
-                    0x282a36, 0x21222c, 0x2f3241, 0x44475a, 0x4d5066, 0x44475a, 0x9a9fc6, 0xf8f8f2, 0xffffff,
-                    0xc6cbe6, 0xbd93f9, 0xbd93f9, 0x21222c, 0x44475a, 0x50fa7b, 0xf1fa8c, 0xffb0b0, 0x8be9fd,
-                    0x3a3b3a, 0x43303a,
-                ],
-                0x000000,
-                60,
-                [
-                    Hex::new(0xbd93f9),
-                    Hex::new(0x8be9fd),
-                    Hex::new(0x50fa7b),
-                    Hex::new(0xffb86c),
-                    Hex::new(0xff5555),
-                    Hex::new(0xff79c6),
                 ],
             ),
         ]
@@ -610,6 +615,37 @@ impl TerminalTheme {
         ]
     }
 
+    /// The terminal in the colors of the app theme `app`: its background a
+    /// shade apart, its text, its accent as cursor, its selection, and the
+    /// ANSI colors from the state tokens (red `danger`, green `ok`, yellow
+    /// `warn`, blue `info`, cyan `accent`), as `--term-*` of the mockup.
+    /// Each color is pushed toward the strong text until it reads at 4.5:1.
+    pub fn from_app(app: &AppTheme) -> TerminalTheme {
+        let background =
+            if app.dark { app.background.mix(Hex([0; 3]), 0.25) } else { app.background.mix(app.panel, 0.3) };
+        let readable = |color: Hex| color.readable_on(background, app.text_strong, 4.5);
+        let bright = |color: Hex| readable(color.mix(app.text_strong, 0.25));
+        let normal = [app.danger, app.ok, app.warn, app.info, app.groups[5], app.accent];
+        let (black, white) = if app.dark { (app.raised, app.text) } else { (app.text, app.text_weak) };
+        let mut colors = [Hex([0; 3]); 16];
+        colors[0] = black;
+        colors[7] = readable(white);
+        colors[8] = readable(app.text_weak);
+        colors[15] = app.text_strong;
+        for (index, color) in normal.into_iter().enumerate() {
+            colors[1 + index] = readable(color);
+            colors[9 + index] = bright(color);
+        }
+        TerminalTheme {
+            name: crate::prefs::FOLLOW_APP.into(),
+            palette: colors,
+            background,
+            foreground: app.text,
+            cursor: app.accent,
+            selection: app.selection,
+        }
+    }
+
     pub fn colors(&self) -> TerminalColors {
         TerminalColors {
             ansi: self.palette.map(Hex::rgb),
@@ -625,12 +661,10 @@ impl TerminalTheme {
 /// copies keep the name typed for them.
 pub fn label(name: &str) -> String {
     match name {
-        SYSTEM => t!("theme-system"),
         LIGHT => t!("theme-light"),
         DARK => t!("theme-dark"),
-        NORD => "Nord".into(),
         HIGH_CONTRAST => t!("theme-high-contrast"),
-        DRACULA => "Dracula".into(),
+        CUSTOM => t!("theme-custom"),
         SHELLVIEW_TERMINAL => t!("theme-shellview-dark"),
         "shellview-light" => t!("theme-shellview-light"),
         "solarized-dark" => "Solarized Dark".into(),

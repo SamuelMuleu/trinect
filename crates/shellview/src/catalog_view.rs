@@ -798,7 +798,7 @@ impl CatalogView {
                     *action = Some(CatalogAction::Export);
                 }
                 menu_separator(ui);
-                if ui.add(menu_item(t!("catalog-where")).icon(Icon::Settings)).clicked() {
+                if ui.add(menu_item(t!("catalog-where")).icon(Icon::FolderOpen)).clicked() {
                     *action = Some(CatalogAction::CatalogLocation);
                 }
             });
@@ -947,12 +947,14 @@ impl CatalogView {
         ui.painter().hline(line.x_range(), line.center().y, border);
         ui.add_space(style::SPACE_2);
         egui::Frame::NONE.inner_margin(side).show(ui, |ui| {
+            let key = shortcuts::current(ui.ctx()).text(Action::Settings);
+            let hint = t!("catalog-settings-hint", key = key.as_str());
             let settings = btn(t!("catalog-settings"))
                 .ghost()
                 .icon(Icon::Settings)
                 .large_icon()
-                .key(shortcuts::current(ui.ctx()).text(Action::Settings), ui.available_width());
-            if ui.add(settings).clicked() {
+                .key(key, ui.available_width());
+            if ui.add(settings).on_hover_text(hint).clicked() {
                 *action = Some(CatalogAction::Settings);
             }
         });
@@ -2059,16 +2061,13 @@ impl CatalogView {
                     clip.galley(corner, galley, weak);
                 }
                 Column::Open => {
-                    // As `.open-btn`: on the row under the pointer and on the picked ones.
-                    if !(over || picked) {
+                    // As `.open-btn`: on the row under the pointer and on the
+                    // picked ones; with a session open, a double click goes
+                    // to its tab instead.
+                    if !(over || picked) || state.is_session() {
                         continue;
                     }
-                    let label = if state.is_session() {
-                        t!("catalog-tile-go-to-tab")
-                    } else {
-                        t!("catalog-tile-open")
-                    };
-                    let open = btn(label).small();
+                    let open = btn(t!("catalog-tile-open")).small();
                     let width = open.natural_width(ui);
                     let button = Rect::from_min_size(
                         Pos2::new(cell.right() - width, y - style::CONTROL_HEIGHT_SMALL / 2.0),
@@ -2185,6 +2184,13 @@ impl CatalogView {
         {
             *action =
                 Some(CatalogAction::OpenOnly(id.clone(), crate::catalog::Services { ssh: true, ..none }));
+        }
+        if services.sftp
+            && (services.vnc || services.ssh)
+            && ui.add(menu_item(t!("catalog-open-files")).icon(Icon::Folder)).clicked()
+        {
+            *action =
+                Some(CatalogAction::OpenOnly(id.clone(), crate::catalog::Services { sftp: true, ..none }));
         }
         if ui.add(menu_item(t!("team-copy-host")).icon(Icon::Copy)).clicked() {
             *action = Some(CatalogAction::CopyHost(connection.host.clone()));
@@ -2907,9 +2913,13 @@ fn check_progress_ui(
             .single()
             .map(|time| time.format("%H:%M").to_string())
             .unwrap_or_default();
-        let minutes = port_check::EVERY.as_secs() / 60;
+        let text = if checks.periodic {
+            t!("catalog-checked-at", time = time, minutes = port_check::EVERY.as_secs() / 60)
+        } else {
+            t!("catalog-checked-at-manual", time = time)
+        };
         // Cut with an ellipsis where the title and its count leave no room.
-        ui.add(egui::Label::new(weak(t!("catalog-checked-at", time = time, minutes = minutes))).truncate());
+        ui.add(egui::Label::new(weak(text)).truncate());
     }
 }
 

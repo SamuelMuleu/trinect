@@ -15,8 +15,7 @@ use crate::{session_layout, style};
 #[serde(default)]
 pub struct Preferences {
     pub language: Language,
-    /// Name of the app theme, or `theme::SYSTEM` to follow the system
-    /// between the built-in light and dark ones.
+    /// Name of the app theme: a built-in one or `theme::CUSTOM`.
     pub theme: String,
     pub terminal_theme: String,
     /// Name of the key that gives the keyboard back to this machine, as
@@ -27,6 +26,9 @@ pub struct Preferences {
     /// Tight and ZRLE compression 0..=9; `None` leaves it to the server.
     pub compress_level: Option<u8>,
     pub auto_reconnect: bool,
+    /// Checks the state of every connection every `port_check::EVERY`;
+    /// off, only "Verificar tudo" and the group menu check.
+    pub periodic_check: bool,
     pub thumbnail_quality: ThumbnailQuality,
     /// `None` uses ShellView's own file in the config folder.
     pub known_hosts: Option<PathBuf>,
@@ -38,8 +40,11 @@ pub struct Preferences {
     pub terminal_font_size: f32,
     /// Lines of terminal history kept above the screen.
     pub terminal_scrollback: usize,
-    /// The user's themes; the built-in ones are not saved.
-    pub app_themes: Vec<AppTheme>,
+    /// The colors of "Personalizado", always named `theme::CUSTOM`.
+    pub custom_theme: AppTheme,
+    /// The app themes of earlier versions, read once by `migrated`.
+    #[serde(rename = "app_themes", skip_serializing)]
+    pub legacy_app_themes: Vec<AppTheme>,
     pub terminal_themes: Vec<TerminalTheme>,
     /// Shortcuts changed from their defaults, by action id
     /// (`shortcuts::Action::id`), as "Ctrl+Shift+K".
@@ -86,8 +91,6 @@ impl Default for Layout {
 
 /// `terminal_theme` that takes the colors of the app theme.
 pub const FOLLOW_APP: &str = "follow";
-/// The built-in light terminal theme.
-const LIGHT_TERMINAL: &str = "shellview-light";
 
 /// Widest a side column may be set, which the window may still narrow.
 pub const LAYOUT_WIDTH_MAX: f32 = 1200.0;
@@ -118,19 +121,21 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             language: Language::System,
-            theme: theme::SYSTEM.into(),
+            theme: theme::DARK.into(),
             terminal_theme: FOLLOW_APP.into(),
             release_key: egui::Key::ControlRight.name().to_string(),
             jpeg_quality: None,
             compress_level: None,
             auto_reconnect: true,
+            periodic_check: false,
             thumbnail_quality: ThumbnailQuality::Low,
             known_hosts: None,
             ssh_keys_dir: None,
             terminal_font: None,
             terminal_font_size: 14.0,
             terminal_scrollback: 10_000,
-            app_themes: Vec::new(),
+            custom_theme: theme::custom_default(),
+            legacy_app_themes: Vec::new(),
             terminal_themes: Vec::new(),
             shortcuts: BTreeMap::new(),
             layout: Layout::default(),
@@ -259,23 +264,51 @@ impl Preferences {
     /// live in other files.
     pub fn restored(&self) -> Self {
         Self {
-            app_themes: self.app_themes.clone(),
+            custom_theme: self.custom_theme.clone(),
             terminal_themes: self.terminal_themes.clone(),
             ..Self::default()
         }
     }
 
+    /// The built-in app themes, then "Personalizado".
     pub fn app_themes(&self) -> Vec<AppTheme> {
-        AppTheme::builtin().into_iter().chain(self.app_themes.iter().cloned()).collect()
+        let custom = AppTheme { name: theme::CUSTOM.into(), ..self.custom_theme.clone() };
+        AppTheme::builtin().into_iter().chain(std::iter::once(custom)).collect()
     }
 
     pub fn terminal_themes(&self) -> Vec<TerminalTheme> {
         TerminalTheme::builtin().into_iter().chain(self.terminal_themes.iter().cloned()).collect()
     }
 
-    /// `None` follows the system; so does a name no theme has.
-    pub fn app_theme(&self) -> Option<AppTheme> {
-        self.app_themes().into_iter().find(|theme| theme.name == self.theme)
+    /// The chosen app theme; a name no theme has gives the dark one.
+    pub fn app_theme(&self) -> AppTheme {
+        let mut themes = self.app_themes();
+        let chosen = themes.iter().position(|theme| theme.name == self.theme).unwrap_or(0);
+        themes.swap_remove(chosen)
+    }
+
+    /// Preferences of earlier versions in the four app themes: "nord" and
+    /// "system" become the dark theme; a saved theme in use, or the
+    /// built-in "dracula" that "Personalizado" starts from, becomes
+    /// "Personalizado". Saved themes not in use are dropped, unless
+    /// "Personalizado" would otherwise keep its default colors: then the
+    /// first one takes its place.
+    pub fn migrated(mut self) -> Self {
+        let legacy = std::mem::take(&mut self.legacy_app_themes);
+        if let Some(saved) = legacy.iter().find(|saved| saved.name == self.theme) {
+            self.custom_theme = saved.clone();
+            self.theme = theme::CUSTOM.into();
+        } else if self.theme == "dracula" {
+            self.custom_theme = theme::custom_default();
+            self.theme = theme::CUSTOM.into();
+        } else if let Some(first) = legacy.first() {
+            self.custom_theme = first.clone();
+        }
+        self.custom_theme.name = theme::CUSTOM.into();
+        if !self.app_themes().iter().any(|known| known.name == self.theme) {
+            self.theme = theme::DARK.into();
+        }
+        self
     }
 
     /// A name no theme has gives ShellView's own. `FOLLOW_APP` is the dark
@@ -287,28 +320,9 @@ impl Preferences {
     }
 
     /// The terminal theme with the app showing `app`: the chosen one, or
-    /// with `FOLLOW_APP` the background and text of the app theme, as
-    /// `--term-bg` and `--term-fg` of the mockup.
-    pub fn terminal_theme_for(&self, app: &str) -> TerminalTheme {
-        if self.terminal_theme != FOLLOW_APP {
-            return self.terminal_theme();
-        }
-        let builtin = TerminalTheme::builtin();
-        let light = app == theme::LIGHT;
-        let base = if light { LIGHT_TERMINAL } else { theme::SHELLVIEW_TERMINAL };
-        let mut chosen =
-            builtin.into_iter().find(|theme| theme.name == base).unwrap_or_else(|| self.terminal_theme());
-        let colors = match app {
-            theme::NORD => Some(([0x24, 0x29, 0x33], [0xd8, 0xde, 0xe9])),
-            theme::DRACULA => Some(([0x21, 0x22, 0x2c], [0xf8, 0xf8, 0xf2])),
-            theme::HIGH_CONTRAST => Some(([0x00; 3], [0xff; 3])),
-            _ => None,
-        };
-        if let Some((background, foreground)) = colors {
-            chosen.background = theme::Hex(background);
-            chosen.foreground = theme::Hex(foreground);
-        }
-        chosen
+    /// with `FOLLOW_APP` the one made from the colors of `app`.
+    pub fn terminal_theme_for(&self, app: &AppTheme) -> TerminalTheme {
+        if self.terminal_theme == FOLLOW_APP { TerminalTheme::from_app(app) } else { self.terminal_theme() }
     }
 
     pub fn known_hosts_path(&self) -> Option<PathBuf> {
@@ -331,7 +345,8 @@ impl Preferences {
     pub fn load(path: &Path) -> (Self, Option<String>) {
         match std::fs::read_to_string(path) {
             Ok(text) => match toml::from_str::<Self>(&text) {
-                Ok(mut prefs) => {
+                Ok(prefs) => {
+                    let mut prefs = prefs.migrated();
                     // A key no longer offered, F8 among them, is written
                     // back as the one in use, so the next save keeps it.
                     prefs.release_key = prefs.release_key().name().to_string();
@@ -363,13 +378,15 @@ mod tests {
             jpeg_quality: Some(6),
             compress_level: Some(2),
             auto_reconnect: false,
+            periodic_check: true,
             thumbnail_quality: ThumbnailQuality::High,
             known_hosts: Some("/tmp/kh".into()),
             ssh_keys_dir: None,
             terminal_font: Some("DejaVu Sans Mono".into()),
             terminal_font_size: 12.5,
             terminal_scrollback: 5000,
-            app_themes: vec![AppTheme { name: "Meu app".into(), ..AppTheme::builtin()[2].clone() }],
+            custom_theme: AppTheme { name: theme::CUSTOM.into(), ..AppTheme::builtin()[2].clone() },
+            legacy_app_themes: Vec::new(),
             terminal_themes: vec![TerminalTheme {
                 name: "Meu".into(),
                 ..TerminalTheme::builtin()[1].clone()
@@ -387,15 +404,15 @@ mod tests {
         assert_eq!(prefs.release_key(), egui::Key::Pause);
         assert_eq!(prefs.zoom(), 1.1);
         assert_eq!(Preferences { ui_scale: 300, ..Preferences::default() }.zoom(), 1.0);
-        assert_eq!(prefs.app_theme().unwrap().name, theme::DARK);
+        assert_eq!(prefs.app_theme().name, theme::DARK);
         assert_eq!(prefs.terminal_theme(), prefs.terminal_themes[0]);
 
         let defaults: Preferences = toml::from_str("theme = \"light\"").unwrap();
         assert_eq!(defaults, Preferences { theme: theme::LIGHT.into(), ..Preferences::default() });
-        assert!(Preferences::default().app_theme().is_none());
+        assert_eq!(Preferences::default().app_theme().name, theme::DARK);
         let unknown =
             Preferences { theme: "apagado".into(), terminal_theme: "apagado".into(), ..defaults.clone() };
-        assert!(unknown.app_theme().is_none());
+        assert_eq!(unknown.app_theme().name, theme::DARK);
         assert_eq!(unknown.terminal_theme().name, theme::SHELLVIEW_TERMINAL);
         assert_eq!(defaults.release_key(), egui::Key::ControlRight);
         assert_eq!(
@@ -466,23 +483,73 @@ mod tests {
         let mut changed = Preferences {
             theme: theme::DARK.into(),
             jpeg_quality: Some(3),
-            app_themes: vec![AppTheme { name: "Meu".into(), ..AppTheme::builtin()[0].clone() }],
+            custom_theme: AppTheme { name: theme::CUSTOM.into(), ..AppTheme::builtin()[1].clone() },
             ..Preferences::default()
         };
         changed.shortcuts.insert("search".into(), "Ctrl+B".into());
         let restored = changed.restored();
-        assert_eq!(restored.app_themes, changed.app_themes);
-        assert_eq!(Preferences { app_themes: Vec::new(), ..restored }, Preferences::default());
+        assert_eq!(restored.custom_theme, changed.custom_theme);
+        assert_eq!(Preferences { custom_theme: theme::custom_default(), ..restored }, Preferences::default());
     }
 
     #[test]
     fn a_following_terminal_takes_the_colors_of_the_app_theme() {
-        let prefs = Preferences::default();
+        let mut prefs = Preferences::default();
         assert_eq!(prefs.terminal_theme, FOLLOW_APP);
-        assert_eq!(prefs.terminal_theme_for(theme::LIGHT).name, LIGHT_TERMINAL);
-        assert_eq!(prefs.terminal_theme_for(theme::DARK).name, theme::SHELLVIEW_TERMINAL);
-        assert_eq!(prefs.terminal_theme_for(theme::NORD).background, theme::Hex([0x24, 0x29, 0x33]));
+        prefs.custom_theme.accent = theme::Hex([0x12, 0x34, 0x56]);
+        for app in prefs.app_themes() {
+            let terminal = prefs.terminal_theme_for(&app);
+            assert_eq!(terminal.foreground, app.text, "{}", app.name);
+            assert_eq!(terminal.cursor, app.accent, "{}", app.name);
+            assert_eq!(terminal.selection, app.selection, "{}", app.name);
+            // Text and every color but black read on the background.
+            assert!(theme::contrast(terminal.foreground, terminal.background) >= 4.5, "{}", app.name);
+            for (index, color) in terminal.palette.iter().enumerate().skip(1) {
+                let ratio = theme::contrast(*color, terminal.background);
+                assert!(ratio >= 4.5, "{} color {index}: {ratio:.2}", app.name);
+            }
+        }
+        let light = prefs.terminal_theme_for(&AppTheme::builtin()[1]);
+        let dark = prefs.terminal_theme_for(&AppTheme::builtin()[0]);
+        assert_ne!(light.background, dark.background);
+        assert_eq!(dark.background, theme::Hex([0x0e, 0x11, 0x11]));
+        assert_eq!(light.palette[1], AppTheme::builtin()[1].danger);
+        let contrast = prefs.terminal_theme_for(&AppTheme::builtin()[2]);
+        assert_eq!((contrast.background, contrast.foreground), (theme::Hex([0; 3]), theme::Hex([0xff; 3])));
+        let custom = prefs.terminal_theme_for(&prefs.app_themes()[3]);
+        assert_eq!(custom.cursor, theme::Hex([0x12, 0x34, 0x56]));
         let chosen = Preferences { terminal_theme: "gruvbox-dark".into(), ..Preferences::default() };
-        assert_eq!(chosen.terminal_theme_for(theme::LIGHT).name, "gruvbox-dark");
+        assert_eq!(chosen.terminal_theme_for(&AppTheme::builtin()[1]).name, "gruvbox-dark");
+    }
+
+    #[test]
+    fn themes_of_earlier_versions_open_in_the_four_themes() {
+        let load = |text: &str| -> Preferences { toml::from_str::<Preferences>(text).unwrap().migrated() };
+        for old in ["nord", "system", "apagado"] {
+            let prefs = load(&format!("theme = \"{old}\""));
+            assert_eq!(prefs.theme, theme::DARK, "{old}");
+            assert_eq!(prefs.custom_theme, theme::custom_default());
+        }
+        let dracula = load("theme = \"dracula\"");
+        assert_eq!(dracula.theme, theme::CUSTOM);
+        assert_eq!(dracula.app_theme().background, theme::custom_default().background);
+        assert_eq!(load("theme = \"high-contrast\"").theme, theme::HIGH_CONTRAST);
+
+        let saved = |name: &str, color: &str| {
+            format!(
+                "[[app_themes]]\nname = \"{name}\"\ndark = false\nbackground = \"{color}\"\nsurface = \"#ffffff\"\ntext = \"#202020\"\naccent = \"#006070\"\n"
+            )
+        };
+        let two = format!("{}{}", saved("Areia", "#f0e0c0"), saved("Mar", "#e0f0ff"));
+        let in_use = load(&format!("theme = \"Mar\"\n{two}"));
+        assert_eq!(in_use.theme, theme::CUSTOM);
+        assert_eq!(in_use.app_theme().background, theme::Hex([0xe0, 0xf0, 0xff]));
+        assert_eq!(in_use.custom_theme.name, theme::CUSTOM);
+        let not_in_use = load(&format!("theme = \"light\"\n{two}"));
+        assert_eq!(not_in_use.theme, theme::LIGHT);
+        assert_eq!(not_in_use.custom_theme.background, theme::Hex([0xf0, 0xe0, 0xc0]));
+        let rewritten = toml::to_string_pretty(&in_use).unwrap();
+        assert!(!rewritten.contains("app_themes"), "{rewritten}");
+        assert_eq!(load(&rewritten), in_use);
     }
 }
