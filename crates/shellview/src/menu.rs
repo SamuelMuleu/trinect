@@ -69,7 +69,7 @@ pub fn check(ui: &mut Ui, label: &str, on: bool) -> Response {
 
 fn row(ui: &mut Ui, label: &str, item: Item<'_>) -> Response {
     let theme = theme::current(ui.ctx());
-    let width = ui.available_width().max(MIN_WIDTH - 2.0 * style::SPACE_1);
+    let width = row_width(ui, label, &item);
     let sense = if item.enabled { Sense::click() } else { Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(vec2(width, style::ROW_HEIGHT), sense);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, item.enabled, label));
@@ -103,6 +103,24 @@ fn row(ui: &mut Ui, label: &str, item: Item<'_>) -> Response {
     response
 }
 
+/// The menu's width once it is laid out; in the sizing pass, what the
+/// row needs, so the menu takes the width of its widest row.
+fn row_width(ui: &Ui, label: &str, item: &Item<'_>) -> f32 {
+    let least = MIN_WIDTH - 2.0 * style::SPACE_1;
+    if !ui.is_sizing_pass() {
+        return ui.available_width().max(least);
+    }
+    let measure = |text: &str, font: FontId| {
+        ui.painter().layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER).size().x
+    };
+    let icon = if item.icon.is_some() { ICON + style::SPACE_2 } else { 0.0 };
+    let shortcut = item.shortcut.map_or(0.0, |text| {
+        style::SPACE_3 + measure(text, FontId::monospace(style::TEXT_CAPTION)) + 2.0 * KBD_PADDING
+    });
+    (2.0 * style::SPACE_2 + icon + measure(label, style::proportional(style::TEXT_BODY)) + shortcut)
+        .max(least)
+}
+
 /// `.mh`: the weak 11 point head line in capitals, with an icon when given.
 pub fn head(ui: &mut Ui, icon: Option<Icon>, text: &str) {
     let theme = theme::current(ui.ctx());
@@ -110,7 +128,8 @@ pub fn head(ui: &mut Ui, icon: Option<Icon>, text: &str) {
     let font = FontId::new(11.0, style::semibold());
     let galley = ui.painter().layout_no_wrap(text.to_uppercase(), font, color);
     let height = style::SPACE_2 + galley.size().y + style::SPACE_1;
-    let width = ui.available_width().max(galley.size().x + 2.0 * style::SPACE_2);
+    let natural = galley.size().x + 2.0 * style::SPACE_2;
+    let width = if ui.is_sizing_pass() { natural } else { ui.available_width().max(natural) };
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let mut x = rect.left() + style::SPACE_2;
     let center = rect.top() + style::SPACE_2 + galley.size().y / 2.0;
@@ -125,7 +144,7 @@ pub fn head(ui: &mut Ui, icon: Option<Icon>, text: &str) {
 /// `.menu hr`: a line in `border` with 4 points above and below.
 pub fn separator(ui: &mut Ui) {
     let theme = theme::current(ui.ctx());
-    let width = ui.available_width();
+    let width = if ui.is_sizing_pass() { 0.0 } else { ui.available_width() };
     let (rect, _) = ui.allocate_exact_size(vec2(width, 2.0 * style::SPACE_1 + 1.0), Sense::hover());
     ui.painter().hline(
         rect.x_range(),

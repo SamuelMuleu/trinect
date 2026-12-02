@@ -17,13 +17,20 @@ use eframe::egui::{
 
 use super::links::{self, Target};
 use super::{GridSize, Proxy, Shared, keys, lock, palette};
+use crate::bar;
 use crate::components;
 use crate::fonts::TERMINAL_FAMILY;
 use crate::i18n::t;
 use crate::icons::Icon;
+use crate::menu;
 use crate::style;
 
-const SEARCH_BAR_HEIGHT: f32 = style::SEARCH_BAR_HEIGHT;
+/// `.findbar`: a 24 point field with 4 above and below, and its line.
+pub const FIND_BAR: f32 = 33.0;
+/// Room of "12 de 340" at the right of the field.
+const FIND_COUNT: f32 = 64.0;
+/// Matches counted at most for "1 de N".
+const MAX_COUNT: usize = 10_000;
 /// Visible matches highlighted at most, so a one-letter search on a large
 /// screen stays cheap.
 const MAX_HIGHLIGHTS: usize = 2000;
@@ -58,8 +65,8 @@ impl TermFont {
 }
 
 /// The grid that fits `available`, and its size in pixels for the PTY.
-pub fn grid_for(available: Vec2, font: &TermFont, search_open: bool) -> (GridSize, (u32, u32)) {
-    let height = available.y - if search_open { SEARCH_BAR_HEIGHT } else { 0.0 };
+pub fn grid_for(available: Vec2, font: &TermFont) -> (GridSize, (u32, u32)) {
+    let height = available.y;
     let cols = ((available.x / font.cell.x).floor() as usize).max(2);
     let rows = ((height / font.cell.y).floor() as usize).max(1);
     let pixels = ((cols as f32 * font.cell.x) as u32, (rows as f32 * font.cell.y) as u32);
@@ -72,8 +79,9 @@ struct Search {
     regex: Option<RegexSearch>,
     current: Option<Match>,
     focus_field: bool,
-    /// The query has no match anywhere in the history.
-    missing: bool,
+    /// Where the current match is among all of them, and how many there
+    /// are; `None` when the query has none.
+    count: Option<(usize, usize)>,
 }
 
 #[derive(Default)]
@@ -84,6 +92,8 @@ pub struct TabView {
     paste_pending: bool,
     wheel: f32,
     host_menu: Option<(Target, Pos2)>,
+    /// "Gravar log" in the menu, for the column, which owns the log.
+    log_requested: bool,
     release_tap: ReleaseTap,
     screen: ScreenId,
 }
@@ -165,11 +175,60 @@ impl TabView {
         }
         drop(term);
 
-        if self.search.is_some() {
-            self.search_bar(ui, shared, &response);
-        }
         self.host_menu_ui(ui, &mut action);
+        self.context_menu(&response, shared, send);
         action
+    }
+
+    /// `termMenu` of the mockup, on the right button.
+    fn context_menu(&mut self, response: &egui::Response, shared: &Shared, send: &dyn Fn(Vec<u8>)) {
+        response.context_menu(|ui| {
+            let selection = lock(&shared.term).selection_to_string().filter(|text| !text.is_empty());
+            let copy = menu::Item::new(Icon::Copy).shortcut("Ctrl+Shift+C").enabled(selection.is_some());
+            if menu::item(ui, &t!("terminal-copy"), copy).clicked()
+                && let Some(text) = selection
+            {
+                ui.ctx().copy_text(text);
+            }
+            if menu::item(
+                ui,
+                &t!("terminal-paste"),
+                menu::Item::new(Icon::Clipboard).shortcut("Ctrl+Shift+V"),
+            )
+            .clicked()
+            {
+                self.paste_pending = true;
+                self.focus_pending = true;
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+            }
+            if menu::item(ui, &t!("terminal-select-all"), menu::Item::new(Icon::All)).clicked() {
+                let mut term = lock(&shared.term);
+                let top = Point::new(Line(-(term.grid().history_size() as i32)), Column(0));
+                let bottom = Point::new(Line(term.screen_lines() as i32 - 1), Column(term.columns() - 1));
+                let mut selection = Selection::new(SelectionType::Simple, top, Side::Left);
+                selection.update(bottom, Side::Right);
+                term.selection = Some(selection);
+            }
+            menu::separator(ui);
+            let search = menu::Item::new(Icon::Search).shortcut("Ctrl+Shift+F");
+            if menu::item(ui, &t!("terminal-search-hint"), search).clicked() {
+                self.open_search();
+            }
+            if menu::item(ui, &t!("terminal-clear"), menu::Item::new(Icon::Trash)).clicked() {
+                lock(&shared.term).grid_mut().clear_history();
+                // Ctrl+L: the shell redraws its prompt on a clean screen.
+                send(vec![0x0c]);
+                self.focus_pending = true;
+            }
+            if menu::item(ui, &t!("terminal-log-start-menu"), menu::Item::new(Icon::Log)).clicked() {
+                self.log_requested = true;
+            }
+        });
+    }
+
+    /// "Gravar log" was picked in the menu since the last call.
+    pub fn take_log_request(&mut self) -> bool {
+        std::mem::take(&mut self.log_requested)
     }
 
     fn mouse(
@@ -215,12 +274,6 @@ impl TabView {
                 }
             } else if response.clicked() {
                 term.selection = None;
-            }
-        }
-        if response.secondary_clicked() {
-            // Right click copies a selection, as in PuTTY and Windows Terminal.
-            if let Some(text) = term.selection_to_string().filter(|text| !text.is_empty()) {
-                ui.ctx().copy_text(text);
             }
         }
 
@@ -337,66 +390,90 @@ impl TabView {
         }
     }
 
-    fn search_bar(&mut self, ui: &mut egui::Ui, shared: &Shared, terminal: &egui::Response) {
+    /// `.findbar` of the mockup in `band`, under the column bar: the
+    /// field takes the room left, then "1 de 3", the arrows and close.
+    pub fn search_ui(&mut self, ui: &mut egui::Ui, shared: &Shared, band: Rect) {
         let Some(search) = &mut self.search else { return };
+        let theme = crate::theme::current(ui.ctx());
+        ui.painter().rect_filled(band, 0.0, theme.panel.color32());
+        ui.painter().hline(
+            band.x_range(),
+            band.bottom() - 0.5,
+            Stroke::new(style::STROKE_THIN, theme.border.color32()),
+        );
+        let inner = band.shrink2(Vec2::new(style::SPACE_2, style::SPACE_1));
+        let layout = egui::Layout::left_to_right(egui::Align::Center);
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(layout));
+        let ui = &mut ui;
+        ui.spacing_mut().item_spacing.x = style::SPACE_1;
         let mut close = false;
         let mut step = None;
-        ui.horizontal(|ui| {
-            ui.set_height(SEARCH_BAR_HEIGHT);
-            let field = components::field(
-                ui,
-                egui::TextEdit::singleline(&mut search.query)
-                    .hint_text(t!("terminal-search-hint"))
-                    .desired_width(style::FIELD_S),
-                None,
-            );
-            if std::mem::take(&mut search.focus_field) {
-                field.request_focus();
-            }
-            if field.changed() {
-                search.regex = (!search.query.is_empty())
-                    .then(|| RegexSearch::new(&escape_regex(&search.query)).ok())
-                    .flatten();
-                search.current = None;
-                step = Some(Direction::Left);
-            }
-            let (enter, shift, escape) = ui.input(|input| {
-                (input.key_pressed(Key::Enter), input.modifiers.shift, input.key_pressed(Key::Escape))
-            });
-            if field.lost_focus() && enter {
-                step = Some(if shift { Direction::Right } else { Direction::Left });
-                field.request_focus();
-            }
-            if (field.has_focus() || field.lost_focus()) && escape {
-                close = true;
-            }
-            if components::icon_button(ui, Icon::Up, t!("terminal-search-previous")).clicked() {
-                step = Some(Direction::Left);
-            }
-            if components::icon_button(ui, Icon::ArrowDown, t!("terminal-search-next")).clicked() {
-                step = Some(Direction::Right);
-            }
-            if components::icon_button(ui, Icon::X, t!("terminal-search-close")).clicked() {
-                close = true;
-            }
-            if search.missing && !search.query.is_empty() {
-                ui.colored_label(ui.visuals().warn_fg_color, t!("terminal-search-not-found"));
-            }
+        let tools = FIND_COUNT + 3.0 * (bar::SQUARE + style::SPACE_1);
+        let field = egui::TextEdit::singleline(&mut search.query)
+            .hint_text(t!("terminal-search-placeholder"))
+            .font(style::proportional(style::TEXT_CAPTION))
+            .min_size(Vec2::new(0.0, bar::SQUARE))
+            .desired_width((ui.available_width() - tools).max(style::FIELD_TINY));
+        let field = components::field(ui, field, None);
+        if std::mem::take(&mut search.focus_field) {
+            field.request_focus();
+        }
+        if field.changed() {
+            search.regex = (!search.query.is_empty())
+                .then(|| RegexSearch::new(&escape_regex(&search.query)).ok())
+                .flatten();
+            search.current = None;
+            step = Some(Direction::Left);
+        }
+        let (enter, shift, escape) = ui.input(|input| {
+            (input.key_pressed(Key::Enter), input.modifiers.shift, input.key_pressed(Key::Escape))
         });
+        if field.lost_focus() && enter {
+            step = Some(if shift { Direction::Left } else { Direction::Right });
+            field.request_focus();
+        }
+        if (field.has_focus() || field.lost_focus()) && escape {
+            close = true;
+        }
+        let count = match (&search.count, search.query.is_empty()) {
+            (_, true) => String::new(),
+            (Some((index, total)), false) => t!("terminal-search-count", index = index + 1, total = *total),
+            (None, false) => t!("terminal-search-not-found"),
+        };
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(FIND_COUNT, bar::SQUARE), Sense::hover());
+        ui.painter().text(
+            Pos2::new(rect.right(), rect.center().y),
+            Align2::RIGHT_CENTER,
+            count,
+            FontId::monospace(style::TEXT_CAPTION),
+            theme.text_weak.color32(),
+        );
+        if bar::button(ui, Icon::Up, None, false, &t!("terminal-search-previous")).clicked() {
+            step = Some(Direction::Left);
+        }
+        if bar::button(ui, Icon::ArrowDown, None, false, &t!("terminal-search-next")).clicked() {
+            step = Some(Direction::Right);
+        }
+        if bar::button(ui, Icon::X, None, false, &t!("terminal-search-close")).clicked() {
+            close = true;
+        }
         if let Some(direction) = step {
             let mut term = lock(&shared.term);
             search.current = search
                 .regex
                 .as_mut()
                 .and_then(|regex| next_match(&term, regex, search.current.as_ref(), direction));
-            search.missing = search.current.is_none();
+            search.count = match (&mut search.regex, &search.current) {
+                (Some(regex), Some(current)) => match_position(&term, regex, current),
+                _ => None,
+            };
             if let Some(found) = &search.current {
                 term.scroll_to_point(*found.start());
             }
         }
         if close {
             self.search = None;
-            terminal.request_focus();
+            self.focus_pending = true;
         }
     }
 
@@ -409,11 +486,14 @@ impl TabView {
             .fixed_pos(*pos)
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    if ui.button(t!("terminal-quick-connect", host = label.as_str())).clicked() {
+                    ui.set_min_width(menu::MIN_WIDTH);
+                    menu::head(ui, None, &label);
+                    let quick = t!("terminal-quick-connect", host = label.as_str());
+                    if menu::item(ui, &quick, menu::Item::new(Icon::Zap)).clicked() {
                         *action = Some(super::Action::QuickConnect(target.clone()));
                         close = true;
                     }
-                    if ui.button(t!("terminal-copy")).clicked() {
+                    if menu::item(ui, &t!("terminal-copy"), menu::Item::new(Icon::Copy)).clicked() {
                         ui.ctx().copy_text(label.clone());
                         close = true;
                     }
@@ -477,6 +557,17 @@ fn visible_matches(term: &Term<Proxy>, search: &mut Search) -> Vec<Match> {
     let start = Point::new(Line(-offset), Column(0));
     let end = Point::new(Line(term.screen_lines() as i32 - 1 - offset), Column(term.columns() - 1));
     RegexIter::new(start, end, Direction::Right, term, regex).take(MAX_HIGHLIGHTS).collect()
+}
+
+/// The place of `current` among the matches of the whole history, the
+/// first `MAX_COUNT` of them, and how many there are.
+fn match_position(term: &Term<Proxy>, regex: &mut RegexSearch, current: &Match) -> Option<(usize, usize)> {
+    let top = Point::new(Line(-(term.grid().history_size() as i32)), Column(0));
+    let bottom = Point::new(Line(term.screen_lines() as i32 - 1), Column(term.columns() - 1));
+    let matches: Vec<Match> =
+        RegexIter::new(top, bottom, Direction::Right, term, regex).take(MAX_COUNT).collect();
+    let index = matches.iter().position(|found| found.start() == current.start())?;
+    Some((index, matches.len()))
 }
 
 /// The match before (`Left`, older output) or after `current`; from the

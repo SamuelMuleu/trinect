@@ -3968,12 +3968,23 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                         HEAD_OVERFLOW[3],
                     ),
                 ];
-                let mut fit = bar::fit_more(&slots, fixed, ui.available_width(), gap, style::CONTROL_HEIGHT);
+                let room = ui.available_width();
+                let mut fit = bar::fit_more(&slots, fixed, room, gap, style::CONTROL_HEIGHT);
                 // Pieces this header does not have never go to the menu.
                 let present = [ports_label.is_some(), via.is_some(), route.is_some(), group_label.is_some()];
                 for (hidden, present) in fit.hidden.iter_mut().zip(present) {
                     *hidden &= present;
                 }
+                // With everything in the menu and still no room, the name
+                // and address give way instead of passing under the buttons.
+                let shown: f32 = slots
+                    .iter()
+                    .zip(&fit.hidden)
+                    .filter(|(slot, hidden)| !**hidden && slot.full > 0.0)
+                    .map(|(slot, _)| gap + slot.full)
+                    .sum::<f32>()
+                    + if fit.more() { gap + style::CONTROL_HEIGHT } else { 0.0 };
+                let host_room = (name_width - (fixed + shown - room)).min(name_width).max(0.0);
 
                 ui.scope(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
@@ -3987,18 +3998,19 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                 });
                 ui.scope(|ui| {
                     ui.spacing_mut().item_spacing.x = style::SPACE_2;
-                    ui.label(
-                        egui::RichText::new(name)
-                            .font(style::strong(style::TEXT_EMPHASIS))
-                            .color(theme.text_strong.color32()),
-                    );
-                    if let Some(address) = address {
-                        ui.label(
-                            egui::RichText::new(address)
-                                .monospace()
-                                .size(style::TEXT_CAPTION)
-                                .color(theme.text_weak.color32()),
-                        );
+                    ui.set_max_width(host_room);
+                    let name = egui::RichText::new(name)
+                        .font(style::strong(style::TEXT_EMPHASIS))
+                        .color(theme.text_strong.color32());
+                    ui.add(egui::Label::new(name).truncate());
+                    if let Some(address) = address
+                        && ui.available_width() > style::SPACE_6
+                    {
+                        let address = egui::RichText::new(address)
+                            .monospace()
+                            .size(style::TEXT_CAPTION)
+                            .color(theme.text_weak.color32());
+                        ui.add(egui::Label::new(address).truncate());
                     }
                 });
                 let info = bar::button(ui, Icon::Info, None, false, &t!("session-info-hint"));

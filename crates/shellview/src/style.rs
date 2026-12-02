@@ -75,7 +75,6 @@ pub const DIALOG_L: f32 = 760.0;
 /// Rows and trees.
 pub const TREE_INDENT: f32 = 14.0;
 pub const TREE_ROW_HEIGHT: f32 = 24.0;
-pub const SEARCH_BAR_HEIGHT: f32 = 30.0;
 
 /// Tab bar of the sessions.
 pub const TAB_BAR_HEIGHT: f32 = 36.0;

@@ -644,18 +644,20 @@ impl TerminalColumn {
         // inside it.
         let body = ui.available_rect_before_wrap();
         let clip = ui.clip_rect();
-        let body = egui::Rect::from_x_y_ranges(clip.x_range(), body.top()..=clip.bottom());
+        let mut body = egui::Rect::from_x_y_ranges(clip.x_range(), body.top()..=clip.bottom());
+        // The search band sits under the column bar, over the terminal.
+        let band = self.tabs.get(self.active).is_some_and(|tab| tab.view.search_open()).then(|| {
+            let band = egui::Rect::from_min_size(body.min, egui::vec2(body.width(), view::FIND_BAR));
+            body.min.y = band.bottom();
+            band
+        });
         ui.painter().rect_filled(body, 0.0, palette::to_color32(palette::current().background));
         let available = body.shrink2(egui::vec2(style::SPACE_3, style::SPACE_2));
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(available));
         let ui = &mut ui;
 
         let font = view::TermFont::new(ui.ctx(), settings.font_size);
-        let (size, pixels) = view::grid_for(
-            available.size(),
-            &font,
-            self.tabs.get(self.active).is_some_and(|tab| tab.view.search_open()),
-        );
+        let (size, pixels) = view::grid_for(available.size(), &font);
         if new_tab {
             let tab = Tab::open(
                 self.next_number,
@@ -672,8 +674,7 @@ impl TerminalColumn {
             self.tabs[self.active].view.focus_next_frame();
         }
         let Some(tab) = self.tabs.get_mut(self.active) else {
-            ui.add_space(style::SPACE_3);
-            ui.weak(t!("terminal-no-tabs"));
+            empty_state(ui, body);
             return request;
         };
         tab.resize(size, pixels);
@@ -682,6 +683,12 @@ impl TerminalColumn {
         let action = tab.view.show(ui, &shared, &font, release_key, &|bytes| {
             let _ = commands.send(Command::Write(bytes));
         });
+        if let Some(band) = band {
+            tab.view.search_ui(ui, &shared, band);
+        }
+        if tab.view.take_log_request() && tab.log_path.is_none() {
+            self.error = tab.set_log(&self.session_name, true).err();
+        }
         if let Some(path) = sftp_drop(ui, available) {
             let _ = commands.send(Command::Write(format!("{} ", shell_quote(&path.0)).into_bytes()));
         }
@@ -702,6 +709,28 @@ impl TerminalColumn {
         }
         request.or(action)
     }
+}
+
+/// `.empty` of the column without a terminal, centered.
+fn empty_state(ui: &egui::Ui, body: egui::Rect) {
+    let theme = crate::theme::current(ui.ctx());
+    let painter = ui.painter();
+    let title = painter.layout_no_wrap(
+        t!("terminal-no-tabs-title"),
+        style::strong(style::TEXT_BODY),
+        theme.text_strong.color32(),
+    );
+    let hint = painter.layout_no_wrap(
+        t!("terminal-no-tabs"),
+        style::proportional(style::TEXT_BODY),
+        theme.text.color32(),
+    );
+    let height = title.size().y + style::SPACE_1 + hint.size().y;
+    let top = body.center().y - height / 2.0;
+    let title_at = egui::pos2(body.center().x - title.size().x / 2.0, top);
+    let hint_at = egui::pos2(body.center().x - hint.size().x / 2.0, top + title.size().y + style::SPACE_1);
+    painter.galley(title_at, title, theme.text_strong.color32());
+    painter.galley(hint_at, hint, theme.text.color32());
 }
 
 enum MenuPick {
