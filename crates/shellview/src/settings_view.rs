@@ -7,13 +7,14 @@ use eframe::egui::{self, KeyboardShortcut};
 use shellview_ssh::known_hosts;
 
 use crate::catalog::{Catalog, SavedCommand};
+use crate::catalog_view::CatalogAction;
 use crate::components;
 use crate::fonts::MonoFont;
 use crate::i18n::t;
-use crate::icons::Icon;
+use crate::icons::{self, Icon};
 use crate::prefs::{
-    FONT_SIZES, LAYOUT_WIDTH_MAX, Language, Layout, Preferences, RELEASE_KEYS, SCROLLBACK_LINES,
-    ThumbnailQuality, ThumbnailRate, release_key_label,
+    LAYOUT_WIDTH_MAX, Language, Layout, Preferences, RELEASE_KEYS, SCROLLBACK_LINES, ThumbnailQuality,
+    UI_SCALES, release_key_label,
 };
 use crate::session_layout;
 use crate::shortcuts::{self, Action, Check, Shortcuts};
@@ -26,6 +27,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const LICENSE: &str = env!("CARGO_PKG_LICENSE");
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
+/// Sizes of the terminal font offered, as the mockup's select.
+const TERMINAL_SIZES: [f32; 4] = [12.0, 13.0, 14.0, 16.0];
+
 #[derive(Default)]
 pub struct SettingsView {
     known_hosts_text: String,
@@ -35,22 +39,30 @@ pub struct SettingsView {
     /// Name field of the edited terminal theme: the theme it belongs to and
     /// the text typed, applied once it is a free name.
     terminal_theme_name: (String, String),
-    /// The action whose next key press becomes its shortcut.
-    recording: Option<Action>,
+    /// The shortcut row whose next key press becomes its key.
+    recording: Option<Row>,
     /// What the last recorded combination ran into, under its row.
-    shortcut_check: Option<(Action, KeyboardShortcut, Check)>,
-    /// Path typed to import a theme file.
-    theme_import: String,
+    shortcut_check: Option<(Row, KeyboardShortcut, Check)>,
+    /// Text of "Buscar ação ou tecla".
+    shortcut_query: String,
+    /// Text of the history field, kept while it is not a number.
+    scrollback_text: Option<String>,
+    /// Width and height fields of the default layout, as typed.
+    layout_text: [Option<String>; 4],
+    /// Path typed to import a theme file, while the row is open.
+    theme_import: Option<String>,
     /// Result of the last theme export or import: `true` when it worked.
     theme_message: Option<(bool, String)>,
     pane: Pane,
     /// The theme editor, drawn in place of the settings while open.
     editor: Option<ThemeEditor>,
-    /// "Restore default settings" waits for the second click.
+    /// "Criar tema": the theme the copy starts from, while it is open.
+    new_theme: Option<String>,
+    /// "Restore default settings" asks in its own window.
     confirm_restore: bool,
     /// The preferences before a restore, for the app to offer Undo.
     restored: Option<Preferences>,
-    /// "Restore the default layout" waits for the second click.
+    /// "Restore the default layout" asks in its own window.
     confirm_layout: bool,
     /// The layout before its restore, for the app to offer Undo.
     layout_restored: Option<Layout>,
@@ -60,11 +72,15 @@ pub struct SettingsView {
     command_deleted: Option<String>,
     /// The team being synced, set by the app before `show`.
     pub team_syncing: Option<String>,
+    /// The last sync that failed: team id and the reason, shown in its row.
+    team_error: Option<(String, String)>,
     /// "Adicionar catálogo da equipe" form, while open.
     team_form: Option<TeamForm>,
     /// The team whose removal waits for the confirmation.
     team_removing: Option<String>,
     team_request: Option<TeamRequest>,
+    /// A button of the Data pane, for the app to run once the window closes.
+    catalog_request: Option<CatalogAction>,
 }
 
 /// What the Team pane asks the app to do.
@@ -80,6 +96,16 @@ struct TeamForm {
     git: bool,
     source: String,
     editable: bool,
+    /// Add was pressed with a field empty.
+    tried: bool,
+}
+
+/// A row of the shortcut table: an action, or the key that releases the
+/// captured keyboard.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Row {
+    Action(Action),
+    Release,
 }
 
 impl SettingsView {
@@ -89,25 +115,7 @@ impl SettingsView {
         Self {
             known_hosts_text: text(&prefs.known_hosts),
             keys_dir_text: text(&prefs.ssh_keys_dir),
-            host_keys: None,
-            error: None,
-            terminal_theme_name: Default::default(),
-            recording: None,
-            shortcut_check: None,
-            theme_import: String::new(),
-            theme_message: None,
-            pane: Pane::default(),
-            editor: None,
-            confirm_restore: false,
-            restored: None,
-            confirm_layout: false,
-            layout_restored: None,
-            commands_changed: false,
-            command_deleted: None,
-            team_syncing: None,
-            team_form: None,
-            team_removing: None,
-            team_request: None,
+            ..Self::default()
         }
     }
 
@@ -120,6 +128,18 @@ impl SettingsView {
     /// since the last call.
     pub fn take_team_request(&mut self) -> Option<TeamRequest> {
         self.team_request.take()
+    }
+
+    /// The import or export the Data pane asked for; the window closes
+    /// with it, so the dialog it opens is on top.
+    pub fn take_catalog_request(&mut self) -> Option<CatalogAction> {
+        self.catalog_request.take()
+    }
+
+    /// A sync of `team` failed: the reason shows in its row, over the
+    /// veil that hides the status bar.
+    pub fn team_failed(&mut self, team: &str, error: &str) {
+        self.team_error = Some((team.to_string(), error.to_string()));
     }
 
     pub fn take_command_changes(&mut self) -> (bool, Option<String>) {
@@ -147,38 +167,56 @@ impl SettingsView {
             }
             return true;
         }
-        // Esc while recording cancels the recording, not the window.
-        let recording = self.recording.is_some();
+        // Esc while recording or with a conflict open cancels that, not
+        // the window.
+        let busy = self.recording.is_some() || self.shortcut_check.is_some();
         let mut open = true;
-        let response = components::dialog(ctx, egui::Id::unique("settings"), style::SETTINGS_WIDTH, |ui| {
-            if components::dialog_header(ui, Icon::Settings, &t!("settings-title"), None, true) {
+        let response =
+            components::dialog_fixed(ctx, egui::Id::unique("settings"), style::DIALOG_WIDE, |ui| {
+                if components::dialog_header(ui, Icon::Settings, &t!("settings-title"), None, true) {
+                    open = false;
+                }
+                let body = ui.available_rect_before_wrap();
+                let nav =
+                    egui::Rect::from_min_size(body.min, egui::vec2(style::SETTINGS_NAV_WIDTH, body.height()));
+                let labels: Vec<String> = Pane::ALL.iter().map(|pane| pane.label()).collect();
+                let chosen = Pane::ALL.iter().position(|pane| *pane == self.pane).unwrap_or(0);
+                if let Some(index) = components::side_nav(ui, nav, &labels, chosen) {
+                    self.pane = Pane::ALL[index];
+                    self.recording = None;
+                    self.shortcut_check = None;
+                }
+                let pane = egui::Rect::from_min_max(egui::pos2(nav.right(), body.top()), body.max);
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new().max_rect(pane).layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                egui::ScrollArea::vertical()
+                    .id_salt(("settings-pane", self.pane))
+                    .max_height(pane.height())
+                    .auto_shrink(false)
+                    .show(&mut child, |ui| {
+                        egui::Frame::NONE
+                            .inner_margin(egui::Margin::symmetric(style::SPACE_6 as i8, style::SPACE_4 as i8))
+                            .show(ui, |ui| {
+                                ui.set_width(pane.width() - 2.0 * style::SPACE_6);
+                                ui.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, style::SPACE_4);
+                                self.pane_ui(ui, prefs, fonts, catalog);
+                            });
+                    });
+                ui.allocate_rect(body, egui::Sense::hover());
+            });
+        if response.should_close() {
+            if busy {
+                self.recording = None;
+                self.shortcut_check = None;
+            } else {
                 open = false;
             }
-            ui.horizontal_top(|ui| {
-                self.nav_ui(ui);
-                let line = ui.cursor().left();
-                ui.painter().vline(
-                    line,
-                    ui.min_rect().y_range(),
-                    egui::Stroke::new(style::STROKE_THIN, theme::current(ui.ctx()).border.color32()),
-                );
-                // The modal does not bound the row, so the pane takes what the
-                // window has left after the section column.
-                let width = style::SETTINGS_WIDTH - style::SETTINGS_NAV_WIDTH - style::STROKE_THIN;
-                let size = egui::vec2(width, style::SETTINGS_WINDOW_HEIGHT);
-                ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
-                    ui.set_min_size(size);
-                    egui::ScrollArea::vertical()
-                        .id_salt(("settings-pane", self.pane))
-                        .max_height(style::SETTINGS_WINDOW_HEIGHT)
-                        .auto_shrink(false)
-                        .show(ui, |ui| {
-                            components::dialog_body(ui, |ui| self.pane_ui(ui, prefs, fonts, catalog));
-                        });
-                });
-            });
-        });
-        if response.should_close() && !recording {
+        }
+        self.new_theme_ui(ctx, prefs);
+        self.restore_dialog(ctx, prefs);
+        self.layout_dialog(ctx, prefs);
+        if self.catalog_request.is_some() {
             open = false;
         }
         open
@@ -194,96 +232,152 @@ impl SettingsView {
         self.layout_restored.take()
     }
 
-    fn layout_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
-        let width = |ui: &mut egui::Ui, value: &mut f32, position: usize| {
-            let range = session_layout::COLUMN_MIN[position]..=LAYOUT_WIDTH_MAX;
-            ui.add(egui::DragValue::new(value).range(range).speed(1).suffix(" px"));
-        };
-        let height = |ui: &mut egui::Ui, value: &mut f32| {
-            let range = session_layout::ROW_MIN..=session_layout::ROW_MAX;
-            ui.add(egui::DragValue::new(value).range(range).speed(1).suffix(" px"));
-        };
-        let layout = &mut prefs.layout;
-        section(ui, &t!("settings-layout-title"));
-        egui::Grid::new("layout").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-            ui.label(t!("settings-layout-sftp-width"));
-            width(ui, &mut layout.sftp_width, 0);
-            ui.end_row();
-            ui.label(t!("settings-layout-ssh-width"));
-            width(ui, &mut layout.ssh_width, 2);
-            ui.end_row();
-        });
-        ui.weak(t!("settings-layout-hint"));
-        section(ui, &t!("settings-narrow-title"));
-        egui::Grid::new("narrow").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-            ui.label(t!("settings-layout-sftp-height"));
-            height(ui, &mut layout.sftp_height);
-            ui.end_row();
-            ui.label(t!("settings-layout-ssh-height"));
-            height(ui, &mut layout.ssh_height);
-            ui.end_row();
-        });
-        ui.weak(t!("settings-narrow-hint"));
-        ui.add_space(style::SPACE_2);
-        if !self.confirm_layout {
-            if ui.add(components::button(t!("settings-layout-restore")).icon(Icon::Refresh)).clicked() {
-                self.confirm_layout = true;
-            }
-            return;
-        }
-        let default = Layout::default();
-        ui.label(t!(
-            "settings-layout-restore-text",
-            sftp = default.sftp_width as u32,
-            ssh = default.ssh_width as u32
-        ));
-        ui.horizontal(|ui| {
-            if ui.add(components::button(t!("app-cancel"))).clicked() {
-                self.confirm_layout = false;
-            }
-            if ui.add(components::danger(t!("settings-restore-confirm"))).clicked() {
-                self.confirm_layout = false;
-                self.layout_restored = Some(std::mem::take(&mut prefs.layout));
-            }
-        });
-    }
-
-    fn restore_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
-        section(ui, &t!("settings-restore-title"));
+    /// `resetPrefsDialog` of the mockup.
+    fn restore_dialog(&mut self, ctx: &egui::Context, prefs: &mut Preferences) {
         if !self.confirm_restore {
-            if ui.add(components::button(t!("settings-restore-button")).icon(Icon::Refresh)).clicked() {
-                self.confirm_restore = true;
-            }
             return;
         }
-        ui.label(t!("settings-restore-reset"));
-        ui.weak(t!("settings-restore-kept"));
-        ui.horizontal(|ui| {
-            if ui.add(components::button(t!("app-cancel"))).clicked() {
-                self.confirm_restore = false;
-            }
-            if ui.add(components::danger(t!("settings-restore-confirm"))).clicked() {
+        let mut answer = None;
+        let response = components::dialog(ctx, egui::Id::unique("settings-restore"), style::DIALOG_S, |ui| {
+            components::dialog_header(ui, Icon::Refresh, &t!("settings-restore-button-title"), None, false);
+            components::dialog_body(ui, |ui| {
+                ui.add(egui::Label::new(t!("settings-restore-reset")).wrap());
+                components::note(ui, &t!("settings-restore-kept"));
+            });
+            components::dialog_footer(
+                ui,
+                |_| {},
+                |ui| {
+                    let cancel = ui.add(components::button(t!("app-cancel")));
+                    if ui.memory(|memory| memory.focused().is_none()) {
+                        cancel.request_focus();
+                    }
+                    if cancel.clicked() {
+                        answer = Some(false);
+                    }
+                    if ui.add(components::danger(t!("settings-restore-confirm"))).clicked() {
+                        answer = Some(true);
+                    }
+                },
+            );
+        });
+        if response.should_close() {
+            answer = Some(false);
+        }
+        match answer {
+            Some(true) => {
                 self.confirm_restore = false;
                 self.restored = Some(std::mem::replace(prefs, prefs.restored()));
                 *self = Self { restored: self.restored.take(), pane: self.pane, ..Self::new(prefs) };
             }
-        });
+            Some(false) => self.confirm_restore = false,
+            None => {}
+        }
     }
 
-    fn nav_ui(&mut self, ui: &mut egui::Ui) {
-        let size = egui::vec2(style::SETTINGS_NAV_WIDTH, style::SETTINGS_WINDOW_HEIGHT);
-        ui.allocate_ui_with_layout(size, egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-            ui.set_min_size(size);
-            egui::Frame::NONE.inner_margin(egui::Margin::same(style::SPACE_2 as i8)).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = style::SPACE_1;
-                for pane in Pane::ALL {
-                    if ui.selectable_label(self.pane == pane, pane.label()).clicked() {
-                        self.pane = pane;
-                        self.recording = None;
-                    }
-                }
+    /// `factoryLayoutDialog` of the mockup.
+    fn layout_dialog(&mut self, ctx: &egui::Context, prefs: &mut Preferences) {
+        if !self.confirm_layout {
+            return;
+        }
+        let default = Layout::default();
+        let mut answer = None;
+        let response = components::dialog(ctx, egui::Id::unique("settings-layout"), style::DIALOG_S, |ui| {
+            components::dialog_header(ui, Icon::Refresh, &t!("settings-layout-restore-title"), None, false);
+            components::dialog_body(ui, |ui| {
+                let text = t!(
+                    "settings-layout-restore-text",
+                    sftp = default.sftp_width as u32,
+                    ssh = default.ssh_width as u32
+                );
+                ui.add(egui::Label::new(text).wrap());
             });
+            components::dialog_footer(
+                ui,
+                |_| {},
+                |ui| {
+                    let cancel = ui.add(components::button(t!("app-cancel")));
+                    if ui.memory(|memory| memory.focused().is_none()) {
+                        cancel.request_focus();
+                    }
+                    if cancel.clicked() {
+                        answer = Some(false);
+                    }
+                    if ui.add(components::danger(t!("settings-restore-confirm"))).clicked() {
+                        answer = Some(true);
+                    }
+                },
+            );
         });
+        if response.should_close() {
+            answer = Some(false);
+        }
+        match answer {
+            Some(true) => {
+                self.confirm_layout = false;
+                self.layout_text = Default::default();
+                self.layout_restored = Some(std::mem::take(&mut prefs.layout));
+            }
+            Some(false) => self.confirm_layout = false,
+            None => {}
+        }
+    }
+
+    /// `newThemeDialog` of the mockup: the theme to copy, then the editor.
+    fn new_theme_ui(&mut self, ctx: &egui::Context, prefs: &Preferences) {
+        let Some(source) = &mut self.new_theme else { return };
+        let themes = prefs.app_themes();
+        let mut answer = None;
+        let response =
+            components::dialog(ctx, egui::Id::unique("settings-new-theme"), style::DIALOG_S, |ui| {
+                if components::dialog_header(ui, Icon::Plus, &t!("settings-theme-new-title"), None, true) {
+                    answer = Some(false);
+                }
+                components::dialog_body(ui, |ui| {
+                    components::form_grid(ui, "new-theme", |ui| {
+                        components::form_label(ui, &t!("settings-theme-copy-from"));
+                        egui::ComboBox::from_id_salt("new-theme-source")
+                            .selected_text(theme::label(source))
+                            .width(ui.available_width())
+                            .show_ui(ui, |ui| {
+                                for choice in &themes {
+                                    ui.selectable_value(
+                                        source,
+                                        choice.name.clone(),
+                                        theme::label(&choice.name),
+                                    );
+                                }
+                            });
+                        ui.end_row();
+                    });
+                });
+                components::dialog_footer(
+                    ui,
+                    |_| {},
+                    |ui| {
+                        if ui.add(components::button(t!("app-cancel"))).clicked() {
+                            answer = Some(false);
+                        }
+                        if ui.add(components::primary(t!("settings-theme-create-edit"))).clicked() {
+                            answer = Some(true);
+                        }
+                    },
+                );
+            });
+        if response.should_close() {
+            answer = Some(false);
+        }
+        match answer {
+            Some(true) => {
+                let source = themes.into_iter().find(|choice| &choice.name == source);
+                self.new_theme = None;
+                if let Some(source) = source {
+                    self.editor = Some(ThemeEditor::copy(prefs, source));
+                }
+            }
+            Some(false) => self.new_theme = None,
+            None => {}
+        }
     }
 
     fn pane_ui(
@@ -294,35 +388,24 @@ impl SettingsView {
         catalog: &mut Catalog,
     ) {
         match self.pane {
-            Pane::Appearance => {
-                self.appearance_ui(ui, prefs);
-                language_ui(ui, prefs);
-            }
-            Pane::Catalog => thumbnails_ui(ui, prefs),
-            Pane::Session => {
-                self.layout_ui(ui, prefs);
-                self.vnc_ui(ui, prefs);
-                self.ssh_ui(ui, prefs);
-            }
-            Pane::Terminal => terminal_ui(ui, prefs, fonts),
-            Pane::Keyboard => {
-                release_key_ui(ui, prefs);
-                self.keyboard_ui(ui, prefs);
-            }
+            Pane::Appearance => self.appearance_ui(ui, prefs),
+            Pane::Catalog => catalog_ui(ui, prefs),
+            Pane::Session => self.layout_ui(ui, prefs),
+            Pane::Terminal => self.terminal_ui(ui, prefs, fonts),
+            Pane::Keyboard => self.keyboard_ui(ui, prefs),
             Pane::Commands => self.commands_ui(ui, catalog),
+            Pane::Connection => self.connection_ui(ui, prefs, catalog),
             Pane::Team => self.team_ui(ui, catalog),
+            Pane::Data => self.data_ui(ui),
             Pane::Updates => {
-                ui.label(t!("settings-version", version = VERSION));
-                ui.weak(t!("settings-updates-note"));
+                components::section_title(ui, &t!("settings-version", version = VERSION));
+                components::note(ui, &t!("settings-updates-note"));
             }
             Pane::Privacy => {
-                ui.weak(t!("settings-privacy-note"));
+                privacy_box(ui);
                 self.host_keys_ui(ui, prefs);
             }
-            Pane::Diagnostics => {
-                ui.weak(t!("settings-diagnostics-note"));
-                self.restore_ui(ui, prefs);
-            }
+            Pane::Diagnostics => self.diagnostics_ui(ui),
             Pane::About => about_ui(ui),
         }
     }
@@ -330,29 +413,244 @@ impl SettingsView {
 
 /// Width of the scope list of a command card, as in the mockup.
 const SCOPE_WIDTH: f32 = 184.0;
+/// Fields of the team form, as `.fieldset .form` leaves them.
+const TEAM_FIELD: f32 = 360.0;
 
 impl SettingsView {
-    /// `commandsPane` of the mockup: a card per saved command.
-    /// The `equipe` pane of the mockup: one card per source, then the form
-    /// to add one.
+    /// `sessao` of the mockup: the default layout and its restore.
+    fn layout_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
+        let layout = &mut prefs.layout;
+        let texts = &mut self.layout_text;
+        let blocks = [
+            (
+                t!("settings-layout-title"),
+                [(t!("settings-layout-sftp-width"), 0), (t!("settings-layout-ssh-width"), 1)],
+                t!("settings-layout-hint"),
+            ),
+            (
+                t!("settings-narrow-title"),
+                [(t!("settings-layout-sftp-height"), 2), (t!("settings-layout-ssh-height"), 3)],
+                t!("settings-narrow-hint"),
+            ),
+        ];
+        for (title, rows, hint) in blocks {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                components::section_title(ui, &title);
+                components::form_grid(ui, ("layout", &title), |ui| {
+                    for (label, slot) in rows {
+                        components::form_label(ui, &label);
+                        let (value, range) = match slot {
+                            0 => (&mut layout.sftp_width, session_layout::COLUMN_MIN[0]..=LAYOUT_WIDTH_MAX),
+                            1 => (&mut layout.ssh_width, session_layout::COLUMN_MIN[2]..=LAYOUT_WIDTH_MAX),
+                            2 => (&mut layout.sftp_height, session_layout::ROW_MIN..=session_layout::ROW_MAX),
+                            _ => (&mut layout.ssh_height, session_layout::ROW_MIN..=session_layout::ROW_MAX),
+                        };
+                        ui.horizontal(|ui| {
+                            number_field(ui, &mut texts[slot], value, range, FIELD_NUMBER);
+                            ui.label(t!("settings-pixels"));
+                        });
+                        ui.end_row();
+                    }
+                    components::form_hint(ui, &hint);
+                });
+            });
+        }
+        if ui.add(components::button(t!("settings-layout-restore")).icon(Icon::Refresh)).clicked() {
+            self.confirm_layout = true;
+        }
+    }
+
+    /// The `conexao` pane: what happens to a connection and the machine
+    /// state test, then the VNC picture and the SSH files.
+    fn connection_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, catalog: &Catalog) {
+        components::form_grid(ui, "connection", |ui| {
+            components::form_label(ui, &t!("settings-reconnect"));
+            components::checkbox(ui, &mut prefs.auto_reconnect, t!("settings-auto-reconnect-hint"));
+            ui.end_row();
+        });
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, &t!("settings-check-title"));
+            components::form_grid(ui, "check", |ui| {
+                components::form_label(ui, &t!("settings-check-what"));
+                note_box(ui, &t!("settings-check-what-text"));
+                ui.end_row();
+                components::form_label(ui, &t!("settings-check-cost"));
+                let ports: usize = catalog
+                    .connections
+                    .iter()
+                    .map(|connection| {
+                        usize::from(connection.services.uses_ssh_login())
+                            + usize::from(connection.services.vnc)
+                    })
+                    .sum();
+                note_box(
+                    ui,
+                    &t!(
+                        "settings-check-cost-text",
+                        count = catalog.connections.len(),
+                        minutes = crate::port_check::EVERY.as_secs() / 60,
+                        ports = ports,
+                        parallel = crate::port_check::MAX_PARALLEL
+                    ),
+                );
+                ui.end_row();
+            });
+        });
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, "VNC");
+            components::form_grid(ui, "vnc", |ui| {
+                components::form_label(ui, &t!("settings-jpeg-quality"));
+                level_ui(
+                    ui,
+                    "jpeg",
+                    &mut prefs.jpeg_quality,
+                    &t!("settings-lossless"),
+                    6,
+                    &t!("settings-jpeg-hint"),
+                );
+                ui.end_row();
+                components::form_label(ui, &t!("settings-compression"));
+                level_ui(
+                    ui,
+                    "compression",
+                    &mut prefs.compress_level,
+                    &t!("settings-server-default"),
+                    6,
+                    &t!("settings-compression-hint"),
+                );
+                ui.end_row();
+            });
+        });
+        self.ssh_ui(ui, prefs);
+    }
+
+    fn ssh_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
+        let default_known_hosts = known_hosts::default_path().map(|path| path.display().to_string());
+        let default_keys = std::env::home_dir().map(|home| home.join(".ssh").display().to_string());
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, "SSH");
+            components::form_grid(ui, "ssh", |ui| {
+                components::form_label(ui, &t!("settings-known-hosts"));
+                let field = components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut self.known_hosts_text)
+                        .hint_text(default_known_hosts.unwrap_or_default())
+                        .font(egui::TextStyle::Monospace)
+                        .clip_text(true)
+                        .desired_width(f32::INFINITY),
+                    None,
+                );
+                if field.changed() {
+                    prefs.known_hosts = path_or_none(&self.known_hosts_text);
+                    self.host_keys = None;
+                }
+                ui.end_row();
+                components::form_label(ui, &t!("settings-keys-dir"));
+                let field = components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut self.keys_dir_text)
+                        .hint_text(default_keys.unwrap_or_default())
+                        .font(egui::TextStyle::Monospace)
+                        .clip_text(true)
+                        .desired_width(f32::INFINITY),
+                    None,
+                );
+                if field.changed() {
+                    prefs.ssh_keys_dir = path_or_none(&self.keys_dir_text);
+                }
+                ui.end_row();
+                components::form_hint(ui, &t!("settings-keys-dir-hint"));
+            });
+        });
+    }
+
+    /// `dados` of the mockup: where the catalog lives and the ways in and
+    /// out of it.
+    fn data_ui(&mut self, ui: &mut egui::Ui) {
+        let path = catalog_path();
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, &t!("settings-pane-catalog"));
+            components::fingerprint_box(ui, &path.as_deref().map(home_relative).unwrap_or_default());
+            ui.add_space(6.0);
+            components::note(ui, &t!("settings-data-note"));
+            ui.add_space(10.0);
+            ui.horizontal_wrapped(|ui| {
+                let folder = path.as_ref().and_then(|path| path.parent().map(PathBuf::from));
+                let open = components::button(t!("settings-open-folder")).icon(Icon::Folder);
+                if ui.add_enabled(folder.is_some(), open).clicked()
+                    && let Some(folder) = folder
+                {
+                    self.error = open_folder(&folder).err();
+                }
+                if ui.add(components::button(t!("settings-export-toml")).icon(Icon::Export)).clicked() {
+                    self.catalog_request = Some(CatalogAction::Export);
+                }
+                if ui.add(components::button(t!("settings-import-toml")).icon(Icon::Import)).clicked() {
+                    self.catalog_request = Some(CatalogAction::Import);
+                }
+            });
+            if let Some(error) = &self.error {
+                ui.add_space(style::SPACE_2);
+                components::field_error(ui, error);
+            }
+        });
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, &t!("settings-import-other"));
+            ui.horizontal_wrapped(|ui| {
+                let ssh = components::button(t!("settings-import-ssh")).icon(Icon::Import);
+                if ui.add(ssh).clicked() {
+                    self.catalog_request = Some(CatalogAction::ImportFrom(crate::import::Source::SshConfig));
+                }
+                let other = components::button(t!("settings-import-program")).icon(Icon::Import);
+                if ui.add(other).clicked() {
+                    self.catalog_request = Some(CatalogAction::ImportFrom(crate::import::Source::Remmina));
+                }
+            });
+            ui.add_space(6.0);
+            components::note(ui, &t!("settings-import-note"));
+        });
+    }
+
+    fn diagnostics_ui(&mut self, ui: &mut egui::Ui) {
+        components::note(ui, &t!("settings-diagnostics-note"));
+        let restore = components::danger(t!("settings-restore-button")).icon(Icon::Refresh);
+        if ui.add(restore).clicked() {
+            self.confirm_restore = true;
+        }
+    }
+
+    /// The `equipe` pane of the mockup: one row per source in one box, then
+    /// the form to add one.
     fn team_ui(&mut self, ui: &mut egui::Ui, catalog: &Catalog) {
         use crate::team::{Kind, Mode, Source};
         let theme = theme::current(ui.ctx());
         components::note(ui, &t!("settings-team-note"));
-        ui.add_space(style::SPACE_3);
         egui::Frame::new()
             .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
             .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, 0.0);
                 if catalog.teams.is_empty() {
                     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
-                        ui.label(t!("team-none"));
+                        ui.label(egui::RichText::new(t!("team-none")).size(style::TEXT_CAPTION));
                     });
                 }
                 for (index, source) in catalog.teams.iter().enumerate() {
                     if index > 0 {
-                        ui.separator();
+                        let y = ui.cursor().top();
+                        ui.painter().hline(
+                            ui.max_rect().x_range(),
+                            y + 0.5,
+                            egui::Stroke::new(style::STROKE_THIN, theme.border.color32()),
+                        );
+                        ui.add_space(style::STROKE_THIN);
                     }
                     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -362,15 +660,24 @@ impl SettingsView {
                             .filter(|c| crate::team::team_id(&c.folder) == Some(source.id.as_str()))
                             .count();
                         let syncing = self.team_syncing.as_deref() == Some(source.id.as_str());
+                        let failed = self
+                            .team_error
+                            .as_ref()
+                            .filter(|(id, _)| *id == source.id && !syncing)
+                            .map(|(_, error)| error.clone());
+                        let buttons = 103.0 + style::CONTROL_HEIGHT_SMALL + style::SPACE_1;
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
-                                ui.set_width(ui.available_width() - 150.0);
+                                ui.set_width(ui.available_width() - buttons - style::SPACE_3);
                                 ui.spacing_mut().item_spacing.y = style::SPACE_1;
+                                let caption =
+                                    |text: String| egui::RichText::new(text).size(style::TEXT_CAPTION);
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 0.0;
                                     ui.label(
                                         egui::RichText::new(&source.name)
-                                            .font(style::strong(style::TEXT_BODY)),
+                                            .font(style::strong(style::TEXT_CAPTION))
+                                            .color(theme.text_strong.color32()),
                                     );
                                     let kind = match source.kind {
                                         Kind::Git => t!("team-kind-git"),
@@ -381,7 +688,14 @@ impl SettingsView {
                                     } else {
                                         t!("team-mode-rw")
                                     };
-                                    ui.weak(format!(" · {} · {}", kind.to_lowercase(), mode.to_lowercase()));
+                                    ui.label(
+                                        caption(format!(
+                                            " · {} · {}",
+                                            kind.to_lowercase(),
+                                            mode.to_lowercase()
+                                        ))
+                                        .color(theme.text_weak.color32()),
+                                    );
                                 });
                                 ui.add(
                                     egui::Label::new(
@@ -392,10 +706,17 @@ impl SettingsView {
                                     .truncate(),
                                 );
                                 ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
                                     let (dot, _) =
                                         ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-                                    let color = if source.synced.is_some() { theme.ok } else { theme.warn };
-                                    ui.painter().circle_filled(dot.center(), 3.5, color.color32());
+                                    let color = if failed.is_some() {
+                                        theme.danger
+                                    } else if source.synced.is_some() {
+                                        theme.ok
+                                    } else {
+                                        theme.warn
+                                    };
+                                    ui.painter().circle_filled(dot.center(), 4.0, color.color32());
                                     let state = if syncing {
                                         t!("team-syncing")
                                     } else if source.synced.is_some() {
@@ -403,31 +724,40 @@ impl SettingsView {
                                     } else {
                                         t!("team-never-synced")
                                     };
-                                    ui.label(
-                                        egui::RichText::new(t!("team-state", state = state, count = count))
-                                            .size(style::TEXT_CAPTION),
-                                    );
+                                    ui.label(caption(t!("team-state", state = state, count = count)));
                                 });
+                                if let Some(error) = failed {
+                                    let text =
+                                        t!("team-sync-failed", team = source.name.as_str(), error = error);
+                                    let text = caption(text).color(theme.danger.color32());
+                                    ui.add(egui::Label::new(text).wrap());
+                                }
                             });
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.spacing_mut().item_spacing.x = style::SPACE_1;
                                 let hint = t!("team-remove-hint", team = source.name.as_str());
                                 if components::icon_button(ui, Icon::Trash, hint).clicked() {
                                     self.team_removing = Some(source.id.clone());
                                 }
-                                let sync = components::button(t!("team-sync")).icon(Icon::Refresh);
+                                let sync = components::button(t!("team-sync")).icon(Icon::Refresh).small();
                                 if ui.add_enabled(self.team_syncing.is_none(), sync).clicked() {
+                                    self.team_error = None;
                                     self.team_request = Some(TeamRequest::Sync(source.id.clone()));
                                 }
                             });
                         });
                         if self.team_removing.as_deref() == Some(source.id.as_str()) {
                             ui.add_space(style::SPACE_2);
-                            ui.label(t!("team-remove-text", count = count));
+                            ui.label(
+                                egui::RichText::new(t!("team-remove-text", count = count))
+                                    .size(style::TEXT_CAPTION),
+                            );
+                            ui.add_space(style::SPACE_2);
                             ui.horizontal(|ui| {
-                                if ui.add(components::button(t!("app-cancel"))).clicked() {
+                                if ui.add(components::button(t!("app-cancel")).small()).clicked() {
                                     self.team_removing = None;
                                 }
-                                if ui.add(components::danger(t!("team-remove"))).clicked() {
+                                if ui.add(components::danger(t!("team-remove")).small()).clicked() {
                                     self.team_removing = None;
                                     self.team_request = Some(TeamRequest::Remove(source.id.clone()));
                                 }
@@ -436,7 +766,6 @@ impl SettingsView {
                     });
                 }
             });
-        ui.add_space(style::SPACE_3);
         let Some(form) = &mut self.team_form else {
             if ui.add(components::button(t!("team-add")).icon(Icon::Plus)).clicked() {
                 self.team_form = Some(TeamForm::default());
@@ -450,16 +779,37 @@ impl SettingsView {
             .inner_margin(egui::Margin::same(style::SPACE_3 as i8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(egui::RichText::new(t!("team-add-legend")).font(style::strong(style::TEXT_BODY)));
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.label(
+                    egui::RichText::new(t!("team-add-legend"))
+                        .font(style::strong(style::TEXT_BODY))
+                        .color(theme.text_strong.color32()),
+                );
                 ui.add_space(style::SPACE_2);
-                egui::Grid::new("team-form").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-                    ui.label(t!("team-name"));
-                    let name = egui::TextEdit::singleline(&mut form.name).hint_text(t!("team-name-hint"));
-                    components::field(ui, name, None);
+                let missing = t!("settings-required");
+                components::form_grid(ui, "team-form", |ui| {
+                    components::form_label(ui, &t!("team-name"));
+                    let name_missing = form.tried && form.name.trim().is_empty();
+                    let name = egui::TextEdit::singleline(&mut form.name)
+                        .hint_text(t!("team-name-hint"))
+                        .desired_width(TEAM_FIELD);
+                    let response = components::form_field(ui, name, name_missing);
+                    if form.name.is_empty()
+                        && !form.tried
+                        && !response.has_focus()
+                        && ui.memory(|m| m.focused().is_none())
+                    {
+                        response.request_focus();
+                    }
                     ui.end_row();
-                    ui.label(t!("team-source"));
+                    if name_missing {
+                        ui.label("");
+                        components::field_error(ui, &missing);
+                        ui.end_row();
+                    }
+                    components::form_label(ui, &t!("team-source"));
                     let kind = if form.git { t!("team-kind-git-long") } else { t!("team-kind-folder-long") };
-                    egui::ComboBox::from_id_salt("team-kind").width(320.0).selected_text(kind).show_ui(
+                    egui::ComboBox::from_id_salt("team-kind").width(TEAM_FIELD).selected_text(kind).show_ui(
                         ui,
                         |ui| {
                             ui.selectable_value(&mut form.git, false, t!("team-kind-folder-long"));
@@ -467,21 +817,27 @@ impl SettingsView {
                         },
                     );
                     ui.end_row();
-                    ui.label(t!("team-path"));
+                    components::form_label(ui, &t!("team-path"));
                     let hint = if form.git {
                         "https://git.example.org/equipe/catalogo.git"
                     } else {
                         "/mnt/rede/equipe/catalogo.toml"
                     };
+                    let source_missing = form.tried && form.source.trim().is_empty();
                     let path = egui::TextEdit::singleline(&mut form.source)
-                        .hint_text(hint)
+                        .hint_text(egui::RichText::new(hint).font(style::monospace(style::TEXT_BODY)))
                         .font(style::monospace(style::TEXT_BODY))
-                        .desired_width(320.0);
-                    components::field(ui, path, None);
+                        .desired_width(TEAM_FIELD);
+                    components::form_field(ui, path, source_missing);
                     ui.end_row();
-                    ui.label(t!("team-permission"));
+                    if source_missing {
+                        ui.label("");
+                        components::field_error(ui, &missing);
+                        ui.end_row();
+                    }
+                    components::form_label(ui, &t!("team-permission"));
                     let mode = if form.editable { t!("team-mode-rw") } else { t!("team-mode-ro") };
-                    egui::ComboBox::from_id_salt("team-mode").width(320.0).selected_text(mode).show_ui(
+                    egui::ComboBox::from_id_salt("team-mode").width(TEAM_FIELD).selected_text(mode).show_ui(
                         ui,
                         |ui| {
                             ui.selectable_value(&mut form.editable, false, t!("team-mode-ro"));
@@ -494,18 +850,22 @@ impl SettingsView {
                         if ui.add(components::button(t!("app-cancel"))).clicked() {
                             close = true;
                         }
-                        let ready = !form.name.trim().is_empty() && !form.source.trim().is_empty();
                         let add = components::primary(t!("team-add-sync"));
-                        if ui.add_enabled(ready && self.team_syncing.is_none(), add).clicked() {
-                            self.team_request = Some(TeamRequest::Add(Source {
-                                id: format!("t{}", crate::catalog::new_id()),
-                                name: form.name.trim().to_string(),
-                                kind: if form.git { Kind::Git } else { Kind::Folder },
-                                source: form.source.trim().to_string(),
-                                mode: if form.editable { Mode::Rw } else { Mode::Ro },
-                                synced: None,
-                            }));
-                            close = true;
+                        let submit = ui.input(|input| input.key_pressed(egui::Key::Enter))
+                            && ui.memory(|memory| memory.focused().is_some());
+                        if ui.add_enabled(self.team_syncing.is_none(), add).clicked() || submit {
+                            form.tried = true;
+                            if !form.name.trim().is_empty() && !form.source.trim().is_empty() {
+                                self.team_request = Some(TeamRequest::Add(Source {
+                                    id: format!("t{}", crate::catalog::new_id()),
+                                    name: form.name.trim().to_string(),
+                                    kind: if form.git { Kind::Git } else { Kind::Folder },
+                                    source: form.source.trim().to_string(),
+                                    mode: if form.editable { Mode::Rw } else { Mode::Ro },
+                                    synced: None,
+                                }));
+                                close = true;
+                            }
                         }
                     });
                     ui.end_row();
@@ -516,88 +876,98 @@ impl SettingsView {
         }
     }
 
+    /// `commandsPane` of the mockup: a card per saved command.
     fn commands_ui(&mut self, ui: &mut egui::Ui, catalog: &mut Catalog) {
         let theme = theme::current(ui.ctx());
         components::note(ui, &t!("settings-commands-note"));
-        ui.add_space(style::SPACE_3);
-        let scopes: Vec<String> =
-            std::iter::once(String::new()).chain(catalog.folders.iter().cloned()).collect();
+        let scopes: Vec<String> = std::iter::once(String::new())
+            .chain(catalog.folders.iter().filter(|folder| crate::team::team_id(folder).is_none()).cloned())
+            .collect();
         let scope_label = |scope: &str| {
             if scope.is_empty() { t!("terminal-commands-all") } else { scope.replace('/', " / ") }
         };
         let mut delete = None;
         let mut changed = false;
-        for (index, command) in catalog.commands.iter_mut().enumerate() {
-            egui::Frame::new()
-                .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
-                .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
-                .inner_margin(egui::Margin::same(style::SPACE_2 as i8))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-                    ui.horizontal(|ui| {
-                        let room = ui.available_width() - SCOPE_WIDTH - style::CONTROL_HEIGHT - 12.0;
-                        let name = egui::TextEdit::singleline(&mut command.name).desired_width(room);
-                        changed |= components::field(ui, name, None).changed();
-                        egui::ComboBox::from_id_salt(("command-scope", index))
-                            .width(SCOPE_WIDTH)
-                            .selected_text(scope_label(&command.scope))
-                            .show_ui(ui, |ui| {
-                                for scope in &scopes {
-                                    let label = scope_label(scope);
-                                    changed |= ui
-                                        .selectable_value(&mut command.scope, scope.clone(), label)
-                                        .changed();
-                                }
-                            });
-                        let hint = t!("settings-command-delete", name = command.name.as_str());
-                        if components::icon_button(ui, Icon::Trash, hint).clicked() {
-                            delete = Some(index);
-                        }
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = style::SPACE_2;
+            for (index, command) in catalog.commands.iter_mut().enumerate() {
+                egui::Frame::new()
+                    .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+                    .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
+                    .inner_margin(egui::Margin::same(style::SPACE_2 as i8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                        ui.horizontal(|ui| {
+                            let room =
+                                ui.available_width() - SCOPE_WIDTH - style::CONTROL_HEIGHT_SMALL - 12.0;
+                            let name = egui::TextEdit::singleline(&mut command.name)
+                                .font(egui::FontId::proportional(style::TEXT_CAPTION))
+                                .desired_width(room);
+                            changed |= components::field(ui, name, None).changed();
+                            egui::ComboBox::from_id_salt(("command-scope", index))
+                                .width(SCOPE_WIDTH)
+                                .height(f32::INFINITY)
+                                .selected_text(scope_label(&command.scope))
+                                .show_ui(ui, |ui| {
+                                    for scope in &scopes {
+                                        let label = scope_label(scope);
+                                        changed |= ui
+                                            .selectable_value(&mut command.scope, scope.clone(), label)
+                                            .changed();
+                                    }
+                                });
+                            let hint = t!("settings-command-delete", name = command.name.as_str());
+                            if components::icon_button(ui, Icon::Trash, hint).clicked() {
+                                delete = Some(index);
+                            }
+                        });
+                        let line = egui::TextEdit::singleline(&mut command.command)
+                            .font(style::monospace(style::TEXT_CAPTION))
+                            .desired_width(f32::INFINITY);
+                        changed |= components::field(ui, line, None).changed();
+                        ui.horizontal(|ui| {
+                            let options =
+                                [(None, t!("settings-command-run")), (None, t!("settings-command-paste"))];
+                            let chosen = usize::from(command.paste);
+                            if let Some(picked) = components::segmented_small(
+                                ui,
+                                &options,
+                                chosen,
+                                &t!("settings-command-mode"),
+                            ) {
+                                changed |= command.paste != (picked == 1);
+                                command.paste = picked == 1;
+                            }
+                            let words = crate::multi_run::danger_words(&command.command);
+                            let hint = if command.paste {
+                                t!("settings-command-confirm-paste")
+                            } else if words.is_empty() {
+                                t!("settings-command-confirm-hint")
+                            } else {
+                                t!("settings-command-confirm-always", words = words.join(", "))
+                            };
+                            let mut checked = !command.paste && command.needs_confirm();
+                            let enabled = !command.paste && words.is_empty();
+                            let check = ui
+                                .add_enabled_ui(enabled, |ui| {
+                                    components::checkbox(ui, &mut checked, t!("settings-command-confirm"))
+                                })
+                                .inner;
+                            if check.on_hover_text(&hint).on_disabled_hover_text(&hint).changed() {
+                                command.confirm = checked;
+                                changed = true;
+                            }
+                        });
                     });
-                    let line = egui::TextEdit::singleline(&mut command.command)
-                        .font(style::monospace(style::TEXT_CAPTION))
-                        .desired_width(f32::INFINITY);
-                    changed |= components::field(ui, line, None).changed();
-                    ui.horizontal(|ui| {
-                        let options =
-                            [(None, t!("settings-command-run")), (None, t!("settings-command-paste"))];
-                        let chosen = usize::from(command.paste);
-                        if let Some(picked) =
-                            components::segmented(ui, &options, chosen, &t!("settings-command-mode"))
-                        {
-                            changed |= command.paste != (picked == 1);
-                            command.paste = picked == 1;
-                        }
-                        let words = crate::multi_run::danger_words(&command.command);
-                        let hint = if command.paste {
-                            t!("settings-command-confirm-paste")
-                        } else if words.is_empty() {
-                            t!("settings-command-confirm-hint")
-                        } else {
-                            t!("settings-command-confirm-always", words = words.join(", "))
-                        };
-                        let mut checked = !command.paste && command.needs_confirm();
-                        let enabled = !command.paste && words.is_empty();
-                        let check = ui.add_enabled(
-                            enabled,
-                            egui::Checkbox::new(&mut checked, t!("settings-command-confirm")),
-                        );
-                        if check.on_hover_text(&hint).on_disabled_hover_text(&hint).changed() {
-                            command.confirm = checked;
-                            changed = true;
-                        }
-                    });
-                });
-            ui.add_space(style::SPACE_2);
-        }
+            }
+        });
         if let Some(index) = delete {
             let gone = catalog.commands.remove(index);
             self.command_deleted = Some(gone.name);
             changed = true;
         }
         components::note(ui, &t!("settings-commands-danger"));
-        ui.add_space(style::SPACE_3);
         if ui.add(components::button(t!("settings-command-add")).icon(Icon::Plus)).clicked() {
             let name = t!("settings-command-new");
             catalog.commands.push(SavedCommand { name, ..Default::default() });
@@ -607,340 +977,203 @@ impl SettingsView {
     }
 }
 
-fn language_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
-    egui::Grid::new("language").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-        ui.label(t!("settings-language"));
-        egui::ComboBox::from_id_salt("language").selected_text(prefs.language.label()).show_ui(ui, |ui| {
-            for language in Language::ALL {
-                ui.selectable_value(&mut prefs.language, language, language.label());
-            }
-        });
+/// Line height of the terminal preview, as the mockup's 12 px mono.
+const PREVIEW_LINE: f32 = 18.0;
+/// Width of a number field of the settings, as `inp(..., '80px')`.
+const FIELD_NUMBER: f32 = 80.0;
+/// The history field, `inp('history', '100px')`.
+const FIELD_HISTORY: f32 = 100.0;
+const SELECT_S: f32 = 80.0;
+const SELECT_M: f32 = 160.0;
+const SELECT_L: f32 = 220.0;
+/// Width of the key button of a shortcut row, `.kb-btn`.
+const KEY_BUTTON: f32 = 120.0;
+/// The "Padrão" column of a shortcut row.
+const KEY_DEFAULT: f32 = 72.0;
+/// Height of a shortcut row, `.kb-row`.
+const KEY_ROW: f32 = 36.0;
+
+fn catalog_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
+    components::form_grid(ui, "catalog", |ui| {
+        components::form_label(ui, &t!("settings-thumbnail-quality"));
+        egui::ComboBox::from_id_salt("thumbnail-quality")
+            .width(SELECT_M)
+            .selected_text(prefs.thumbnail_quality.label())
+            .show_ui(ui, |ui| {
+                for quality in ThumbnailQuality::ALL {
+                    ui.selectable_value(&mut prefs.thumbnail_quality, quality, quality.label());
+                }
+            });
         ui.end_row();
+        let params = prefs.thumbnail_quality.params();
+        components::form_hint(
+            ui,
+            &t!(
+                "settings-thumbnail-params",
+                jpeg = params.jpeg_quality,
+                compression = params.compress_level,
+                width = params.max_width
+            ),
+        );
     });
 }
 
 fn about_ui(ui: &mut egui::Ui) {
-    ui.strong(APP_NAME);
-    ui.label(t!("settings-about-description"));
-    egui::Grid::new("about").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-        ui.weak(t!("settings-about-version"));
-        ui.label(VERSION);
-        ui.end_row();
-        ui.weak(t!("settings-about-license"));
-        ui.label(LICENSE);
-        ui.end_row();
-        ui.weak(t!("settings-about-repository"));
-        ui.monospace(REPOSITORY);
-        ui.end_row();
-    });
-}
-
-/// The sections of the settings window, in the order of its left column.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
-pub enum Pane {
-    #[default]
-    Appearance,
-    Catalog,
-    Session,
-    Terminal,
-    Keyboard,
-    Commands,
-    Team,
-    Updates,
-    Privacy,
-    Diagnostics,
-    About,
-}
-
-impl Pane {
-    pub const ALL: [Pane; 11] = [
-        Pane::Appearance,
-        Pane::Catalog,
-        Pane::Session,
-        Pane::Terminal,
-        Pane::Keyboard,
-        Pane::Commands,
-        Pane::Team,
-        Pane::Updates,
-        Pane::Privacy,
-        Pane::Diagnostics,
-        Pane::About,
-    ];
-
-    fn label(self) -> String {
-        match self {
-            Pane::Appearance => t!("settings-appearance"),
-            Pane::Catalog => t!("settings-pane-catalog"),
-            Pane::Session => t!("settings-pane-session"),
-            Pane::Terminal => t!("settings-terminal"),
-            Pane::Keyboard => t!("settings-pane-keyboard"),
-            Pane::Commands => t!("settings-pane-commands"),
-            Pane::Team => t!("settings-pane-team"),
-            Pane::Updates => t!("settings-pane-updates"),
-            Pane::Privacy => t!("settings-pane-privacy"),
-            Pane::Diagnostics => t!("settings-pane-diagnostics"),
-            Pane::About => t!("settings-pane-about"),
+    let theme = theme::current(ui.ctx());
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = style::SPACE_3;
+        let (mark, _) = ui.allocate_exact_size(egui::Vec2::splat(32.0), egui::Sense::hover());
+        // The bars of `about-mark`, on its 16 point grid.
+        let unit = mark.width() / 16.0;
+        for (x, width) in [(0.0, 2.0), (4.0, 6.0), (12.0, 4.0)] {
+            let bar = egui::Rect::from_min_size(
+                mark.min + egui::vec2(x * unit, 0.0),
+                egui::vec2(width * unit, mark.height()),
+            );
+            ui.painter().rect_filled(bar, 0.0, theme.text_strong.color32());
         }
-    }
-}
-
-fn release_key_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
-    egui::Grid::new("release-key").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-        ui.label(t!("settings-release-key"));
-        let current = prefs.release_key();
-        egui::ComboBox::from_id_salt("release-key").selected_text(release_key_label(current)).show_ui(
-            ui,
-            |ui| {
-                for key in RELEASE_KEYS {
-                    if ui.selectable_label(key == current, release_key_label(key)).clicked() {
-                        prefs.release_key = key.name().to_string();
-                    }
-                }
-            },
-        );
-        ui.end_row();
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = style::SPACE_1;
+            ui.label(
+                egui::RichText::new(APP_NAME)
+                    .font(style::strong(style::TEXT_SECTION))
+                    .color(theme.text_strong.color32()),
+            );
+            ui.add(egui::Label::new(t!("settings-about-description")).wrap());
+        });
     });
-}
-
-impl SettingsView {
-    fn keyboard_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
-        section(ui, &t!("settings-shortcuts"));
-        let current = Shortcuts::from_prefs(&prefs.shortcuts);
-        if let Some(action) = self.recording
-            && let Some(combo) = recorded(ui)
-        {
-            self.recording = None;
-            self.shortcut_check = combo.map(|combo| {
-                let check = shortcuts::check(&current, action, combo, prefs.release_key());
-                if matches!(check, Check::Free | Check::System | Check::CtrlAlt) {
-                    shortcuts::assign(&mut prefs.shortcuts, action, combo);
-                }
-                (action, combo, check)
+    let system = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+    let rows = [
+        (t!("settings-about-version"), VERSION.to_string(), false),
+        (t!("settings-about-system"), system, false),
+        (t!("settings-about-license"), LICENSE.to_string(), false),
+        (t!("settings-about-repository"), REPOSITORY.to_string(), true),
+    ];
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = style::SPACE_1;
+        ui.spacing_mut().interact_size.y = 0.0;
+        for (label, value, mono) in rows {
+            ui.horizontal(|ui| {
+                let (cell, _) = ui.allocate_exact_size(egui::vec2(104.0, 17.0), egui::Sense::hover());
+                ui.painter().text(
+                    cell.left_center(),
+                    egui::Align2::LEFT_CENTER,
+                    label,
+                    egui::FontId::proportional(style::TEXT_CAPTION),
+                    theme.text_weak.color32(),
+                );
+                let font = if mono {
+                    style::monospace(style::TEXT_CAPTION)
+                } else {
+                    egui::FontId::proportional(style::TEXT_CAPTION)
+                };
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(value).font(font).color(theme.text_strong.color32()),
+                    )
+                    .selectable(true),
+                );
             });
         }
-        let current = Shortcuts::from_prefs(&prefs.shortcuts);
-        egui::Grid::new("shortcuts").num_columns(3).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-            for action in Action::ALL {
-                ui.horizontal(|ui| {
-                    ui.label(action.label());
-                    ui.weak(format!("· {}", action.group()));
-                });
-                let combo = current.get(action);
-                let text = if self.recording == Some(action) {
-                    t!("settings-shortcut-record")
-                } else {
-                    shortcuts::format(combo)
-                };
-                let button = ui.add(components::button(text).small().on(self.recording == Some(action)));
-                if button.clicked() {
-                    self.recording = Some(action);
-                    self.shortcut_check = None;
-                }
-                if prefs.shortcuts.contains_key(action.id())
-                    && ui
-                        .add(components::ghost(t!("settings-shortcut-default")).small())
-                        .on_hover_text(shortcuts::format(action.default_combo()))
-                        .clicked()
-                {
-                    prefs.shortcuts.remove(action.id());
-                    self.shortcut_check = None;
-                }
-                ui.end_row();
-                if let Some((checked, combo, check)) = self.shortcut_check.clone()
-                    && checked == action
-                {
-                    self.check_row(ui, prefs, action, combo, &check);
-                }
-            }
-        });
-        ui.horizontal(|ui| {
-            if ui.add(components::button(t!("settings-shortcut-reset-all"))).clicked() {
-                prefs.shortcuts.clear();
-                self.shortcut_check = None;
-            }
-            ui.weak(t!("settings-shortcut-fixed-note"));
-        });
-    }
+    });
+    privacy_box(ui);
+}
 
-    /// The message under a recorded shortcut, with the swap of a conflict.
-    fn check_row(
-        &mut self,
-        ui: &mut egui::Ui,
-        prefs: &mut Preferences,
-        action: Action,
-        combo: KeyboardShortcut,
-        check: &Check,
-    ) {
-        let combo_text = shortcuts::format(combo);
-        let message = match check {
-            Check::Free => return,
-            Check::Conflict(other) => {
-                t!("settings-shortcut-conflict", combo = combo_text.clone(), action = other.label())
-            }
-            Check::ReleaseKey => t!("settings-shortcut-release", combo = combo_text.clone()),
-            Check::Fixed => t!("settings-shortcut-fixed", combo = combo_text.clone()),
-            Check::System => t!("settings-shortcut-system", combo = combo_text.clone()),
-            Check::CtrlAlt => t!("settings-shortcut-ctrl-alt", combo = combo_text.clone()),
-        };
-        ui.label(egui::RichText::new(message).color(theme::current(ui.ctx()).warn.color32()));
-        ui.horizontal(|ui| {
-            if let Check::Conflict(_) = check {
-                if ui.add(components::button(t!("settings-shortcut-swap")).small()).clicked() {
-                    shortcuts::assign(&mut prefs.shortcuts, action, combo);
-                    self.shortcut_check = None;
-                }
-                if ui.add(components::ghost(t!("app-cancel")).small()).clicked() {
-                    self.shortcut_check = None;
-                }
-            }
-        });
-        ui.end_row();
-    }
-
-    fn vnc_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
-        section(ui, "VNC");
-        egui::Grid::new("vnc").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-            ui.label(t!("settings-jpeg-quality"));
-            level_ui(ui, &mut prefs.jpeg_quality, &t!("settings-lossless"), 6, &t!("settings-jpeg-hint"));
-            ui.end_row();
-            ui.label(t!("settings-compression"));
-            level_ui(
-                ui,
-                &mut prefs.compress_level,
-                &t!("settings-server-default"),
-                6,
-                &t!("settings-compression-hint"),
+/// `privacyHtml` of the mockup, with what the app really reaches.
+fn privacy_box(ui: &mut egui::Ui) {
+    let theme = theme::current(ui.ctx());
+    egui::Frame::new()
+        .fill(theme.panel.color32())
+        .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+        .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
+        .inner_margin(egui::Margin::symmetric(style::SPACE_3 as i8, style::SPACE_2 as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = style::SPACE_1;
+            let caption = |text: String| {
+                egui::RichText::new(text).size(style::TEXT_CAPTION).color(theme.text.color32())
+            };
+            ui.label(
+                egui::RichText::new(t!("settings-privacy-title"))
+                    .font(style::strong(style::TEXT_CAPTION))
+                    .color(theme.text_strong.color32()),
             );
-            ui.end_row();
-            ui.label(t!("settings-auto-reconnect"));
-            ui.checkbox(&mut prefs.auto_reconnect, t!("settings-auto-reconnect-hint"));
-            ui.end_row();
+            ui.add(egui::Label::new(caption(t!("settings-privacy-note"))).wrap());
         });
-    }
-
-    fn ssh_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
-        section(ui, "SSH");
-        let default_known_hosts = known_hosts::default_path().map(|path| path.display().to_string());
-        let default_keys = std::env::home_dir().map(|home| home.join(".ssh").display().to_string());
-        egui::Grid::new("ssh").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-            ui.label(t!("settings-known-hosts"));
-            let field = components::field(
-                ui,
-                egui::TextEdit::singleline(&mut self.known_hosts_text)
-                    .hint_text(default_known_hosts.unwrap_or_default())
-                    .desired_width(style::FIELD_PATH),
-                None,
-            );
-            if field.changed() {
-                prefs.known_hosts = path_or_none(&self.known_hosts_text);
-                self.host_keys = None;
-            }
-            ui.end_row();
-            ui.label(t!("settings-keys-dir"));
-            let field = components::field(
-                ui,
-                egui::TextEdit::singleline(&mut self.keys_dir_text)
-                    .hint_text(default_keys.unwrap_or_default())
-                    .desired_width(style::FIELD_PATH),
-                None,
-            );
-            if field.changed() {
-                prefs.ssh_keys_dir = path_or_none(&self.keys_dir_text);
-            }
-            ui.end_row();
-        });
-        ui.weak(t!("settings-keys-dir-hint"));
-    }
-
-    fn host_keys_ui(&mut self, ui: &mut egui::Ui, prefs: &Preferences) {
-        section(ui, &t!("settings-host-keys"));
-        let Some(path) = prefs.known_hosts_path() else {
-            ui.weak(t!("settings-no-config-dir"));
-            return;
-        };
-        let entries = self.host_keys.get_or_insert_with(|| {
-            known_hosts::list(&path).map_err(|error| format!("{}: {error}", path.display()))
-        });
-        let entries = match entries {
-            Ok(entries) => entries.clone(),
-            Err(error) => {
-                ui.colored_label(ui.visuals().error_fg_color, error.as_str());
-                return;
-            }
-        };
-        if entries.is_empty() {
-            ui.weak(t!("settings-no-host-keys"));
-            return;
-        }
-        let mut remove = None;
-        egui::Grid::new("host-keys").num_columns(4).striped(true).spacing(style::GRID_TABLE).show(ui, |ui| {
-            ui.strong(t!("settings-host"));
-            ui.strong(t!("settings-algorithm"));
-            ui.strong(t!("settings-fingerprint"));
-            ui.label("");
-            ui.end_row();
-            for entry in &entries {
-                ui.monospace(&entry.hosts);
-                ui.label(&entry.algorithm);
-                ui.monospace(&entry.fingerprint);
-                if ui.small_button(t!("settings-remove")).on_hover_text(t!("settings-remove-hint")).clicked()
-                {
-                    remove = Some(entry.clone());
-                }
-                ui.end_row();
-            }
-        });
-        if let Some(entry) = remove {
-            self.error = known_hosts::remove(&path, &entry).err().map(|error| error.to_string());
-            self.host_keys = None;
-        }
-        if let Some(error) = &self.error {
-            ui.colored_label(ui.visuals().error_fg_color, error);
-        }
-    }
 }
 
 impl SettingsView {
     fn appearance_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
-        section(ui, &t!("settings-app-theme"));
-        self.theme_grid(ui, prefs);
-        ui.horizontal(|ui| {
-            if ui.add(components::button(t!("settings-theme-create")).icon(Icon::Plus)).clicked() {
-                // "Follow the system" starts from the built-in theme on screen.
-                let shown = if ui.visuals().dark_mode { theme::DARK } else { theme::LIGHT };
-                let source = prefs.app_theme().unwrap_or_else(|| {
-                    prefs
-                        .app_themes()
-                        .into_iter()
-                        .find(|builtin| builtin.name == shown)
-                        .expect("built-in theme")
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, &t!("settings-app-theme"));
+            self.theme_grid(ui, prefs);
+            ui.add_space(style::SPACE_2);
+            ui.horizontal(|ui| {
+                if ui.add(components::button(t!("settings-theme-create")).icon(Icon::Plus)).clicked() {
+                    // "Follow the system" starts from the built-in theme on screen.
+                    let shown = if ui.visuals().dark_mode { theme::DARK } else { theme::LIGHT };
+                    let source =
+                        prefs.app_theme().map(|theme| theme.name).unwrap_or_else(|| shown.to_string());
+                    self.new_theme = Some(source);
+                }
+                let import = components::button(t!("settings-theme-import-toml")).icon(Icon::Import);
+                if ui.add(import.on(self.theme_import.is_some())).clicked() {
+                    self.theme_import = match self.theme_import {
+                        Some(_) => None,
+                        None => Some(String::new()),
+                    };
+                }
+            });
+            if let Some(mut path) = self.theme_import.take() {
+                ui.add_space(style::SPACE_2);
+                let mut keep = true;
+                ui.horizontal(|ui| {
+                    let edit = egui::TextEdit::singleline(&mut path)
+                        .hint_text(
+                            egui::RichText::new(t!("settings-theme-import-hint"))
+                                .font(style::monospace(style::TEXT_BODY)),
+                        )
+                        .font(style::monospace(style::TEXT_BODY))
+                        .desired_width(ui.available_width() - 100.0);
+                    let field = components::field(ui, edit, None);
+                    if path.is_empty() && ui.memory(|memory| memory.focused().is_none()) {
+                        field.request_focus();
+                    }
+                    let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                    if ui.add(components::primary(t!("settings-theme-import-button"))).clicked() || enter {
+                        let message = import_theme(prefs, &path);
+                        keep = !message.0;
+                        self.theme_message = Some(message);
+                    }
                 });
-                self.editor = Some(ThemeEditor::open(prefs, source));
+                if keep {
+                    self.theme_import = Some(path);
+                }
             }
-            components::field(
-                ui,
-                egui::TextEdit::singleline(&mut self.theme_import)
-                    .hint_text(t!("settings-theme-import-hint"))
-                    .desired_width(style::FIELD_S),
-                None,
-            );
-            if ui.add(components::button(t!("settings-theme-import-button")).icon(Icon::Import)).clicked() {
-                self.theme_message = Some(import_theme(prefs, &self.theme_import));
+            if let Some((ok, message)) = &self.theme_message {
+                ui.add_space(style::SPACE_2);
+                let theme = theme::current(ui.ctx());
+                let color = if *ok { theme.ok } else { theme.danger };
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(message).size(style::TEXT_CAPTION).color(color.color32()),
+                    )
+                    .wrap(),
+                );
+            }
+            ui.add_space(style::SPACE_2);
+            let mut follow = prefs.theme == theme::SYSTEM;
+            if components::checkbox(ui, &mut follow, t!("settings-theme-follow-system")).changed() {
+                prefs.theme = if follow { theme::SYSTEM } else { theme::DARK }.into();
             }
         });
-        if let Some((ok, message)) = &self.theme_message {
-            let theme = theme::current(ui.ctx());
-            let color = if *ok { theme.ok } else { theme.danger };
-            ui.label(egui::RichText::new(message).color(color.color32()));
-        }
-        let mut follow = prefs.theme == theme::SYSTEM;
-        if ui.checkbox(&mut follow, t!("settings-theme-follow-system")).changed() {
-            prefs.theme = if follow { theme::SYSTEM } else { theme::DARK }.into();
-        }
-        section(ui, &t!("settings-terminal-theme"));
-        egui::Grid::new("appearance").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-            ui.label(t!("settings-terminal-theme"));
+        components::form_grid(ui, "appearance", |ui| {
+            components::form_label(ui, &t!("settings-terminal-theme"));
             self.terminal_theme_picker(ui, prefs);
+            ui.end_row();
+            ui.label("");
+            terminal_preview(ui, &prefs.terminal_theme());
             ui.end_row();
             if let Some(index) =
                 prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme)
@@ -957,7 +1190,7 @@ impl SettingsView {
                     (t!("settings-theme-normal-colors"), normal),
                     (t!("settings-theme-bright-colors"), bright),
                 ] {
-                    ui.label(label);
+                    components::form_label(ui, &label);
                     ui.horizontal(|ui| {
                         for color in colors {
                             ui.color_edit_button_srgb(&mut color.0);
@@ -970,78 +1203,148 @@ impl SettingsView {
                 color_row(ui, &t!("settings-theme-cursor"), &mut edited.cursor);
                 color_row(ui, &t!("settings-theme-selection"), &mut edited.selection);
             }
+            components::form_label(ui, &t!("settings-ui-scale"));
+            egui::ComboBox::from_id_salt("ui-scale")
+                .width(SELECT_S + 40.0)
+                .selected_text(format!("{}%", prefs.ui_scale))
+                .show_ui(ui, |ui| {
+                    for scale in UI_SCALES {
+                        ui.selectable_value(&mut prefs.ui_scale, scale, format!("{scale}%"));
+                    }
+                });
+            ui.end_row();
+            components::form_label(ui, &t!("settings-language"));
+            egui::ComboBox::from_id_salt("language")
+                .width(SELECT_L)
+                .selected_text(prefs.language.label())
+                .show_ui(ui, |ui| {
+                    for language in Language::ALL {
+                        ui.selectable_value(&mut prefs.language, language, language.label());
+                    }
+                });
+            ui.end_row();
+            components::form_hint(ui, &t!("settings-language-hint"));
         });
-        terminal_preview(ui, &prefs.terminal_theme());
-        ui.weak(t!("settings-theme-hint"));
     }
 
-    /// `.themes` of the mockup: one cell per app theme, the custom ones
-    /// with their edit button.
+    /// `.themes` of the mockup: a grid of three cards, the custom ones
+    /// with their edit button under them.
     fn theme_grid(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         let current = theme::current(ui.ctx());
         let gap = style::SPACE_2;
-        let per_row = (((ui.available_width() + gap) / (style::THEME_CELL.x + gap)).floor() as usize).max(1);
-        for row in prefs.app_themes().chunks(per_row) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
+        let width = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
+        let customs: Vec<String> = prefs.app_themes.iter().map(|custom| custom.name.clone()).collect();
+        for row in prefs.app_themes().chunks(3) {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(gap, style::SPACE_1);
                 for choice in row {
                     let on = prefs.theme == choice.name;
-                    let custom = prefs.app_themes.iter().any(|custom| custom.name == choice.name);
+                    let custom = customs.contains(&choice.name);
                     ui.vertical(|ui| {
-                        ui.set_width(style::THEME_CELL.x);
-                        let (rect, response) =
-                            ui.allocate_exact_size(style::THEME_CELL, egui::Sense::click());
-                        let painter = ui.painter_at(rect);
-                        let third = rect.width() / 3.0;
-                        let column = |index: f32| {
-                            egui::Rect::from_min_size(
-                                rect.min + egui::vec2(third * index, 0.0),
-                                egui::vec2(third, rect.height()),
-                            )
-                        };
-                        painter.rect_filled(rect, style::RADIUS_M, choice.background.color32());
-                        painter.rect_filled(column(0.0), style::RADIUS_M, choice.panel.color32());
-                        painter.rect_filled(
-                            column(2.0).shrink(style::SPACE_3),
-                            style::RADIUS_S,
-                            choice.accent.color32(),
+                        ui.set_width(width);
+                        let name = egui::WidgetText::from(theme::label(&choice.name)).into_galley(
+                            ui,
+                            Some(egui::TextWrapMode::Truncate),
+                            width - 2.0 * style::SPACE_2,
+                            egui::FontId::proportional(style::TEXT_BODY),
                         );
-                        let (width, color) = if on {
-                            (style::STROKE_FOCUS, current.accent)
-                        } else {
-                            (style::STROKE_THIN, current.border_strong)
-                        };
+                        let height = 4.0 * style::STROKE_THIN
+                            + 3.0 * style::SPACE_2
+                            + style::THEME_PREVIEW
+                            + name.size().y;
+                        let (rect, response) =
+                            ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+                        response.widget_info(|| {
+                            egui::WidgetInfo::selected(
+                                egui::Role::Button,
+                                true,
+                                on,
+                                theme::label(&choice.name),
+                            )
+                        });
+                        let painter = ui.painter();
+                        let radius = egui::CornerRadius::same(style::RADIUS_M);
+                        if response.hovered() && !on {
+                            painter.rect_filled(rect, radius, current.hover.color32());
+                        }
+                        let border = if on { current.accent } else { current.border };
                         painter.rect_stroke(
                             rect,
-                            style::RADIUS_M,
-                            egui::Stroke::new(width, color.color32()),
+                            radius,
+                            egui::Stroke::new(style::STROKE_THIN, border.color32()),
                             egui::StrokeKind::Inside,
+                        );
+                        if on {
+                            // `outline: 1px solid accent` outside the border.
+                            painter.rect_stroke(
+                                rect,
+                                radius,
+                                egui::Stroke::new(style::STROKE_THIN, current.accent.color32()),
+                                egui::StrokeKind::Outside,
+                            );
+                        }
+                        let inner = rect.shrink(style::STROKE_THIN + style::SPACE_2);
+                        let preview = egui::Rect::from_min_size(
+                            inner.min,
+                            egui::vec2(inner.width(), style::THEME_PREVIEW + 2.0 * style::STROKE_THIN),
+                        );
+                        let split = preview.left() + (preview.width() * 0.28).round();
+                        painter.rect_filled(
+                            egui::Rect::from_min_max(preview.min, egui::pos2(split, preview.bottom())),
+                            0.0,
+                            choice.panel.color32(),
+                        );
+                        painter.rect_filled(
+                            egui::Rect::from_min_max(egui::pos2(split, preview.top()), preview.max),
+                            0.0,
+                            choice.background.color32(),
+                        );
+                        painter.rect_filled(
+                            egui::Rect::from_min_max(
+                                egui::pos2(split, preview.top()),
+                                egui::pos2(preview.right(), preview.top() + 4.0),
+                            ),
+                            0.0,
+                            choice.accent.color32(),
+                        );
+                        painter.rect_stroke(
+                            preview,
+                            0.0,
+                            egui::Stroke::new(style::STROKE_THIN, current.border_strong.color32()),
+                            egui::StrokeKind::Inside,
+                        );
+                        painter.galley(
+                            egui::pos2(inner.left(), preview.bottom() + style::SPACE_2),
+                            name,
+                            current.text_strong.color32(),
                         );
                         if response.clicked() {
                             prefs.theme = choice.name.clone();
                         }
                         components::focus_ring(ui, &response, style::FOCUS_OFFSET);
-                        ui.horizontal(|ui| {
-                            ui.label(theme::label(&choice.name));
-                            if custom
-                                && components::icon_button(ui, Icon::Edit, t!("settings-theme-edit"))
-                                    .clicked()
-                            {
-                                self.editor = Some(ThemeEditor::open(prefs, choice.clone()));
-                            }
-                        });
+                        if custom
+                            && ui
+                                .add(components::ghost(t!("settings-theme-edit")).icon(Icon::Edit).small())
+                                .clicked()
+                        {
+                            self.editor = Some(ThemeEditor::open(prefs, choice.clone()));
+                        }
                     });
                 }
             });
+            ui.add_space(gap);
         }
     }
 
     fn terminal_theme_picker(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         let themes = prefs.terminal_themes();
+        let custom = prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme);
         ui.horizontal(|ui| {
+            let buttons = if custom.is_some() { 2 } else { 1 };
+            let width = ui.available_width() - buttons as f32 * (style::CONTROL_HEIGHT + style::SPACE_2);
             egui::ComboBox::from_id_salt("terminal-theme")
                 .selected_text(theme::label(&prefs.terminal_theme().name))
-                .width(style::COMBO_WIDTH)
+                .width(width)
                 .show_ui(ui, |ui| {
                     for choice in &themes {
                         ui.selectable_value(
@@ -1051,7 +1354,7 @@ impl SettingsView {
                         );
                     }
                 });
-            if ui.add(components::button(t!("settings-theme-copy"))).clicked() {
+            if components::icon_button(ui, Icon::Copy, t!("settings-theme-copy")).clicked() {
                 let source = prefs.terminal_theme();
                 let name = theme::copy_name(
                     &source.name,
@@ -1060,15 +1363,433 @@ impl SettingsView {
                 prefs.terminal_themes.push(TerminalTheme { name: name.clone(), ..source });
                 prefs.terminal_theme = name;
             }
-            let custom = prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme);
             if let Some(index) = custom
-                && ui.add(components::button(t!("settings-theme-delete"))).clicked()
+                && components::icon_button(ui, Icon::Trash, t!("settings-theme-delete")).clicked()
             {
                 prefs.terminal_themes.remove(index);
                 prefs.terminal_theme = theme::SHELLVIEW_TERMINAL.into();
             }
         });
     }
+
+    fn terminal_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
+        components::form_grid(ui, "terminal", |ui| {
+            components::form_label(ui, &t!("settings-font"));
+            ui.horizontal(|ui| {
+                let selected = prefs.terminal_font.clone().unwrap_or_else(|| t!("settings-default-font"));
+                egui::ComboBox::from_id_salt("terminal-font")
+                    .selected_text(selected)
+                    .width(SELECT_L)
+                    .height(f32::INFINITY)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut prefs.terminal_font, None, t!("settings-default-font"));
+                        for font in fonts.unwrap_or_default() {
+                            ui.selectable_value(
+                                &mut prefs.terminal_font,
+                                Some(font.family.clone()),
+                                &font.family,
+                            );
+                        }
+                    });
+                if fonts.is_none() {
+                    ui.spinner();
+                }
+            });
+            ui.end_row();
+            components::form_label(ui, &t!("settings-font-size"));
+            let size = prefs.terminal_font_size;
+            let mut sizes: Vec<f32> = TERMINAL_SIZES.to_vec();
+            if !sizes.contains(&size) {
+                sizes.push(size);
+                sizes.sort_by(f32::total_cmp);
+            }
+            egui::ComboBox::from_id_salt("terminal-size")
+                .width(SELECT_S)
+                .selected_text(format!("{size}"))
+                .show_ui(ui, |ui| {
+                    for choice in sizes {
+                        ui.selectable_value(&mut prefs.terminal_font_size, choice, format!("{choice}"));
+                    }
+                });
+            ui.end_row();
+            components::form_label(ui, &t!("settings-scrollback"));
+            ui.horizontal(|ui| {
+                let mut lines = prefs.terminal_scrollback as f32;
+                let range = *SCROLLBACK_LINES.start() as f32..=*SCROLLBACK_LINES.end() as f32;
+                if number_field(ui, &mut self.scrollback_text, &mut lines, range, FIELD_HISTORY) {
+                    prefs.terminal_scrollback = lines as usize;
+                }
+                ui.label(t!("settings-lines"));
+            });
+            ui.end_row();
+        });
+    }
+
+    fn keyboard_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
+        let current = Shortcuts::from_prefs(&prefs.shortcuts);
+        if let Some(row) = self.recording
+            && let Some(combo) = recorded(ui)
+        {
+            self.recording = None;
+            self.shortcut_check = combo.and_then(|combo| match row {
+                Row::Action(action) => {
+                    let check = shortcuts::check(&current, action, combo, prefs.release_key());
+                    if matches!(check, Check::Free | Check::System | Check::CtrlAlt) {
+                        shortcuts::assign(&mut prefs.shortcuts, action, combo);
+                    }
+                    Some((row, combo, check))
+                }
+                Row::Release => {
+                    let offered = combo.modifiers.is_none() && RELEASE_KEYS.contains(&combo.logical_key);
+                    if offered {
+                        prefs.release_key = combo.logical_key.name().to_string();
+                        None
+                    } else {
+                        Some((row, combo, Check::Fixed))
+                    }
+                }
+            });
+        }
+        let current = Shortcuts::from_prefs(&prefs.shortcuts);
+        let query = self.shortcut_query.trim().to_lowercase();
+        let rows: Vec<(Row, String, String, String)> = Action::ALL
+            .iter()
+            .map(|action| {
+                (
+                    Row::Action(*action),
+                    action.label(),
+                    action.group(),
+                    shortcuts::format(current.get(*action)),
+                )
+            })
+            .chain(std::iter::once((
+                Row::Release,
+                t!("settings-release-key"),
+                t!("shortcut-group-sessions"),
+                release_key_label(prefs.release_key()),
+            )))
+            .filter(|(_, label, group, key)| {
+                query.is_empty() || format!("{label} {group} {key}").to_lowercase().contains(&query)
+            })
+            .collect();
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, &t!("settings-shortcuts"));
+            ui.horizontal(|ui| {
+                let reset = components::button(t!("settings-shortcut-reset-all"));
+                let reset_width = 2.0 * (style::BUTTON_PADDING + style::STROKE_THIN)
+                    + ui.fonts_mut(|fonts| {
+                        fonts
+                            .layout_no_wrap(
+                                t!("settings-shortcut-reset-all"),
+                                egui::FontId::new(style::TEXT_BODY, style::medium()),
+                                egui::Color32::WHITE,
+                            )
+                            .size()
+                            .x
+                    });
+                let edit = egui::TextEdit::singleline(&mut self.shortcut_query)
+                    .hint_text(t!("settings-shortcut-search"))
+                    .desired_width(ui.available_width() - reset_width - style::SPACE_2);
+                components::field(ui, edit, None);
+                if ui.add(reset).clicked() {
+                    prefs.shortcuts.clear();
+                    prefs.release_key = egui::Key::ControlRight.name().to_string();
+                    self.shortcut_check = None;
+                }
+            });
+            ui.add_space(style::SPACE_2);
+            if rows.is_empty() {
+                components::note(ui, &t!("settings-shortcut-none", query = self.shortcut_query.trim()));
+            } else {
+                self.shortcut_table(ui, prefs, &rows);
+            }
+            ui.add_space(style::SPACE_2);
+            components::note(ui, &t!("settings-shortcut-fixed-note"));
+        });
+    }
+
+    /// `.kb-table`: one 36 px row per action, the key in a 120 px button
+    /// and "Padrão" when it differs from the default.
+    fn shortcut_table(
+        &mut self,
+        ui: &mut egui::Ui,
+        prefs: &mut Preferences,
+        rows: &[(Row, String, String, String)],
+    ) {
+        let theme = theme::current(ui.ctx());
+        let line = egui::Stroke::new(style::STROKE_THIN, theme.border.color32());
+        egui::Frame::new().stroke(line).corner_radius(egui::CornerRadius::same(style::RADIUS_M)).show(
+            ui,
+            |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, 0.0);
+                for (index, (row, label, group, key)) in rows.iter().enumerate() {
+                    if index > 0 {
+                        ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top() + 0.5, line);
+                        ui.add_space(style::STROKE_THIN);
+                    }
+                    let changed = match row {
+                        Row::Action(action) => prefs.shortcuts.contains_key(action.id()),
+                        Row::Release => prefs.release_key() != egui::Key::ControlRight,
+                    };
+                    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(style::SPACE_3 as i8, 0)).show(
+                        ui,
+                        |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(ui.available_width(), KEY_ROW),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    let text_width = ui.available_width()
+                                        - KEY_BUTTON
+                                        - KEY_DEFAULT
+                                        - 2.0 * style::SPACE_2;
+                                    let mut job = egui::text::LayoutJob::default();
+                                    let font = egui::FontId::proportional(style::TEXT_CAPTION);
+                                    job.append(
+                                        label,
+                                        0.0,
+                                        egui::TextFormat::simple(font.clone(), theme.text.color32()),
+                                    );
+                                    job.append(
+                                        &format!(" · {group}"),
+                                        0.0,
+                                        egui::TextFormat::simple(font, theme.text_weak.color32()),
+                                    );
+                                    job.wrap.max_width = text_width;
+                                    ui.allocate_ui_with_layout(
+                                        egui::vec2(text_width, KEY_ROW),
+                                        egui::Layout::left_to_right(egui::Align::Center),
+                                        |ui| {
+                                            ui.set_width(text_width);
+                                            ui.add(egui::Label::new(job).wrap());
+                                        },
+                                    );
+                                    let recording = self.recording == Some(*row);
+                                    if key_button(ui, key, recording).clicked() {
+                                        self.recording = Some(*row);
+                                        self.shortcut_check = None;
+                                    }
+                                    ui.allocate_ui_with_layout(
+                                        egui::vec2(KEY_DEFAULT, KEY_ROW),
+                                        egui::Layout::left_to_right(egui::Align::Center),
+                                        |ui| {
+                                            let default = match row {
+                                                Row::Action(action) => {
+                                                    shortcuts::format(action.default_combo())
+                                                }
+                                                Row::Release => release_key_label(egui::Key::ControlRight),
+                                            };
+                                            if changed
+                                                && ui
+                                                    .add(
+                                                        components::ghost(t!("settings-shortcut-default"))
+                                                            .small(),
+                                                    )
+                                                    .on_hover_text(t!(
+                                                        "settings-shortcut-back-to",
+                                                        key = default
+                                                    ))
+                                                    .clicked()
+                                            {
+                                                match row {
+                                                    Row::Action(action) => {
+                                                        prefs.shortcuts.remove(action.id());
+                                                    }
+                                                    Row::Release => {
+                                                        prefs.release_key =
+                                                            egui::Key::ControlRight.name().to_string();
+                                                    }
+                                                }
+                                                self.shortcut_check = None;
+                                            }
+                                        },
+                                    );
+                                },
+                            );
+                            if let Some((checked, combo, check)) = self.shortcut_check.clone()
+                                && checked == *row
+                            {
+                                self.check_row(ui, prefs, *row, combo, &check);
+                            }
+                        },
+                    );
+                }
+            },
+        );
+    }
+
+    /// `.kb-msg`: what a recorded key ran into, with the swap of a
+    /// conflict.
+    fn check_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        prefs: &mut Preferences,
+        row: Row,
+        combo: KeyboardShortcut,
+        check: &Check,
+    ) {
+        let theme = theme::current(ui.ctx());
+        let combo_text = shortcuts::format(combo);
+        let message = match (row, check) {
+            (_, Check::Free) => return,
+            (Row::Release, _) => t!(
+                "settings-release-only",
+                keys = RELEASE_KEYS.iter().map(|key| release_key_label(*key)).collect::<Vec<_>>().join(", ")
+            ),
+            (_, Check::Conflict(other)) => {
+                t!("settings-shortcut-conflict", combo = combo_text.clone(), action = other.label())
+            }
+            (_, Check::ReleaseKey) => t!("settings-shortcut-release", combo = combo_text.clone()),
+            (_, Check::Fixed) => t!("settings-shortcut-fixed", combo = combo_text.clone()),
+            (_, Check::System) => t!("settings-shortcut-system", combo = combo_text.clone()),
+            (_, Check::CtrlAlt) => t!("settings-shortcut-ctrl-alt", combo = combo_text.clone()),
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, style::SPACE_1);
+            let (icon, _) =
+                ui.allocate_exact_size(egui::Vec2::splat(style::ICON_SIZE_SMALL), egui::Sense::hover());
+            icons::paint(ui.painter(), icon, Icon::Alert, theme.warn.color32());
+            ui.label(
+                egui::RichText::new(message).size(style::TEXT_CAPTION).color(theme.text_strong.color32()),
+            );
+            if let (Row::Action(action), Check::Conflict(_)) = (row, check) {
+                if ui.add(components::button(t!("settings-shortcut-swap")).small()).clicked() {
+                    shortcuts::assign(&mut prefs.shortcuts, action, combo);
+                    self.shortcut_check = None;
+                }
+                if ui.add(components::ghost(t!("app-cancel")).small()).clicked() {
+                    self.shortcut_check = None;
+                }
+            }
+        });
+        ui.add_space(style::SPACE_2);
+    }
+
+    fn host_keys_ui(&mut self, ui: &mut egui::Ui, prefs: &Preferences) {
+        let theme = theme::current(ui.ctx());
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, &t!("settings-host-keys"));
+            let Some(path) = prefs.known_hosts_path() else {
+                components::note(ui, &t!("settings-no-config-dir"));
+                return;
+            };
+            let entries = self.host_keys.get_or_insert_with(|| {
+                known_hosts::list(&path).map_err(|error| format!("{}: {error}", path.display()))
+            });
+            let entries = match entries {
+                Ok(entries) => entries.clone(),
+                Err(error) => {
+                    components::field_error(ui, error);
+                    return;
+                }
+            };
+            if entries.is_empty() {
+                components::note(ui, &t!("settings-no-host-keys"));
+                return;
+            }
+            let mut remove = None;
+            let line = egui::Stroke::new(style::STROKE_THIN, theme.border.color32());
+            egui::Frame::new().stroke(line).corner_radius(egui::CornerRadius::same(style::RADIUS_M)).show(
+                ui,
+                |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, 0.0);
+                    for (index, entry) in entries.iter().enumerate() {
+                        if index > 0 {
+                            ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top() + 0.5, line);
+                            ui.add_space(style::STROKE_THIN);
+                        }
+                        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let remove_width = 80.0;
+                                ui.vertical(|ui| {
+                                    ui.set_width(ui.available_width() - remove_width);
+                                    ui.spacing_mut().item_spacing.y = 2.0;
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(format!(
+                                                "{}  ·  {}",
+                                                entry.hosts, entry.algorithm
+                                            ))
+                                            .font(style::monospace(style::TEXT_CAPTION))
+                                            .color(theme.text_strong.color32()),
+                                        )
+                                        .truncate(),
+                                    );
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(&entry.fingerprint)
+                                                .font(style::monospace(style::TEXT_CAPTION))
+                                                .color(theme.text_weak.color32()),
+                                        )
+                                        .truncate(),
+                                    );
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    let button = components::button(t!("settings-remove")).small();
+                                    if ui.add(button).on_hover_text(t!("settings-remove-hint")).clicked() {
+                                        remove = Some(entry.clone());
+                                    }
+                                });
+                            });
+                        });
+                    }
+                },
+            );
+            if let Some(entry) = remove {
+                self.error = known_hosts::remove(&path, &entry).err().map(|error| error.to_string());
+                self.host_keys = None;
+            }
+            if let Some(error) = &self.error {
+                ui.add_space(style::SPACE_2);
+                components::field_error(ui, error);
+            }
+        });
+    }
+}
+
+/// The key of a shortcut row: a `kbd` in a 120 px button, or the
+/// recording prompt.
+fn key_button(ui: &mut egui::Ui, key: &str, recording: bool) -> egui::Response {
+    let theme = theme::current(ui.ctx());
+    let size = egui::vec2(KEY_BUTTON, style::CONTROL_HEIGHT_SMALL);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, recording, key));
+    let painter = ui.painter();
+    let radius = egui::CornerRadius::same(style::RADIUS_M);
+    let (fill, border) = if recording {
+        (theme.selection, theme.accent)
+    } else if response.hovered() {
+        (theme.hover, theme.border)
+    } else {
+        (theme.raised, theme.border)
+    };
+    painter.rect(
+        rect,
+        radius,
+        fill.color32(),
+        egui::Stroke::new(style::STROKE_THIN, border.color32()),
+        egui::StrokeKind::Inside,
+    );
+    if recording {
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            t!("settings-shortcut-record"),
+            egui::FontId::new(style::TEXT_CAPTION, style::medium()),
+            theme.text_strong.color32(),
+        );
+    } else {
+        let width = components::key_size(ui, key).x;
+        let cap = egui::Rect::from_center_size(rect.center(), egui::vec2(width, components::KEY_HEIGHT));
+        components::paint_key(ui, cap, key);
+    }
+    components::focus_ring(ui, &response, style::FOCUS_OFFSET);
+    response
 }
 
 /// Every theme name in use, app and terminal alike, so a name always
@@ -1085,7 +1806,7 @@ fn name_row(ui: &mut egui::Ui, field: &mut (String, String), name: &str, taken: 
     if field.0 != name {
         *field = (name.to_string(), name.to_string());
     }
-    ui.label(t!("settings-theme-name"));
+    components::form_label(ui, &t!("settings-theme-name"));
     let mut renamed = None;
     ui.horizontal(|ui| {
         let edit = components::field(
@@ -1099,7 +1820,7 @@ fn name_row(ui: &mut egui::Ui, field: &mut (String, String), name: &str, taken: 
             field.0 = wanted.to_string();
             renamed = Some(wanted.to_string());
         } else if wanted != name {
-            ui.weak(t!("settings-theme-name-taken"));
+            components::note(ui, &t!("settings-theme-name-taken"));
         }
     });
     ui.end_row();
@@ -1107,123 +1828,73 @@ fn name_row(ui: &mut egui::Ui, field: &mut (String, String), name: &str, taken: 
 }
 
 fn color_row(ui: &mut egui::Ui, label: &str, color: &mut Hex) {
-    ui.label(label);
+    components::form_label(ui, label);
     ui.color_edit_button_srgb(&mut color.0);
     ui.end_row();
 }
 
-/// A few lines in the terminal theme's colors.
+/// `.term-preview`: one line in the terminal theme's colors.
 fn terminal_preview(ui: &mut egui::Ui, chosen: &TerminalTheme) {
-    let font = style::monospace(style::TEXT_BODY);
+    let current = theme::current(ui.ctx());
+    let font = style::monospace(style::TEXT_CAPTION);
     let line_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
     let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width().min(520.0), line_height * 3.0 + 12.0),
+        egui::vec2(ui.available_width(), line_height.max(PREVIEW_LINE) + 12.0 + 2.0 * style::STROKE_THIN),
         egui::Sense::hover(),
     );
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, style::RADIUS_M, chosen.background.color32());
-    let mut position = rect.min + egui::vec2(8.0, 6.0);
-    let prompt = [
-        ("user@host", chosen.palette[2]),
-        (":", chosen.foreground),
-        ("~/logs", chosen.palette[4]),
-        ("$ ls", chosen.foreground),
+    painter.rect(
+        rect,
+        style::RADIUS_M,
+        chosen.background.color32(),
+        egui::Stroke::new(style::STROKE_THIN, current.border.color32()),
+        egui::StrokeKind::Inside,
+    );
+    let mut position = egui::pos2(rect.left() + 10.0, rect.center().y - line_height / 2.0);
+    // The words of `.term-preview`, each in the palette color it shows.
+    let line = t!("settings-terminal-preview");
+    let colors = [
+        chosen.palette[2],
+        chosen.foreground,
+        chosen.palette[4],
+        chosen.foreground,
+        chosen.palette[3],
+        chosen.foreground,
+        chosen.palette[1],
+        chosen.foreground,
+        chosen.palette[6],
     ];
-    for (text, color) in prompt {
+    for (text, color) in line.split('|').zip(colors) {
         let galley = painter.layout_no_wrap(text.to_string(), font.clone(), color.color32());
         let width = galley.size().x;
         painter.galley(position, galley, color.color32());
         position.x += width;
     }
-    for (row, colors) in chosen.palette.chunks(8).enumerate() {
-        let mut x = rect.min.x + 8.0;
-        let y = rect.min.y + 6.0 + line_height * (row + 1) as f32;
-        for color in colors {
-            let galley = painter.layout_no_wrap("■ ".into(), font.clone(), color.color32());
-            let width = galley.size().x;
-            painter.galley(egui::pos2(x, y), galley, color.color32());
-            x += width;
+}
+
+/// A number typed in a field of `width`, kept as text while it is not a
+/// number and written to `value` within `range`; returns whether `value`
+/// changed.
+fn number_field(
+    ui: &mut egui::Ui,
+    text: &mut Option<String>,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    width: f32,
+) -> bool {
+    let typed = text.get_or_insert_with(|| format!("{}", value.round()));
+    let edit = egui::TextEdit::singleline(typed).font(egui::TextStyle::Monospace).desired_width(width);
+    let response = components::field(ui, edit, None);
+    let mut changed = false;
+    if response.lost_focus() {
+        if let Ok(number) = typed.trim().parse::<f32>() {
+            let number = number.round().clamp(*range.start(), *range.end());
+            changed = number != *value;
+            *value = number;
         }
+        *text = None;
     }
-    let cursor = egui::Rect::from_min_size(position + egui::vec2(4.0, 0.0), egui::vec2(8.0, line_height));
-    painter.rect_filled(cursor, 0.0, chosen.cursor.color32());
-}
-
-fn terminal_ui(ui: &mut egui::Ui, prefs: &mut Preferences, fonts: Option<&[MonoFont]>) {
-    section(ui, &t!("settings-terminal"));
-    egui::Grid::new("terminal").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-        ui.label(t!("settings-font"));
-        ui.horizontal(|ui| {
-            let selected = prefs.terminal_font.clone().unwrap_or_else(|| t!("settings-default-font"));
-            egui::ComboBox::from_id_salt("terminal-font")
-                .selected_text(selected)
-                .width(style::COMBO_WIDE)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut prefs.terminal_font, None, t!("settings-default-font"));
-                    for font in fonts.unwrap_or_default() {
-                        ui.selectable_value(
-                            &mut prefs.terminal_font,
-                            Some(font.family.clone()),
-                            &font.family,
-                        );
-                    }
-                });
-            match fonts {
-                None => {
-                    ui.spinner();
-                    ui.weak(t!("settings-reading-fonts"));
-                }
-                Some(fonts) => {
-                    ui.weak(t!("settings-font-count", count = fonts.len()));
-                }
-            }
-        });
-        ui.end_row();
-        ui.label(t!("settings-font-size"));
-        ui.add(egui::Slider::new(&mut prefs.terminal_font_size, FONT_SIZES).step_by(0.5).suffix(" pt"));
-        ui.end_row();
-        ui.label(t!("settings-scrollback"));
-        ui.add(
-            egui::DragValue::new(&mut prefs.terminal_scrollback)
-                .range(SCROLLBACK_LINES)
-                .speed(100)
-                .suffix(format!(" {}", t!("settings-lines"))),
-        );
-        ui.end_row();
-    });
-    ui.weak(t!("settings-terminal-hint"));
-}
-
-fn thumbnails_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
-    section(ui, &t!("settings-thumbnails"));
-    egui::Grid::new("thumbnails").num_columns(2).spacing(style::GRID_SETTINGS).show(ui, |ui| {
-        ui.label(t!("settings-thumbnail-rate"));
-        egui::ComboBox::from_id_salt("thumbnail-rate").selected_text(prefs.thumbnail_rate.label()).show_ui(
-            ui,
-            |ui| {
-                for rate in ThumbnailRate::ALL {
-                    ui.selectable_value(&mut prefs.thumbnail_rate, rate, rate.label());
-                }
-            },
-        );
-        ui.end_row();
-        ui.label(t!("settings-thumbnail-quality"));
-        ui.horizontal(|ui| {
-            for quality in ThumbnailQuality::ALL {
-                ui.radio_value(&mut prefs.thumbnail_quality, quality, quality.label());
-            }
-        });
-        ui.end_row();
-        ui.label("");
-        let params = prefs.thumbnail_quality.params();
-        ui.weak(t!(
-            "settings-thumbnail-params",
-            jpeg = params.jpeg_quality,
-            compression = params.compress_level,
-            width = params.max_width
-        ));
-        ui.end_row();
-    });
+    changed
 }
 
 /// Writes the theme to the home folder, under `AppTheme::file_name`.
@@ -1294,32 +1965,119 @@ fn is_modifier(key: egui::Key) -> bool {
     ["Control", "Shift", "Alt", "Meta", "Super"].iter().any(|prefix| key.name().starts_with(prefix))
 }
 
-fn section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(style::SPACE_4);
-    ui.label(egui::RichText::new(title).strong().size(style::TEXT_SECTION));
-    ui.separator();
+/// `.note-box`: 12 px text on the panel color.
+fn note_box(ui: &mut egui::Ui, text: &str) {
+    let theme = theme::current(ui.ctx());
+    egui::Frame::new()
+        .fill(theme.panel.color32())
+        .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+        .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
+        .inner_margin(egui::Margin::symmetric(style::SPACE_3 as i8, style::SPACE_2 as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let text = egui::RichText::new(text).size(style::TEXT_CAPTION).color(theme.text.color32());
+            ui.add(egui::Label::new(text).wrap());
+        });
 }
 
 /// A 0..=9 level that may be left unset.
-fn level_ui(ui: &mut egui::Ui, level: &mut Option<u8>, unset: &str, initial: u8, hint: &str) {
+fn level_ui(ui: &mut egui::Ui, id: &str, level: &mut Option<u8>, unset: &str, initial: u8, hint: &str) {
     ui.horizontal(|ui| {
-        let mut set = level.is_some();
-        if ui.checkbox(&mut set, "").changed() {
-            *level = set.then_some(initial);
-        }
-        match level {
-            Some(value) => {
-                ui.add(egui::Slider::new(value, 0..=9));
-                ui.weak(hint);
+        ui.push_id(id, |ui| {
+            let mut set = level.is_some();
+            if components::checkbox(ui, &mut set, "").changed() {
+                *level = set.then_some(initial);
             }
-            None => {
-                ui.weak(unset);
+            match level {
+                Some(value) => {
+                    ui.add(egui::Slider::new(value, 0..=9));
+                    components::note(ui, hint);
+                }
+                None => components::note(ui, unset),
             }
-        }
+        });
     });
 }
 
 fn path_or_none(text: &str) -> Option<PathBuf> {
     let text = text.trim();
     (!text.is_empty()).then(|| PathBuf::from(text))
+}
+
+/// Where the app keeps `catalog.toml`, as the app finds it.
+fn catalog_path() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|dirs| dirs.config_dir().join("shellview").join("catalog.toml"))
+}
+
+/// `path` with the home folder written as `~`, as the mockup shows paths.
+fn home_relative(path: &std::path::Path) -> String {
+    match std::env::home_dir().and_then(|home| path.strip_prefix(home).ok().map(PathBuf::from)) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
+/// Opens `folder` in the file manager of the system.
+fn open_folder(folder: &std::path::Path) -> Result<(), String> {
+    let program = if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(program)
+        .arg(folder)
+        .spawn()
+        .map(drop)
+        .map_err(|error| format!("{program}: {error}"))
+}
+
+/// The sections of the settings window, in the order of its left column.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum Pane {
+    #[default]
+    Appearance,
+    Catalog,
+    Session,
+    Terminal,
+    Keyboard,
+    Commands,
+    Connection,
+    Team,
+    Data,
+    Updates,
+    Privacy,
+    Diagnostics,
+    About,
+}
+
+impl Pane {
+    pub const ALL: [Pane; 13] = [
+        Pane::Appearance,
+        Pane::Catalog,
+        Pane::Session,
+        Pane::Terminal,
+        Pane::Keyboard,
+        Pane::Commands,
+        Pane::Connection,
+        Pane::Team,
+        Pane::Data,
+        Pane::Updates,
+        Pane::Privacy,
+        Pane::Diagnostics,
+        Pane::About,
+    ];
+
+    fn label(self) -> String {
+        match self {
+            Pane::Appearance => t!("settings-appearance"),
+            Pane::Catalog => t!("settings-pane-catalog"),
+            Pane::Session => t!("settings-pane-session"),
+            Pane::Terminal => t!("settings-terminal"),
+            Pane::Keyboard => t!("settings-pane-keyboard"),
+            Pane::Commands => t!("settings-pane-commands"),
+            Pane::Connection => t!("settings-pane-connection"),
+            Pane::Team => t!("settings-pane-team"),
+            Pane::Data => t!("settings-pane-data"),
+            Pane::Updates => t!("settings-pane-updates"),
+            Pane::Privacy => t!("settings-pane-privacy"),
+            Pane::Diagnostics => t!("settings-pane-diagnostics"),
+            Pane::About => t!("settings-pane-about"),
+        }
+    }
 }

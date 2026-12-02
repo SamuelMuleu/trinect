@@ -114,7 +114,7 @@ impl Widget for Button {
         let width = match &galley {
             Some((_, galley)) => {
                 let gap = if self.icon.is_some() { style::BUTTON_GAP } else { 0.0 };
-                2.0 * padding + icon_width + gap + galley.size().x
+                2.0 * (padding + style::STROKE_THIN) + icon_width + gap + galley.size().x
             }
             None => height,
         };
@@ -173,7 +173,7 @@ impl Widget for Button {
         } else {
             dashed_outline(ui, rect, outline);
         }
-        let mut x = rect.left() + padding;
+        let mut x = rect.left() + padding + style::STROKE_THIN;
         if let Some(icon) = self.icon {
             let icon_rect = if galley.is_some() {
                 Rect::from_min_size(Pos2::new(x, rect.center().y - icon_width / 2.0), Vec2::splat(icon_width))
@@ -203,6 +203,27 @@ pub fn segmented(
     chosen: usize,
     hint: &str,
 ) -> Option<usize> {
+    segmented_sized(ui, options, chosen, hint, style::CONTROL_HEIGHT, style::TEXT_BODY)
+}
+
+/// `.seg.sm`: a `segmented` of `CONTROL_HEIGHT_SMALL` with 12 px labels.
+pub fn segmented_small(
+    ui: &mut Ui,
+    options: &[(Option<Icon>, String)],
+    chosen: usize,
+    hint: &str,
+) -> Option<usize> {
+    segmented_sized(ui, options, chosen, hint, style::CONTROL_HEIGHT_SMALL, style::TEXT_CAPTION)
+}
+
+fn segmented_sized(
+    ui: &mut Ui,
+    options: &[(Option<Icon>, String)],
+    chosen: usize,
+    hint: &str,
+    height: f32,
+    size: f32,
+) -> Option<usize> {
     let theme = theme::current(ui.ctx());
     let c = |hex: theme::Hex| hex.color32();
     let mut clicked = None;
@@ -211,11 +232,7 @@ pub fn segmented(
         ui.spacing_mut().item_spacing.x = 0.0;
         for (index, (icon, label)) in options.iter().enumerate() {
             let on = index == chosen;
-            let font = if on {
-                style::strong(style::TEXT_BODY)
-            } else {
-                FontId::new(style::TEXT_BODY, style::medium())
-            };
+            let font = if on { style::strong(size) } else { FontId::new(size, style::medium()) };
             let galley = (!label.is_empty()).then(|| {
                 WidgetText::from(label.as_str()).into_galley(
                     ui,
@@ -229,9 +246,9 @@ pub fn segmented(
                     let icon_width = if icon.is_some() { style::ICON_SIZE + style::BUTTON_GAP } else { 0.0 };
                     2.0 * style::BUTTON_PADDING + icon_width + galley.size().x
                 }
-                None => style::CONTROL_HEIGHT,
+                None => height,
             };
-            let (rect, response) = ui.allocate_exact_size(vec2(width, style::CONTROL_HEIGHT), Sense::click());
+            let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
             response.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), on, label));
             let response = response.on_hover_text(hint);
             let hovered = response.hovered();
@@ -368,22 +385,48 @@ pub fn column_switch(ui: &mut Ui, items: &[(&str, bool, bool, String)]) -> Optio
 
 /// One line text field with the outline of 5.6: `border_strong` at rest,
 /// `accent` while editing, `danger` when `error` is set, dashed when
-/// disabled. The error message goes under the field.
+/// disabled. The error message goes under the field. The field keeps its
+/// id with or without the message, so typing that clears the error does
+/// not take the focus away.
 pub fn field(ui: &mut Ui, edit: TextEdit<'_>, error: Option<&str>) -> Response {
-    if let Some(error) = error {
-        return ui
-            .vertical(|ui| {
-                let response = field_box(ui, edit, true, Margin::symmetric(style::SPACE_2 as i8, 0));
-                ui.label(
-                    egui::RichText::new(error)
-                        .size(style::TEXT_CAPTION)
-                        .color(theme::current(ui.ctx()).danger.color32()),
-                );
-                response
-            })
-            .inner;
-    }
-    field_box(ui, edit, false, Margin::symmetric(style::SPACE_2 as i8, 0))
+    let edit = edit.id(ui.next_auto_id().with("field"));
+    let Some(error) = error else {
+        return field_box(ui, edit, false, Margin::symmetric(style::SPACE_2 as i8, 0));
+    };
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = style::SPACE_1;
+        let response = field_box(ui, edit, true, Margin::symmetric(style::SPACE_2 as i8, 0));
+        field_error(ui, error);
+        response
+    })
+    .inner
+}
+
+/// `textarea.field`: a multiline `field` at least `height` tall, with the
+/// 6 px top and bottom margin of the mockup.
+pub fn text_area(ui: &mut Ui, edit: TextEdit<'_>, height: f32) -> Response {
+    let edit = edit.id(ui.next_auto_id().with("field"));
+    field_box_sized(ui, edit, false, Margin::symmetric(style::SPACE_2 as i8, 6), height)
+}
+
+/// A 24 px field with 12 px text and a fixed `width`, as the color
+/// picker's `.cp-fields`.
+pub fn small_field(ui: &mut Ui, edit: TextEdit<'_>, width: f32) -> Response {
+    let edit = edit.id(ui.next_auto_id().with("field")).desired_width(width);
+    field_box_sized(ui, edit, false, Margin::symmetric(6, 0), style::CONTROL_HEIGHT_SMALL)
+}
+
+/// A `field` of a form grid, whose error takes a row of its own
+/// (`field_error`), so the label stays level with the field.
+pub fn form_field(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool) -> Response {
+    let edit = edit.id(ui.next_auto_id().with("field"));
+    field_box(ui, edit, invalid, Margin::symmetric(style::SPACE_2 as i8, 0))
+}
+
+/// `.err`: the 12 px `danger` message under a field.
+pub fn field_error(ui: &mut Ui, error: &str) {
+    let color = theme::current(ui.ctx()).danger.color32();
+    ui.label(egui::RichText::new(error).size(style::TEXT_CAPTION).color(color));
 }
 
 /// A search field: a magnifier on the left and `key`, the shortcut that
@@ -439,9 +482,9 @@ pub fn search_field(
 /// Space left of the search text, for the magnifier.
 const SEARCH_TEXT_INSET: f32 = 30.0;
 const SEARCH_KEY_INSET: f32 = 6.0;
-const KEY_HEIGHT: f32 = 16.0;
+pub const KEY_HEIGHT: f32 = 16.0;
 
-fn key_size(ui: &Ui, key: &str) -> Vec2 {
+pub fn key_size(ui: &Ui, key: &str) -> Vec2 {
     let galley =
         ui.painter().layout_no_wrap(key.to_string(), style::monospace(style::TEXT_CAPTION), Color32::WHITE);
     vec2(galley.size().x + 2.0 * KEY_PADDING, KEY_HEIGHT)
@@ -450,7 +493,7 @@ fn key_size(ui: &Ui, key: &str) -> Vec2 {
 const KEY_PADDING: f32 = 6.0;
 
 /// A key cap, as the `kbd` of the mockup.
-fn paint_key(ui: &Ui, rect: Rect, key: &str) {
+pub fn paint_key(ui: &Ui, rect: Rect, key: &str) {
     let theme = theme::current(ui.ctx());
     let painter = ui.painter();
     painter.rect(
@@ -470,14 +513,20 @@ fn paint_key(ui: &Ui, rect: Rect, key: &str) {
 }
 
 fn field_box(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool, margin: Margin) -> Response {
+    field_box_sized(ui, edit, invalid, margin, style::CONTROL_HEIGHT)
+}
+
+fn field_box_sized(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool, margin: Margin, height: f32) -> Response {
+    // A taller field is a text area, whose text starts at the top.
+    let align = if height > style::CONTROL_HEIGHT { Align2::LEFT_TOP } else { Align2::LEFT_CENTER };
     let theme = theme::current(ui.ctx());
     let enabled = ui.is_enabled();
     let background = ui.painter().add(Shape::Noop);
     let text_color = if enabled { theme.text_strong } else { theme.text_weak };
     let response = ui.add(
         edit.frame(Frame::NONE.inner_margin(margin))
-            .min_size(vec2(0.0, style::CONTROL_HEIGHT))
-            .align(Align2::LEFT_CENTER)
+            .min_size(vec2(0.0, height))
+            .align(align)
             .text_color(text_color.color32()),
     );
     let rect = response.rect;
@@ -489,7 +538,9 @@ fn field_box(ui: &mut Ui, edit: TextEdit<'_>, invalid: bool, margin: Margin) -> 
     if !enabled {
         dashed_outline(ui, rect, outline);
     } else if response.has_focus() {
-        let ring = Stroke::new(style::STROKE_FOCUS, theme.accent.color32());
+        // A field in error keeps its `danger` color while it is being fixed.
+        let ring = if invalid { theme.danger } else { theme.accent };
+        let ring = Stroke::new(style::STROKE_FOCUS, ring.color32());
         // The 2 point ring straddles the edge, as `outline-offset: -1px`.
         ui.painter().rect_stroke(rect.expand(1.0), radius, ring, StrokeKind::Inside);
     } else {
@@ -836,12 +887,45 @@ pub fn dialog_header_colored(
 }
 
 /// A `.dialog` of the mockup: `modal` with the surface, the strong border
-/// and the window radius, `width` wide and with no inner margin, so the
-/// header, `dialog_body` and `dialog_footer` reach the edges.
+/// and the window radius, `width` wide with the border inside, as
+/// `box-sizing: border-box`, and with no inner margin, so the header,
+/// `dialog_body` and `dialog_footer` reach the edges. The height follows
+/// the content.
 pub fn dialog<R>(
     ctx: &egui::Context,
     id: egui::Id,
     width: f32,
+    content: impl FnOnce(&mut Ui) -> R,
+) -> egui::ModalResponse<R> {
+    dialog_window(ctx, id, width, None, content)
+}
+
+/// `.dialog.wide`: a `dialog` of fixed `size`, as the settings and the
+/// connection editor; the height gives way to `max-height: 88vh` in a low
+/// window. The content gets the inner height and never widens the window.
+pub fn dialog_fixed<R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    size: Vec2,
+    content: impl FnOnce(&mut Ui) -> R,
+) -> egui::ModalResponse<R> {
+    let height = size.y.min(ctx.content_rect().height() * DIALOG_MAX_HEIGHT);
+    dialog_window(ctx, id, size.x, Some(height), content)
+}
+
+/// Share of the window height a dialog may take, `max-height: 88vh`.
+const DIALOG_MAX_HEIGHT: f32 = 0.88;
+
+/// The window of `dialog` and `dialog_fixed`. The content is laid out in
+/// exactly the inner width and clipped to it, so a long line never widens
+/// the window. In an app window narrower than the dialog it sits at the
+/// left edge and only its right side is cut, as the mockup's centered
+/// layer does, so the title and the first controls stay reachable.
+fn dialog_window<R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    width: f32,
+    height: Option<f32>,
     content: impl FnOnce(&mut Ui) -> R,
 ) -> egui::ModalResponse<R> {
     let theme = theme::current(ctx);
@@ -849,10 +933,27 @@ pub fn dialog<R>(
         .fill(theme.surface.color32())
         .stroke(Stroke::new(style::STROKE_THIN, theme.border_strong.color32()))
         .corner_radius(egui::CornerRadius::same(style::RADIUS_L));
-    modal(ctx, id).frame(frame).show(ctx, |ui| {
-        ui.set_width(width);
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        content(ui)
+    let border = 2.0 * style::STROKE_THIN;
+    let inner_width = width - border;
+    let anchor = if ctx.content_rect().width() < width { Align2::LEFT_CENTER } else { Align2::CENTER_CENTER };
+    let area = egui::Modal::default_area(id).anchor(anchor, Vec2::ZERO);
+    modal(ctx, id).area(area).frame(frame).show(ctx, |ui| {
+        let top = ui.cursor().min;
+        let bottom = height.map_or(f32::INFINITY, |height| top.y + height - border);
+        let rect = Rect::from_min_max(top, Pos2::new(top.x + inner_width, bottom));
+        let mut child = ui.new_child(
+            egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        child.set_clip_rect(rect.intersect(ui.clip_rect()));
+        child.set_width(inner_width);
+        if let Some(height) = height {
+            child.set_height(height - border);
+        }
+        child.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        let inner = content(&mut child);
+        let used = height.map_or(child.min_rect().height(), |height| height - border);
+        ui.allocate_exact_size(vec2(inner_width, used), Sense::hover());
+        inner
     })
 }
 
@@ -902,6 +1003,22 @@ pub fn dialog_footer<R>(ui: &mut Ui, left: impl FnOnce(&mut Ui), mut right: impl
     let used = sizing.min_rect().width();
     let start = Rect::from_min_max(Pos2::new(inner.right() - used, inner.top()), inner.max);
     right(&mut row(ui, start))
+}
+
+/// A second row of `dialog_footer`, under the first and without its line,
+/// for the button that wraps in a narrow dialog.
+pub fn dialog_footer_row<R>(ui: &mut Ui, mut right: impl FnMut(&mut Ui) -> R) -> R {
+    let width = ui.max_rect().width();
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(width, style::CONTROL_HEIGHT + style::SPACE_2), Sense::hover());
+    let inner = Rect::from_min_max(
+        rect.min + vec2(style::SPACE_4, 0.0),
+        rect.max - vec2(style::SPACE_4, style::SPACE_2),
+    );
+    let mut child = ui.new_child(
+        egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    right(&mut child)
 }
 
 /// `.note-box` with an icon: 12 px text on the panel color, as the team
@@ -981,6 +1098,159 @@ pub fn danger_box(ui: &mut Ui, bold: &str, mono: &str, text: &str) {
                 ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap));
             });
         });
+}
+
+/// The section column of `.settings` in the mockup, filling `rect`: the
+/// panel color, a line on the right and one `.nav-item` of 28 px per label,
+/// the chosen one on `selection` in weight 600. Returns the index clicked.
+pub fn side_nav(ui: &mut Ui, rect: Rect, labels: &[String], chosen: usize) -> Option<usize> {
+    let theme = theme::current(ui.ctx());
+    let painter = ui.painter();
+    painter.rect_filled(
+        rect,
+        CornerRadius { sw: style::RADIUS_L, ..CornerRadius::ZERO },
+        theme.panel.color32(),
+    );
+    painter.vline(
+        rect.right() - style::STROKE_THIN / 2.0,
+        rect.y_range(),
+        Stroke::new(style::STROKE_THIN, theme.border.color32()),
+    );
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink(style::SPACE_2))
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    child.spacing_mut().item_spacing.y = style::STROKE_THIN;
+    let mut clicked = None;
+    for (index, label) in labels.iter().enumerate() {
+        let on = index == chosen;
+        let width = rect.width() - 2.0 * style::SPACE_2;
+        let (item, response) = child.allocate_exact_size(vec2(width, style::ROW_HEIGHT), Sense::click());
+        response.widget_info(|| WidgetInfo::selected(Role::Button, true, on, label));
+        let hovered = response.hovered();
+        if on || hovered {
+            let fill = if on { theme.selection } else { theme.hover };
+            child.painter().rect_filled(item, CornerRadius::same(style::RADIUS_M), fill.color32());
+        }
+        high_contrast_outline(&child, &theme, item, on);
+        let font = if on { style::strong(style::TEXT_BODY) } else { FontId::proportional(style::TEXT_BODY) };
+        let color = if on || hovered { theme.text_strong } else { theme.text };
+        child.painter().text(
+            item.left_center() + vec2(style::SPACE_2, 0.0),
+            Align2::LEFT_CENTER,
+            label,
+            font,
+            color.color32(),
+        );
+        focus_ring(&child, &response, -style::STROKE_FOCUS);
+        if response.clicked() {
+            clicked = Some(index);
+        }
+    }
+    clicked
+}
+
+/// `.form`: labels in a 136 px column, controls after a 12 px gap, rows
+/// 8 px apart.
+pub fn form_grid<R>(
+    ui: &mut Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    content: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    egui::Grid::new(id)
+        .num_columns(2)
+        .min_col_width(style::FORM_LABEL)
+        .min_row_height(0.0)
+        .max_col_width(f32::INFINITY)
+        .spacing(vec2(style::SPACE_3, style::SPACE_2))
+        .show(ui, content)
+        .inner
+}
+
+/// A label of `form_grid`, level with a 28 px control.
+pub fn form_label(ui: &mut Ui, text: &str) {
+    ui.allocate_ui_with_layout(
+        vec2(style::FORM_LABEL, style::CONTROL_HEIGHT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| ui.label(egui::RichText::new(text).color(theme::current(ui.ctx()).text.color32())),
+    );
+}
+
+/// `.form .hint`: a 12 px weak line under the control of the row above,
+/// 4 px closer to it than a row, as its `margin-top: -4px`.
+pub fn form_hint(ui: &mut Ui, text: &str) {
+    ui.label("");
+    let color = theme::current(ui.ctx()).text_weak.color32();
+    let width = ui.available_width();
+    let galley =
+        ui.painter().layout(text.to_string(), FontId::proportional(style::TEXT_CAPTION), color, width);
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(galley.size().x, galley.size().y - style::SPACE_1), Sense::hover());
+    ui.painter().galley(rect.min - vec2(0.0, style::SPACE_1), galley, color);
+    ui.end_row();
+}
+
+/// `.settings h4`: 13 px in weight 600, 8 px over what it names.
+pub fn section_title(ui: &mut Ui, text: &str) {
+    let color = theme::current(ui.ctx()).text_strong.color32();
+    ui.label(egui::RichText::new(text).font(style::strong(style::TEXT_BODY)).color(color));
+    ui.add_space(style::SPACE_2 - ui.spacing().item_spacing.y);
+}
+
+/// A check box as the mockup's `accent-color`: a 16 px box filled with
+/// `accent_fill` and a dark mark when checked, the label in `text` 8 px
+/// after it. Disabled, the box is dashed and the label weak.
+pub fn checkbox(ui: &mut Ui, checked: &mut bool, label: impl Into<String>) -> Response {
+    let label = label.into();
+    let theme = theme::current(ui.ctx());
+    let enabled = ui.is_enabled();
+    let galley = (!label.is_empty()).then(|| {
+        WidgetText::from(label.as_str()).into_galley(
+            ui,
+            Some(TextWrapMode::Extend),
+            f32::INFINITY,
+            FontId::proportional(style::TEXT_BODY),
+        )
+    });
+    let box_size = style::CHECK_SIZE;
+    let text_width = galley.as_ref().map_or(0.0, |galley| style::SPACE_2 + galley.size().x);
+    let height = galley.as_ref().map_or(box_size, |galley| galley.size().y.max(box_size));
+    let (rect, mut response) = ui.allocate_exact_size(vec2(box_size + text_width, height), Sense::click());
+    if response.clicked() {
+        *checked = !*checked;
+        response.mark_changed();
+    }
+    response.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, *checked, &label));
+    let painter = ui.painter();
+    let square =
+        Rect::from_min_size(Pos2::new(rect.left(), rect.center().y - box_size / 2.0), Vec2::splat(box_size));
+    let radius = CornerRadius::same(style::RADIUS_S);
+    let border = Stroke::new(style::STROKE_THIN, theme.border_strong.color32());
+    if !enabled {
+        let mut points = icons::rounded_rect(square.shrink(0.5), f32::from(style::RADIUS_S));
+        points.push(points[0]);
+        painter.extend(Shape::dashed_line(&points, border, DASH, DASH));
+        if *checked {
+            icons::paint(painter, square.shrink(2.0), Icon::Check, theme.text_weak.color32());
+        }
+    } else if *checked {
+        painter.rect_filled(square, radius, theme.accent_fill.color32());
+        icons::paint(painter, square.shrink(2.0), Icon::Check, theme.on_accent.color32());
+    } else {
+        let fill = if response.hovered() { theme.hover } else { theme.background };
+        painter.rect(square, radius, fill.color32(), border, StrokeKind::Inside);
+    }
+    if let Some(galley) = galley {
+        let top = rect.center().y - galley.size().y / 2.0;
+        let color = theme.text;
+        painter.galley(Pos2::new(square.right() + style::SPACE_2, top), galley, color.color32());
+    }
+    if response.has_focus() {
+        let stroke = Stroke::new(style::STROKE_FOCUS, theme.accent.color32());
+        painter.rect_stroke(square.expand(style::FOCUS_OFFSET), radius, stroke, StrokeKind::Outside);
+    }
+    response
 }
 
 pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {

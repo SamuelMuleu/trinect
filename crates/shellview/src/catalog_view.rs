@@ -48,6 +48,8 @@ pub enum CatalogAction {
     DeleteFolder(String, String),
     Favorite(Vec<String>, bool),
     GroupColor(String, Option<[u8; 3]>),
+    /// "Credenciais padrão do grupo…" of this group.
+    GroupCredential(String),
     Undo,
     Import,
     ImportFrom(crate::import::Source),
@@ -1249,6 +1251,9 @@ impl CatalogView {
         }
         if !direct {
             menu_hint(ui, &t!("catalog-group-no-direct"));
+        }
+        if ui.add(menu_item(t!("group-credential-menu")).icon(Icon::Key)).clicked() {
+            *action = Some(CatalogAction::GroupCredential(folder.to_string()));
         }
         menu_separator(ui);
         if ui.add(menu_item(t!("catalog-new-subfolder")).icon(Icon::Plus)).clicked() {

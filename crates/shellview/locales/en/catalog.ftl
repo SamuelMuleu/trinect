@@ -93,7 +93,7 @@ catalog-wordmark = shellview
 
 ## Validation (catalog.rs)
 catalog-missing-host = enter a host
-catalog-missing-service = select at least one service
+catalog-missing-service = Check at least one service.
 catalog-missing-ssh-user = enter the SSH user
 catalog-invalid-port = invalid { $service } port: { $text }
 
@@ -110,12 +110,11 @@ catalog-form-tags = Tags
 catalog-form-tags-hint = comma separated
 catalog-form-port = Port
 catalog-form-password = Password
-catalog-form-tunnel-disabled = Select SSH or SFTP to carry VNC through the tunnel
+catalog-form-tunnel-disabled = Unavailable: the tunnel uses the SSH connection. Check SFTP or SSH in General. Without the tunnel the screen crosses the network unencrypted.
 catalog-form-user = User
 catalog-form-key-file = Private key
 catalog-form-key-file-hint = optional; the agent is tried first
 catalog-form-passphrase = Passphrase
-catalog-form-forget = delete
 
 ## Quick connect and command line (form.rs)
 form-usage = usage: shellview [--ssh USER] [--ssh-port PORT] [--ssh-key FILE] [ADDRESS]
@@ -165,7 +164,7 @@ editor-passphrase-hint = leave blank if the key has no passphrase
 editor-agent-note = Uses the keys loaded in the system SSH agent (SSH_AUTH_SOCK). No password or key is stored in shellview.
 editor-tunnel = Tunnel
 editor-tunnel-check = Carry the screen over SSH (recommended)
-editor-tunnel-hint = The screen travels encrypted in the SSH connection; the VNC port need not be open on the network.
+editor-tunnel-hint = The screen goes encrypted inside the SSH connection.
 editor-missing-host = Enter the IP or the machine name.
 editor-missing-key = Enter the key file.
 editor-invalid-port = Invalid port: use 1 to 65535.
@@ -177,7 +176,7 @@ editor-save-connect = Save and connect
 editor-close = Close (Esc)
 editor-test-missing-host = Enter the IP or the machine name to test.
 editor-test-testing = testing…
-editor-test-answered = answered ({ $server })
+editor-test-answered = answered, { $server }
 editor-test-tunnel = through the tunnel: tested on connect
 editor-test-closed = port closed
 editor-test-timeout = no answer in { $seconds } s
@@ -507,3 +506,30 @@ ssh-import-done = { $count ->
     [1] 1 connection imported
    *[other] { $count } connections imported
 } to { $group }.
+group-credential-menu = Group default credentials…
+group-credential-title = Default credentials of { $group }
+group-credential-note = They apply to the connections of this group and of its subgroups that choose to inherit. Each connection can override them.
+group-credential-count = { $count ->
+    [one] 1 connection inherits now.
+   *[other] { $count } connections inherit now.
+}
+group-credential-password-hint = kept in the system keyring
+group-credential-agent = Uses the keys loaded in the system SSH agent (ssh-agent).
+group-credential-no-jump = None
+group-credential-remove = Remove
+group-credential-saved = Default credentials saved. { $count ->
+    [0] No connection inherits them.
+    [one] 1 connection inherits them.
+   *[other] { $count } connections inherit them.
+}
+group-credential-removed = Default credentials removed; the connections use their own.
+editor-inherit-from = Inherited from{" "}
+editor-inherit-own = Own credential. { $group } has a default one.
+editor-inherit-override = Override
+editor-inherit-back = Inherit again
+editor-inherit-password = keyring password
+editor-inherit-key = key { $path }
+editor-inherit-agent = ssh-agent
+editor-inherit-via = via { $name }
+editor-key-pick = Choose…
+editor-key-pick-none = No key with a .pub in ~/.ssh

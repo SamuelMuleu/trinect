@@ -15,8 +15,6 @@ pub const SPACE_EMPTY: f32 = 64.0;
 
 /// Column and row gaps of label/field grids.
 pub const GRID_COMPACT: [f32; 2] = [SPACE_2, SPACE_2];
-pub const GRID_SETTINGS: [f32; 2] = [SPACE_4, SPACE_3];
-pub const GRID_TABLE: [f32; 2] = [SPACE_4, SPACE_2];
 
 /// Group color swatch.
 pub const RADIUS_S: u8 = 2;
@@ -45,6 +43,11 @@ pub const TEXT_EMPHASIS: f32 = 14.0;
 pub const TEXT_SECTION: f32 = 16.0;
 pub const TEXT_MONO: f32 = TEXT_CAPTION;
 
+/// Label column of a `.form` grid.
+pub const FORM_LABEL: f32 = 136.0;
+/// Side of a check box.
+pub const CHECK_SIZE: f32 = 16.0;
+
 /// Height of buttons and fields.
 pub const CONTROL_HEIGHT: f32 = 28.0;
 /// Buttons in the bars of a column.
@@ -63,9 +66,6 @@ pub const FIELD_TINY: f32 = 60.0;
 pub const FIELD_PORT: f32 = 70.0;
 pub const FIELD_S: f32 = 200.0;
 pub const FIELD_L: f32 = 250.0;
-pub const FIELD_PATH: f32 = 420.0;
-pub const COMBO_WIDTH: f32 = 200.0;
-pub const COMBO_WIDE: f32 = 260.0;
 
 /// Dialog widths; the settings window is `SETTINGS_WIDTH`.
 pub const DIALOG_S: f32 = 420.0;
@@ -99,16 +99,17 @@ pub const NOTICE_GAP: f32 = 6.0;
 pub const TILE_MIN_WIDTH: f32 = 208.0;
 pub const TILE_GAP: f32 = SPACE_3;
 
-/// Panels and session columns.
-pub const SETTINGS_WIDTH: f32 = 760.0;
-pub const SETTINGS_WINDOW_HEIGHT: f32 = 560.0;
-/// The left column of the settings window, with its sections.
-pub const SETTINGS_NAV_WIDTH: f32 = 168.0;
-/// Token list of the theme editor and the height it scrolls in.
-pub const THEME_EDITOR_LIST: f32 = 330.0;
-pub const THEME_EDITOR_HEIGHT: f32 = 420.0;
-/// Preview of one theme in the Appearance grid.
-pub const THEME_CELL: egui::Vec2 = egui::vec2(100.0, 52.0);
+/// `.dialog.wide`: the settings, the connection editor and the theme
+/// editor, border included.
+pub const DIALOG_WIDE: egui::Vec2 = egui::vec2(760.0, 540.0);
+/// Height of a dialog's button row, `.df`.
+pub const DIALOG_FOOTER: f32 = 48.0;
+/// The left column of the settings window and of the connection editor.
+pub const SETTINGS_NAV_WIDTH: f32 = 176.0;
+/// Token list of the theme editor.
+pub const THEME_EDITOR_LIST: f32 = 340.0;
+/// Height of the theme preview in the Appearance grid.
+pub const THEME_PREVIEW: f32 = 56.0;
 pub const FOLDERS_PANEL: f32 = 232.0;
 pub const TRANSFERS_PANEL: f32 = 190.0;
 pub const COLUMN_SIDE: f32 = 280.0;

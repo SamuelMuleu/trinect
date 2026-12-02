@@ -93,7 +93,7 @@ catalog-wordmark = shellview
 
 ## Validação (catalog.rs)
 catalog-missing-host = informe o host
-catalog-missing-service = marque ao menos um serviço
+catalog-missing-service = Marque ao menos um serviço.
 catalog-missing-ssh-user = informe o usuário SSH
 catalog-invalid-port = porta { $service } inválida: { $text }
 
@@ -110,12 +110,11 @@ catalog-form-tags = Tags
 catalog-form-tags-hint = separadas por vírgula
 catalog-form-port = Porta
 catalog-form-password = Senha
-catalog-form-tunnel-disabled = Marque SSH ou SFTP para levar o VNC pelo túnel
+catalog-form-tunnel-disabled = Indisponível: o túnel usa a conexão SSH. Marque SFTP ou SSH em Geral. Sem o túnel a tela trafega sem cifra.
 catalog-form-user = Usuário
 catalog-form-key-file = Chave privada
 catalog-form-key-file-hint = opcional; o agent é tentado antes
 catalog-form-passphrase = Frase-senha
-catalog-form-forget = apagar
 
 ## Conexão rápida e linha de comando (form.rs)
 form-usage = uso: shellview [--ssh USUÁRIO] [--ssh-port PORTA] [--ssh-key ARQUIVO] [ENDEREÇO]
@@ -165,7 +164,7 @@ editor-passphrase-hint = em branco se a chave não tiver senha
 editor-agent-note = Usa as chaves carregadas no agente SSH do sistema (SSH_AUTH_SOCK). Nenhuma senha ou chave fica guardada no shellview.
 editor-tunnel = Túnel
 editor-tunnel-check = Passar a tela pelo SSH (recomendado)
-editor-tunnel-hint = A tela segue cifrada pela conexão SSH; a porta VNC não precisa ficar aberta na rede.
+editor-tunnel-hint = A tela passa cifrada dentro da conexão SSH.
 editor-missing-host = Informe o IP ou o nome da máquina.
 editor-missing-key = Informe o arquivo da chave.
 editor-invalid-port = Porta inválida: use de 1 a 65535.
@@ -177,8 +176,8 @@ editor-save-connect = Salvar e conectar
 editor-close = Fechar (Esc)
 editor-test-missing-host = Informe o IP ou o nome da máquina para testar.
 editor-test-testing = testando…
-editor-test-answered = respondeu ({ $server })
-editor-test-tunnel = pelo túnel: testada ao conectar
+editor-test-answered = respondeu, { $server }
+editor-test-tunnel = pelo túnel: testado ao conectar
 editor-test-closed = porta fechada
 editor-test-timeout = sem resposta em { $seconds } s
 editor-test-silent = conectou, mas não respondeu
@@ -528,3 +527,30 @@ ssh-import-done = { $count ->
     [1] 1 conexão importada
    *[other] { $count } conexões importadas
 } para { $group }.
+group-credential-menu = Credenciais padrão do grupo…
+group-credential-title = Credenciais padrão de { $group }
+group-credential-note = Valem para as conexões deste grupo e dos subgrupos que marcarem "herdar". Cada conexão pode sobrescrever.
+group-credential-count = Hoje { $count ->
+    [one] 1 conexão herda.
+   *[other] { $count } conexões herdam.
+}
+group-credential-password-hint = fica no cofre do sistema
+group-credential-agent = Usa as chaves carregadas no agente SSH do sistema (ssh-agent).
+group-credential-no-jump = Nenhum
+group-credential-remove = Remover
+group-credential-saved = Credenciais padrão salvas. { $count ->
+    [0] Nenhuma conexão herda.
+    [one] 1 conexão herda.
+   *[other] { $count } conexões herdam.
+}
+group-credential-removed = Credenciais padrão removidas; as conexões passam a usar as próprias.
+editor-inherit-from = Herdado de{" "}
+editor-inherit-own = Credencial própria. { $group } tem uma padrão.
+editor-inherit-override = Sobrescrever
+editor-inherit-back = Voltar a herdar
+editor-inherit-password = senha do cofre
+editor-inherit-key = chave { $path }
+editor-inherit-agent = ssh-agent
+editor-inherit-via = via { $name }
+editor-key-pick = Escolher…
+editor-key-pick-none = Nenhuma chave com .pub em ~/.ssh

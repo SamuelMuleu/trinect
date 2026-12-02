@@ -225,9 +225,6 @@ enum ConflictChoice {
     Copy,
 }
 
-/// Width of "Conflito em …": the mockup's 480 px plus room for its footer.
-const CONFLICT_WIDTH: f32 = 520.0;
-
 fn team_copy_notes(notes: &str, team: &str) -> String {
     let copied = t!("team-copied-note", team = team);
     if notes.is_empty() { copied } else { format!("{notes} {copied}") }
@@ -321,6 +318,7 @@ struct ShellView {
     /// Last screen of each VNC connection, drawn by the catalog grid.
     gallery: snapshot::Gallery,
     editor: Option<ConnectionForm>,
+    group_credential: Option<connection_form::GroupCredentialForm>,
     /// Open while the quick connection dialog is shown.
     quick: Option<ConnectForm>,
     /// The tab the quick connection dialog waits on; the dialog stays open
@@ -430,6 +428,7 @@ impl ShellView {
             session_side: false,
             gallery: snapshot::Gallery::new(snapshot::default_dir()),
             editor: None,
+            group_credential: None,
             quick: None,
             quick_tab: None,
             confirm_delete: None,
@@ -1342,6 +1341,10 @@ impl ShellView {
             }
             CatalogAction::Export => self.file_dialog = Some(FileDialog::Export(default_export_path())),
             CatalogAction::Settings => self.settings = Some(SettingsView::new(&self.prefs)),
+            CatalogAction::GroupCredential(group) => {
+                self.group_credential =
+                    Some(connection_form::GroupCredentialForm::new(&self.catalog, &group));
+            }
             CatalogAction::CheckAll => self.check(port_check::Scope::All),
             CatalogAction::CheckGroup(folder) => self.check(port_check::Scope::Group(folder)),
             CatalogAction::Wall(ids) => self.ask_wall(&ids),
@@ -1391,6 +1394,9 @@ impl ShellView {
         let synced = match result {
             Ok(synced) => synced,
             Err(error) => {
+                if let Some(settings) = &mut self.settings {
+                    settings.team_failed(&id, &error);
+                }
                 self.notices.error(t!("team-sync-failed", team = name, error = error), now);
                 return;
             }
@@ -1469,9 +1475,7 @@ impl ShellView {
             None => t!("team-conflict-deleted"),
         };
         let (mut choice, mut copy) = (None, false);
-        // 480 px of the mockup leave 448 for three buttons that take 467 in the
-        // egui font; wider so "Copiar para o meu catálogo" is not overdrawn.
-        components::dialog(ctx, egui::Id::unique("team-conflict"), CONFLICT_WIDTH, |ui| {
+        components::dialog(ctx, egui::Id::unique("team-conflict"), style::DIALOG_M, |ui| {
             components::dialog_header(
                 ui,
                 Icon::Alert,
@@ -1480,34 +1484,40 @@ impl ShellView {
                 false,
             );
             components::dialog_body(ui, |ui| {
-                ui.label(t!("team-conflict-text", team = source.name.as_str()));
-                egui::Grid::new("team-conflict-sides").num_columns(2).spacing(style::GRID_SETTINGS).show(
-                    ui,
-                    |ui| {
-                        ui.weak(t!("team-conflict-mine"));
+                ui.add(egui::Label::new(t!("team-conflict-text", team = source.name.as_str())).wrap());
+                // `.info-box`: 12 px rows, the label in a 104 px column.
+                egui::Grid::new("team-conflict-sides")
+                    .num_columns(2)
+                    .min_col_width(104.0)
+                    .spacing([8.0, 4.0])
+                    .show(ui, |ui| {
+                        let caption =
+                            |text: String| egui::RichText::new(text).size(style::TEXT_CAPTION).weak();
+                        ui.label(caption(t!("team-conflict-mine")));
                         mono_strong(ui, &address(&conflict.mine));
                         ui.end_row();
-                        ui.weak(t!("team-conflict-theirs"));
+                        ui.label(caption(t!("team-conflict-theirs")));
                         mono_strong(ui, &address(&conflict.theirs));
                         ui.end_row();
-                    },
-                );
+                    });
             });
+            // The three buttons do not fit in 480 px: "Manter a minha" wraps
+            // to a row of its own, as the mockup's `flex-wrap`.
             components::dialog_footer(
                 ui,
+                |_| {},
                 |ui| {
                     copy = ui.add(components::button(t!("team-copy-to-mine")).icon(Icon::Copy)).clicked();
-                },
-                |ui| {
                     if ui.add(components::button(t!("team-use-theirs"))).clicked() {
                         choice = Some(ConflictChoice::Theirs);
                     }
-                    let keep = ui.add(components::primary(t!("team-keep-mine")));
-                    if keep.clicked() {
-                        choice = Some(ConflictChoice::Mine);
-                    }
                 },
             );
+            let keep =
+                components::dialog_footer_row(ui, |ui| ui.add(components::primary(t!("team-keep-mine"))));
+            if keep.clicked() {
+                choice = Some(ConflictChoice::Mine);
+            }
         });
         let Some(choice) = choice.or(copy.then_some(ConflictChoice::Copy)) else { return };
         let (team_id, team_name) = (pending.team.clone(), source.name.clone());
@@ -1601,6 +1611,7 @@ impl ShellView {
             let commands = self.catalog.commands.clone();
             let mut open = settings.show(ctx, &mut self.prefs, self.fonts.as_deref(), &mut self.catalog);
             let team_request = settings.take_team_request();
+            let catalog_request = settings.take_catalog_request();
             let (changed, deleted) = settings.take_command_changes();
             // The window closes, as in the mockup, so its Undo is in reach.
             if let Some(old) = settings.take_restored() {
@@ -1631,6 +1642,9 @@ impl ShellView {
             if changed {
                 self.save_catalog();
             }
+            if let Some(action) = catalog_request {
+                self.catalog_action(ctx, action);
+            }
             match team_request {
                 Some(settings_view::TeamRequest::Add(source)) => self.add_team(ctx, source),
                 Some(settings_view::TeamRequest::Sync(id)) => self.sync_team(ctx, &id),
@@ -1648,7 +1662,7 @@ impl ShellView {
                 .filter(|folder| !self.catalog.read_only(folder) || *folder == editor.folder())
                 .map(|folder| (folder.clone(), self.catalog.folder_label(folder)))
                 .collect();
-            match editor.show(ctx, &folders) {
+            match editor.show(ctx, &folders, &self.catalog.folder_credentials) {
                 FormResult::Open => {}
                 FormResult::Cancel => self.editor = None,
                 FormResult::Save { connection, changes, connect } => {
@@ -1658,6 +1672,31 @@ impl ShellView {
                     if connect {
                         self.open_connection(ctx, &id);
                     }
+                }
+            }
+        }
+        if let Some(form) = &mut self.group_credential {
+            match form.show(ctx) {
+                connection_form::GroupCredentialResult::Open => {}
+                connection_form::GroupCredentialResult::Cancel => self.group_credential = None,
+                connection_form::GroupCredentialResult::Save { credential, password } => {
+                    let group = form.group().to_string();
+                    self.group_credential = None;
+                    let removed = credential.is_none();
+                    let ids = self.catalog.set_group_credential(&group, credential);
+                    self.save_catalog();
+                    let text = if removed {
+                        t!("group-credential-removed")
+                    } else {
+                        t!("group-credential-saved", count = ids.len())
+                    };
+                    if let Some(password) = password {
+                        let change = Change::Set(password);
+                        self.vault_task(ctx, move || {
+                            ids.iter().try_for_each(|id| vault::apply(id, Secret::SshPassword, &change))
+                        });
+                    }
+                    self.notices.push(NoticeKind::Info, text, None, Instant::now());
                 }
             }
         }
@@ -1763,10 +1802,11 @@ impl ShellView {
         if self.grab.as_ref().is_some_and(KeyboardGrab::is_active) {
             return;
         }
+        let keys = shortcuts::current(ctx);
         let (help, settings) = ctx.input_mut(|input| {
             (
                 input.consume_key(egui::Modifiers::NONE, shortcuts_view::KEY),
-                input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma),
+                keys.pressed(input, shortcuts::Action::Settings),
             )
         });
         if help && (self.shortcut_sheet || !self.dialog_open()) {
@@ -2022,6 +2062,7 @@ impl ShellView {
             || self.catalog_view.dialog_open()
             || self.multi.is_some()
             || self.editor.is_some()
+            || self.group_credential.is_some()
             || self.quick.is_some()
             || self.confirm_delete.is_some()
             || self.file_dialog.is_some()
@@ -2559,6 +2600,9 @@ impl eframe::App for ShellView {
         self.sync_language();
         self.sync_theme(&ctx);
         shortcuts::set_current(&ctx, shortcuts::Shortcuts::from_prefs(&self.prefs.shortcuts));
+        if ctx.zoom_factor() != self.prefs.zoom() {
+            ctx.set_zoom_factor(self.prefs.zoom());
+        }
         self.sync_terminal_font(&ctx);
         self.grab.get_or_insert_with(|| KeyboardGrab::new(frame, &ctx));
         let numbers = self.tab_shortcuts(&ctx);

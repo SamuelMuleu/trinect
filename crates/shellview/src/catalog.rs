@@ -22,6 +22,10 @@ pub struct Catalog {
     /// color of the theme.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub folder_colors: BTreeMap<String, String>,
+    /// Default SSH login of a group, which its connections and those of
+    /// its subgroups may inherit.
+    #[serde(default, rename = "folder_credential", skip_serializing_if = "BTreeMap::is_empty")]
+    pub folder_credentials: BTreeMap<String, GroupCredential>,
     #[serde(default, rename = "connection")]
     pub connections: Vec<Connection>,
     /// Saved commands, offered in the terminal and in "run on several".
@@ -63,6 +67,31 @@ impl SavedCommand {
     }
 }
 
+/// "Credenciais padrão do grupo": the login a connection that inherits
+/// gets a copy of. The password, if any, lives in the vault of each
+/// connection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupCredential {
+    #[serde(default)]
+    pub user: String,
+    #[serde(default)]
+    pub auth: CredentialAuth,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_file: Option<PathBuf>,
+    /// As `SshSettings::jump`: a connection id, a typed address or empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub jump: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CredentialAuth {
+    #[default]
+    Password,
+    Key,
+    Agent,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Connection {
     /// Stable key of the vault entries; never shown.
@@ -88,6 +117,9 @@ pub struct Connection {
     /// Free text shown in the editor, as "scale on ttyS1".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
+    /// The SSH login is a copy of the nearest group credential.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub inherit: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -193,6 +225,7 @@ impl Connection {
             favorite: false,
             last_used: None,
             notes: String::new(),
+            inherit: false,
         }
     }
 
@@ -217,6 +250,33 @@ impl Connection {
 
     pub fn in_folder(&self, folder: &str) -> bool {
         is_within(&self.folder, folder)
+    }
+}
+
+/// The credential of `folder` or of its nearest parent in `credentials`.
+pub fn group_credential<'a>(
+    credentials: &'a BTreeMap<String, GroupCredential>,
+    folder: &str,
+) -> Option<(&'a str, &'a GroupCredential)> {
+    let mut path = folder;
+    while !path.is_empty() {
+        if let Some((group, credential)) = credentials.get_key_value(path) {
+            return Some((group.as_str(), credential));
+        }
+        path = path.rsplit_once(FOLDER_SEPARATOR).map_or("", |(parent, _)| parent);
+    }
+    None
+}
+
+impl GroupCredential {
+    /// Writes the login into `connection`; a jump to itself is dropped.
+    pub fn apply(&self, connection: &mut Connection) {
+        connection.ssh.user = self.user.clone();
+        connection.ssh.key_file = match self.auth {
+            CredentialAuth::Key => self.key_file.clone(),
+            CredentialAuth::Password | CredentialAuth::Agent => None,
+        };
+        connection.ssh.jump = if self.jump == connection.id { String::new() } else { self.jump.clone() };
     }
 }
 
@@ -324,6 +384,37 @@ impl Catalog {
         folders.sort_by_key(|folder| folder.to_lowercase());
         folders.dedup();
         self.folders = folders;
+        self.folder_credentials.retain(|folder, _| self.folders.contains(folder));
+        self.sync_inherited();
+    }
+
+    /// Sets or, with `None`, removes the credential of `group`; returns
+    /// the connections that inherit it now.
+    pub fn set_group_credential(&mut self, group: &str, credential: Option<GroupCredential>) -> Vec<String> {
+        match credential {
+            Some(credential) => self.folder_credentials.insert(group.to_string(), credential),
+            None => self.folder_credentials.remove(group),
+        };
+        self.sync_inherited();
+        self.connections
+            .iter()
+            .filter(|connection| connection.inherit && connection.in_folder(group))
+            .map(|connection| connection.id.clone())
+            .collect()
+    }
+
+    /// Copies each group credential into the connections that inherit it;
+    /// one whose groups have none keeps its login and stops inheriting.
+    pub fn sync_inherited(&mut self) {
+        for connection in &mut self.connections {
+            if !connection.inherit {
+                continue;
+            }
+            match group_credential(&self.folder_credentials, &connection.folder) {
+                Some((_, credential)) => credential.apply(connection),
+                None => connection.inherit = false,
+            }
+        }
     }
 
     /// The team a group or connection folder belongs to.
@@ -391,6 +482,10 @@ impl Catalog {
             .into_iter()
             .map(|(folder, color)| (rename(&folder), color))
             .collect();
+        self.folder_credentials = std::mem::take(&mut self.folder_credentials)
+            .into_iter()
+            .map(|(folder, credential)| (rename(&folder), credential))
+            .collect();
         self.normalize();
     }
 
@@ -419,6 +514,7 @@ impl Catalog {
         }
         self.folders.retain(|current| !is_within(current, folder));
         self.folder_colors.retain(|current, _| !is_within(current, folder));
+        self.folder_credentials.retain(|current, _| !is_within(current, folder));
         self.normalize();
         moved
     }
@@ -459,6 +555,7 @@ mod tests {
     #[test]
     fn toml_round_trip_keeps_everything_and_no_secret() {
         let mut catalog = Catalog {
+            folder_credentials: BTreeMap::new(),
             commands: vec![],
             teams: vec![],
             folders: vec!["Vazia".into()],
@@ -493,6 +590,7 @@ mod tests {
     #[test]
     fn renaming_a_group_carries_subgroups_connections_and_colors() {
         let mut catalog = Catalog {
+            folder_credentials: BTreeMap::new(),
             commands: vec![],
             teams: vec![],
             folders: vec!["Lojas/Loja 117".into(), "Lojas 2".into()],
@@ -535,6 +633,7 @@ mod tests {
     #[test]
     fn folders_hold_their_subfolders() {
         let mut catalog = Catalog {
+            folder_credentials: BTreeMap::new(),
             commands: vec![],
             teams: vec![],
             folders: vec![],
@@ -594,6 +693,7 @@ mod tests {
     fn import_replaces_by_id_and_adds_the_rest() {
         let first = pdv("PDV 301", "Loja 117", &[]);
         let mut catalog = Catalog {
+            folder_credentials: BTreeMap::new(),
             commands: vec![],
             teams: vec![],
             folders: vec![],
@@ -602,6 +702,7 @@ mod tests {
         };
         let renamed = Connection { name: "PDV 301 novo".into(), ..first };
         let other = Catalog {
+            folder_credentials: BTreeMap::new(),
             commands: vec![],
             teams: vec![],
             folders: vec![],
@@ -626,6 +727,7 @@ mod tests {
         let path = dir.join("catalog.toml");
         assert_eq!(Catalog::load(&path).unwrap(), Catalog::default());
         let mut catalog = Catalog {
+            folder_credentials: BTreeMap::new(),
             commands: vec![],
             teams: vec![],
             folders: vec![],
@@ -636,6 +738,48 @@ mod tests {
         catalog.save(&path).unwrap();
         assert_eq!(Catalog::load(&path).unwrap(), catalog);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn group_credentials_reach_the_connections_that_inherit() {
+        let mut catalog = Catalog {
+            connections: vec![pdv("PDV 301", "Lojas/Loja 117", &[]), pdv("PDV 302", "Lojas/Loja 117", &[])],
+            ..Catalog::default()
+        };
+        catalog.connections[0].inherit = true;
+        catalog.connections[1].ssh.user = "own".into();
+        catalog.normalize();
+        assert!(!catalog.connections[0].inherit, "no group has a credential yet");
+
+        let credential = GroupCredential {
+            user: "pdv".into(),
+            auth: CredentialAuth::Key,
+            key_file: Some("~/.ssh/loja117".into()),
+            jump: catalog.connections[0].id.clone(),
+        };
+        catalog.folder_credentials.insert("Lojas".into(), credential.clone());
+        catalog.connections[0].inherit = true;
+        catalog.normalize();
+        let (group, found) = group_credential(&catalog.folder_credentials, "Lojas/Loja 117").unwrap();
+        assert_eq!((group, found), ("Lojas", &credential));
+        let inherited = &catalog.connections[0].ssh;
+        assert_eq!(
+            (inherited.user.as_str(), inherited.key_file.as_deref()),
+            ("pdv", Some(Path::new("~/.ssh/loja117")))
+        );
+        assert!(inherited.jump.is_empty(), "a connection is never its own jump");
+        assert_eq!(catalog.connections[1].ssh.user, "own", "without inherit the login stays");
+
+        let text = catalog.to_toml();
+        assert_eq!(Catalog::from_toml(&text).unwrap(), catalog);
+        catalog.rename_folder("Lojas", "Filiais");
+        assert!(group_credential(&catalog.folder_credentials, "Filiais/Loja 117").is_some());
+        assert!(catalog.set_group_credential("Filiais", None).is_empty());
+        assert!(!catalog.connections[0].inherit, "removing the credential ends the inheritance");
+        catalog.set_group_credential("Filiais", Some(credential));
+        catalog.connections.clear();
+        catalog.delete_folder("Filiais", "");
+        assert!(catalog.folder_credentials.is_empty());
     }
 
     #[test]

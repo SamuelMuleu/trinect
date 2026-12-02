@@ -4,6 +4,7 @@
 //! changes asks first, and "Test connection" probes the ports without
 //! saving anything.
 
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
@@ -12,7 +13,9 @@ use std::time::Duration;
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Sense, Stroke, vec2};
 
-use crate::catalog::{Connection, Forward, clean_folder, parse_tags};
+use crate::catalog::{
+    Connection, CredentialAuth, Forward, GroupCredential, clean_folder, group_credential, parse_tags,
+};
 use crate::components;
 use crate::i18n::t;
 use crate::icons::{self, Icon};
@@ -20,14 +23,17 @@ use crate::style;
 use crate::theme;
 use crate::vault::{Change, Secret};
 
-const DIALOG_WIDTH: f32 = 760.0;
-const DIALOG_HEIGHT: f32 = 540.0;
-const HEADER_HEIGHT: f32 = 44.0;
-const FOOTER_HEIGHT: f32 = 48.0;
 const MESSAGE_HEIGHT: f32 = 36.0;
-const NAV_WIDTH: f32 = 176.0;
-const LABEL_WIDTH: f32 = 136.0;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// A port field, `style="width:80px"` of the mockup.
+const FIELD_PORT: f32 = 80.0;
+/// Two lines of notes, as `textarea rows="2"`.
+const NOTES_HEIGHT: f32 = 50.0;
+/// Columns of the forwards table, `.fw-table` of the mockup.
+const FORWARD_KIND: f32 = 112.0;
+const FORWARD_LISTEN: f32 = 72.0;
+const FORWARD_PORT: f32 = 64.0;
+const FORWARD_AUTO: f32 = 76.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pane {
@@ -196,17 +202,51 @@ impl Draft {
         }
     }
 
+    /// While the connection inherits, the SSH fields show the group
+    /// credential of its group.
+    fn fill_inherited(&mut self, credentials: &BTreeMap<String, GroupCredential>, hops: &[Hop]) {
+        if !self.connection.inherit {
+            return;
+        }
+        let Some((_, credential)) = group_credential(credentials, &self.connection.folder) else { return };
+        self.connection.ssh.user = credential.user.clone();
+        self.auth = match credential.auth {
+            CredentialAuth::Password => Auth::Password,
+            CredentialAuth::Key => Auth::Key,
+            CredentialAuth::Agent => Auth::Agent,
+        };
+        self.key_file = match credential.auth {
+            CredentialAuth::Key => {
+                credential.key_file.as_ref().map(|path| path.display().to_string()).unwrap_or_default()
+            }
+            CredentialAuth::Password | CredentialAuth::Agent => String::new(),
+        };
+        let jump = credential.jump.as_str();
+        (self.jump, self.jump_other) = if jump.is_empty() || jump == self.connection.id {
+            (JumpPick::Direct, String::new())
+        } else if hops.iter().any(|hop| hop.id == jump) {
+            (JumpPick::Catalog(jump.to_string()), String::new())
+        } else {
+            (JumpPick::Other, jump.to_string())
+        };
+    }
+
     /// The connection to save, or every field in error in the order of the
     /// sections.
-    fn finish(&self) -> Result<Connection, Vec<(Field, String)>> {
+    fn finish(
+        &self,
+        credentials: &BTreeMap<String, GroupCredential>,
+    ) -> Result<Connection, Vec<(Field, String)>> {
         let mut errors = Vec::new();
         let mut connection = self.connection.clone();
+        connection.folder = clean_folder(&connection.folder);
+        let inherited = group_credential(credentials, &connection.folder).map(|(_, credential)| credential);
+        connection.inherit &= inherited.is_some();
         connection.host = connection.host.trim().to_string();
         connection.name = match connection.name.trim() {
             "" => connection.host.clone(),
             name => name.to_string(),
         };
-        connection.folder = clean_folder(&connection.folder);
         connection.tags = parse_tags(&self.tags);
         connection.notes = connection.notes.trim().to_string();
         connection.ssh.user = connection.ssh.user.trim().to_string();
@@ -221,7 +261,7 @@ impl Draft {
                 Some(port) => connection.ssh.port = port,
                 None => errors.push((Field::SshPort, t!("editor-invalid-port"))),
             }
-            if connection.ssh.user.is_empty() {
+            if connection.ssh.user.is_empty() && !connection.inherit {
                 errors.push((Field::User, t!("catalog-missing-ssh-user")));
             }
             let key_file = self.key_file.trim();
@@ -263,6 +303,10 @@ impl Draft {
                 }
             }
             connection.ssh.forwards = forwards;
+            if let Some(credential) = inherited.filter(|_| connection.inherit) {
+                errors.retain(|(field, _)| !matches!(field, Field::User | Field::KeyFile | Field::Jump));
+                credential.apply(&mut connection);
+            }
         } else {
             connection.vnc.tunnel = false;
         }
@@ -279,18 +323,12 @@ impl Draft {
 #[derive(Default)]
 struct SecretField {
     typed: String,
-    forget: bool,
 }
 
 impl SecretField {
+    /// A typed secret replaces the saved one; an empty field keeps it.
     fn change(&self) -> Change {
-        if !self.typed.is_empty() {
-            Change::Set(self.typed.clone())
-        } else if self.forget {
-            Change::Delete
-        } else {
-            Change::Keep
-        }
+        if self.typed.is_empty() { Change::Keep } else { Change::Set(self.typed.clone()) }
     }
 }
 
@@ -323,11 +361,19 @@ pub struct ConnectionForm {
     team: Option<(String, bool)>,
     /// The connection was just duplicated: the title says so.
     copy: bool,
+    /// The group credentials of the catalog, as the app last gave them.
+    credentials: Option<BTreeMap<String, GroupCredential>>,
+    /// The one line fields drawn last frame, where Enter sends the form.
+    fields: Vec<egui::Id>,
 }
 
 impl ConnectionForm {
-    /// `catalog` gives the connections that can be the jump.
-    pub fn new(connection: Connection, is_new: bool, catalog: &[Connection]) -> Self {
+    /// `catalog` gives the connections that can be the jump. A new
+    /// connection inherits the credential of its group, if it has one.
+    pub fn new(mut connection: Connection, is_new: bool, catalog: &[Connection]) -> Self {
+        if is_new {
+            connection.inherit = true;
+        }
         let hops = Hop::list(catalog, &connection.id);
         let draft = Draft::new(connection, &hops);
         Self {
@@ -343,6 +389,8 @@ impl ConnectionForm {
             focus_pane: true,
             team: None,
             copy: false,
+            credentials: None,
+            fields: Vec::new(),
         }
     }
 
@@ -379,7 +427,7 @@ impl ConnectionForm {
     }
 
     fn save(&mut self, connect: bool) -> FormResult {
-        match self.draft.finish() {
+        match self.draft.finish(&self.credentials.clone().unwrap_or_default()) {
             Ok(connection) => {
                 let changes = Secret::ALL
                     .iter()
@@ -406,21 +454,55 @@ impl ConnectionForm {
         &self.initial.connection.folder
     }
 
+    /// The group credential the draft's group gets, with that group.
+    fn group_credential(&self) -> Option<(String, GroupCredential)> {
+        let credentials = self.credentials.as_ref()?;
+        group_credential(credentials, &self.draft.connection.folder)
+            .map(|(group, credential)| (group.to_string(), credential.clone()))
+    }
+
+    /// The SSH fields show and keep the group credential while the
+    /// connection inherits it.
+    fn inheriting(&self) -> bool {
+        self.draft.connection.inherit && self.group_credential().is_some()
+    }
+
+    /// Takes the catalog's group credentials; the first time, the editor
+    /// starts from the inherited login without counting it as a change.
+    fn set_credentials(&mut self, credentials: &BTreeMap<String, GroupCredential>) {
+        if self.credentials.as_ref() == Some(credentials) {
+            return;
+        }
+        let first = self.credentials.is_none();
+        self.credentials = Some(credentials.clone());
+        if first {
+            self.draft.fill_inherited(credentials, &self.hops);
+            self.initial.fill_inherited(credentials, &self.hops);
+        }
+    }
+
     /// Shows the editor in a modal; `folders`, each path with its label,
-    /// feeds the group picker.
-    pub fn show(&mut self, ctx: &egui::Context, folders: &[(String, String)]) -> FormResult {
-        let theme = theme::current(ctx);
+    /// feeds the group picker, and `credentials` are the group credentials
+    /// of the catalog.
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        folders: &[(String, String)],
+        credentials: &BTreeMap<String, GroupCredential>,
+    ) -> FormResult {
+        self.set_credentials(credentials);
+        // Enter in a one line field sends the form, as Save does; the
+        // field lets the focus go on that key, so it is read before.
+        let focused = ctx.memory(|memory| memory.focused());
+        let typing = focused.is_some_and(|id| self.fields.contains(&id));
+        self.fields.clear();
+        if self.draft.connection.inherit {
+            self.draft.fill_inherited(credentials, &self.hops);
+        }
         let mut result = FormResult::Open;
         let mut close = false;
-        let frame = egui::Frame::new()
-            .fill(theme.surface.color32())
-            .stroke(Stroke::new(1.0, theme.border_strong.color32()))
-            .corner_radius(CornerRadius::same(style::RADIUS_L));
         let modal =
-            components::modal(ctx, egui::Id::unique("connection-form")).frame(frame).show(ctx, |ui| {
-                ui.set_width(DIALOG_WIDTH);
-                ui.set_height(DIALOG_HEIGHT);
-                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            components::dialog_fixed(ctx, egui::Id::unique("connection-form"), style::DIALOG_WIDE, |ui| {
                 let title = if self.read_only() {
                     t!("team-form-title")
                 } else if self.is_new {
@@ -434,19 +516,20 @@ impl ConnectionForm {
                 let icon = if self.is_new { Icon::Plus } else { Icon::Edit };
                 close |= components::dialog_header(ui, icon, &title, subtitle.as_deref(), true);
                 let message = self.unsaved || self.test.is_some();
-                let body_height = DIALOG_HEIGHT
-                    - HEADER_HEIGHT
-                    - FOOTER_HEIGHT
-                    - if message { MESSAGE_HEIGHT } else { 0.0 };
-                ui.allocate_ui_with_layout(
-                    vec2(DIALOG_WIDTH, body_height),
-                    egui::Layout::left_to_right(egui::Align::Min),
-                    |ui| {
-                        ui.set_height(body_height);
-                        self.nav_ui(ui, body_height);
-                        self.pane_ui(ui, folders, body_height);
-                    },
+                let body_height =
+                    ui.available_height() - style::DIALOG_FOOTER - if message { MESSAGE_HEIGHT } else { 0.0 };
+                let body =
+                    egui::Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), body_height));
+                self.nav_ui(ui, body);
+                let pane = egui::Rect::from_min_max(
+                    egui::pos2(body.left() + style::SETTINGS_NAV_WIDTH, body.top()),
+                    body.max,
                 );
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new().max_rect(pane).layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                self.pane_ui(&mut child, folders, pane);
+                ui.allocate_rect(body, Sense::hover());
                 if message {
                     result = self.message_ui(ui);
                 }
@@ -454,68 +537,55 @@ impl ConnectionForm {
                     result = chosen;
                 }
             });
-        if (close || modal.should_close()) && matches!(result, FormResult::Open) && self.request_close() {
+        let enter = ctx.input(|input| input.key_pressed(egui::Key::Enter) && input.modifiers.is_none());
+        if enter && typing && matches!(result, FormResult::Open) && !self.unsaved && !self.read_only() {
+            result = self.save(false);
+        }
+        // A click on the veil does not close a form, only Esc and the X do.
+        let escape = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        if (close || (modal.should_close() && escape))
+            && matches!(result, FormResult::Open)
+            && self.request_close()
+        {
             result = FormResult::Cancel;
         }
         result
     }
 
-    fn nav_ui(&mut self, ui: &mut egui::Ui, height: f32) {
-        let theme = theme::current(ui.ctx());
-        let (rect, _) = ui.allocate_exact_size(vec2(NAV_WIDTH, height), Sense::hover());
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius { sw: style::RADIUS_L, ..CornerRadius::ZERO },
-            theme.panel.color32(),
-        );
-        ui.painter().vline(rect.right() - 0.5, rect.y_range(), Stroke::new(1.0, theme.border.color32()));
-        let mut child = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(rect.shrink(style::SPACE_2))
-                .layout(egui::Layout::top_down(egui::Align::Min)),
-        );
-        child.spacing_mut().item_spacing.y = 1.0;
-        for pane in Pane::ALL {
-            let on = pane == self.pane;
-            let (item, response) = child.allocate_exact_size(
-                vec2(NAV_WIDTH - 2.0 * style::SPACE_2, style::ROW_HEIGHT),
-                Sense::click(),
-            );
-            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, pane.label()));
-            if on || response.hovered() {
-                let fill = if on { theme.selection } else { theme.hover };
-                child.painter().rect_filled(item, CornerRadius::same(style::RADIUS_M), fill.color32());
-            }
-            components::high_contrast_outline(&child, &theme, item, on);
-            let font = if on {
-                style::strong(style::TEXT_BODY)
-            } else {
-                egui::FontId::proportional(style::TEXT_BODY)
-            };
-            let color = if on || response.hovered() { theme.text_strong } else { theme.text };
-            child.painter().text(
-                item.left_center() + vec2(style::SPACE_2, 0.0),
-                egui::Align2::LEFT_CENTER,
-                pane.label(),
-                font,
-                color.color32(),
-            );
-            components::focus_ring(&child, &response, 0.0);
-            if response.clicked() {
-                self.pane = pane;
-            }
+    /// The sections in the left column: a service left unchecked takes its
+    /// section away, as `editorSync` of the mockup.
+    fn nav_ui(&mut self, ui: &mut egui::Ui, body: egui::Rect) {
+        let services = self.draft.connection.services;
+        let shown: Vec<Pane> = Pane::ALL
+            .into_iter()
+            .filter(|pane| match pane {
+                Pane::General => true,
+                Pane::Ssh | Pane::Ports => services.uses_ssh_login(),
+                Pane::Vnc => services.vnc,
+            })
+            .collect();
+        if !shown.contains(&self.pane) {
+            self.pane = Pane::General;
+        }
+        let rect = egui::Rect::from_min_size(body.min, vec2(style::SETTINGS_NAV_WIDTH, body.height()));
+        let labels: Vec<String> = shown.iter().map(|pane| pane.label()).collect();
+        let chosen = shown.iter().position(|pane| *pane == self.pane).unwrap_or(0);
+        if let Some(index) = components::side_nav(ui, rect, &labels, chosen) {
+            self.pane = shown[index];
         }
     }
 
-    fn pane_ui(&mut self, ui: &mut egui::Ui, folders: &[(String, String)], height: f32) {
-        let width = DIALOG_WIDTH - NAV_WIDTH;
-        ui.allocate_ui_with_layout(vec2(width, height), egui::Layout::top_down(egui::Align::Min), |ui| {
-            egui::ScrollArea::vertical().id_salt("editor-pane").auto_shrink(false).show(ui, |ui| {
+    fn pane_ui(&mut self, ui: &mut egui::Ui, folders: &[(String, String)], rect: egui::Rect) {
+        egui::ScrollArea::vertical()
+            .id_salt("editor-pane")
+            .max_height(rect.height())
+            .auto_shrink(false)
+            .show(ui, |ui| {
                 egui::Frame::new()
                     .inner_margin(Margin::symmetric(style::SPACE_6 as i8, style::SPACE_4 as i8))
                     .show(ui, |ui| {
-                        ui.set_width(width - 2.0 * style::SPACE_6 - style::SPACE_2);
-                        ui.spacing_mut().item_spacing = vec2(style::SPACE_2, style::SPACE_2);
+                        ui.set_width(rect.width() - 2.0 * style::SPACE_6);
+                        ui.spacing_mut().item_spacing = vec2(style::SPACE_2, style::SPACE_4);
                         if let Some((team, read_only)) = &self.team {
                             let (icon, text) = if *read_only {
                                 (Icon::Lock, t!("team-form-ro", team = team.as_str()))
@@ -523,22 +593,21 @@ impl ConnectionForm {
                                 (Icon::Users, t!("team-form-rw", team = team.as_str()))
                             };
                             components::note_box(ui, icon, &text);
-                            ui.add_space(style::SPACE_2);
                         }
                         // The `fieldset disabled` of the mockup: the data shows, nothing edits.
                         ui.add_enabled_ui(!self.read_only(), |ui| match self.pane {
                             Pane::General => self.general_ui(ui, folders),
-                            Pane::Ssh => self.ssh_ui(ui),
+                            Pane::Ssh => self.ssh_ui(ui, folders),
                             Pane::Ports => self.ports_ui(ui),
                             Pane::Vnc => self.vnc_ui(ui),
                         });
                     });
             });
-        });
     }
 
     /// A text field of the form grid; takes the focus when the pane opens
-    /// and this is the first field, or the field in error.
+    /// and this is the first field, or the field in error. The error takes
+    /// a row of its own under the field.
     fn text_row(
         &mut self,
         ui: &mut egui::Ui,
@@ -547,14 +616,25 @@ impl ConnectionForm {
         first: bool,
         edit: impl FnOnce(&mut Draft) -> egui::TextEdit<'_>,
     ) {
-        form_label(ui, label);
+        components::form_label(ui, label);
         let error = field.and_then(|field| self.error(field)).map(str::to_string);
+        let response = components::form_field(ui, edit(&mut self.draft), error.is_some());
+        self.focus_and_clear(&response, field, first);
+        ui.end_row();
+        if let Some(error) = error {
+            error_row(ui, &error);
+        }
+    }
+
+    /// The focus the pane gives `response`, and the error it clears once
+    /// typed into.
+    fn focus_and_clear(&mut self, response: &egui::Response, field: Option<Field>, first: bool) {
+        self.fields.push(response.id);
         let wants_focus = self.focus_pane
             && match &self.errors.first() {
                 Some((f, _)) => Some(*f) == field,
                 None => first,
             };
-        let response = components::field(ui, edit(&mut self.draft), error.as_deref());
         if wants_focus {
             response.request_focus();
             self.focus_pane = false;
@@ -564,146 +644,247 @@ impl ConnectionForm {
         {
             self.errors.retain(|(f, _)| *f != field);
         }
-        ui.end_row();
     }
 
     fn general_ui(&mut self, ui: &mut egui::Ui, folders: &[(String, String)]) {
-        form_grid(ui, "editor-general", |ui| {
-            self.text_row(ui, &t!("catalog-form-name"), None, true, |draft| {
-                egui::TextEdit::singleline(&mut draft.connection.name)
-                    .hint_text(t!("editor-name-hint"))
-                    .desired_width(f32::INFINITY)
-            });
-            self.text_row(ui, &t!("catalog-form-host"), Some(Field::Host), false, |draft| {
-                egui::TextEdit::singleline(&mut draft.connection.host)
-                    .hint_text(t!("catalog-form-host-hint"))
-                    .font(egui::TextStyle::Monospace)
-                    .desired_width(f32::INFINITY)
-            });
-            form_label(ui, &t!("editor-group"));
-            let folder = &mut self.draft.connection.folder;
-            let shown = match folders.iter().find(|(path, _)| path == folder) {
-                _ if folder.is_empty() => t!("editor-no-group"),
-                Some((_, label)) => label.clone(),
-                None => folder.clone(),
-            };
-            egui::ComboBox::from_id_salt("editor-folder")
-                .selected_text(shown)
-                .width(ui.available_width())
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(folder, String::new(), t!("editor-no-group"));
-                    for (path, label) in folders {
-                        ui.selectable_value(folder, path.clone(), label);
-                    }
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::form_grid(ui, "editor-general", |ui| {
+                self.text_row(ui, &t!("catalog-form-name"), None, true, |draft| {
+                    egui::TextEdit::singleline(&mut draft.connection.name)
+                        .hint_text(t!("editor-name-hint"))
+                        .desired_width(f32::INFINITY)
                 });
-            ui.end_row();
-            self.text_row(ui, &t!("catalog-form-tags"), None, false, |draft| {
-                egui::TextEdit::singleline(&mut draft.tags)
-                    .hint_text(t!("catalog-form-tags-hint"))
-                    .desired_width(f32::INFINITY)
+                self.text_row(ui, &t!("catalog-form-host"), Some(Field::Host), false, |draft| {
+                    egui::TextEdit::singleline(&mut draft.connection.host)
+                        .hint_text(
+                            egui::RichText::new(t!("catalog-form-host-hint"))
+                                .font(style::monospace(style::TEXT_BODY)),
+                        )
+                        .font(style::monospace(style::TEXT_BODY))
+                        .desired_width(f32::INFINITY)
+                });
+                components::form_label(ui, &t!("editor-group"));
+                let folder = &mut self.draft.connection.folder;
+                let shown = match folders.iter().find(|(path, _)| path == folder) {
+                    _ if folder.is_empty() => t!("editor-no-group"),
+                    Some((_, label)) => label.clone(),
+                    None => folder.clone(),
+                };
+                egui::ComboBox::from_id_salt("editor-folder")
+                    .selected_text(shown)
+                    .width(ui.available_width())
+                    .height(f32::INFINITY)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(folder, String::new(), t!("editor-no-group"));
+                        for (path, label) in folders {
+                            ui.selectable_value(folder, path.clone(), label);
+                        }
+                    });
+                ui.end_row();
+                self.text_row(ui, &t!("catalog-form-tags"), None, false, |draft| {
+                    egui::TextEdit::singleline(&mut draft.tags)
+                        .hint_text(t!("catalog-form-tags-hint"))
+                        .desired_width(f32::INFINITY)
+                });
+                components::form_label(ui, &t!("editor-notes"));
+                components::text_area(
+                    ui,
+                    egui::TextEdit::multiline(&mut self.draft.connection.notes)
+                        .hint_text(t!("editor-notes-hint"))
+                        .desired_rows(2)
+                        .desired_width(f32::INFINITY),
+                    NOTES_HEIGHT,
+                );
+                ui.end_row();
             });
-            form_label(ui, &t!("editor-notes"));
-            components::field(
-                ui,
-                egui::TextEdit::multiline(&mut self.draft.connection.notes)
-                    .hint_text(t!("editor-notes-hint"))
-                    .desired_rows(2)
-                    .desired_width(f32::INFINITY),
-                None,
-            );
-            ui.end_row();
+            components::section_title(ui, &t!("editor-services"));
+            let services = &mut self.draft.connection.services;
+            let before = *services;
+            let gap = style::SPACE_2;
+            let width = (ui.available_width() - 2.0 * gap) / 3.0;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                service_pick(ui, width, &mut services.sftp, "SFTP", &t!("editor-service-sftp"));
+                service_pick(ui, width, &mut services.vnc, "VNC", &t!("editor-service-vnc"));
+                service_pick(ui, width, &mut services.ssh, "SSH", &t!("editor-service-ssh"));
+            });
+            if *services != before {
+                self.errors.retain(|(f, _)| *f != Field::Services);
+            }
+            if let Some(error) = self.error(Field::Services).map(str::to_string) {
+                ui.add_space(style::SPACE_1);
+                components::field_error(ui, &error);
+            }
+            ui.add_space(style::SPACE_2);
+            pane_note(ui, &t!("editor-services-note"));
         });
-        ui.add_space(style::SPACE_2);
-        ui.label(egui::RichText::new(t!("editor-services")).strong());
-        let services = &mut self.draft.connection.services;
-        let before = *services;
-        let gap = style::SPACE_2;
-        let width = (ui.available_width() - 2.0 * gap) / 3.0;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            service_pick(ui, width, &mut services.sftp, "SFTP", &t!("editor-service-sftp"));
-            service_pick(ui, width, &mut services.vnc, "VNC", &t!("editor-service-vnc"));
-            service_pick(ui, width, &mut services.ssh, "SSH", &t!("editor-service-ssh"));
-        });
-        if *services != before {
-            self.errors.retain(|(f, _)| *f != Field::Services);
-        }
-        if let Some(error) = self.error(Field::Services) {
-            ui.label(
-                egui::RichText::new(error)
-                    .size(style::TEXT_CAPTION)
-                    .color(theme::current(ui.ctx()).danger.color32()),
-            );
-        }
-        pane_note(ui, &t!("editor-services-note"));
     }
 
-    fn ssh_ui(&mut self, ui: &mut egui::Ui) {
-        let saved_hint = if self.is_new { String::new() } else { t!("catalog-form-saved-hint") };
-        if !self.draft.connection.services.uses_ssh_login() {
-            pane_note(ui, &t!("editor-ssh-off"));
+    fn ssh_ui(&mut self, ui: &mut egui::Ui, folders: &[(String, String)]) {
+        if let Some((group, credential)) = self.group_credential() {
+            let label = folders
+                .iter()
+                .find(|(path, _)| *path == group)
+                .map_or_else(|| group.replace('/', " / "), |(_, label)| label.clone());
+            self.inherit_row(ui, &label, &credential);
         }
-        ui.add_enabled_ui(self.draft.connection.services.uses_ssh_login(), |ui| {
-            form_grid(ui, "editor-ssh", |ui| {
-                self.text_row(ui, &t!("catalog-form-port"), Some(Field::SshPort), true, |draft| {
-                    egui::TextEdit::singleline(&mut draft.ssh_port)
-                        .font(egui::TextStyle::Monospace)
-                        .desired_width(style::FIELD_PORT + 10.0)
-                });
-                self.text_row(ui, &t!("catalog-form-user"), Some(Field::User), false, |draft| {
-                    egui::TextEdit::singleline(&mut draft.connection.ssh.user).desired_width(f32::INFINITY)
-                });
-                form_label(ui, &t!("editor-auth"));
-                let modes = [
-                    (None, t!("catalog-form-password")),
-                    (None, t!("editor-auth-key")),
-                    (None, t!("editor-auth-agent")),
-                ];
-                let chosen = self.draft.auth as usize;
-                if let Some(index) = components::segmented(ui, &modes, chosen, &t!("editor-auth")) {
-                    self.draft.auth = [Auth::Password, Auth::Key, Auth::Agent][index];
+        let inheriting = self.inheriting();
+        let saved_hint = if self.is_new { String::new() } else { t!("catalog-form-saved-hint") };
+        components::form_grid(ui, "editor-ssh", |ui| {
+            self.text_row(ui, &t!("catalog-form-port"), Some(Field::SshPort), true, |draft| {
+                egui::TextEdit::singleline(&mut draft.ssh_port)
+                    .font(style::monospace(style::TEXT_BODY))
+                    .desired_width(FIELD_PORT)
+            });
+            // The inherited login shows locked, as the mockup's disabled fields.
+            if inheriting {
+                ui.disable();
+            }
+            self.text_row(ui, &t!("catalog-form-user"), Some(Field::User), false, |draft| {
+                egui::TextEdit::singleline(&mut draft.connection.ssh.user).desired_width(f32::INFINITY)
+            });
+            components::form_label(ui, &t!("editor-auth"));
+            let modes = [
+                (None, t!("catalog-form-password")),
+                (None, t!("editor-auth-key")),
+                (None, t!("editor-auth-agent")),
+            ];
+            let chosen = self.draft.auth as usize;
+            if let Some(index) = components::segmented(ui, &modes, chosen, &t!("editor-auth")) {
+                self.draft.auth = [Auth::Password, Auth::Key, Auth::Agent][index];
+            }
+            ui.end_row();
+            match self.draft.auth {
+                Auth::Password => {
+                    secret_row(ui, &t!("catalog-form-password"), &mut self.secrets[1], &saved_hint)
                 }
-                ui.end_row();
-                match self.draft.auth {
-                    Auth::Password => secret_row(
-                        ui,
-                        &t!("catalog-form-password"),
-                        &mut self.secrets[1],
-                        &saved_hint,
-                        self.is_new,
-                    ),
-                    Auth::Key => {
-                        self.text_row(ui, &t!("editor-key-file"), Some(Field::KeyFile), false, |draft| {
-                            egui::TextEdit::singleline(&mut draft.key_file)
-                                .hint_text(t!("editor-key-file-hint"))
-                                .font(egui::TextStyle::Monospace)
-                                .desired_width(f32::INFINITY)
+                Auth::Key => {
+                    self.key_file_row(ui);
+                    let hint = if self.is_new { t!("editor-passphrase-hint") } else { saved_hint.clone() };
+                    secret_row(ui, &t!("editor-key-passphrase"), &mut self.secrets[2], &hint);
+                }
+                Auth::Agent => {
+                    ui.label("");
+                    note_box(ui, &t!("editor-agent-note"));
+                    ui.end_row();
+                }
+            }
+            self.jump_rows(ui);
+        });
+    }
+
+    /// `.inh-row`: where the login comes from, and the switch between the
+    /// group's and one of its own.
+    fn inherit_row(&mut self, ui: &mut egui::Ui, group: &str, credential: &GroupCredential) {
+        let theme = theme::current(ui.ctx());
+        let inheriting = self.draft.connection.inherit;
+        egui::Frame::new()
+            .fill(theme.panel.color32())
+            .stroke(Stroke::new(style::STROKE_THIN, theme.border.color32()))
+            .corner_radius(CornerRadius::same(style::RADIUS_M))
+            .inner_margin(Margin::symmetric(style::SPACE_3 as i8, style::SPACE_2 as i8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = style::SPACE_3;
+                    let button =
+                        if inheriting { t!("editor-inherit-override") } else { t!("editor-inherit-back") };
+                    let button_width = 2.0 * (style::SPACE_2 + style::STROKE_THIN)
+                        + ui.fonts_mut(|fonts| {
+                            fonts
+                                .layout_no_wrap(
+                                    button.clone(),
+                                    egui::FontId::new(style::TEXT_CAPTION, style::medium()),
+                                    Color32::WHITE,
+                                )
+                                .size()
+                                .x
                         });
-                        let hint =
-                            if self.is_new { t!("editor-passphrase-hint") } else { saved_hint.clone() };
-                        secret_row(
-                            ui,
-                            &t!("editor-key-passphrase"),
-                            &mut self.secrets[2],
-                            &hint,
-                            self.is_new,
+                    let caption = egui::FontId::proportional(style::TEXT_CAPTION);
+                    let mut job = egui::text::LayoutJob::default();
+                    let text = theme.text.color32();
+                    if inheriting {
+                        job.append(
+                            &t!("editor-inherit-from"),
+                            0.0,
+                            egui::TextFormat::simple(caption.clone(), text),
+                        );
+                        job.append(
+                            group,
+                            0.0,
+                            egui::TextFormat::simple(
+                                style::strong(style::TEXT_CAPTION),
+                                theme.text_strong.color32(),
+                            ),
+                        );
+                        job.append(": ", 0.0, egui::TextFormat::simple(caption, text));
+                        let summary = credential_text(credential, &self.hops);
+                        job.append(
+                            &summary,
+                            0.0,
+                            egui::TextFormat::simple(style::monospace(style::TEXT_CAPTION), text),
+                        );
+                    } else {
+                        job.append(
+                            &t!("editor-inherit-own", group = group),
+                            0.0,
+                            egui::TextFormat::simple(caption, text),
                         );
                     }
-                    Auth::Agent => {
-                        ui.label("");
-                        note_box(ui, &t!("editor-agent-note"));
-                        ui.end_row();
+                    job.wrap.max_width = ui.available_width() - button_width - style::SPACE_3;
+                    ui.allocate_ui(vec2(job.wrap.max_width, style::CONTROL_HEIGHT_SMALL), |ui| {
+                        ui.set_width(job.wrap.max_width);
+                        ui.add(egui::Label::new(job).wrap());
+                    });
+                    if ui.add(components::button(button).small()).clicked() {
+                        // Overriding starts from the inherited values, unlocked.
+                        self.draft.connection.inherit = !inheriting;
+                        self.focus_pane = inheriting;
+                    }
+                });
+            });
+    }
+
+    /// "Arquivo da chave" with "Escolher…", which lists the private keys
+    /// of the keys folder.
+    fn key_file_row(&mut self, ui: &mut egui::Ui) {
+        components::form_label(ui, &t!("editor-key-file"));
+        let error = self.error(Field::KeyFile).map(str::to_string);
+        ui.horizontal(|ui| {
+            let pick_width = 87.0;
+            let edit = egui::TextEdit::singleline(&mut self.draft.key_file)
+                .hint_text(
+                    egui::RichText::new(t!("editor-key-file-hint")).font(style::monospace(style::TEXT_BODY)),
+                )
+                .font(style::monospace(style::TEXT_BODY))
+                .desired_width(ui.available_width() - pick_width - style::SPACE_2);
+            let response = components::form_field(ui, edit, error.is_some());
+            self.focus_and_clear(&response, Some(Field::KeyFile), false);
+            let keys = private_keys();
+            let pick = ui.add_enabled(!keys.is_empty(), components::button(t!("editor-key-pick")));
+            let pick = pick.on_disabled_hover_text(t!("editor-key-pick-none"));
+            egui::Popup::menu(&pick).show(|ui| {
+                for key in &keys {
+                    let label =
+                        key.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                    if ui.button(label).clicked() {
+                        self.draft.key_file = key.display().to_string();
+                        self.errors.retain(|(f, _)| *f != Field::KeyFile);
                     }
                 }
-                self.jump_rows(ui);
             });
         });
+        ui.end_row();
+        if let Some(error) = error {
+            error_row(ui, &error);
+        }
     }
 
     /// "Jump host": a catalog connection with SSH and no jump of its own, or
     /// a typed address.
     fn jump_rows(&mut self, ui: &mut egui::Ui) {
-        form_label(ui, &t!("editor-jump"));
+        components::form_label(ui, &t!("editor-jump"));
         let hop_label = |hop: &Hop| format!("{} ({})", hop.name, hop.address);
         let shown = match &self.draft.jump {
             JumpPick::Direct => t!("editor-jump-direct"),
@@ -713,9 +894,11 @@ impl ConnectionForm {
             JumpPick::Other => t!("editor-jump-other"),
         };
         let before = self.draft.jump.clone();
-        egui::ComboBox::from_id_salt("editor-jump").selected_text(shown).width(ui.available_width()).show_ui(
-            ui,
-            |ui| {
+        egui::ComboBox::from_id_salt("editor-jump")
+            .selected_text(shown)
+            .width(ui.available_width())
+            .height(f32::INFINITY)
+            .show_ui(ui, |ui| {
                 ui.selectable_value(&mut self.draft.jump, JumpPick::Direct, t!("editor-jump-direct"));
                 for hop in &self.hops {
                     ui.selectable_value(
@@ -725,8 +908,7 @@ impl ConnectionForm {
                     );
                 }
                 ui.selectable_value(&mut self.draft.jump, JumpPick::Other, t!("editor-jump-other"));
-            },
-        );
+            });
         ui.end_row();
         if self.draft.jump != before {
             self.errors.retain(|(f, _)| *f != Field::Jump);
@@ -734,13 +916,16 @@ impl ConnectionForm {
         if self.draft.jump == JumpPick::Other {
             ui.label("");
             let error = self.error(Field::Jump).map(str::to_string);
-            let response = components::field(
+            let response = components::form_field(
                 ui,
                 egui::TextEdit::singleline(&mut self.draft.jump_other)
-                    .hint_text(t!("editor-jump-other-hint"))
-                    .font(egui::TextStyle::Monospace)
+                    .hint_text(
+                        egui::RichText::new(t!("editor-jump-other-hint"))
+                            .font(style::monospace(style::TEXT_BODY)),
+                    )
+                    .font(style::monospace(style::TEXT_BODY))
                     .desired_width(f32::INFINITY),
-                error.as_deref(),
+                error.is_some(),
             );
             if before != JumpPick::Other || (self.focus_pane && error.is_some()) {
                 response.request_focus();
@@ -749,7 +934,11 @@ impl ConnectionForm {
             if response.changed() {
                 self.errors.retain(|(f, _)| *f != Field::Jump);
             }
+            self.fields.push(response.id);
             ui.end_row();
+            if let Some(error) = error {
+                error_row(ui, &error);
+            }
         }
         let hint = match &self.draft.jump {
             JumpPick::Direct => None,
@@ -761,107 +950,107 @@ impl ConnectionForm {
             JumpPick::Other => Some(t!("editor-jump-hint-other")),
         };
         if let Some(hint) = hint {
-            ui.label("");
-            ui.label(egui::RichText::new(hint).size(style::TEXT_CAPTION).weak());
-            ui.end_row();
+            components::form_hint(ui, &hint);
         }
     }
 
     /// The forwards of the connection: `-L` listens here, `-R` on the server.
     fn ports_ui(&mut self, ui: &mut egui::Ui) {
-        let uses_ssh = self.draft.connection.services.uses_ssh_login();
-        if !uses_ssh {
-            pane_note(ui, &t!("editor-ssh-off"));
-        }
-        ui.add_enabled_ui(uses_ssh, |ui| {
-            pane_note(ui, &t!("editor-ports-note"));
-            let before = self.draft.forwards.clone();
-            if self.draft.forwards.is_empty() {
-                note_box(ui, &t!("editor-forwards-empty"));
-            } else {
+        pane_note(ui, &t!("editor-ports-note"));
+        let before = self.draft.forwards.clone();
+        if self.draft.forwards.is_empty() {
+            note_box(ui, &t!("editor-forwards-empty"));
+        } else {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
                 self.forward_table(ui);
                 pane_note(ui, &t!("editor-forwards-legend"));
-            }
-            if self.draft.forwards != before {
-                self.errors.retain(|(f, _)| *f != Field::Forwards);
-            }
-            if let Some(error) = self.error(Field::Forwards) {
-                ui.label(
-                    egui::RichText::new(error)
-                        .size(style::TEXT_CAPTION)
-                        .color(theme::current(ui.ctx()).danger.color32()),
-                );
-            }
-            if ui.add(components::button(t!("editor-forward-add")).icon(Icon::Plus)).clicked() {
-                self.draft.forwards.push(ForwardRow::new());
-                self.focus_pane = true;
-            }
-        });
+            });
+        }
+        if self.draft.forwards != before {
+            self.errors.retain(|(f, _)| *f != Field::Forwards);
+        }
+        if let Some(error) = self.error(Field::Forwards).map(str::to_string) {
+            components::field_error(ui, &error);
+        }
+        if ui.add(components::button(t!("editor-forward-add")).icon(Icon::Plus)).clicked() {
+            self.draft.forwards.push(ForwardRow::new());
+            self.focus_pane = true;
+        }
     }
 
+    /// `.fw-table`: Tipo 112, Escuta 72, Destino the rest, Porta 64,
+    /// "Ao conectar" 76 and the remove button, 8 px apart.
     fn forward_table(&mut self, ui: &mut egui::Ui) {
         let focus_last = std::mem::take(&mut self.focus_pane);
         let count = self.draft.forwards.len();
         let mut remove = None;
-        egui::Grid::new("editor-forwards").num_columns(6).spacing(vec2(style::SPACE_2, style::SPACE_2)).show(
-            ui,
-            |ui| {
-                for header in [
-                    t!("editor-forward-type"),
-                    t!("editor-forward-listen"),
-                    t!("editor-forward-host"),
-                    t!("catalog-form-port"),
-                    t!("editor-forward-auto"),
-                ] {
+        let gap = style::SPACE_2;
+        let fixed = FORWARD_KIND + FORWARD_LISTEN + FORWARD_PORT + FORWARD_AUTO + style::CONTROL_HEIGHT_SMALL;
+        let host_width = ui.available_width() - fixed - 5.0 * gap;
+        let widths = [FORWARD_KIND, FORWARD_LISTEN, host_width, FORWARD_PORT, FORWARD_AUTO];
+        let font = style::monospace(style::TEXT_CAPTION);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            let headers = [
+                t!("editor-forward-type"),
+                t!("editor-forward-listen"),
+                t!("editor-forward-host"),
+                t!("catalog-form-port"),
+                t!("editor-forward-auto"),
+            ];
+            for (header, width) in headers.into_iter().zip(widths) {
+                ui.allocate_ui(vec2(width, 16.0), |ui| {
+                    ui.set_width(width);
                     ui.label(egui::RichText::new(header).size(style::TEXT_CAPTION).weak());
+                });
+            }
+        });
+        for (index, row) in self.draft.forwards.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                let kind = if row.remote { t!("editor-forward-remote") } else { t!("editor-forward-local") };
+                egui::ComboBox::from_id_salt(("editor-forward-kind", index))
+                    .selected_text(egui::RichText::new(kind).size(style::TEXT_CAPTION))
+                    .width(FORWARD_KIND)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut row.remote, false, t!("editor-forward-local"));
+                        ui.selectable_value(&mut row.remote, true, t!("editor-forward-remote"));
+                    });
+                let listen = components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut row.listen)
+                        .hint_text(egui::RichText::new("15432").font(font.clone()))
+                        .font(font.clone())
+                        .desired_width(FORWARD_LISTEN),
+                    None,
+                );
+                if focus_last && index + 1 == count {
+                    listen.request_focus();
                 }
-                ui.label("");
-                ui.end_row();
-                for (index, row) in self.draft.forwards.iter_mut().enumerate() {
-                    let kind =
-                        if row.remote { t!("editor-forward-remote") } else { t!("editor-forward-local") };
-                    egui::ComboBox::from_id_salt(("editor-forward-kind", index))
-                        .selected_text(kind)
-                        .width(112.0)
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut row.remote, false, t!("editor-forward-local"));
-                            ui.selectable_value(&mut row.remote, true, t!("editor-forward-remote"));
-                        });
-                    let listen = components::field(
-                        ui,
-                        egui::TextEdit::singleline(&mut row.listen)
-                            .hint_text("15432")
-                            .font(egui::TextStyle::Monospace)
-                            .desired_width(style::FIELD_PORT + 10.0),
-                        None,
-                    );
-                    if focus_last && index + 1 == count {
-                        listen.request_focus();
-                    }
-                    components::field(
-                        ui,
-                        egui::TextEdit::singleline(&mut row.host)
-                            .font(egui::TextStyle::Monospace)
-                            .desired_width(120.0),
-                        None,
-                    );
-                    components::field(
-                        ui,
-                        egui::TextEdit::singleline(&mut row.port)
-                            .hint_text("5432")
-                            .font(egui::TextStyle::Monospace)
-                            .desired_width(style::FIELD_PORT + 10.0),
-                        None,
-                    );
-                    ui.checkbox(&mut row.auto, t!("editor-forward-start"));
-                    let hint = t!("editor-forward-remove", number = index + 1);
-                    if components::icon_button(ui, Icon::Trash, hint).clicked() {
-                        remove = Some(index);
-                    }
-                    ui.end_row();
+                components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut row.host).font(font.clone()).desired_width(host_width),
+                    None,
+                );
+                components::field(
+                    ui,
+                    egui::TextEdit::singleline(&mut row.port)
+                        .hint_text(egui::RichText::new("5432").font(font.clone()))
+                        .font(font.clone())
+                        .desired_width(FORWARD_PORT),
+                    None,
+                );
+                ui.allocate_ui(vec2(FORWARD_AUTO, style::CONTROL_HEIGHT), |ui| {
+                    ui.set_width(FORWARD_AUTO);
+                    components::checkbox(ui, &mut row.auto, t!("editor-forward-start"));
+                });
+                let hint = t!("editor-forward-remove", number = index + 1);
+                if components::icon_button(ui, Icon::Trash, hint).clicked() {
+                    remove = Some(index);
                 }
-            },
-        );
+            });
+        }
         if let Some(index) = remove {
             self.draft.forwards.remove(index);
         }
@@ -869,35 +1058,37 @@ impl ConnectionForm {
 
     fn vnc_ui(&mut self, ui: &mut egui::Ui) {
         let saved_hint = if self.is_new { String::new() } else { t!("catalog-form-saved-hint") };
-        if !self.draft.connection.services.vnc {
-            pane_note(ui, &t!("editor-vnc-off"));
-        }
         let uses_ssh = self.draft.connection.services.uses_ssh_login();
-        ui.add_enabled_ui(self.draft.connection.services.vnc, |ui| {
-            form_grid(ui, "editor-vnc", |ui| {
-                self.text_row(ui, &t!("catalog-form-port"), Some(Field::VncPort), true, |draft| {
-                    egui::TextEdit::singleline(&mut draft.vnc_port)
-                        .font(egui::TextStyle::Monospace)
-                        .desired_width(style::FIELD_PORT + 10.0)
-                });
-                secret_row(ui, &t!("catalog-form-password"), &mut self.secrets[0], &saved_hint, self.is_new);
-                form_label(ui, &t!("editor-tunnel"));
-                ui.add_enabled(
-                    uses_ssh,
-                    egui::Checkbox::new(&mut self.draft.connection.vnc.tunnel, t!("editor-tunnel-check")),
+        components::form_grid(ui, "editor-vnc", |ui| {
+            self.text_row(ui, &t!("catalog-form-port"), Some(Field::VncPort), true, |draft| {
+                egui::TextEdit::singleline(&mut draft.vnc_port)
+                    .font(style::monospace(style::TEXT_BODY))
+                    .desired_width(FIELD_PORT)
+            });
+            secret_row(ui, &t!("catalog-form-password"), &mut self.secrets[0], &saved_hint);
+            components::form_label(ui, &t!("editor-tunnel"));
+            ui.add_enabled_ui(uses_ssh, |ui| {
+                components::checkbox(ui, &mut self.draft.connection.vnc.tunnel, t!("editor-tunnel-check"))
+            });
+            ui.end_row();
+            let hint = if !uses_ssh {
+                t!("catalog-form-tunnel-disabled")
+            } else if self.draft.jump != JumpPick::Direct {
+                t!("editor-tunnel-hint-jump")
+            } else {
+                t!("editor-tunnel-hint")
+            };
+            if uses_ssh {
+                components::form_hint(ui, &hint);
+            } else {
+                // Without the tunnel the screen crosses the network in the clear.
+                ui.label("");
+                let warn = theme::current(ui.ctx()).warn.color32();
+                ui.add(
+                    egui::Label::new(egui::RichText::new(hint).size(style::TEXT_CAPTION).color(warn)).wrap(),
                 );
                 ui.end_row();
-                ui.label("");
-                let hint = if !uses_ssh {
-                    t!("catalog-form-tunnel-disabled")
-                } else if self.draft.jump != JumpPick::Direct {
-                    t!("editor-tunnel-hint-jump")
-                } else {
-                    t!("editor-tunnel-hint")
-                };
-                ui.label(egui::RichText::new(hint).size(style::TEXT_CAPTION).weak());
-                ui.end_row();
-            });
+            }
         });
     }
 
@@ -905,7 +1096,7 @@ impl ConnectionForm {
     fn message_ui(&mut self, ui: &mut egui::Ui) -> FormResult {
         let theme = theme::current(ui.ctx());
         let mut result = FormResult::Open;
-        let (rect, _) = ui.allocate_exact_size(vec2(DIALOG_WIDTH, MESSAGE_HEIGHT), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), MESSAGE_HEIGHT), Sense::hover());
         ui.painter().rect_filled(rect, CornerRadius::ZERO, theme.panel.color32());
         ui.painter().hline(rect.x_range(), rect.top() + 0.5, Stroke::new(1.0, theme.border.color32()));
         let inner = rect.shrink2(vec2(style::SPACE_4, 0.0));
@@ -936,6 +1127,7 @@ impl ConnectionForm {
                 let (color, text) = match &probe.state {
                     ProbeState::Testing => (theme.warn, t!("editor-test-testing")),
                     ProbeState::Answered(text) => (theme.ok, text.clone()),
+                    ProbeState::Untested(text) => (theme.text_weak, text.clone()),
                     ProbeState::Failed(text) => (theme.danger, text.clone()),
                 };
                 child.horizontal(|ui| {
@@ -1008,20 +1200,51 @@ impl ConnectionForm {
     }
 }
 
-fn form_grid(ui: &mut egui::Ui, id: &str, content: impl FnOnce(&mut egui::Ui)) {
-    egui::Grid::new(id)
-        .num_columns(2)
-        .min_col_width(LABEL_WIDTH)
-        .spacing(vec2(style::SPACE_3, style::SPACE_2))
-        .show(ui, content);
+/// The error of the field in the row above, in a row of its own.
+fn error_row(ui: &mut egui::Ui, error: &str) {
+    ui.label("");
+    components::field_error(ui, error);
+    ui.end_row();
 }
 
-fn form_label(ui: &mut egui::Ui, text: &str) {
-    ui.allocate_ui_with_layout(
-        vec2(LABEL_WIDTH, style::CONTROL_HEIGHT),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| ui.label(text),
-    );
+/// `credText` of the mockup: user, how it logs in and the jump.
+fn credential_text(credential: &GroupCredential, hops: &[Hop]) -> String {
+    let auth = match credential.auth {
+        CredentialAuth::Password => t!("editor-inherit-password"),
+        CredentialAuth::Key => t!(
+            "editor-inherit-key",
+            path = credential.key_file.as_ref().map(|path| path.display().to_string()).unwrap_or_default()
+        ),
+        CredentialAuth::Agent => t!("editor-inherit-agent"),
+    };
+    let jump = (!credential.jump.is_empty()).then(|| {
+        let name = hops
+            .iter()
+            .find(|hop| hop.id == credential.jump)
+            .map_or(credential.jump.as_str(), |hop| hop.name.as_str());
+        t!("editor-inherit-via", name = name)
+    });
+    [Some(credential.user.clone()).filter(|user| !user.is_empty()), Some(auth), jump]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// Private keys of `~/.ssh`: the files that have a `.pub` next to them.
+fn private_keys() -> Vec<PathBuf> {
+    let Some(dir) = std::env::home_dir().map(|home| home.join(".ssh")) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let mut keys: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.is_file()
+                && path.with_extension("pub").is_file()
+                && path.extension().is_none_or(|ext| ext != "pub")
+        })
+        .collect();
+    keys.sort();
+    keys
 }
 
 fn pane_note(ui: &mut egui::Ui, text: &str) {
@@ -1035,7 +1258,11 @@ fn note_box(ui: &mut egui::Ui, text: &str) {
         .stroke(Stroke::new(1.0, theme.border.color32()))
         .corner_radius(CornerRadius::same(style::RADIUS_M))
         .inner_margin(Margin::symmetric(style::SPACE_3 as i8, style::SPACE_2 as i8))
-        .show(ui, |ui| ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION)));
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let text = egui::RichText::new(text).size(style::TEXT_CAPTION).color(theme.text.color32());
+            ui.add(egui::Label::new(text).wrap());
+        });
 }
 
 /// One box of "Services of this machine": checked takes the accent border
@@ -1056,11 +1283,14 @@ fn service_pick(ui: &mut egui::Ui, width: f32, on: &mut bool, name: &str, what: 
     }
     let border = if *on { theme.accent } else { theme.border_strong };
     painter.rect_stroke(rect, radius, Stroke::new(1.0, border.color32()), egui::StrokeKind::Inside);
-    let check =
-        egui::Rect::from_center_size(rect.left_center() + vec2(style::SPACE_3 + 7.0, 0.0), vec2(14.0, 14.0));
+    let size = style::CHECK_SIZE;
+    let check = egui::Rect::from_center_size(
+        rect.left_center() + vec2(style::SPACE_3 + size / 2.0, 0.0),
+        vec2(size, size),
+    );
     if *on {
         painter.rect_filled(check, CornerRadius::same(style::RADIUS_S), theme.accent_fill.color32());
-        icons::paint(painter, check.shrink(1.0), Icon::Check, theme.on_accent.color32());
+        icons::paint(painter, check.shrink(2.0), Icon::Check, theme.on_accent.color32());
     } else {
         painter.rect_stroke(
             check,
@@ -1084,24 +1314,213 @@ fn service_pick(ui: &mut egui::Ui, width: f32, on: &mut bool, name: &str, what: 
     components::focus_ring(ui, &response, 0.0);
 }
 
-fn secret_row(ui: &mut egui::Ui, label: &str, field: &mut SecretField, hint: &str, is_new: bool) {
-    form_label(ui, label);
-    ui.horizontal(|ui| {
-        ui.add_enabled_ui(!field.forget, |ui| {
-            components::field(
-                ui,
-                egui::TextEdit::singleline(&mut field.typed)
-                    .password(true)
-                    .hint_text(hint)
-                    .desired_width(style::FIELD_L),
-                None,
-            );
-        });
-        if !is_new {
-            ui.checkbox(&mut field.forget, t!("catalog-form-forget"));
-        }
-    });
+fn secret_row(ui: &mut egui::Ui, label: &str, field: &mut SecretField, hint: &str) {
+    components::form_label(ui, label);
+    components::form_field(
+        ui,
+        egui::TextEdit::singleline(&mut field.typed)
+            .password(true)
+            .hint_text(hint)
+            .desired_width(f32::INFINITY),
+        false,
+    );
     ui.end_row();
+}
+
+/// What the group credential window asks the app to do.
+pub enum GroupCredentialResult {
+    Open,
+    Cancel,
+    /// `None` removes the group's credential; `password`, when typed, goes
+    /// to the vault of every connection that inherits it.
+    Save {
+        credential: Option<GroupCredential>,
+        password: Option<String>,
+    },
+}
+
+/// `groupCredDialog` of the mockup: the default login of a group.
+pub struct GroupCredentialForm {
+    group: String,
+    label: String,
+    user: String,
+    auth: Auth,
+    key_file: String,
+    jump: String,
+    password: String,
+    existed: bool,
+    hops: Vec<Hop>,
+    inheriting: usize,
+    focus: bool,
+}
+
+impl GroupCredentialForm {
+    pub fn new(catalog: &crate::catalog::Catalog, group: &str) -> Self {
+        let saved = catalog.folder_credentials.get(group);
+        let credential = saved.cloned().unwrap_or_default();
+        Self {
+            group: group.to_string(),
+            label: catalog.folder_label(group),
+            user: credential.user,
+            auth: match credential.auth {
+                CredentialAuth::Password => Auth::Password,
+                CredentialAuth::Key => Auth::Key,
+                CredentialAuth::Agent => Auth::Agent,
+            },
+            key_file: credential.key_file.map(|path| path.display().to_string()).unwrap_or_default(),
+            jump: credential.jump,
+            password: String::new(),
+            existed: saved.is_some(),
+            hops: Hop::list(&catalog.connections, ""),
+            inheriting: catalog.connections.iter().filter(|c| c.inherit && c.in_folder(group)).count(),
+            focus: true,
+        }
+    }
+
+    pub fn group(&self) -> &str {
+        &self.group
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context) -> GroupCredentialResult {
+        let mut result = GroupCredentialResult::Open;
+        let title = t!("group-credential-title", group = self.label.as_str());
+        let response = components::dialog(ctx, egui::Id::unique("group-credential"), style::DIALOG_M, |ui| {
+            if components::dialog_header(ui, Icon::Key, &title, None, true) {
+                result = GroupCredentialResult::Cancel;
+            }
+            components::dialog_body(ui, |ui| {
+                let mut note = t!("group-credential-note");
+                if self.inheriting > 0 {
+                    note = format!("{note} {}", t!("group-credential-count", count = self.inheriting));
+                }
+                ui.add(egui::Label::new(egui::RichText::new(note).size(style::TEXT_CAPTION).weak()).wrap());
+                components::form_grid(ui, "group-credential", |ui| {
+                    components::form_label(ui, &t!("catalog-form-user"));
+                    let user = components::form_field(
+                        ui,
+                        egui::TextEdit::singleline(&mut self.user).desired_width(f32::INFINITY),
+                        false,
+                    );
+                    if std::mem::take(&mut self.focus) {
+                        user.request_focus();
+                    }
+                    ui.end_row();
+                    components::form_label(ui, &t!("editor-auth"));
+                    let modes = [
+                        (None, t!("catalog-form-password")),
+                        (None, t!("editor-auth-key")),
+                        (None, t!("editor-auth-agent")),
+                    ];
+                    if let Some(index) =
+                        components::segmented(ui, &modes, self.auth as usize, &t!("editor-auth"))
+                    {
+                        self.auth = [Auth::Password, Auth::Key, Auth::Agent][index];
+                    }
+                    ui.end_row();
+                    match self.auth {
+                        Auth::Password => {
+                            components::form_label(ui, &t!("catalog-form-password"));
+                            components::form_field(
+                                ui,
+                                egui::TextEdit::singleline(&mut self.password)
+                                    .password(true)
+                                    .hint_text(t!("group-credential-password-hint"))
+                                    .desired_width(f32::INFINITY),
+                                false,
+                            );
+                            ui.end_row();
+                        }
+                        Auth::Key => {
+                            components::form_label(ui, &t!("editor-key-file"));
+                            components::form_field(
+                                ui,
+                                egui::TextEdit::singleline(&mut self.key_file)
+                                    .hint_text(
+                                        egui::RichText::new(t!("editor-key-file-hint"))
+                                            .font(style::monospace(style::TEXT_BODY)),
+                                    )
+                                    .font(style::monospace(style::TEXT_BODY))
+                                    .desired_width(f32::INFINITY),
+                                false,
+                            );
+                            ui.end_row();
+                        }
+                        Auth::Agent => {
+                            ui.label("");
+                            note_box(ui, &t!("group-credential-agent"));
+                            ui.end_row();
+                        }
+                    }
+                    components::form_label(ui, &t!("editor-jump"));
+                    let shown = self
+                        .hops
+                        .iter()
+                        .find(|hop| hop.id == self.jump)
+                        .map_or_else(|| t!("group-credential-no-jump"), |hop| hop.name.clone());
+                    egui::ComboBox::from_id_salt("group-credential-jump")
+                        .selected_text(shown)
+                        .width(ui.available_width())
+                        .height(f32::INFINITY)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut self.jump,
+                                String::new(),
+                                t!("group-credential-no-jump"),
+                            );
+                            for hop in &self.hops {
+                                ui.selectable_value(&mut self.jump, hop.id.clone(), &hop.name);
+                            }
+                        });
+                    ui.end_row();
+                });
+            });
+            let existed = self.existed;
+            let mut remove = false;
+            let mut chosen = None;
+            components::dialog_footer(
+                ui,
+                |ui| {
+                    remove = existed && ui.add(components::danger(t!("group-credential-remove"))).clicked();
+                },
+                |ui| {
+                    if ui.add(components::button(t!("app-cancel"))).clicked() {
+                        chosen = Some(false);
+                    }
+                    if ui.add(components::primary(t!("catalog-form-save"))).clicked() {
+                        chosen = Some(true);
+                    }
+                },
+            );
+            if remove {
+                chosen = None;
+                result = GroupCredentialResult::Save { credential: None, password: None };
+            }
+            match chosen {
+                Some(true) => {
+                    let credential = GroupCredential {
+                        user: self.user.trim().to_string(),
+                        auth: match self.auth {
+                            Auth::Password => CredentialAuth::Password,
+                            Auth::Key => CredentialAuth::Key,
+                            Auth::Agent => CredentialAuth::Agent,
+                        },
+                        key_file: (self.auth == Auth::Key && !self.key_file.trim().is_empty())
+                            .then(|| PathBuf::from(self.key_file.trim())),
+                        jump: self.jump.clone(),
+                    };
+                    let password = (self.auth == Auth::Password && !self.password.is_empty())
+                        .then(|| self.password.clone());
+                    result = GroupCredentialResult::Save { credential: Some(credential), password };
+                }
+                Some(false) => result = GroupCredentialResult::Cancel,
+                None => {}
+            }
+        });
+        if response.should_close() && ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+            result = GroupCredentialResult::Cancel;
+        }
+        result
+    }
 }
 
 fn parse_port(text: &str) -> Option<u16> {
@@ -1121,6 +1540,8 @@ enum Service {
 enum ProbeState {
     Testing,
     Answered(String),
+    /// Only reachable from the server: it is tried when the session opens.
+    Untested(String),
     Failed(String),
 }
 
@@ -1146,7 +1567,7 @@ impl ConnectionTest {
                 port: port.map(|port| port.to_string()).unwrap_or_else(|| "?".into()),
                 state: match (service, port) {
                     (_, None) => ProbeState::Failed(t!("editor-invalid-port")),
-                    (Service::VncTunnel, _) => ProbeState::Answered(t!("editor-test-tunnel")),
+                    (Service::VncTunnel, _) => ProbeState::Untested(t!("editor-test-tunnel")),
                     _ => ProbeState::Testing,
                 },
             })
@@ -1243,7 +1664,6 @@ mod tests {
         form.draft.auth = Auth::Key;
         form.draft.key_file = "id_ed25519".into();
         form.secrets[0].typed = "vnc".into();
-        form.secrets[2].forget = true;
         let FormResult::Save { connection, changes, connect } = form.save(true) else { panic!() };
         assert!(connect);
         assert_eq!((connection.name.as_str(), connection.folder.as_str()), ("PDV 301", "Loja 117"));
@@ -1254,7 +1674,7 @@ mod tests {
             [
                 (Secret::VncPassword, Change::Set("vnc".into())),
                 (Secret::SshPassword, Change::Keep),
-                (Secret::SshKeyPassphrase, Change::Delete)
+                (Secret::SshKeyPassphrase, Change::Keep)
             ]
         );
     }
@@ -1265,7 +1685,7 @@ mod tests {
         form.draft.connection.name = "  ".into();
         form.draft.key_file = "id_ed25519".into();
         form.draft.auth = Auth::Password;
-        let connection = form.draft.finish().unwrap();
+        let connection = form.draft.finish(&BTreeMap::new()).unwrap();
         assert_eq!(connection.name, "192.0.2.10");
         assert_eq!(connection.ssh.key_file, None);
     }
@@ -1289,11 +1709,11 @@ mod tests {
         }];
         let mut form = ConnectionForm::new(connection.clone(), false, std::slice::from_ref(&via));
         assert_eq!(form.draft.jump, JumpPick::Catalog(via.id.clone()));
-        assert_eq!(form.draft.finish().unwrap().ssh, connection.ssh);
+        assert_eq!(form.draft.finish(&BTreeMap::new()).unwrap().ssh, connection.ssh);
 
         form.draft.jump = JumpPick::Other;
         form.draft.jump_other = " root@salto.lan:2222 ".into();
-        assert_eq!(form.draft.finish().unwrap().ssh.jump, "root@salto.lan:2222");
+        assert_eq!(form.draft.finish(&BTreeMap::new()).unwrap().ssh.jump, "root@salto.lan:2222");
         form.draft.jump_other = "x:porta".into();
         form.draft.forwards.push(ForwardRow::new());
         assert!(matches!(form.save(false), FormResult::Open));
@@ -1326,16 +1746,16 @@ mod tests {
     fn ports_of_unchecked_services_are_not_checked() {
         let mut form = ssh_form();
         form.draft.vnc_port = "x".into();
-        assert!(form.draft.finish().is_ok());
+        assert!(form.draft.finish(&BTreeMap::new()).is_ok());
         form.draft.connection.services.vnc = true;
-        assert!(form.draft.finish().is_err());
+        assert!(form.draft.finish(&BTreeMap::new()).is_err());
     }
 
     #[test]
     fn no_service_is_an_error() {
         let mut form = ssh_form();
         form.draft.connection.services.ssh = false;
-        assert!(matches!(form.draft.finish(), Err(errors) if errors[0].0 == Field::Services));
+        assert!(matches!(form.draft.finish(&BTreeMap::new()), Err(errors) if errors[0].0 == Field::Services));
     }
 
     #[test]
@@ -1354,8 +1774,43 @@ mod tests {
         form.secrets[1].typed = "s".into();
         assert!(!form.request_close(), "a typed password counts");
         form.secrets[1].typed.clear();
-        form.secrets[2].forget = true;
-        assert!(!form.request_close(), "forgetting a saved secret counts");
+        assert!(form.request_close(), "an emptied password field keeps the saved one");
+    }
+
+    #[test]
+    fn an_inheriting_connection_saves_the_group_login() {
+        let mut connection = ssh_form().draft.connection;
+        connection.folder = "Lojas/Loja 117".into();
+        connection.ssh.user.clear();
+        let credentials = BTreeMap::from([(
+            "Lojas".to_string(),
+            GroupCredential {
+                user: "pdv".into(),
+                auth: CredentialAuth::Key,
+                key_file: Some("~/.ssh/loja117".into()),
+                jump: String::new(),
+            },
+        )]);
+        let mut form = ConnectionForm::new(connection, true, &[]);
+        form.set_credentials(&credentials);
+        assert!(form.inheriting());
+        assert_eq!((form.draft.auth, form.draft.key_file.as_str()), (Auth::Key, "~/.ssh/loja117"));
+        assert!(!form.is_dirty(), "the inherited login is not a change");
+        let FormResult::Save { connection, .. } = form.save(false) else { panic!("{:?}", form.errors) };
+        assert!(connection.inherit);
+        assert_eq!(connection.ssh.user, "pdv");
+
+        form.draft.connection.inherit = false;
+        form.draft.connection.ssh.user = "own".into();
+        form.draft.auth = Auth::Password;
+        let FormResult::Save { connection, .. } = form.save(false) else { panic!() };
+        assert!(!connection.inherit);
+        assert_eq!((connection.ssh.user.as_str(), connection.ssh.key_file.as_ref()), ("own", None));
+
+        form.draft.connection.inherit = true;
+        form.draft.connection.folder = "Servidores".into();
+        let FormResult::Save { connection, .. } = form.save(false) else { panic!() };
+        assert!(!connection.inherit, "a group without credential leaves the own login");
     }
 
     #[test]
