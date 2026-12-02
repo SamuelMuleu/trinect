@@ -319,14 +319,15 @@ impl ImportWizard {
                         egui::RichText::new(text).font(style::monospace(style::TEXT_BODY)).color(color);
                     egui::Label::new(text).truncate()
                 };
-                let left = egui::Layout::left_to_right(egui::Align::Center);
                 let size = |width: f32| egui::vec2(width, style::CONTROL_HEIGHT);
-                ui.allocate_ui_with_layout(size(widths[0]), left, |ui| {
-                    ui.add(mono(head, theme.text_strong.color32()))
+                let (head_cell, _) = ui.allocate_exact_size(size(widths[0]), egui::Sense::hover());
+                cell(ui, head_cell, egui::Align::Min, |ui| {
+                    ui.add(mono(head, theme.text_strong.color32()));
                 });
                 let sample = first.get(index).cloned().unwrap_or_default();
-                ui.allocate_ui_with_layout(size(widths[1]), left, |ui| {
-                    ui.add(mono(&sample, theme.text_weak.color32()))
+                let (sample_cell, _) = ui.allocate_exact_size(size(widths[1]), egui::Sense::hover());
+                cell(ui, sample_cell, egui::Align::Min, |ui| {
+                    ui.add(mono(&sample, theme.text_weak.color32()));
                 });
                 let field = &mut self.fields[index];
                 egui::ComboBox::from_id_salt(("import-field", index))
