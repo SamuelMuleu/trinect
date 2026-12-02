@@ -247,6 +247,8 @@ fn team_copy_notes(notes: &str, team: &str) -> String {
 /// A session tab: connecting, then open.
 struct Tab {
     name: String,
+    /// The host it connects to, for the hint of the tab.
+    host: String,
     /// The catalog connection it came from, to reopen it; `None` for a
     /// quick connection.
     connection: Option<String>,
@@ -617,9 +619,14 @@ impl ShellView {
         connection: Option<String>,
         target: PendingTarget,
     ) -> TabId {
+        let host = match &target {
+            PendingTarget::Ready(target) => target.host.clone(),
+            PendingTarget::FromVault(connection, _) => connection.host.clone(),
+        };
         let spawn = self.connect_task(ctx, target);
         self.sessions.open_with(|tab| Tab {
             name,
+            host,
             connection,
             form: None,
             state: TabState::Connecting(spawn(tab)),
@@ -933,6 +940,16 @@ impl ShellView {
                     let Some(tab) = self.sessions.get_mut(id) else { continue };
                     let mut session = session;
                     session.columns.defaults = self.prefs.layout;
+                    let pinned = tab.connection.as_ref().and_then(|id| self.prefs.pinned_layouts.get(id));
+                    if let Some(pinned) = pinned {
+                        let services = session.services;
+                        let present = [services.sftp, services.vnc, services.ssh];
+                        let minimized: [bool; 3] =
+                            std::array::from_fn(|position| pinned.minimized[position] || !present[position]);
+                        let columns = &mut session.columns;
+                        [columns.sftp, columns.vnc, columns.ssh] = minimized;
+                        columns.defaults = pinned.layout;
+                    }
                     let failed = session.ports.as_ref().map(ports::Ports::errors).unwrap_or_default();
                     if !failed.is_empty() {
                         self.notices.error(failed.join(" "), Instant::now());
@@ -994,15 +1011,18 @@ impl ShellView {
         match event {
             Event::CutText(text) => view.remote_clipboard(ctx, text),
             Event::CursorChanged => view.cursor_changed(),
-            Event::Reconnecting { attempt, error } => {
-                view.status = Some(t!("app-reconnecting", error = error.to_string(), attempt = attempt));
+            Event::Reconnecting { attempt, error, delay } => {
+                view.status = Some(lost_reason(&error.to_string()));
+                view.retry = Some((attempt, Instant::now() + delay));
             }
-            Event::GaveUp { failures, error } => {
-                view.status = Some(t!("app-gave-up", error = error.to_string(), failures = failures));
+            Event::GaveUp { error, .. } => {
+                view.status = Some(lost_reason(&error.to_string()));
+                view.retry = None;
                 view.gave_up = true;
             }
             Event::Reconnected => {
                 view.status = None;
+                view.retry = None;
                 view.gave_up = false;
             }
             Event::Disconnected(_) | Event::FramebufferUpdated | Event::Bell => {}
@@ -2163,6 +2183,118 @@ impl ShellView {
     }
 
     /// The shown session tab under the tab bar.
+    /// The group, the (i) box and the layout state of the header of a
+    /// session from `connection`; a quick connection has none.
+    fn head_meta(
+        &self,
+        ctx: &egui::Context,
+        connection: Option<&str>,
+        columns: Option<&Columns>,
+    ) -> HeadMeta {
+        let Some(connection) = connection.and_then(|id| self.catalog.get(id)) else {
+            return HeadMeta::default();
+        };
+        let theme = theme::current(ctx);
+        let palette = theme.groups.map(|hex| {
+            let color = hex.color32();
+            [color.r(), color.g(), color.b()]
+        });
+        let [r, g, b] = catalog_list::group_color(&self.catalog, &connection.folder, &palette);
+        let group = HeadGroup {
+            label: if connection.folder.is_empty() {
+                String::new()
+            } else {
+                self.catalog.folder_label(&connection.folder)
+            },
+            color: egui::Color32::from_rgb(r, g, b),
+            read_only: self.catalog.read_only(&connection.folder),
+        };
+        let ssh = connection.services.uses_ssh_login();
+        let mut info = vec![(t!("session-info-host"), connection.host.clone())];
+        let ports: Vec<String> = [
+            ssh.then(|| format!("SSH {}", connection.ssh.port)),
+            connection.services.vnc.then(|| format!("VNC {}", connection.vnc.port)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        info.push((t!("session-info-ports"), ports.join(" · ")));
+        if ssh {
+            info.push((t!("session-info-user"), connection.ssh.user.clone()));
+            let auth = match &connection.ssh.key_file {
+                Some(key) => t!("session-info-auth-key", path = key.display().to_string()),
+                None => t!("session-info-auth-password"),
+            };
+            info.push((t!("session-info-auth"), auth));
+            let forwards: Vec<String> = connection.ssh.forwards.iter().map(ports::forward_text).collect();
+            info.push((t!("session-info-forwards"), forwards.join("\n")));
+            info.push((t!("session-info-jump"), connection.ssh.jump.clone()));
+        }
+        info.push((t!("session-info-group"), group.label.clone()));
+        let tags: Vec<String> = connection.tags.iter().map(|tag| format!("#{tag}")).collect();
+        info.push((t!("session-info-tags"), tags.join(" ")));
+        info.retain(|(_, value)| !value.is_empty());
+        let pinned = self.prefs.pinned_layouts.contains_key(&connection.id);
+        let custom = columns.is_some_and(|columns| {
+            columns.widths != [0.0; 3] || columns.heights != [0.0; 3] || columns.maximized.is_some()
+        });
+        HeadMeta { group: Some(group), info, notes: connection.notes.clone(), pinned, custom }
+    }
+
+    /// Answers the layout menu of a session header.
+    fn layout_ask(&mut self, id: TabId, ask: LayoutAsk) {
+        let Some(tab) = self.sessions.get_mut(id) else { return };
+        let TabState::Open(session) = &mut tab.state else { return };
+        let columns = &mut session.columns;
+        let now = Instant::now();
+        match ask {
+            LayoutAsk::UseAsDefault => {
+                let widths = stored_or(columns.widths, columns.defaults.widths());
+                let heights = stored_or(columns.heights, columns.defaults.heights());
+                self.prefs.layout = prefs::Layout {
+                    sftp_width: widths[0],
+                    ssh_width: widths[2],
+                    sftp_height: heights[0],
+                    ssh_height: heights[2],
+                };
+                let text =
+                    t!("session-layout-default-done", sftp = widths[0].round(), ssh = widths[2].round());
+                self.notices.push(NoticeKind::Ok, text, None, now);
+            }
+            LayoutAsk::Pin => {
+                let Some(connection) = tab.connection.clone() else { return };
+                if self.prefs.pinned_layouts.remove(&connection).is_some() {
+                    self.notices.push(
+                        NoticeKind::Info,
+                        t!("session-layout-unpinned", name = tab.name.as_str()),
+                        None,
+                        now,
+                    );
+                } else {
+                    self.prefs.pinned_layouts.insert(connection, pinned_layout(columns));
+                    self.notices.push(
+                        NoticeKind::Ok,
+                        t!("session-layout-pinned", name = tab.name.as_str()),
+                        None,
+                        now,
+                    );
+                }
+            }
+            LayoutAsk::Reset => {
+                if let Some(connection) = &tab.connection {
+                    self.prefs.pinned_layouts.remove(connection);
+                }
+                let services = session.services;
+                let columns = &mut session.columns;
+                [columns.sftp, columns.vnc, columns.ssh] = [!services.sftp, !services.vnc, !services.ssh];
+                columns.widths = [0.0; 3];
+                columns.heights = [0.0; 3];
+                columns.maximized = None;
+                columns.defaults = self.prefs.layout;
+            }
+        }
+    }
+
     fn session_tab_ui(&mut self, ui: &mut egui::Ui, id: TabId, click: &mut Option<TabClick>, numbers: bool) {
         let ctx = ui.ctx().clone();
         // Ctrl+B stays with a terminal or remote screen that holds the keys,
@@ -2185,41 +2317,79 @@ impl ShellView {
             }
         }
         tab_bar_panel(ui, &self.sessions, self.wall_tab(), numbers, Some(self.session_side), click);
+        let meta = self.sessions.get(id).map(|tab| {
+            let columns = match &tab.state {
+                TabState::Open(session) => Some(&session.columns),
+                _ => None,
+            };
+            self.head_meta(&ctx, tab.connection.as_deref(), columns)
+        });
+        let meta = meta.unwrap_or_default();
         let Some(tab) = self.sessions.get_mut(id) else { return };
         let session = match &mut tab.state {
             TabState::Connecting(_) => {
-                let name = tab.name.clone();
-                egui::CentralPanel::default().show(ui, |ui| {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(ui.available_height() / 3.0);
-                        ui.spinner();
-                        ui.label(t!("app-connecting", name = name.as_str()));
-                        ui.add_space(style::SPACE_2);
-                        if ui.add(components::button(t!("app-cancel"))).clicked() {
-                            *click = Some(TabClick::Close(id));
-                        }
-                    });
-                });
+                let theme = theme::current(&ctx);
+                let connection = tab.connection.as_deref().and_then(|id| self.catalog.get(id));
+                let address = connection.map(connection_address);
+                let destination = connection.map(|c| Destination::of(c, &self.catalog));
+                let jump =
+                    connection.and_then(|c| target::Jump::resolve(&c.ssh.jump, &self.catalog.connections));
+                let head = Head {
+                    tab: id,
+                    state: (theme.warn, t!("session-state-connecting")),
+                    failed: false,
+                    name: &tab.name,
+                    address: address.as_deref(),
+                    columns: connection.map(|c| (c.services, None)),
+                    ended: false,
+                    jump: jump.as_ref(),
+                    vnc: connection.and_then(vnc_route),
+                    ports: None,
+                    meta: &meta,
+                };
+                let head = session_head(ui, head);
+                if connecting_ui(ui, &tab.name, destination.as_ref()) || head.close {
+                    *click = Some(TabClick::Close(id));
+                }
                 return;
             }
             TabState::Failed(failure) => {
                 let theme = theme::current(&ctx);
+                let connection = tab.connection.as_deref().and_then(|id| self.catalog.get(id));
+                let address = connection.map(connection_address);
+                let destination = connection.map(|c| Destination::of(c, &self.catalog));
+                let services = connection.map(|c| (c.services, None));
+                let jump =
+                    connection.and_then(|c| target::Jump::resolve(&c.ssh.jump, &self.catalog.connections));
                 let head = Head {
                     tab: id,
                     state: (theme.danger, t!("session-state-failed")),
+                    failed: true,
                     name: &tab.name,
-                    address: None,
-                    columns: None,
+                    address: address.as_deref(),
+                    columns: services,
                     ended: true,
-                    jump: None,
-                    vnc: None,
+                    jump: jump.as_ref(),
+                    vnc: connection.and_then(vnc_route),
                     ports: None,
+                    meta: &meta,
                 };
-                if session_head(ui, head).close {
+                let head = session_head(ui, head);
+                if head.close {
                     *click = Some(TabClick::Close(id));
                 }
+                if head.edit
+                    && let Some(connection) = tab.connection.clone()
+                {
+                    self.catalog_action(&ctx, CatalogAction::Edit(connection));
+                    return;
+                }
+                if let Some(ask) = head.layout {
+                    self.layout_ask(id, ask);
+                    return;
+                }
                 let editable = tab.connection.as_ref().is_some_and(|id| self.catalog.get(id).is_some());
-                match failure_ui(ui, &tab.name, failure, editable) {
+                match failure_ui(ui, &tab.name, failure, destination.as_ref(), editable) {
                     Some(FailureClick::Retry) => self.retry_tab(&ctx, id),
                     Some(FailureClick::Edit) => {
                         if let Some(connection) = tab.connection.clone() {
@@ -2251,8 +2421,17 @@ impl ShellView {
                 |x: &&SavedCommand| folder.map_or(x.scope.is_empty(), |folder| x.applies_to(folder));
             column.saved = self.catalog.commands.iter().filter(applies).cloned().collect();
         }
-        let (disconnect, open_settings, action, stop, saved) =
-            session_ui(ui, id, session, grab, self.prefs.release_key(), &terminal);
+        let SessionClick { head, action, stop, saved } =
+            session_ui(ui, id, session, &meta, grab, self.prefs.release_key(), &terminal);
+        if let (Some(connection), Some(pinned)) =
+            (&tab.connection, &meta.group.as_ref().and(Some(meta.pinned)))
+            && *pinned
+        {
+            let layout = pinned_layout(&session.columns);
+            if self.prefs.pinned_layouts.get(connection) != Some(&layout) {
+                self.prefs.pinned_layouts.insert(connection.clone(), layout);
+            }
+        }
         match saved {
             Some(Ok(path)) => {
                 let path = path.display().to_string();
@@ -2281,10 +2460,10 @@ impl ShellView {
             self.fail(id, failure::Stage::Lost, t!("failure-stopped"));
             return;
         }
-        if open_settings && self.settings.is_none() {
-            // The settings take the keyboard the remote screen holds.
+        if head.save_quick {
             grab.set_active(false);
-            self.settings = Some(SettingsView::new(&self.prefs));
+            let connection = quick_connection(session);
+            self.editor = Some(ConnectionForm::new(connection, true, &self.catalog.connections));
         }
         match action {
             Some(terminal::Action::QuickConnect(target)) => {
@@ -2321,11 +2500,16 @@ impl ShellView {
             }
             Some(terminal::Action::EditCommands) | None => {}
         }
-        if disconnect {
+        if head.close {
             *click = Some(TabClick::Close(id));
         }
-        if edit && let Some(connection) = connection {
+        if (edit || head.edit)
+            && let Some(connection) = connection
+        {
             self.catalog_action(&ctx, CatalogAction::Edit(connection));
+        }
+        if let Some(ask) = head.layout {
+            self.layout_ask(id, ask);
         }
     }
 
@@ -2357,13 +2541,13 @@ impl ShellView {
         let keys = shortcuts::current(ui.ctx());
         let (sidebar, cycle) = (keys.text(shortcuts::Action::Sidebar), keys.text(shortcuts::Action::Cycle));
         let hint = match self.sessions.active_mut() {
-            Some((_, Tab { state: TabState::Open(session), .. })) if session.vnc.is_some() => {
+            // The release key matters only while the screen is shown.
+            Some((_, Tab { state: TabState::Open(session), .. }))
+                if session.vnc.is_some() && !session.columns.vnc =>
+            {
                 Some(t!("status-session-hint-vnc", key = release_key, sidebar = sidebar, cycle = cycle))
             }
-            Some((_, Tab { state: TabState::Open(_), .. })) => {
-                Some(t!("status-session-hint", sidebar = sidebar, cycle = cycle))
-            }
-            Some(_) => None,
+            Some(_) => Some(t!("status-session-hint", sidebar = sidebar, cycle = cycle)),
             None => on_catalog.then(|| self.catalog_view.hint(&keys)),
         };
         let mut clicked = None;
@@ -2536,10 +2720,13 @@ fn tab_bar(
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.horizontal(|ui| {
             if let Some(on) = side {
+                // 24 points at 4 from the edge, as `.tabs > .btn` of the mockup.
+                ui.add_space(style::SPACE_1);
                 let hint = if on { t!("tabs-sidebar-hide") } else { t!("tabs-sidebar-show") };
                 if components::icon_toggle(ui, Icon::Sidebar, on, hint).clicked() {
                     click = Some(TabClick::Sidebar);
                 }
+                ui.add_space(style::SPACE_1);
             }
             let catalog = t!("tabs-catalog");
             let home = components::bar_tab(
@@ -2576,26 +2763,28 @@ fn tab_bar(
             let close = t!("tabs-close");
             for (index, (id, tab)) in sessions.iter().enumerate() {
                 let state = tab_state(tab);
-                let dot = match state {
-                    "connected" => theme.ok,
-                    "lost" | "failed" => theme.danger,
-                    _ => theme.warn,
+                let mark = match state {
+                    "connected" => components::TabMark::Dot(theme.ok.color32()),
+                    "failed" => components::TabMark::Alert(theme.danger.color32()),
+                    "lost" => components::TabMark::Dot(theme.danger.color32()),
+                    _ => components::TabMark::Dot(theme.warn.color32()),
                 };
                 let shown = components::bar_tab(
                     ui,
                     components::BarTab {
                         title: &tab.name,
                         active: sessions.active() == Some(id),
-                        mark: components::TabMark::Dot(dot.color32()),
+                        mark,
                         number: (numbers && index < 9).then_some(index + 1),
                         close: Some(&close),
                     },
                 );
-                let response = shown.response.on_hover_text(t!(
-                    "status-session",
-                    name = tab.name.as_str(),
-                    state = state
-                ));
+                let mut hint =
+                    t!("tab-hint", name = tab.name.as_str(), host = tab.host.as_str(), state = state);
+                if index < 9 {
+                    hint = format!("{hint} \u{b7} Ctrl+{}", index + 1);
+                }
+                let response = shown.response.on_hover_text(hint);
                 if shown.close {
                     click = Some(TabClick::Close(id));
                 } else if response.clicked() {
@@ -2630,38 +2819,117 @@ fn quick_connect_window(target: &terminal::links::Target) -> Result<(), String> 
     command.spawn().map(drop).map_err(|error| t!("app-new-window-failed", error = error.to_string()))
 }
 
-/// Draws the session; returns whether the user disconnects or opens the
-/// settings, and what the terminal asks of the app.
+/// `user@host:port` of SSH, or `host:port` of VNC, for the header of a
+/// catalog connection.
+fn connection_address(connection: &Connection) -> String {
+    if connection.services.uses_ssh_login() {
+        let user = &connection.ssh.user;
+        let at = if user.is_empty() { String::new() } else { format!("{user}@") };
+        format!("{at}{}:{}", connection.host, connection.ssh.port)
+    } else {
+        format!("{}:{}", connection.host, connection.vnc.port)
+    }
+}
+
+/// The VNC route of a catalog connection for the session header: through
+/// the tunnel or not, the VNC port, the SSH port and the host.
+fn vnc_route(connection: &Connection) -> Option<(bool, u16, u16, &str)> {
+    connection.services.vnc.then(|| {
+        (connection.tunnels_vnc(), connection.vnc.port, connection.ssh.port, connection.host.as_str())
+    })
+}
+
+/// The catalog connection "Salvar no catálogo" offers for a quick
+/// session, from what it connected to.
+fn quick_connection(session: &OpenSession) -> Connection {
+    let mut connection = Connection::new();
+    connection.name = session.name.clone();
+    connection.host = session.host.clone();
+    connection.services = session.services;
+    if let Some((login, port)) = session.address.rsplit_once(':')
+        && let Ok(port) = port.parse()
+    {
+        if let Some((user, _)) = login.split_once('@') {
+            connection.ssh.user = user.to_owned();
+            connection.ssh.port = port;
+        } else {
+            connection.vnc.port = port;
+        }
+    }
+    if let Some((tunnel, vnc_port, _)) = session.vnc_route {
+        connection.vnc.port = vnc_port;
+        connection.vnc.tunnel = tunnel;
+    }
+    connection
+}
+
+/// The columns of a session as a connection keeps them when pinned.
+fn pinned_layout(columns: &Columns) -> prefs::PinnedLayout {
+    let widths = stored_or(columns.widths, columns.defaults.widths());
+    let heights = stored_or(columns.heights, columns.defaults.heights());
+    prefs::PinnedLayout {
+        minimized: [columns.sftp, columns.vnc, columns.ssh],
+        layout: prefs::Layout {
+            sftp_width: widths[0],
+            ssh_width: widths[2],
+            sftp_height: heights[0],
+            ssh_height: heights[2],
+        },
+    }
+}
+
+/// What the user asked in a session this frame.
+struct SessionClick {
+    head: HeadClick,
+    /// What the terminal asks of the app.
+    action: Option<terminal::Action>,
+    /// The VNC tries were stopped.
+    stop: bool,
+    /// The picture of the remote screen was written, or why not.
+    saved: Option<Result<PathBuf, String>>,
+}
+
+/// Draws the session and returns what the user asked.
+#[allow(clippy::too_many_arguments)]
 fn session_ui(
     ui: &mut egui::Ui,
     tab: TabId,
     session: &mut OpenSession,
+    meta: &HeadMeta,
     grab: &mut KeyboardGrab,
     release_key: egui::Key,
     terminal: &TerminalSettings,
-) -> (bool, bool, Option<terminal::Action>, bool, Option<Result<PathBuf, String>>) {
+) -> SessionClick {
     let mut action = None;
     let theme = theme::current(ui.ctx());
-    let state = match session.vnc.as_ref().and_then(|(_, view)| view.status.as_ref()) {
-        Some(_) => (theme.warn, t!("session-state-reconnecting")),
-        None => (theme.ok, t!("session-state-connected")),
+    let lost = session.vnc.as_ref().map(|(_, view)| (view.status.is_some(), view.gave_up));
+    let state = match lost {
+        Some((_, true)) => (theme.danger, t!("session-state-disconnected")),
+        Some((true, false)) => (theme.warn, t!("session-state-reconnecting")),
+        _ => (theme.ok, t!("session-state-connected")),
     };
+    // With the screen given up and no SSH, nothing is connected any more.
+    let ended = lost.is_some_and(|(_, gave_up)| gave_up) && session.ssh.is_none();
     let head = Head {
         tab,
         state,
+        failed: false,
         name: &session.name,
         address: Some(&session.address),
-        columns: Some((session.services, &mut session.columns)),
-        ended: false,
+        columns: Some((session.services, Some(&mut session.columns))),
+        ended,
         jump: session.jump.as_ref(),
         vnc: session
             .vnc_route
             .as_ref()
             .map(|(tunnel, vnc, ssh)| (*tunnel, *vnc, *ssh, session.host.as_str())),
         ports: session.ports.as_ref().map(|ports| (ports.active(), ports.forwards.len())),
+        meta,
     };
-    let HeadClick { close: disconnect, settings: open_settings, ports: open_ports } = session_head(ui, head);
-    if open_ports && let Some(ports) = &mut session.ports {
+    let head = session_head(ui, head);
+    if head.ports
+        && let Some(ports) = &mut session.ports
+    {
         ports.open = true;
     }
     let mut stop = false;
@@ -2810,7 +3078,7 @@ fn session_ui(
         });
         columns.heights = sizes;
         settle_maximized(columns, before, max_request);
-        return (disconnect, open_settings, action, stop, saved);
+        return SessionClick { head, action, stop, saved };
     }
     let mut sizes = columns.widths;
     for (side_left, positions) in [(true, left), (false, right)] {
@@ -2900,7 +3168,7 @@ fn session_ui(
         }
     });
     settle_maximized(&mut session.columns, before, max_request);
-    (disconnect, open_settings, action, stop, saved)
+    SessionClick { head, action, stop, saved }
 }
 
 /// What the VNC bar asked besides the column itself.
@@ -3184,30 +3452,67 @@ impl Divider<'_> {
     }
 }
 
-/// The strip under the session header while the VNC connection is lost:
-/// what happened in bold, the try and what was kept, and the ways out.
-/// Returns whether the user stopped the tries.
-fn lost_banner(ui: &mut egui::Ui, tab: TabId, vnc: &Session, view: &mut VncView, status: &str) -> bool {
+/// A lost screen tries again every 5 seconds, 5 times, as `RETRY_MAX` of
+/// the mockup.
+const RETRY_DELAY: Duration = Duration::from_secs(5);
+const RETRY_MAX: u32 = 5;
+
+/// "conexão recusada" for a library message, or the message itself.
+fn lost_reason(error: &str) -> String {
+    t!("lost-reason", cause = failure::cause(error), error = error)
+}
+
+/// The 36 point strip under the session header while the VNC connection
+/// is lost (`.banner` of the mockup): what happened, when the next try
+/// comes and what was kept, and the ways out. Returns whether the user
+/// stopped the tries.
+fn lost_banner(ui: &mut egui::Ui, tab: TabId, vnc: &Session, view: &mut VncView, reason: &str) -> bool {
     let theme = theme::current(ui.ctx());
     let (fill, accent) =
         if view.gave_up { (theme.danger_bg, theme.danger) } else { (theme.warn_bg, theme.warn) };
+    let now = Instant::now();
+    let text = match view.retry {
+        _ if view.gave_up => t!("lost-gave-up", max = RETRY_MAX),
+        Some((attempt, at)) => {
+            ui.ctx().request_repaint_after(Duration::from_millis(250));
+            let wait = at.saturating_duration_since(now).as_secs_f32().ceil() as u64;
+            if wait > 0 {
+                t!("lost-next", seconds = wait, attempt = attempt, max = RETRY_MAX)
+            } else {
+                t!("lost-trying", attempt = attempt, max = RETRY_MAX)
+            }
+        }
+        None => t!("vnc-retrying"),
+    };
     let mut stop = false;
     egui::Panel::top(egui::Id::unique(("lost-banner", tab)))
-        .frame(egui::Frame::NONE.fill(fill.color32()).inner_margin(egui::Margin::symmetric(12, 6)))
+        .exact_size(36.0)
+        .frame(egui::Frame::NONE.fill(fill.color32()).inner_margin(egui::Margin::symmetric(12, 4)))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = style::SPACE_2;
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
                 icons::paint(ui.painter(), rect, Icon::Alert, accent.color32());
-                ui.label(egui::RichText::new(t!("lost-head")).strong().color(theme.text_strong.color32()));
-                ui.label(status);
+                let strong = theme.text_strong.color32();
+                let mut job = egui::text::LayoutJob::default();
+                let bold = egui::TextFormat::simple(style::strong(style::TEXT_BODY), strong);
+                let plain = egui::TextFormat::simple(style::proportional(style::TEXT_BODY), strong);
+                job.append(&t!("lost-head"), 0.0, bold);
+                job.append(&format!(" ({reason}). {text} {}", t!("lost-kept")), 0.0, plain);
+                job.wrap = egui::text::TextWrapping::truncate_at_width(
+                    (ui.available_width() - LOST_BUTTONS).max(style::SPACE_6),
+                );
+                ui.label(job);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !view.gave_up && ui.add(components::ghost(t!("lost-stop"))).clicked() {
+                    ui.spacing_mut().item_spacing.x = style::SPACE_1;
+                    if !view.gave_up && ui.add(components::ghost(t!("lost-stop")).small()).clicked() {
                         stop = true;
                     }
-                    if ui.add(components::button(t!("lost-reconnect")).icon(Icon::Refresh)).clicked() {
+                    let again = components::button(t!("lost-reconnect")).icon(Icon::Refresh).small();
+                    if ui.add(again).clicked() {
                         vnc.retry();
                         view.gave_up = false;
-                        view.status = Some(t!("vnc-retrying"));
+                        view.retry = None;
                     }
                 });
             });
@@ -3215,81 +3520,252 @@ fn lost_banner(ui: &mut egui::Ui, tab: TabId, vnc: &Session, view: &mut VncView,
     stop
 }
 
-/// The failure screen in the tab: what failed, the message as it came,
-/// what to check and the three ways out.
+/// Room of "Reconectar agora" and "Parar" at the right of the strip.
+const LOST_BUTTONS: f32 = 200.0;
+
+/// Where a session connects, for the steps of the connecting and failure
+/// screens.
+struct Destination {
+    /// `host:port` of the SSH login, or of VNC without one.
+    address: String,
+    port: u16,
+    /// Label, `host:port` of the jump.
+    jump: Option<(String, String)>,
+}
+
+impl Destination {
+    fn of(connection: &Connection, catalog: &Catalog) -> Self {
+        let port =
+            if connection.services.uses_ssh_login() { connection.ssh.port } else { connection.vnc.port };
+        let jump = target::Jump::resolve(&connection.ssh.jump, &catalog.connections)
+            .map(|jump| (jump.label.clone(), format!("{}:{}", jump.host, jump.port)));
+        Self { address: format!("{}:{port}", connection.host), port, jump }
+    }
+}
+
+/// What a row of `.steplist` shows before its text.
+enum StepMark {
+    Spinner,
+    Waiting,
+    Failed,
+}
+
+/// A row of `.steplist`: 36 points, the mark in 20, the text with the
+/// address in mono and the state at the right.
+fn step_row(ui: &mut egui::Ui, mark: StepMark, text: &str, address: &str, state: &str, last: bool) {
+    let theme = theme::current(ui.ctx());
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 36.0), egui::Sense::hover());
+    let painter = ui.painter();
+    let failed = matches!(mark, StepMark::Failed);
+    if failed {
+        painter.rect_filled(rect.shrink(style::STROKE_THIN), 0.0, theme.danger_bg.color32());
+    }
+    if !last {
+        painter.hline(
+            rect.x_range(),
+            rect.bottom() - 0.5,
+            egui::Stroke::new(style::STROKE_THIN, theme.border.color32()),
+        );
+    }
+    let waiting = matches!(mark, StepMark::Waiting);
+    let color = if waiting {
+        theme.text_weak
+    } else if failed {
+        theme.text_strong
+    } else {
+        theme.text
+    };
+    let y = rect.center().y;
+    let left = rect.left() + style::SPACE_3;
+    let mark_rect = egui::Rect::from_center_size(egui::pos2(left + 10.0, y), egui::Vec2::splat(14.0));
+    match mark {
+        StepMark::Spinner => {
+            egui::Spinner::new().size(14.0).color(theme.accent.color32()).paint_at(ui, mark_rect);
+        }
+        StepMark::Waiting => {
+            painter.circle_filled(mark_rect.center(), style::STATE_DOT / 2.0, theme.border_strong.color32());
+        }
+        StepMark::Failed => {
+            let icon = egui::Rect::from_center_size(mark_rect.center(), egui::Vec2::splat(12.0));
+            icons::paint(painter, icon, Icon::X, theme.danger.color32());
+        }
+    }
+    let right = painter.text(
+        egui::pos2(rect.right() - style::SPACE_3, y),
+        egui::Align2::RIGHT_CENTER,
+        state,
+        style::proportional(style::TEXT_BODY),
+        if failed { theme.text_strong.color32() } else { theme.text_weak.color32() },
+    );
+    let mut job = egui::text::LayoutJob::default();
+    job.append(text, 0.0, egui::TextFormat::simple(style::proportional(style::TEXT_BODY), color.color32()));
+    let mono_color = if failed { theme.text_strong } else { theme.text_weak };
+    let mono = egui::TextFormat::simple(style::monospace(style::TEXT_MONO), mono_color.color32());
+    job.append(&format!(" {address}"), 0.0, mono);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(right.left() - style::SPACE_2 - (left + 28.0));
+    let galley = painter.layout_job(job);
+    painter.galley(egui::pos2(left + 28.0, y - galley.size().y / 2.0), galley, color.color32());
+}
+
+/// The bordered box of `.steplist` around `rows`.
+fn step_list(ui: &mut egui::Ui, rows: impl FnOnce(&mut egui::Ui)) {
+    let theme = theme::current(ui.ctx());
+    egui::Frame::NONE
+        .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+        .corner_radius(style::RADIUS_M)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            rows(ui);
+        });
+}
+
+/// A 520 point column centered in the panel, as `.box` of the connecting
+/// and failure screens.
+fn centered_box<R>(ui: &mut egui::Ui, height: f32, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let width = 520.0_f32.min(ui.available_width() - 2.0 * style::SPACE_6).max(240.0);
+    let area = ui.available_rect_before_wrap();
+    let top = (area.center().y - height / 2.0).max(area.top() + style::SPACE_6);
+    let rect =
+        egui::Rect::from_min_size(egui::pos2(area.center().x - width / 2.0, top), egui::vec2(width, height));
+    let layout = egui::Layout::top_down(egui::Align::Min);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout));
+    child.spacing_mut().item_spacing.y = style::SPACE_3;
+    content(&mut child)
+}
+
+/// `connectingHtml` of the mockup: the steps to the host with a spinner
+/// on the one under way, and "Cancelar". Returns whether it was clicked.
+fn connecting_ui(ui: &mut egui::Ui, name: &str, destination: Option<&Destination>) -> bool {
+    let mut cancel = false;
+    egui::CentralPanel::default().show(ui, |ui| {
+        let rows = if destination.is_some_and(|d| d.jump.is_some()) { 2.0 } else { 1.0 };
+        centered_box(ui, rows * 36.0 + 2.0 + style::SPACE_3 + style::CONTROL_HEIGHT, |ui| {
+            let connecting = t!("connecting-now");
+            step_list(ui, |ui| match destination {
+                Some(Destination { address, jump: Some((label, jump)), .. }) => {
+                    step_row(
+                        ui,
+                        StepMark::Spinner,
+                        &t!("connecting-jump", jump = label.as_str()),
+                        jump,
+                        &connecting,
+                        false,
+                    );
+                    let text = t!("connecting-target", name = name);
+                    step_row(
+                        ui,
+                        StepMark::Waiting,
+                        &text,
+                        &t!("connecting-via-jump", address = address.as_str()),
+                        &t!("connecting-waiting"),
+                        true,
+                    );
+                }
+                Some(Destination { address, .. }) => {
+                    step_row(ui, StepMark::Spinner, name, address, &connecting, true)
+                }
+                None => step_row(ui, StepMark::Spinner, name, "", &connecting, true),
+            });
+            cancel = ui.add(components::button(t!("app-cancel"))).clicked();
+        });
+    });
+    cancel
+}
+
+/// The failure screen in the tab (`failHtml` of the mockup): what failed,
+/// the message as it came, what to check and the three ways out.
 fn failure_ui(
     ui: &mut egui::Ui,
     name: &str,
     failure: &failure::Failure,
+    destination: Option<&Destination>,
     editable: bool,
 ) -> Option<FailureClick> {
     let theme = theme::current(ui.ctx());
     let mut click = None;
+    let timeout = shellview_ssh::CONNECT_TIMEOUT.as_secs();
+    let cause = failure::cause(&failure.reason);
+    let port = destination.map(|destination| destination.port);
+    let guidance = t!(
+        "failure-guidance",
+        cause = cause,
+        seconds = timeout,
+        port = port.map(|port| port.to_string()).unwrap_or_default()
+    );
     egui::CentralPanel::default().show(ui, |ui| {
-        let width = 520.0_f32.min(ui.available_width());
-        ui.add_space((ui.available_height() / 4.0).max(style::SPACE_4));
-        ui.horizontal(|ui| {
-            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
-            ui.vertical(|ui| {
-                ui.set_width(width);
-                ui.spacing_mut().item_spacing.y = style::SPACE_3;
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
-                    icons::paint(ui.painter(), rect, Icon::Alert, theme.danger.color32());
-                    ui.label(
-                        egui::RichText::new(failure.title(name))
-                            .font(egui::FontId::new(style::TEXT_SECTION, style::medium()))
-                            .color(theme.text_strong.color32()),
-                    );
+        let width = 520.0_f32.min(ui.available_width() - 2.0 * style::SPACE_6).max(240.0);
+        let font = style::monospace(style::TEXT_MONO);
+        let reason_height = ui
+            .painter()
+            .layout(
+                failure.reason.clone(),
+                font.clone(),
+                egui::Color32::PLACEHOLDER,
+                width - 2.0 * style::SPACE_3,
+            )
+            .size()
+            .y;
+        let guidance_height = ui
+            .painter()
+            .layout(
+                guidance.clone(),
+                style::proportional(style::TEXT_BODY),
+                egui::Color32::PLACEHOLDER,
+                width,
+            )
+            .size()
+            .y;
+        let height = 22.0
+            + 38.0
+            + reason_height
+            + 18.0
+            + guidance_height
+            + style::CONTROL_HEIGHT
+            + 4.0 * style::SPACE_3;
+        centered_box(ui, height, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = style::SPACE_2;
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                icons::paint(ui.painter(), rect, Icon::Alert, theme.danger.color32());
+                ui.label(
+                    egui::RichText::new(failure.title(name))
+                        .font(style::strong(style::TEXT_SECTION))
+                        .color(theme.text_strong.color32()),
+                );
+            });
+            let state =
+                t!("failure-step-state", cause = cause, seconds = timeout, time = failure.at.as_str());
+            step_list(ui, |ui| {
+                let (text, address) = match destination {
+                    Some(destination) => (t!("failure-step-target"), destination.address.clone()),
+                    None => (t!("failure-step", name = name), String::new()),
+                };
+                step_row(ui, StepMark::Failed, &text, &address, &state, true);
+            });
+            egui::Frame::NONE
+                .fill(theme.panel.color32())
+                .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
+                .corner_radius(style::RADIUS_M)
+                .inner_margin(egui::Margin::symmetric(12, 8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let reason =
+                        egui::RichText::new(&failure.reason).font(font).color(theme.text_strong.color32());
+                    ui.add(egui::Label::new(reason).wrap().selectable(true));
                 });
-                egui::Frame::NONE
-                    .fill(theme.danger_bg.color32())
-                    .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
-                    .corner_radius(style::RADIUS_M)
-                    .inner_margin(egui::Margin::symmetric(12, 10))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            let (rect, _) =
-                                ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-                            icons::paint(ui.painter(), rect, Icon::X, theme.danger.color32());
-                            ui.label(
-                                egui::RichText::new(t!("failure-step", name = name))
-                                    .color(theme.text_strong.color32()),
-                            );
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.label(t!("failure-at", time = failure.at.as_str()));
-                            });
-                        });
-                    });
-                egui::Frame::NONE
-                    .fill(theme.panel.color32())
-                    .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
-                    .corner_radius(style::RADIUS_M)
-                    .inner_margin(egui::Margin::symmetric(12, 8))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        let mut reason = failure.reason.as_str();
-                        ui.add(
-                            egui::TextEdit::multiline(&mut reason)
-                                .font(style::monospace(style::TEXT_MONO))
-                                .frame(egui::Frame::NONE)
-                                .desired_rows(1)
-                                .desired_width(f32::INFINITY),
-                        );
-                    });
-                ui.label(failure.guidance());
-                ui.horizontal(|ui| {
-                    if ui.add(components::primary(t!("failure-retry")).icon(Icon::Refresh)).clicked() {
-                        click = Some(FailureClick::Retry);
-                    }
-                    if editable && ui.add(components::button(t!("failure-edit")).icon(Icon::Edit)).clicked() {
-                        click = Some(FailureClick::Edit);
-                    }
-                    if ui.add(components::ghost(t!("failure-copy")).icon(Icon::Copy)).clicked() {
-                        click = Some(FailureClick::Copy);
-                    }
-                });
+            ui.add(egui::Label::new(egui::RichText::new(guidance).color(theme.text.color32())).wrap());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = style::SPACE_2;
+                if ui.add(components::primary(t!("failure-retry")).icon(Icon::Refresh)).clicked() {
+                    click = Some(FailureClick::Retry);
+                }
+                if editable && ui.add(components::button(t!("failure-edit")).icon(Icon::Edit)).clicked() {
+                    click = Some(FailureClick::Edit);
+                }
+                if ui.add(components::ghost(t!("failure-copy")).icon(Icon::Copy)).clicked() {
+                    click = Some(FailureClick::Copy);
+                }
             });
         });
     });
@@ -3322,12 +3798,15 @@ const COLUMN_TITLES: [&str; 3] = ["SFTP", "VNC", "SSH"];
 /// What the header of a session shows.
 struct Head<'a> {
     tab: TabId,
-    /// Color of the dot and the word for the state.
+    /// Color of the mark and the word for the state.
     state: (theme::Hex, String),
+    /// The connection did not open: an alert instead of the dot.
+    failed: bool,
     name: &'a str,
     address: Option<&'a str>,
-    /// The services of an open session, for the SFTP, VNC and SSH trio.
-    columns: Option<(Services, &'a mut Columns)>,
+    /// The services, and the columns of an open session for the SFTP, VNC
+    /// and SSH trio; without columns the trio is shown disabled.
+    columns: Option<(Services, Option<&'a mut Columns>)>,
     /// Nothing is connected: "Close the tab" instead of "Disconnect".
     ended: bool,
     /// The jump: label, host and port, for "via X".
@@ -3337,22 +3816,102 @@ struct Head<'a> {
     vnc: Option<(bool, u16, u16, &'a str)>,
     /// Active forwards, when the session has SSH.
     ports: Option<(usize, usize)>,
+    meta: &'a HeadMeta,
+}
+
+/// The connection behind a session, for the group, the (i) box and the
+/// layout menu of its header.
+#[derive(Default)]
+struct HeadMeta {
+    /// `None` for a quick connection, not in the catalog.
+    group: Option<HeadGroup>,
+    /// Label and value of each line of the (i) box, `sessionInfo`.
+    info: Vec<(String, String)>,
+    notes: String,
+    /// The connection keeps a layout of its own.
+    pinned: bool,
+    /// The layout differs from the default one.
+    custom: bool,
+}
+
+struct HeadGroup {
+    /// "Lojas / Loja 117", empty without a group.
+    label: String,
+    color: egui::Color32,
+    read_only: bool,
 }
 
 /// What a click on the session header asks for.
 #[derive(Default)]
 struct HeadClick {
     close: bool,
-    settings: bool,
     ports: bool,
+    edit: bool,
+    save_quick: bool,
+    layout: Option<LayoutAsk>,
 }
 
+/// The layout menu of the session header, `sessionOptions` of the mockup.
+#[derive(Clone, Copy)]
+enum LayoutAsk {
+    /// The widths and heights of this session become the default.
+    UseAsDefault,
+    /// The connection keeps, or stops keeping, this layout.
+    Pin,
+    /// Back to the default layout.
+    Reset,
+}
+
+/// The pieces of the header that leave for its "…" menu when the window
+/// is narrow, in the order of `data-ov`: ports, jump, VNC route, group.
+const HEAD_OVERFLOW: [u8; 4] = [2, 3, 4, 5];
+
 /// The 40 point header of a session (`.session-head` of the mockup):
-/// state, name, address, the columns shown, options and the way out.
+/// state, name, address, the (i) box, group and routes, the columns
+/// shown, layout and the way out. As `fitBar`, what does not fit goes to
+/// a "…" menu, the group first.
 fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
     let theme = theme::current(ui.ctx());
     let mut click = HeadClick::default();
-    let Head { tab, state, name, address, mut columns, ended, jump, vnc, ports } = head;
+    let Head { tab, state, failed, name, address, mut columns, ended, jump, vnc, ports, meta } = head;
+    let caption = egui::FontId::proportional(style::TEXT_CAPTION);
+    let measure = |ui: &egui::Ui, text: &str, font: egui::FontId| {
+        ui.painter().layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER).size().x
+    };
+    let via = jump.map(|jump| t!("session-via", jump = jump.label.as_str()));
+    let route = vnc.map(|(tunnel, vnc_port, ssh_port, host)| match (tunnel, jump) {
+        (true, Some(jump)) => (
+            Icon::Lock,
+            t!("session-vnc-tunnel"),
+            t!(
+                "session-vnc-tunnel-jump-hint",
+                vnc = vnc_port,
+                host = host,
+                ssh = ssh_port,
+                jump = jump.label.as_str()
+            ),
+        ),
+        (true, None) => (
+            Icon::Lock,
+            t!("session-vnc-tunnel"),
+            t!("session-vnc-tunnel-hint", vnc = vnc_port, host = host, ssh = ssh_port),
+        ),
+        (false, _) => (
+            Icon::Alert,
+            t!("session-vnc-direct"),
+            t!("session-vnc-direct-hint", vnc = vnc_port, host = host),
+        ),
+    });
+    let ports_label =
+        ports.map(
+            |(active, total)| {
+                if total == 0 { t!("session-ports") } else { t!("session-ports-active", count = active) }
+            },
+        );
+    let group_label = meta.group.as_ref().map(|group| {
+        let label = if group.label.is_empty() { t!("catalog-ungrouped") } else { group.label.clone() };
+        if group.read_only { format!("{label} · {}", t!("session-read-only")) } else { label }
+    });
     egui::Panel::top(egui::Id::unique(("session-head", tab)))
         .exact_size(style::SESSION_HEAD_HEIGHT)
         .resizable(false)
@@ -3361,70 +3920,119 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
         )
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = style::SPACE_3;
-                let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-                ui.painter().circle_filled(dot.center(), 4.0, state.0.color32());
-                ui.label(
-                    egui::RichText::new(&state.1).size(style::TEXT_CAPTION).color(theme.text_weak.color32()),
-                );
-                ui.label(
-                    egui::RichText::new(name)
-                        .font(egui::FontId::new(style::TEXT_SECTION, style::medium()))
-                        .color(theme.text_strong.color32()),
-                );
-                if let Some(address) = address {
-                    ui.label(
-                        egui::RichText::new(address)
-                            .monospace()
-                            .size(style::TEXT_CAPTION)
-                            .color(theme.text_weak.color32()),
-                    );
+                let gap = style::SPACE_3;
+                ui.spacing_mut().item_spacing.x = gap;
+                // What stays in the bar, measured as drawn below.
+                let state_width = 8.0 + 6.0 + measure(ui, &state.1, caption.clone());
+                let name_width = measure(ui, name, style::strong(style::TEXT_EMPHASIS))
+                    + address.map_or(0.0, |address| {
+                        style::SPACE_2 + measure(ui, address, egui::FontId::monospace(style::TEXT_CAPTION))
+                    });
+                let quick = if meta.group.is_none() && !ended { quick_chip_width(ui) + gap } else { 0.0 };
+                let switch = if columns.is_some() { 150.0 + gap } else { 0.0 };
+                let way_out = if ended {
+                    bar::width(ui, &t!("session-close-tab")) + 8.0
+                } else {
+                    measure(ui, &t!("app-disconnect"), egui::FontId::new(style::TEXT_BODY, style::medium()))
+                        + 2.0 * style::BUTTON_PADDING
+                };
+                let fixed = state_width
+                    + gap
+                    + name_width
+                    + gap
+                    + bar::SQUARE
+                    + quick
+                    + switch
+                    + gap
+                    + style::CONTROL_HEIGHT
+                    + gap
+                    + way_out;
+                let meta_width = |icon: bool, text: &str| {
+                    measure(ui, text, caption.clone()) + if icon { 18.0 } else { 0.0 }
+                };
+                let slots = [
+                    bar::Slot::overflow(
+                        ports_label.as_ref().map_or(0.0, |label| meta_width(true, label) + 16.0),
+                        HEAD_OVERFLOW[0],
+                    ),
+                    bar::Slot::overflow(
+                        via.as_ref().map_or(0.0, |via| meta_width(true, via)),
+                        HEAD_OVERFLOW[1],
+                    ),
+                    bar::Slot::overflow(
+                        route.as_ref().map_or(0.0, |(_, text, _)| meta_width(true, text)),
+                        HEAD_OVERFLOW[2],
+                    ),
+                    bar::Slot::overflow(
+                        group_label.as_ref().map_or(0.0, |label| meta_width(true, label)),
+                        HEAD_OVERFLOW[3],
+                    ),
+                ];
+                let mut fit = bar::fit_more(&slots, fixed, ui.available_width(), gap, style::CONTROL_HEIGHT);
+                // Pieces this header does not have never go to the menu.
+                let present = [ports_label.is_some(), via.is_some(), route.is_some(), group_label.is_some()];
+                for (hidden, present) in fit.hidden.iter_mut().zip(present) {
+                    *hidden &= present;
                 }
-                if let Some(jump) = jump {
-                    let label = jump.label.as_str();
-                    meta_item(ui, Icon::Route, &t!("session-via", jump = label)).on_hover_text(t!(
+
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let (mark, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                    if failed {
+                        icons::paint(ui.painter(), mark, Icon::Alert, state.0.color32());
+                    } else {
+                        ui.painter().circle_filled(mark.center(), style::STATE_DOT / 2.0, state.0.color32());
+                    }
+                    ui.label(egui::RichText::new(&state.1).font(caption.clone()).color(theme.text.color32()));
+                });
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing.x = style::SPACE_2;
+                    ui.label(
+                        egui::RichText::new(name)
+                            .font(style::strong(style::TEXT_EMPHASIS))
+                            .color(theme.text_strong.color32()),
+                    );
+                    if let Some(address) = address {
+                        ui.label(
+                            egui::RichText::new(address)
+                                .monospace()
+                                .size(style::TEXT_CAPTION)
+                                .color(theme.text_weak.color32()),
+                        );
+                    }
+                });
+                let info = bar::button(ui, Icon::Info, None, false, &t!("session-info-hint"));
+                egui::Popup::menu(&info).show(|ui| {
+                    click.edit |= session_info(ui, meta);
+                });
+                if meta.group.is_none() && !ended {
+                    click.save_quick |= quick_chip(ui, &theme);
+                }
+                if let (Some(group), Some(label)) = (&meta.group, &group_label)
+                    && !fit.hidden[3]
+                {
+                    group_item(ui, group, label);
+                }
+                if let (Some(via), Some(jump)) = (&via, jump)
+                    && !fit.hidden[1]
+                {
+                    meta_item(ui, Icon::Route, via).on_hover_text(t!(
                         "session-jump-hint",
-                        jump = label,
+                        jump = jump.label.as_str(),
                         host = jump.host.as_str(),
                         port = jump.port
                     ));
                 }
-                if let Some((tunnel, vnc_port, ssh_port, host)) = vnc {
-                    let (icon, text, hint) = match (tunnel, jump) {
-                        (true, Some(jump)) => (
-                            Icon::Lock,
-                            t!("session-vnc-tunnel"),
-                            t!(
-                                "session-vnc-tunnel-jump-hint",
-                                vnc = vnc_port,
-                                host = host,
-                                ssh = ssh_port,
-                                jump = jump.label.as_str()
-                            ),
-                        ),
-                        (true, None) => (
-                            Icon::Lock,
-                            t!("session-vnc-tunnel"),
-                            t!("session-vnc-tunnel-hint", vnc = vnc_port, host = host, ssh = ssh_port),
-                        ),
-                        (false, _) => (
-                            Icon::Alert,
-                            t!("session-vnc-direct"),
-                            t!("session-vnc-direct-hint", vnc = vnc_port, host = host),
-                        ),
-                    };
-                    meta_item(ui, icon, &text).on_hover_text(hint);
+                if let Some((icon, text, hint)) = &route
+                    && !fit.hidden[2]
+                {
+                    meta_item(ui, *icon, text).on_hover_text(hint);
                 }
-                if let Some((active, total)) = ports {
-                    let label = if total == 0 {
-                        t!("session-ports")
-                    } else {
-                        t!("session-ports-active", count = active)
-                    };
-                    click.ports = ui
-                        .add(components::ghost(label).icon(Icon::Plug).small())
-                        .on_hover_text(t!("session-ports-hint"))
-                        .clicked();
+                if let Some(label) = &ports_label
+                    && !fit.hidden[0]
+                {
+                    click.ports |=
+                        meta_button(ui, Icon::Plug, label).on_hover_text(t!("session-ports-hint")).clicked();
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let way_out = if ended {
@@ -3433,26 +4041,60 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                         components::danger(t!("app-disconnect"))
                     };
                     click.close = ui.add(way_out).clicked();
-                    if ended {
-                        return;
+                    if fit.more() {
+                        let more = components::icon_button(ui, Icon::More, t!("session-head-more"));
+                        egui::Popup::menu(&more).show(|ui| {
+                            if fit.hidden[3]
+                                && let (Some(group), Some(label)) = (&meta.group, &group_label)
+                            {
+                                group_item(ui, group, label);
+                            }
+                            if fit.hidden[1]
+                                && let Some(via) = &via
+                            {
+                                menu::note(ui, via);
+                            }
+                            if fit.hidden[2]
+                                && let Some((_, text, _)) = &route
+                            {
+                                menu::note(ui, text);
+                            }
+                            if fit.hidden[0]
+                                && let Some(label) = &ports_label
+                            {
+                                let label = format!("{label}…");
+                                click.ports |= menu::item(ui, &label, menu::Item::new(Icon::Plug)).clicked();
+                            }
+                        });
                     }
-                    click.settings = components::icon_button(ui, Icon::Sliders, t!("app-settings")).clicked();
+                    let layout = bar::raised_icon(ui, Icon::Sliders, &t!("session-layout-hint"));
+                    egui::Popup::menu(&layout).show(|ui| {
+                        click.layout = layout_menu(ui, meta, &mut click.edit);
+                    });
                     if let Some((services, columns)) = &mut columns {
                         let present = [services.sftp, services.vnc, services.ssh];
-                        let shown = [&mut columns.sftp, &mut columns.vnc, &mut columns.ssh];
+                        let open =
+                            columns.as_ref().map(|columns| [!columns.sftp, !columns.vnc, !columns.ssh]);
                         let items: Vec<_> = COLUMN_TITLES
                             .iter()
                             .enumerate()
                             .map(|(position, &title)| {
-                                let hint = if present[position] {
+                                let usable = present[position] && (open.is_some() || !failed);
+                                let hint = if usable {
                                     t!("session-column-hint", column = title)
+                                } else if present[position] {
+                                    t!("session-column-failed", column = title)
                                 } else {
                                     t!("session-column-missing", column = title)
                                 };
-                                (title, present[position], present[position] && !*shown[position], hint)
+                                let on = usable && open.is_none_or(|open| open[position]);
+                                (title, usable, on, hint)
                             })
                             .collect();
-                        if let Some(position) = components::column_switch(ui, &items) {
+                        if let (Some(position), Some(columns)) =
+                            (components::column_switch(ui, &items), columns)
+                        {
+                            let shown = [&mut columns.sftp, &mut columns.vnc, &mut columns.ssh];
                             *shown[position] = !*shown[position];
                         }
                     }
@@ -3462,17 +4104,171 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
     click
 }
 
-/// `.meta-i` of the session header: a 14 point icon and weak text.
+/// Swatch of the group's color and its name, or a dashed one for "Sem
+/// grupo", as the `.meta-i` of the group.
+fn group_item(ui: &mut egui::Ui, group: &HeadGroup, label: &str) {
+    let theme = theme::current(ui.ctx());
+    let color = theme.text_weak.color32();
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+        if group.label.is_empty() {
+            components::dashed_swatch(ui.painter(), rect, theme.border_strong.color32());
+        } else {
+            ui.painter().rect_filled(rect, style::RADIUS_S, group.color);
+        }
+        if group.read_only {
+            let (lock, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+            icons::paint(ui.painter(), lock, Icon::Lock, color);
+        }
+        ui.label(egui::RichText::new(label).size(style::TEXT_CAPTION).color(color));
+    });
+}
+
+/// `.chip.quick`: "Conexão rápida, não salva" with "Salvar no catálogo".
+/// Returns whether the button was clicked.
+fn quick_chip(ui: &mut egui::Ui, theme: &theme::AppTheme) -> bool {
+    let mut clicked = false;
+    let frame = egui::Frame::NONE.corner_radius(style::RADIUS_M).inner_margin(egui::Margin {
+        left: 8,
+        right: 2,
+        top: 1,
+        bottom: 1,
+    });
+    let shown = frame.show(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.label(
+            egui::RichText::new(t!("session-quick")).size(style::TEXT_CAPTION).color(theme.text.color32()),
+        );
+        clicked = bar::button_text(ui, &t!("session-quick-save"), "").clicked();
+    });
+    let rect = shown.response.rect;
+    let mut points = icons::rounded_rect(rect.shrink(0.5), f32::from(style::RADIUS_M));
+    points.push(points[0]);
+    let stroke = egui::Stroke::new(style::STROKE_THIN, theme.border_strong.color32());
+    ui.painter().extend(egui::Shape::dashed_line(&points, stroke, 3.0, 3.0));
+    clicked
+}
+
+fn quick_chip_width(ui: &egui::Ui) -> f32 {
+    let font = egui::FontId::proportional(style::TEXT_CAPTION);
+    let text = ui.painter().layout_no_wrap(t!("session-quick"), font, egui::Color32::PLACEHOLDER).size().x;
+    10.0 + text + 6.0 + bar::width(ui, &t!("session-quick-save")) - bar::ICON - 6.0
+}
+
+/// `sessionInfo` of the mockup: the data of the connection and its notes.
+/// Returns whether "Editar a conexão…" was clicked.
+fn session_info(ui: &mut egui::Ui, meta: &HeadMeta) -> bool {
+    let theme = theme::current(ui.ctx());
+    ui.set_max_width(360.0);
+    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = style::SPACE_1;
+        egui::Grid::new("session-info")
+            .num_columns(2)
+            .spacing([style::SPACE_2, style::SPACE_1])
+            .min_col_width(104.0)
+            .show(ui, |ui| {
+                for (label, value) in &meta.info {
+                    ui.label(
+                        egui::RichText::new(label).size(style::TEXT_CAPTION).color(theme.text_weak.color32()),
+                    );
+                    ui.label(
+                        egui::RichText::new(value)
+                            .size(style::TEXT_CAPTION)
+                            .color(theme.text_strong.color32()),
+                    );
+                    ui.end_row();
+                }
+            });
+        ui.label(
+            egui::RichText::new(t!("session-info-notes"))
+                .size(style::TEXT_CAPTION)
+                .color(theme.text_weak.color32()),
+        );
+        if meta.notes.is_empty() {
+            ui.label(
+                egui::RichText::new(t!("session-info-no-notes"))
+                    .size(style::TEXT_CAPTION)
+                    .color(theme.text_weak.color32()),
+            );
+        } else {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&meta.notes)
+                        .size(style::TEXT_CAPTION)
+                        .color(theme.text_strong.color32()),
+                )
+                .wrap(),
+            );
+        }
+    });
+    if meta.group.is_none() {
+        return false;
+    }
+    menu::separator(ui);
+    menu::item(ui, &t!("session-info-edit"), menu::Item::new(Icon::Edit).shortcut("F2")).clicked()
+}
+
+/// `sessionOptions` of the mockup: the layout of the session and the
+/// connection's data.
+fn layout_menu(ui: &mut egui::Ui, meta: &HeadMeta, edit: &mut bool) -> Option<LayoutAsk> {
+    let mut ask = None;
+    menu::head(ui, None, &t!("session-layout"));
+    if menu::item(ui, &t!("session-layout-default"), menu::Item::new(Icon::Grid)).clicked() {
+        ask = Some(LayoutAsk::UseAsDefault);
+    }
+    if meta.group.is_some() && menu::check(ui, &t!("session-layout-pin"), meta.pinned).clicked() {
+        ask = Some(LayoutAsk::Pin);
+    }
+    let reset = menu::Item::new(Icon::Refresh).enabled(meta.pinned || meta.custom);
+    if menu::item(ui, &t!("session-layout-reset"), reset).clicked() {
+        ask = Some(LayoutAsk::Reset);
+    }
+    menu::separator(ui);
+    ui.menu_button(t!("session-info"), |ui| {
+        *edit |= session_info(ui, meta);
+    });
+    ask
+}
+
+/// `.meta-i` of the session header: a 12 point icon and weak text.
 fn meta_item(ui: &mut egui::Ui, icon: Icon, text: &str) -> egui::Response {
     let color = theme::current(ui.ctx()).text_weak.color32();
     ui.scope(|ui| {
-        ui.spacing_mut().item_spacing.x = style::SPACE_1;
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
         icons::paint(ui.painter(), rect, icon, color);
         ui.label(egui::RichText::new(text).size(style::TEXT_CAPTION).color(color));
     })
     .response
     .interact(egui::Sense::hover())
+}
+
+/// `.btn.ghost.sm.meta-i`: as `meta_item`, a button that clears on hover.
+fn meta_button(ui: &mut egui::Ui, icon: Icon, text: &str) -> egui::Response {
+    let theme = theme::current(ui.ctx());
+    let font = egui::FontId::new(style::TEXT_CAPTION, style::medium());
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER);
+    let size = egui::vec2(2.0 * style::SPACE_2 + 12.0 + 6.0 + galley.size().x, style::CONTROL_HEIGHT_SMALL);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    let hovered = response.hovered();
+    let color = if hovered { theme.text_strong } else { theme.text_weak }.color32();
+    if hovered {
+        ui.painter().rect_filled(rect, style::RADIUS_M, theme.hover.color32());
+    }
+    let mark = egui::Rect::from_min_size(
+        egui::pos2(rect.left() + style::SPACE_2, rect.center().y - 6.0),
+        egui::vec2(12.0, 12.0),
+    );
+    icons::paint(ui.painter(), mark, icon, color);
+    ui.painter().galley(
+        egui::pos2(mark.right() + 6.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        color,
+    );
+    components::focus_ring(ui, &response, style::FOCUS_OFFSET);
+    response
 }
 
 /// The bar of a column (`colHead` of the mockup): title, tools, maximize
@@ -3839,7 +4635,13 @@ async fn open_vnc(
     };
     let connecting = async move {
         if options.reconnect {
-            shellview_rfb::connect_with_reconnect(dial, config, ReconnectPolicy::default(), on_event).await
+            let policy = ReconnectPolicy {
+                first_delay: RETRY_DELAY,
+                max_delay: RETRY_DELAY,
+                max_failures: RETRY_MAX,
+                ..ReconnectPolicy::default()
+            };
+            shellview_rfb::connect_with_reconnect(dial, config, policy, on_event).await
         } else {
             let stream = dial().await.map_err(shellview_rfb::Error::from)?;
             shellview_rfb::connect(stream, config, on_event).await
@@ -3912,6 +4714,7 @@ mod tests {
         app.quick = Some(ConnectForm::quick(&target));
         let tab = app.sessions.open_with(|_| Tab {
             name: "127.0.0.1".into(),
+            host: "127.0.0.1".into(),
             connection: None,
             form: None,
             state: TabState::Connecting(task),

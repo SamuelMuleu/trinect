@@ -46,6 +46,19 @@ pub struct Preferences {
     /// (`shortcuts::Action::id`), as "Ctrl+Shift+K".
     pub shortcuts: BTreeMap<String, String>,
     pub layout: Layout,
+    /// The layout a connection keeps ("Fixar layout desta conexão"), by
+    /// connection id.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub pinned_layouts: BTreeMap<String, PinnedLayout>,
+}
+
+/// The columns a connection opens with when its layout is pinned.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PinnedLayout {
+    /// SFTP, VNC and SSH minimized.
+    pub minimized: [bool; 3],
+    pub layout: Layout,
 }
 
 /// The columns every new session opens with: SFTP and SSH widths side by
@@ -113,6 +126,7 @@ impl Default for Preferences {
             terminal_themes: Vec::new(),
             shortcuts: BTreeMap::new(),
             layout: Layout::default(),
+            pinned_layouts: BTreeMap::new(),
         }
     }
 }
@@ -353,6 +367,10 @@ mod tests {
             }],
             shortcuts: BTreeMap::from([("search".into(), "Ctrl+Shift+K".into())]),
             layout: Layout { sftp_width: 300.0, ssh_width: 500.0, sftp_height: 250.0, ssh_height: 400.0 },
+            pinned_layouts: BTreeMap::from([(
+                "pdv301".into(),
+                PinnedLayout { minimized: [true, false, false], layout: Layout::default() },
+            )]),
         };
         let text = toml::to_string_pretty(&prefs).unwrap();
         assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), prefs);

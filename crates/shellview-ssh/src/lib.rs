@@ -105,6 +105,9 @@ pub struct Config {
     pub jump: Option<Box<Config>>,
 }
 
+/// `connect_timeout` of a new `Config`.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
 impl Config {
     /// Port 22, agent on, ShellView's own `known_hosts`.
     pub fn new(host: impl Into<String>, user: impl Into<String>) -> Result<Self, Error> {
@@ -117,7 +120,7 @@ impl Config {
             key_passphrase: None,
             use_agent: true,
             known_hosts: known_hosts::default_path().ok_or(Error::NoKnownHostsPath)?,
-            connect_timeout: Duration::from_secs(10),
+            connect_timeout: CONNECT_TIMEOUT,
             jump: None,
         })
     }

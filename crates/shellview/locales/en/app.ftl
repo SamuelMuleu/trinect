@@ -4,8 +4,6 @@ app-no-config-dir = no configuration folder: the catalog will not be saved
 app-font-missing = font { $font } not found; the terminal uses the default
 app-catalog-not-saved = catalog not saved: { $error }
 app-settings-not-saved = settings not saved: { $error }
-app-reconnecting = ({ $error }). Attempt { $attempt }. The terminal history and the transfer queue were kept.
-app-gave-up = ({ $error }). Stopped after { $failures } attempts. The terminal history and the transfer queue were kept.
 app-disconnected = Connection closed: { $error }
 app-disconnected-by-server = Connection closed by the server
 app-copy-of = { $name } (copy)
@@ -99,8 +97,8 @@ status-catalog = { $connections ->
     [1] 1 open session
    *[other] { $sessions } open sessions
 }
-status-session-hint = { $sidebar } sidebar · { $cycle } next column
-status-session-hint-vnc = { $key } releases the keyboard · { $sidebar } sidebar · { $cycle } next column
+status-session-hint = { $sidebar } sidebar · { $cycle } next column · F1 shortcuts
+status-session-hint-vnc = { $key } releases the keyboard · { $sidebar } sidebar · { $cycle } next column · F1 shortcuts
 status-session = { $name }: { $state ->
     [connecting] connecting
     [reconnecting] reconnecting
@@ -131,7 +129,7 @@ failure-lost-title = The connection to { $name } dropped
 failure-step = Connection to { $name }
 failure-at = at { $time }
 failure-guidance = { $cause ->
-    [timeout] The host did not answer in time. Check that the machine is on, the address, and that the network lets the port through.
+    [timeout] The host did not answer in { $seconds } s. Check that the machine is on, the address, and that the network lets port { $port } through.
     [refused] The host refused the connection. Check the port and that the service is running.
     [auth] The login was refused. Check user, password and key in the connection editor.
     [address] The address was not found. Check the name or IP in the connection editor.
@@ -146,10 +144,22 @@ failure-ssh-closed = the SSH connection was closed
 lost-head = Connection lost
 lost-reconnect = Reconnect now
 lost-stop = Stop
+lost-next = Next attempt in { $seconds } s, attempt { $attempt } of { $max }.
+lost-trying = Trying now, attempt { $attempt } of { $max }.
+lost-gave-up = Stopped after { $max } attempts.
+lost-kept = The terminal history and the transfer queue were kept.
+lost-reason = { $cause ->
+    [timeout] timed out
+    [refused] connection refused
+    [auth] login refused
+    [address] address not found
+   *[other] { $error }
+}
 
-session-state-connected = connected
-session-state-reconnecting = reconnecting
-session-state-failed = failed
+session-state-connected = Connected
+session-state-reconnecting = Reconnecting
+session-state-failed = Did not connect
+session-state-disconnected = Disconnected
 session-close-tab = Close the tab
 session-column-hint = Show or minimize the { $column } column
 session-divider-width = Width of the { $column } column
@@ -237,3 +247,52 @@ session-snapshot-saved = Picture saved to { $path }
 session-snapshot-failed = Screen picture not saved: { $error }
 session-snapshot-no-dir = no home folder
 session-keys-print = Print Screen
+session-read-only = read only
+session-info = Connection details
+session-info-hint = Details and notes of the connection
+session-info-host = Host
+session-info-ports = Ports
+session-info-user = User
+session-info-auth = Authentication
+session-info-auth-key = key { $path }
+session-info-auth-password = password from the vault
+session-info-forwards = Forwards
+session-info-jump = Jump
+session-info-group = Group
+session-info-tags = Tags
+session-info-notes = Notes
+session-info-no-notes = None. Edit the connection to add some.
+session-info-edit = Edit the connection…
+session-head-more = More about this session
+session-layout = Layout
+session-layout-hint = Layout of this session and connection details
+session-layout-default = Use this layout as the default
+session-layout-pin = Pin the layout of this connection
+session-layout-reset = Back to the default layout
+session-layout-default-done = Default layout: SFTP at { $sftp } px and SSH at { $ssh } px in the next sessions.
+session-layout-pinned = Layout pinned: { $name } always opens with these columns and widths.
+session-layout-unpinned = { $name } opens with the default layout again.
+session-column-failed = The session did not connect: { $column } is not open
+session-quick = Quick connection, not saved
+session-quick-save = Save to the catalog
+tab-hint = { $name } · { $host } · { $state ->
+    [connecting] Connecting
+    [reconnecting] Reconnecting
+    [failed] Did not connect
+    [lost] Disconnected
+   *[connected] Connected
+}
+session-state-connecting = Connecting
+connecting-now = connecting…
+connecting-waiting = waiting
+connecting-jump = Jump { $jump }
+connecting-target = Target { $name }
+connecting-via-jump = { $address } through the jump
+failure-step-target = Target
+failure-step-state = { $cause ->
+    [timeout] timed out after { $seconds } s
+    [refused] connection refused
+    [auth] login refused
+    [address] address not found
+   *[other] failed at { $time }
+}

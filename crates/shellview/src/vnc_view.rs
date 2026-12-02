@@ -30,8 +30,10 @@ pub struct VncView {
     /// Gives the keyboard back to this machine.
     release_key: Key,
     release_tap: ReleaseTap,
-    /// Shown over the screen, e.g. while reconnecting.
+    /// Why the connection dropped, while it reconnects or after it gave up.
     pub status: Option<String>,
+    /// The attempt that comes next and when it starts.
+    pub retry: Option<(u32, std::time::Instant)>,
     /// The client stopped reconnecting; the status gets a retry button.
     pub gave_up: bool,
     /// "View only": no pointer, key or clipboard event reaches the server.
@@ -65,6 +67,7 @@ impl VncView {
             release_key,
             release_tap: ReleaseTap::default(),
             status: None,
+            retry: None,
             gave_up: false,
             view_only: false,
             clipboard_sync: true,

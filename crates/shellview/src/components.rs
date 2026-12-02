@@ -514,6 +514,8 @@ pub enum TabMark {
     Icon(Icon),
     /// The connection state dot, in the color of the state.
     Dot(Color32),
+    /// The 12 point alert of a connection that did not open.
+    Alert(Color32),
 }
 
 /// A tab of the session bar (36 points), as `.tab` of the mockup: the
@@ -547,6 +549,7 @@ pub fn bar_tab(ui: &mut Ui, tab: BarTab<'_>) -> BarTabResponse {
     let mark_width = match tab.mark {
         TabMark::Icon(_) => style::ICON_SIZE_SMALL,
         TabMark::Dot(_) => style::STATE_DOT,
+        TabMark::Alert(_) => 12.0,
     };
     let fixed = style::SPACE_3
         + number_width.map_or(0.0, |width| width + style::SPACE_2)
@@ -606,6 +609,7 @@ pub fn bar_tab(ui: &mut Ui, tab: BarTab<'_>) -> BarTabResponse {
         TabMark::Dot(dot) => {
             painter.circle_filled(mark.center(), style::STATE_DOT / 2.0, dot);
         }
+        TabMark::Alert(color) => icons::paint(painter, mark, Icon::Alert, color),
     }
     x += mark_width + style::SPACE_2;
     painter.galley(Pos2::new(x, rect.center().y - galley.size().y / 2.0), galley, c(color));

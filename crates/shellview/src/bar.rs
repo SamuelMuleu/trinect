@@ -113,6 +113,28 @@ fn draw(ui: &mut Ui, mark: Mark, label: Option<&str>, on: bool, hint: &str) -> R
     if hint.is_empty() { response } else { response.on_hover_text(hint) }
 }
 
+/// A 28 point button with an icon alone on `raised`, as the layout
+/// button of the session header (`.btn.icon`).
+pub fn raised_icon(ui: &mut Ui, icon: Icon, hint: &str) -> Response {
+    let theme = theme::current(ui.ctx());
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(style::CONTROL_HEIGHT), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), hint));
+    let fill = if response.hovered() { theme.hover } else { theme.raised };
+    let painter = ui.painter();
+    let radius = CornerRadius::same(style::RADIUS_M);
+    painter.rect_filled(rect, radius, fill.color32());
+    painter.rect_stroke(
+        rect,
+        radius,
+        Stroke::new(style::STROKE_THIN, theme.border.color32()),
+        StrokeKind::Inside,
+    );
+    let mark = Rect::from_center_size(rect.center(), egui::Vec2::splat(style::ICON_SIZE));
+    icons::paint(painter, mark, icon, theme.text_strong.color32());
+    components::focus_ring(ui, &response, style::FOCUS_OFFSET);
+    response.on_hover_text(hint)
+}
+
 const SEG_PADDING: f32 = style::SPACE_2;
 const SEG_HEIGHT: f32 = SQUARE - 2.0;
 
@@ -183,7 +205,8 @@ pub struct Slot {
     /// (`data-compact`); the same as `full` for the others.
     pub compact: f32,
     /// Rank to leave for the "…" menu (`data-ov`), the highest first;
-    /// `None` keeps it in the bar.
+    /// `None` keeps it in the bar. A slot of no width is a tool the bar
+    /// does not have now.
     pub overflow: Option<u8>,
 }
 
@@ -216,20 +239,27 @@ impl Fit {
 /// `gap` between items, the tools of highest rank leave for the "…" menu
 /// first; when that is not enough the fixed tools lose their labels.
 pub fn fit(slots: &[Slot], fixed: f32, room: f32, gap: f32) -> Fit {
+    fit_more(slots, fixed, room, gap, SQUARE)
+}
+
+/// `fit` with a "…" button `more` points wide, as the 28 point one of the
+/// session header.
+pub fn fit_more(slots: &[Slot], fixed: f32, room: f32, gap: f32, more: f32) -> Fit {
     let mut hidden = vec![false; slots.len()];
-    let need = |hidden: &[bool], compact: bool, more: bool| {
+    let need = |hidden: &[bool], compact: bool, shows_more: bool| {
         let tools: f32 = slots
             .iter()
             .zip(hidden)
-            .filter(|(_, hidden)| !**hidden)
+            .filter(|(slot, hidden)| !**hidden && slot.full > 0.0)
             .map(|(slot, _)| gap + if compact { slot.compact } else { slot.full })
             .sum();
-        fixed + tools + if more { gap + SQUARE } else { 0.0 }
+        fixed + tools + if shows_more { gap + more } else { 0.0 }
     };
     let over = |hidden: &[bool], compact: bool| need(hidden, compact, hidden.contains(&true)) > room + 0.5;
     if over(&hidden, false) {
-        let mut order: Vec<usize> =
-            (0..slots.len()).filter(|&index| slots[index].overflow.is_some()).collect();
+        let mut order: Vec<usize> = (0..slots.len())
+            .filter(|&index| slots[index].overflow.is_some() && slots[index].full > 0.0)
+            .collect();
         order.sort_by_key(|&index| std::cmp::Reverse(slots[index].overflow));
         for index in order {
             if !over(&hidden, false) {
