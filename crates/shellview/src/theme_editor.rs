@@ -154,37 +154,15 @@ impl Token {
     }
 }
 
-/// Why the edited theme was not saved.
-#[derive(Debug, PartialEq, Eq)]
-pub enum SaveError {
-    EmptyName,
-    NameTaken,
-}
-
-/// Puts the edited theme in the preferences and picks it. `editing` is the
-/// name the theme had when the editor opened, `None` for a new theme.
-pub fn save(prefs: &mut Preferences, editing: Option<&str>, mut draft: AppTheme) -> Result<(), SaveError> {
-    draft.name = draft.name.trim().to_string();
-    if draft.name.is_empty() {
-        return Err(SaveError::EmptyName);
-    }
-    let taken = crate::settings_view::theme_names(prefs);
-    if Some(draft.name.as_str()) != editing && taken.contains(&draft.name) {
-        return Err(SaveError::NameTaken);
-    }
-    let name = draft.name.clone();
-    match editing.and_then(|old| prefs.app_themes.iter().position(|custom| custom.name == old)) {
-        Some(index) => prefs.app_themes[index] = draft,
-        None => prefs.app_themes.push(draft),
-    }
-    prefs.theme = name;
-    Ok(())
+/// Makes the edited colors "Personalizado" and picks it.
+pub fn save(prefs: &mut Preferences, draft: AppTheme) {
+    prefs.custom_theme = AppTheme { name: theme::CUSTOM.into(), ..draft };
+    prefs.theme = theme::CUSTOM.into();
 }
 
 /// A button of the footer row.
 enum Footer {
-    Delete,
-    Duplicate,
+    Import,
     Export,
     Cancel,
     Save,
@@ -201,11 +179,12 @@ pub enum Outcome {
 
 pub struct ThemeEditor {
     draft: AppTheme,
-    editing: Option<String>,
     selected: Token,
     /// Save was pressed with pairs below the minimum.
     confirm: bool,
     message: Option<(bool, String)>,
+    /// Path typed to import a theme file, while the row is open.
+    import: Option<String>,
     hex_text: (Token, Hex, String),
     /// Text of the R, G and B fields, while typed.
     channels: [Option<String>; 3],
@@ -214,42 +193,19 @@ pub struct ThemeEditor {
 }
 
 impl ThemeEditor {
-    /// Edits the custom theme `source`, or a copy of a built-in one under a
-    /// free name.
-    pub fn open(prefs: &Preferences, source: AppTheme) -> Self {
-        let custom = prefs.app_themes.iter().any(|custom| custom.name == source.name);
-        let mut draft = source;
-        let editing = if custom {
-            Some(draft.name.clone())
-        } else {
-            let taken = crate::settings_view::theme_names(prefs);
-            draft.name = theme::copy_name(
-                &theme::label(&draft.name),
-                &taken.iter().map(String::as_str).collect::<Vec<_>>(),
-            );
-            None
-        };
+    /// Edits the colors of "Personalizado".
+    pub fn open(prefs: &Preferences) -> Self {
+        let draft = prefs.custom_theme.clone();
         Self {
             hex_text: (Token::Background, draft.background, draft.background.to_string()),
             draft,
-            editing,
             selected: Token::Background,
             confirm: false,
             message: None,
+            import: None,
             channels: Default::default(),
             hue: 0.0,
         }
-    }
-
-    /// "Criar tema": a copy of `source` under a free name, even of a
-    /// custom theme.
-    pub fn copy(prefs: &Preferences, mut source: AppTheme) -> Self {
-        if prefs.app_themes.iter().any(|custom| custom.name == source.name) {
-            let taken = crate::settings_view::theme_names(prefs);
-            source.name =
-                theme::copy_name(&source.name, &taken.iter().map(String::as_str).collect::<Vec<_>>());
-        }
-        Self::open(prefs, source)
     }
 
     pub fn show(&mut self, ctx: &egui::Context, prefs: &mut Preferences) -> Outcome {
@@ -285,24 +241,18 @@ impl ThemeEditor {
                 );
                 right.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, style::SPACE_2);
                 self.side_ui(&mut right, prefs, &failures);
+                self.import_ui(&mut right);
                 self.message_ui(&mut right, &failures);
                 ui.allocate_rect(body, egui::Sense::hover());
-                let editing = self.editing.is_some();
                 let mut left = None;
                 let mut right = None;
+                let importing = self.import.is_some();
                 components::dialog_footer(
                     ui,
                     |ui| {
-                        if editing {
-                            if ui
-                                .add(components::danger(t!("settings-theme-delete")).icon(Icon::Trash))
-                                .clicked()
-                            {
-                                left = Some(Footer::Delete);
-                            }
-                            if ui.add(components::button(t!("theme-editor-duplicate"))).clicked() {
-                                left = Some(Footer::Duplicate);
-                            }
+                        let import = components::button(t!("settings-theme-import-toml")).icon(Icon::Import);
+                        if ui.add(import.on(importing)).clicked() {
+                            left = Some(Footer::Import);
                         }
                         if ui
                             .add(components::button(t!("settings-theme-export")).icon(Icon::Export))
@@ -323,27 +273,16 @@ impl ThemeEditor {
                 match left.or(right) {
                     None => {}
                     Some(Footer::Cancel) => outcome = Outcome::Close,
-                    Some(Footer::Delete) => {
-                        if let Some(name) = &self.editing {
-                            prefs.app_themes.retain(|custom| &custom.name != name);
-                            if &prefs.theme == name {
-                                prefs.theme = theme::SYSTEM.into();
-                            }
-                        }
-                        outcome = Outcome::Close;
-                    }
-                    Some(Footer::Duplicate) => {
-                        let taken = crate::settings_view::theme_names(prefs);
-                        self.draft.name = theme::copy_name(
-                            &self.draft.name,
-                            &taken.iter().map(String::as_str).collect::<Vec<_>>(),
-                        );
-                        self.editing = None;
+                    Some(Footer::Import) => {
+                        self.import = if importing { None } else { Some(String::new()) };
                     }
                     Some(Footer::Export) => {
                         self.message = Some(crate::settings_view::export_theme(&self.draft))
                     }
-                    Some(Footer::Save) if failures.is_empty() || self.confirm => outcome = self.save(prefs),
+                    Some(Footer::Save) if failures.is_empty() || self.confirm => {
+                        save(prefs, self.draft.clone());
+                        outcome = Outcome::Saved(t!("theme-editor-saved", name = theme::label(theme::CUSTOM)));
+                    }
                     Some(Footer::Save) => self.confirm = true,
                 }
             });
@@ -351,21 +290,6 @@ impl ThemeEditor {
             outcome = Outcome::Close;
         }
         outcome
-    }
-
-    fn save(&mut self, prefs: &mut Preferences) -> Outcome {
-        match save(prefs, self.editing.as_deref(), self.draft.clone()) {
-            Ok(()) => Outcome::Saved(t!("theme-editor-saved", name = self.draft.name.trim().to_string())),
-            Err(error) => {
-                let text = match error {
-                    SaveError::EmptyName => t!("theme-editor-name-empty"),
-                    SaveError::NameTaken => t!("settings-theme-name-taken"),
-                };
-                self.confirm = false;
-                self.message = Some((false, text));
-                Outcome::Open
-            }
-        }
     }
 
     fn list_ui(&mut self, ui: &mut egui::Ui, failures: &[theme::Failure]) {
@@ -376,13 +300,6 @@ impl ThemeEditor {
             .min_col_width(60.0)
             .spacing(egui::vec2(style::SPACE_2, style::SPACE_2))
             .show(ui, |ui| {
-                ui.label(t!("settings-theme-name"));
-                components::field(
-                    ui,
-                    egui::TextEdit::singleline(&mut self.draft.name).desired_width(f32::INFINITY),
-                    None,
-                );
-                ui.end_row();
                 ui.label(t!("theme-editor-base"));
                 let options = [(None, t!("theme-editor-base-dark")), (None, t!("theme-editor-base-light"))];
                 if let Some(index) = components::segmented_small(
@@ -536,7 +453,7 @@ impl ThemeEditor {
                 egui::StrokeKind::Inside,
             );
         });
-        preview(ui, &self.draft, &prefs.terminal_theme());
+        preview(ui, &self.draft, &prefs.terminal_theme_for(&self.draft));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 16.0), egui::Sense::hover());
@@ -643,6 +560,40 @@ impl ThemeEditor {
             picked = Some(egui::ecolor::Hsva::new(self.hue, hsva.s, hsva.v, 1.0));
         }
         picked.map(|hsva| Hex(hsva.to_srgb()))
+    }
+
+    /// The path row of "Importar tema TOML": the file's colors replace the
+    /// draft, still to be saved.
+    fn import_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(path) = &mut self.import else { return };
+        let mut imported = None;
+        ui.horizontal(|ui| {
+            let edit = egui::TextEdit::singleline(path)
+                .hint_text(
+                    egui::RichText::new(t!("settings-theme-import-hint")).font(style::monospace(style::TEXT_BODY)),
+                )
+                .font(style::monospace(style::TEXT_BODY))
+                .desired_width(ui.available_width() - 100.0);
+            let field = components::field(ui, edit, None);
+            if path.is_empty() && ui.memory(|memory| memory.focused().is_none()) {
+                field.request_focus();
+            }
+            let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            if ui.add(components::primary(t!("settings-theme-import-button"))).clicked() || enter {
+                imported = Some(crate::settings_view::read_theme_file(path));
+            }
+        });
+        match imported {
+            Some(Ok(theme)) => {
+                self.message = Some((true, t!("settings-theme-imported", name = theme.name.clone())));
+                self.draft = AppTheme { name: theme::CUSTOM.into(), ..theme };
+                self.hex_text = (self.selected, self.selected.get(&self.draft), self.selected.get(&self.draft).to_string());
+                self.channels = Default::default();
+                self.import = None;
+            }
+            Some(Err(error)) => self.message = Some((false, error)),
+            None => {}
+        }
     }
 
     fn message_ui(&mut self, ui: &mut egui::Ui, failures: &[theme::Failure]) {
@@ -828,49 +779,17 @@ mod tests {
     }
 
     #[test]
-    fn save_adds_a_new_theme_and_picks_it() {
+    fn save_makes_the_draft_the_custom_theme_and_picks_it() {
         let mut prefs = Preferences::default();
-        let draft = AppTheme { name: " Meu ".into(), ..dark() };
-        assert_eq!(save(&mut prefs, None, draft), Ok(()));
-        assert_eq!(prefs.theme, "Meu");
-        assert_eq!(prefs.app_themes.len(), 1);
+        save(&mut prefs, AppTheme { name: "Importado".into(), accent: Hex([9, 9, 9]), ..dark() });
+        assert_eq!(prefs.theme, theme::CUSTOM);
+        assert_eq!(prefs.custom_theme.name, theme::CUSTOM);
+        assert_eq!(prefs.app_theme().accent, Hex([9, 9, 9]));
     }
 
     #[test]
-    fn save_replaces_the_edited_theme_even_renamed() {
-        let mut prefs = Preferences::default();
-        prefs.app_themes.push(AppTheme { name: "Meu".into(), ..dark() });
-        let draft = AppTheme { name: "Outro".into(), accent: Hex([9, 9, 9]), ..dark() };
-        assert_eq!(save(&mut prefs, Some("Meu"), draft), Ok(()));
-        assert_eq!(prefs.app_themes.len(), 1);
-        assert_eq!(prefs.app_themes[0].name, "Outro");
-        assert_eq!(prefs.theme, "Outro");
-    }
-
-    #[test]
-    fn save_refuses_an_empty_or_taken_name() {
-        let mut prefs = Preferences::default();
-        prefs.app_themes.push(AppTheme { name: "Meu".into(), ..dark() });
-        assert_eq!(
-            save(&mut prefs, None, AppTheme { name: "  ".into(), ..dark() }),
-            Err(SaveError::EmptyName)
-        );
-        assert_eq!(
-            save(&mut prefs, None, AppTheme { name: "Meu".into(), ..dark() }),
-            Err(SaveError::NameTaken)
-        );
-        assert_eq!(
-            save(&mut prefs, None, AppTheme { name: theme::DARK.into(), ..dark() }),
-            Err(SaveError::NameTaken)
-        );
-        assert_eq!(prefs.app_themes.len(), 1);
-    }
-
-    #[test]
-    fn opening_a_builtin_theme_edits_a_copy() {
+    fn the_editor_starts_from_the_custom_colors() {
         let prefs = Preferences::default();
-        let editor = ThemeEditor::open(&prefs, dark());
-        assert_eq!(editor.editing, None);
-        assert_ne!(editor.draft.name, theme::DARK);
+        assert_eq!(ThemeEditor::open(&prefs).draft, theme::custom_default());
     }
 }

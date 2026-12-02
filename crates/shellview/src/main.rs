@@ -414,7 +414,7 @@ struct ShellView {
     /// The language the text is formatted in.
     language: Language,
     /// The app and terminal themes in use, to apply a change once.
-    themes: Option<(Option<theme::AppTheme>, theme::TerminalTheme)>,
+    themes: Option<(theme::AppTheme, theme::TerminalTheme)>,
 }
 
 impl ShellView {
@@ -543,34 +543,17 @@ impl ShellView {
     /// A theme picked or edited in the settings applies from the next
     /// frame on.
     fn sync_theme(&mut self, ctx: &egui::Context) {
-        // Following the system, the terminal changes with the light or dark
-        // theme the system asks for.
-        let shown = match self.prefs.app_theme() {
-            Some(chosen) => chosen.name,
-            None if ctx.system_theme() == Some(egui::Theme::Light) => theme::LIGHT.to_owned(),
-            None => theme::DARK.to_owned(),
-        };
-        let wanted = (self.prefs.app_theme(), self.prefs.terminal_theme_for(&shown));
+        let chosen = self.prefs.app_theme();
+        let terminal = self.prefs.terminal_theme_for(&chosen);
+        let wanted = (chosen, terminal);
         if self.themes.as_ref() == Some(&wanted) {
             return;
         }
-        match &wanted.0 {
-            Some(chosen) => {
-                ctx.set_visuals_of(chosen.egui_theme(), chosen.visuals());
-                ctx.set_theme(chosen.egui_theme());
-                theme::set_current(ctx, chosen.clone(), chosen.clone());
-            }
-            None => {
-                let builtin = theme::AppTheme::builtin();
-                let pick = |name: &str| builtin.iter().find(|theme| theme.name == name).cloned().unwrap();
-                let (light, dark) = (pick(theme::LIGHT), pick(theme::DARK));
-                ctx.set_visuals_of(light.egui_theme(), light.visuals());
-                ctx.set_visuals_of(dark.egui_theme(), dark.visuals());
-                ctx.set_theme(egui::ThemePreference::System);
-                theme::set_current(ctx, light, dark);
-            }
-        }
-        terminal::palette::set_current(wanted.1.colors());
+        let (chosen, terminal) = &wanted;
+        ctx.set_visuals_of(chosen.egui_theme(), chosen.visuals());
+        ctx.set_theme(chosen.egui_theme());
+        theme::set_current(ctx, chosen.clone(), chosen.clone());
+        terminal::palette::set_current(terminal.colors());
         ctx.request_repaint();
         self.themes = Some(wanted);
     }

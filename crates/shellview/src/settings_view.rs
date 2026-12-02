@@ -49,15 +49,11 @@ pub struct SettingsView {
     scrollback_text: Option<String>,
     /// Width and height fields of the default layout, as typed.
     layout_text: [Option<String>; 4],
-    /// Path typed to import a theme file, while the row is open.
-    theme_import: Option<String>,
     /// Result of the last theme export or import: `true` when it worked.
     theme_message: Option<(bool, String)>,
     pane: Pane,
     /// The theme editor, drawn in place of the settings while open.
     editor: Option<ThemeEditor>,
-    /// "Criar tema": the theme the copy starts from, while it is open.
-    new_theme: Option<String>,
     /// "Restore default settings" asks in its own window.
     confirm_restore: bool,
     /// The preferences before a restore, for the app to offer Undo.
@@ -213,7 +209,6 @@ impl SettingsView {
                 open = false;
             }
         }
-        self.new_theme_ui(ctx, prefs);
         self.restore_dialog(ctx, prefs);
         self.layout_dialog(ctx, prefs);
         if self.catalog_request.is_some() {
@@ -319,63 +314,6 @@ impl SettingsView {
                 self.layout_restored = Some(std::mem::take(&mut prefs.layout));
             }
             Some(false) => self.confirm_layout = false,
-            None => {}
-        }
-    }
-
-    /// `newThemeDialog` of the mockup: the theme to copy, then the editor.
-    fn new_theme_ui(&mut self, ctx: &egui::Context, prefs: &Preferences) {
-        let Some(source) = &mut self.new_theme else { return };
-        let themes = prefs.app_themes();
-        let mut answer = None;
-        let response =
-            components::dialog(ctx, egui::Id::unique("settings-new-theme"), style::DIALOG_S, |ui| {
-                if components::dialog_header(ui, Icon::Plus, &t!("settings-theme-new-title"), None, true) {
-                    answer = Some(false);
-                }
-                components::dialog_body(ui, |ui| {
-                    components::form_grid(ui, "new-theme", |ui| {
-                        components::form_label(ui, &t!("settings-theme-copy-from"));
-                        egui::ComboBox::from_id_salt("new-theme-source")
-                            .selected_text(theme::label(source))
-                            .width(ui.available_width())
-                            .show_ui(ui, |ui| {
-                                for choice in &themes {
-                                    ui.selectable_value(
-                                        source,
-                                        choice.name.clone(),
-                                        theme::label(&choice.name),
-                                    );
-                                }
-                            });
-                        ui.end_row();
-                    });
-                });
-                components::dialog_footer(
-                    ui,
-                    |_| {},
-                    |ui| {
-                        if ui.add(components::button(t!("app-cancel"))).clicked() {
-                            answer = Some(false);
-                        }
-                        if ui.add(components::primary(t!("settings-theme-create-edit"))).clicked() {
-                            answer = Some(true);
-                        }
-                    },
-                );
-            });
-        if response.should_close() {
-            answer = Some(false);
-        }
-        match answer {
-            Some(true) => {
-                let source = themes.into_iter().find(|choice| &choice.name == source);
-                self.new_theme = None;
-                if let Some(source) = source {
-                    self.editor = Some(ThemeEditor::copy(prefs, source));
-                }
-            }
-            Some(false) => self.new_theme = None,
             None => {}
         }
     }
@@ -1108,49 +1046,6 @@ impl SettingsView {
             ui.spacing_mut().item_spacing.y = 0.0;
             components::section_title(ui, &t!("settings-app-theme"));
             self.theme_grid(ui, prefs);
-            ui.add_space(style::SPACE_2);
-            ui.horizontal(|ui| {
-                if ui.add(components::button(t!("settings-theme-create")).icon(Icon::Plus)).clicked() {
-                    // "Follow the system" starts from the built-in theme on screen.
-                    let shown = if ui.visuals().dark_mode { theme::DARK } else { theme::LIGHT };
-                    let source =
-                        prefs.app_theme().map(|theme| theme.name).unwrap_or_else(|| shown.to_string());
-                    self.new_theme = Some(source);
-                }
-                let import = components::button(t!("settings-theme-import-toml")).icon(Icon::Import);
-                if ui.add(import.on(self.theme_import.is_some())).clicked() {
-                    self.theme_import = match self.theme_import {
-                        Some(_) => None,
-                        None => Some(String::new()),
-                    };
-                }
-            });
-            if let Some(mut path) = self.theme_import.take() {
-                ui.add_space(style::SPACE_2);
-                let mut keep = true;
-                ui.horizontal(|ui| {
-                    let edit = egui::TextEdit::singleline(&mut path)
-                        .hint_text(
-                            egui::RichText::new(t!("settings-theme-import-hint"))
-                                .font(style::monospace(style::TEXT_BODY)),
-                        )
-                        .font(style::monospace(style::TEXT_BODY))
-                        .desired_width(ui.available_width() - 100.0);
-                    let field = components::field(ui, edit, None);
-                    if path.is_empty() && ui.memory(|memory| memory.focused().is_none()) {
-                        field.request_focus();
-                    }
-                    let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                    if ui.add(components::primary(t!("settings-theme-import-button"))).clicked() || enter {
-                        let message = import_theme(prefs, &path);
-                        keep = !message.0;
-                        self.theme_message = Some(message);
-                    }
-                });
-                if keep {
-                    self.theme_import = Some(path);
-                }
-            }
             if let Some((ok, message)) = &self.theme_message {
                 ui.add_space(style::SPACE_2);
                 let theme = theme::current(ui.ctx());
@@ -1162,18 +1057,13 @@ impl SettingsView {
                     .wrap(),
                 );
             }
-            ui.add_space(style::SPACE_2);
-            let mut follow = prefs.theme == theme::SYSTEM;
-            if components::checkbox(ui, &mut follow, t!("settings-theme-follow-system")).changed() {
-                prefs.theme = if follow { theme::SYSTEM } else { theme::DARK }.into();
-            }
         });
         components::form_grid(ui, "appearance", |ui| {
             components::form_label(ui, &t!("settings-terminal-theme"));
             self.terminal_theme_picker(ui, prefs);
             ui.end_row();
             ui.label("");
-            terminal_preview(ui, &prefs.terminal_theme_for(&theme::current(ui.ctx()).name));
+            terminal_preview(ui, &prefs.terminal_theme_for(&theme::current(ui.ctx())));
             ui.end_row();
             if let Some(index) =
                 prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme)
@@ -1227,19 +1117,20 @@ impl SettingsView {
         });
     }
 
-    /// `.themes` of the mockup: a grid of three cards, the custom ones
-    /// with their edit button under them.
+    /// `.themes` of the mockup: the four app themes in one row of cards;
+    /// "Personalizado" also opens its editor.
     fn theme_grid(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         let current = theme::current(ui.ctx());
         let gap = style::SPACE_2;
-        let width = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
-        let customs: Vec<String> = prefs.app_themes.iter().map(|custom| custom.name.clone()).collect();
-        for row in prefs.app_themes().chunks(3) {
+        let themes = prefs.app_themes();
+        let columns = themes.len() as f32;
+        let width = ((ui.available_width() - (columns - 1.0) * gap) / columns).floor();
+        for row in themes.chunks(themes.len()) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(gap, style::SPACE_1);
                 for choice in row {
                     let on = prefs.theme == choice.name;
-                    let custom = customs.contains(&choice.name);
+                    let custom = choice.name == theme::CUSTOM;
                     ui.vertical(|ui| {
                         ui.set_width(width);
                         let name = egui::WidgetText::from(theme::label(&choice.name)).into_galley(
@@ -1320,14 +1211,13 @@ impl SettingsView {
                         );
                         if response.clicked() {
                             prefs.theme = choice.name.clone();
+                            if custom {
+                                self.editor = Some(ThemeEditor::open(prefs));
+                            }
                         }
                         components::focus_ring(ui, &response, style::FOCUS_OFFSET);
-                        if custom
-                            && ui
-                                .add(components::ghost(t!("settings-theme-edit")).icon(Icon::Edit).small())
-                                .clicked()
-                        {
-                            self.editor = Some(ThemeEditor::open(prefs, choice.clone()));
+                        if custom {
+                            response.on_hover_text(t!("settings-theme-custom-hint"));
                         }
                     });
                 }
@@ -1339,7 +1229,7 @@ impl SettingsView {
     fn terminal_theme_picker(&mut self, ui: &mut egui::Ui, prefs: &mut Preferences) {
         let themes = prefs.terminal_themes();
         let custom = prefs.terminal_themes.iter().position(|custom| custom.name == prefs.terminal_theme);
-        let shown = prefs.terminal_theme_for(&theme::current(ui.ctx()).name);
+        let shown = prefs.terminal_theme_for(&theme::current(ui.ctx()));
         let selected = if prefs.terminal_theme == crate::prefs::FOLLOW_APP {
             t!("settings-terminal-follow")
         } else {
@@ -1808,7 +1698,7 @@ fn key_button(ui: &mut egui::Ui, key: &str, recording: bool) -> egui::Response {
 pub(crate) fn theme_names(prefs: &Preferences) -> Vec<String> {
     let app = prefs.app_themes().into_iter().map(|theme| theme.name);
     let terminal = prefs.terminal_themes().into_iter().map(|theme| theme.name);
-    std::iter::once(theme::SYSTEM.to_string()).chain(app).chain(terminal).collect()
+    app.chain(terminal).collect()
 }
 
 /// The name field of an edited theme; returns the new name once it is
@@ -1920,40 +1810,23 @@ pub(crate) fn export_theme(edited: &AppTheme) -> (bool, String) {
     }
 }
 
-/// Adds the theme in the file at `path` and picks it; a taken name gets a
-/// copy name.
-fn import_theme(prefs: &mut Preferences, path: &str) -> (bool, String) {
+/// The theme in the file at `path`, refused when it does not read or falls
+/// below the minimum contrast.
+pub(crate) fn read_theme_file(path: &str) -> Result<AppTheme, String> {
     let path = path.trim();
     let path = match path.strip_prefix("~/") {
         Some(rest) => std::env::home_dir().map(|home| home.join(rest)).unwrap_or_else(|| PathBuf::from(path)),
         None => PathBuf::from(path),
     };
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) => return (false, format!("{}: {error}", path.display())),
-    };
-    match AppTheme::from_toml(&text) {
-        Ok(mut imported) => {
-            let taken = theme_names(prefs);
-            if taken.contains(&imported.name) {
-                imported.name =
-                    theme::copy_name(&imported.name, &taken.iter().map(String::as_str).collect::<Vec<_>>());
-            }
-            let message = t!("settings-theme-imported", name = imported.name.clone());
-            prefs.theme = imported.name.clone();
-            prefs.app_themes.push(imported);
-            (true, message)
-        }
-        Err(theme::ImportError::Invalid(error)) => (false, format!("{}: {error}", path.display())),
-        Err(theme::ImportError::Contrast(failures)) => (
-            false,
-            t!(
-                "settings-theme-import-contrast",
-                count = failures.len(),
-                pairs = failures.iter().map(|failure| failure.pair).collect::<Vec<_>>().join(", ")
-            ),
+    let text = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    AppTheme::from_toml(&text).map_err(|error| match error {
+        theme::ImportError::Invalid(error) => format!("{}: {error}", path.display()),
+        theme::ImportError::Contrast(failures) => t!(
+            "settings-theme-import-contrast",
+            count = failures.len(),
+            pairs = failures.iter().map(|failure| failure.pair).collect::<Vec<_>>().join(", ")
         ),
-    }
+    })
 }
 
 /// The first key press while recording, taken from the frame's events so

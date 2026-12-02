@@ -107,7 +107,7 @@ pub const SETTINGS_NAV_WIDTH: f32 = 176.0;
 /// Token list of the theme editor.
 pub const THEME_EDITOR_LIST: f32 = 340.0;
 /// Height of the theme preview in the Appearance grid.
-pub const THEME_PREVIEW: f32 = 56.0;
+pub const THEME_PREVIEW: f32 = 40.0;
 pub const FOLDERS_PANEL: f32 = 232.0;
 pub const TRANSFERS_PANEL: f32 = 190.0;
 pub const COLUMN_SIDE: f32 = 280.0;
