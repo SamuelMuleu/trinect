@@ -42,12 +42,13 @@ impl Failure {
 pub fn cause(reason: &str) -> &'static str {
     let reason = reason.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|word| reason.contains(word));
+    // A refused login also says "refused": the login is looked for first.
     if has(&["timed", "timeout", "esgotado"]) {
         "timeout"
+    } else if has(&["auth", "autentica", "password", "senha", "denied", "key"]) {
+        "auth"
     } else if has(&["refused", "recusad"]) {
         "refused"
-    } else if has(&["auth", "password", "senha", "denied", "key"]) {
-        "auth"
     } else if has(&["resolve", "lookup", "nodename", "dns"]) {
         "address"
     } else {
@@ -82,6 +83,9 @@ mod tests {
         assert_eq!(cause("ssh: connect to 10.0.0.1 port 22: Connection timed out"), "timeout");
         assert_eq!(cause("Connection refused (os error 111)"), "refused");
         assert_eq!(cause("authentication failed: publickey"), "auth");
+        let refused_login = "SSH pdv: autenticação recusada para pdv; tentado: senha recusada";
+        assert_eq!(cause(refused_login), "auth");
+        assert_eq!(cause("authentication refused for root"), "auth");
         assert_eq!(cause("failed to lookup address information"), "address");
         assert_eq!(cause("protocol error"), "other");
     }
