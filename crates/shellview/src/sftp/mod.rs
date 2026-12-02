@@ -47,6 +47,10 @@ enum Reply {
         error: Option<String>,
     },
     Enqueue(Vec<Request>),
+    /// Local files and folders picked to be sent to the remote folder.
+    Upload(String, Vec<PathBuf>),
+    /// Items to download and the local folder picked for them.
+    DownloadTo(Vec<Entry>, PathBuf),
     EditReady(Edit),
     EditSent {
         remote: String,
@@ -78,10 +82,6 @@ enum Dialog {
         gid: String,
         original: (u32, String, String),
     },
-    Upload {
-        dir: String,
-        local: String,
-    },
 }
 
 impl Dialog {
@@ -90,7 +90,6 @@ impl Dialog {
         match self {
             Dialog::NewFolder { name, .. } => valid_name(name),
             Dialog::Rename { path, name } => valid_name(name) && name.trim() != sftp::file_name(path),
-            Dialog::Upload { local, .. } => !local.trim().is_empty(),
             Dialog::Delete { .. } | Dialog::Permissions { .. } => true,
         }
     }
@@ -124,6 +123,14 @@ fn expand_home(typed: &str, home: Option<&str>) -> String {
     }
 }
 
+/// What the system's file window picks for an upload: it cannot offer
+/// files and folders at once.
+#[derive(Clone, Copy)]
+enum Pick {
+    Files,
+    Folders,
+}
+
 /// The speed of a running transfer, measured about once a second.
 struct Rate {
     at: f64,
@@ -145,6 +152,10 @@ enum Action {
     Sort(Sort),
     Edit(Entry),
     Download(Entry),
+    /// "Baixar para…": the system asks for the folder first.
+    DownloadTo(Vec<Entry>),
+    /// The system asks which files or folders go to the remote folder.
+    Upload(String, Pick),
     Dialog(Dialog),
     CopyPath(String),
 }
@@ -518,6 +529,12 @@ impl SftpColumn {
                     }
                 }
             }
+            Reply::Upload(dir, paths) => self.upload(&dir, &paths),
+            Reply::DownloadTo(entries, folder) => {
+                for entry in entries {
+                    self.download(entry, &folder);
+                }
+            }
             Reply::Enqueue(requests) => {
                 for request in requests {
                     self.transfers.push(request);
@@ -623,8 +640,42 @@ impl SftpColumn {
         );
     }
 
-    fn download(&self, entry: Entry) {
-        let target = unique_local(Path::new(&self.download_dir), &entry.name);
+    /// Asks the system which files, or which folders, to send to `dir`.
+    fn pick_upload(&self, dir: String, pick: Pick) {
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        let title = t!("sftp-upload-to", dir = dir.as_str());
+        self.runtime.spawn(async move {
+            let dialog = rfd::AsyncFileDialog::new().set_title(title);
+            let picked = match pick {
+                Pick::Files => dialog.pick_files().await,
+                Pick::Folders => dialog.pick_folders().await,
+            };
+            if let Some(picked) = picked {
+                let paths = picked.iter().map(|file| file.path().to_path_buf()).collect();
+                let _ = tx.send(Reply::Upload(dir, paths));
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    /// Asks the system for the folder `entries` are downloaded to.
+    fn pick_download(&self, entries: Vec<Entry>) {
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        let dialog = rfd::AsyncFileDialog::new()
+            .set_title(t!("sftp-download-to-title"))
+            .set_directory(&self.download_dir);
+        self.runtime.spawn(async move {
+            if let Some(folder) = dialog.pick_folder().await {
+                let _ = tx.send(Reply::DownloadTo(entries, folder.path().to_path_buf()));
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    /// Queues `entry`, with what is in it when a folder, to be copied
+    /// into the local `dir`.
+    fn download(&self, entry: Entry, dir: &Path) {
+        let target = unique_local(dir, &entry.name);
         if entry.kind != EntryKind::Dir {
             self.transfers.push(Request {
                 direction: Direction::Download,
@@ -851,9 +902,19 @@ impl SftpColumn {
                 dir.as_deref().map(|dir| sftp::file_name(dir).to_string()).filter(|name| !name.is_empty());
             let label = t!("sftp-new-folder-in", dir = base.unwrap_or_else(|| "/".into()));
             if menu::item(ui, &label, menu::Item::new(Icon::Plus).enabled(dir.is_some())).clicked()
-                && let Some(dir) = dir
+                && let Some(dir) = dir.clone()
             {
                 self.dialog = Some(Dialog::NewFolder { parent: dir, name: String::new() });
+            }
+            if menu::item(
+                ui,
+                &t!("sftp-menu-upload-folder"),
+                menu::Item::new(Icon::Upload).enabled(dir.is_some()),
+            )
+            .clicked()
+                && let Some(dir) = dir
+            {
+                self.pick_upload(dir, Pick::Folders);
             }
             if menu::item(ui, &t!("sftp-go-home"), menu::Item::new(Icon::Home).enabled(self.home.is_some()))
                 .clicked()
@@ -896,7 +957,7 @@ impl SftpColumn {
         .clicked()
             && let Some(dir) = self.target_dir()
         {
-            self.dialog = Some(Dialog::Upload { dir, local: String::new() });
+            self.pick_upload(dir, Pick::Files);
         }
         if bar::button(ui, Icon::Refresh, None, self.pending > 0, &t!("sftp-refresh")).clicked() {
             self.refresh();
@@ -1154,6 +1215,9 @@ impl SftpColumn {
                 if bar::button_text(ui, &t!("sftp-download"), &download).clicked() {
                     actions.extend(entries.iter().cloned().map(Action::Download));
                 }
+                if bar::button_text(ui, &t!("sftp-menu-download-to"), "").clicked() {
+                    actions.push(Action::DownloadTo(entries.clone()));
+                }
                 if bar::button_text(ui, &t!("sftp-menu-delete"), "").clicked() {
                     actions.push(Action::Dialog(Dialog::Delete { entries: entries.clone() }));
                 }
@@ -1320,6 +1384,9 @@ impl SftpColumn {
         if menu::item(ui, &download, menu::Item::new(Icon::Download)).clicked() {
             actions.extend(entries.iter().cloned().map(Action::Download));
         }
+        if menu::item(ui, &t!("sftp-menu-download-to"), menu::Item::new(Icon::Download)).clicked() {
+            actions.push(Action::DownloadTo(entries.clone()));
+        }
         if menu::item(ui, &t!("sftp-menu-copy-paths"), menu::Item::new(Icon::Copy)).clicked() {
             let paths: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
             actions.push(Action::CopyPath(paths.join("\n")));
@@ -1342,8 +1409,10 @@ impl SftpColumn {
         }
         if dir {
             if menu::item(ui, &t!("sftp-menu-upload-here"), menu::Item::new(Icon::Upload)).clicked() {
-                actions
-                    .push(Action::Dialog(Dialog::Upload { dir: entry.path.clone(), local: String::new() }));
+                actions.push(Action::Upload(entry.path.clone(), Pick::Files));
+            }
+            if menu::item(ui, &t!("sftp-menu-upload-folder"), menu::Item::new(Icon::Upload)).clicked() {
+                actions.push(Action::Upload(entry.path.clone(), Pick::Folders));
             }
             if menu::item(ui, &t!("sftp-menu-new-folder"), menu::Item::new(Icon::Plus)).clicked() {
                 actions.push(Action::Dialog(Dialog::NewFolder {
@@ -1355,6 +1424,9 @@ impl SftpColumn {
         let download = t!("sftp-download-in", dir = home_short(&self.download_dir));
         if menu::item(ui, &download, menu::Item::new(Icon::Download)).clicked() {
             actions.push(Action::Download(entry.clone()));
+        }
+        if menu::item(ui, &t!("sftp-menu-download-to"), menu::Item::new(Icon::Download)).clicked() {
+            actions.push(Action::DownloadTo(vec![entry.clone()]));
         }
         if menu::item(ui, &t!("sftp-menu-rename"), menu::Item::new(Icon::Edit).shortcut("F2")).clicked() {
             actions
@@ -1422,7 +1494,9 @@ impl SftpColumn {
                     self.open_in_editor(entry);
                 }
             }
-            Action::Download(entry) => self.download(entry),
+            Action::Download(entry) => self.download(entry, &PathBuf::from(&self.download_dir)),
+            Action::DownloadTo(entries) => self.pick_download(entries),
+            Action::Upload(dir, pick) => self.pick_upload(dir, pick),
             Action::Dialog(dialog) => self.dialog = Some(dialog),
             Action::CopyPath(path) => ctx.copy_text(path),
         }
@@ -1764,7 +1838,6 @@ impl SftpColumn {
             Dialog::Rename { .. } => (Icon::Edit, t!("sftp-rename-title"), style::DIALOG_S),
             Dialog::Delete { .. } => (Icon::Trash, t!("sftp-delete-title"), style::DIALOG_S),
             Dialog::Permissions { .. } => (Icon::Key, t!("sftp-permissions-title"), style::DIALOG_M),
-            Dialog::Upload { .. } => (Icon::Upload, t!("sftp-upload-title"), style::DIALOG_M),
         };
         let count = match dialog {
             Dialog::Delete { entries } => match entries.as_slice() {
@@ -1854,11 +1927,6 @@ impl SftpColumn {
                         });
                     components::note(ui, &t!("sftp-owner-note"));
                 }
-                Dialog::Upload { dir, local } => {
-                    in_folder(ui, dir);
-                    ui.label(t!("sftp-upload-local"));
-                    confirm |= text_field(ui, local);
-                }
             });
             components::dialog_footer(
                 ui,
@@ -1867,7 +1935,6 @@ impl SftpColumn {
                     close |= ui.add(components::button(t!("sftp-cancel"))).clicked();
                     let action = match dialog {
                         Dialog::Delete { .. } => components::danger(t!("sftp-delete")),
-                        Dialog::Upload { .. } => components::primary(t!("sftp-upload-send")),
                         Dialog::NewFolder { .. } => components::primary(t!("sftp-create")),
                         Dialog::Rename { .. } => components::primary(t!("sftp-rename-apply")),
                         Dialog::Permissions { .. } => components::primary(t!("sftp-apply")),
@@ -1960,10 +2027,6 @@ impl SftpColumn {
                         Ok(())
                     }
                 });
-            }
-            Dialog::Upload { dir, local } => {
-                let path = PathBuf::from(local.trim());
-                self.upload(&dir, &[path]);
             }
         }
     }
