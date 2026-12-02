@@ -175,6 +175,18 @@ impl ConnectForm {
         }
     }
 
+    /// The form of a session that lacks a service, to open the host again
+    /// with it: what the session had is kept and `add` joins it.
+    pub fn adding(mut self, add: Kind) -> Self {
+        self.kind = match (self.kind, add) {
+            (Kind::Shell, Kind::Shell) | (Kind::Screen, Kind::Screen) => self.kind,
+            _ => Kind::Both,
+        };
+        self.kind_picked = true;
+        self.focus = true;
+        self
+    }
+
     pub fn target(&self) -> Result<Target, String> {
         let host = self.host.trim();
         if host.is_empty() {
@@ -549,6 +561,13 @@ mod tests {
         assert!(form.refused.as_deref().is_some_and(|text| text.contains("caixa")));
         assert!(form.ssh_password.is_empty());
         assert_eq!((form.host.as_str(), form.ssh_user.as_str()), ("caixa", "pdv"));
+    }
+
+    #[test]
+    fn a_session_that_lacks_a_service_opens_again_with_it() {
+        assert_eq!(quick("caixa:5901").adding(Kind::Shell).kind, Kind::Both);
+        assert_eq!(quick("caixa").adding(Kind::Screen).kind, Kind::Both);
+        assert_eq!(quick("caixa").adding(Kind::Shell).kind, Kind::Shell);
     }
 
     #[test]

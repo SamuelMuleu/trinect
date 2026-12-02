@@ -9,6 +9,7 @@ pub const NUMBERS_AFTER: Duration = Duration::from_millis(300);
 
 /// Stays the same while the tab is open, whatever its position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(test, derive(Default))]
 pub struct TabId(u64);
 
 #[derive(Debug)]

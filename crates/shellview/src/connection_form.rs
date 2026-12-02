@@ -395,6 +395,23 @@ impl ConnectionForm {
     }
 
     /// The editor of a connection just duplicated, "Editar a cópia".
+    /// Opens with a service the connection lacks already checked, on the
+    /// pane that sets it up: 0 to 2 for SFTP, VNC and SSH. A connection
+    /// without an SSH login gets both services of the login.
+    pub fn adding_service(mut self, column: usize) -> Self {
+        let services = &mut self.draft.connection.services;
+        let login = column != 1 && !services.uses_ssh_login();
+        match column {
+            1 => services.vnc = true,
+            _ if login => (services.sftp, services.ssh) = (true, true),
+            0 => services.sftp = true,
+            _ => services.ssh = true,
+        }
+        self.pane = if column == 1 { Pane::Vnc } else { Pane::Ssh };
+        self.focus_pane = true;
+        self
+    }
+
     pub fn duplicated(mut self) -> Self {
         self.copy = true;
         self
@@ -1749,6 +1766,20 @@ mod tests {
         assert!(form.draft.finish(&BTreeMap::new()).is_ok());
         form.draft.connection.services.vnc = true;
         assert!(form.draft.finish(&BTreeMap::new()).is_err());
+    }
+
+    #[test]
+    fn adding_a_service_checks_it_and_opens_its_pane() {
+        let screen = Connection { services: Services::default(), ..Connection::new() };
+        let form = ConnectionForm::new(screen.clone(), false, &[]).adding_service(0);
+        assert_eq!(form.draft.connection.services, Services::ALL);
+        assert_eq!(form.pane, Pane::Ssh);
+        assert!(form.is_dirty());
+        let terminal = Services { sftp: false, vnc: false, ssh: true };
+        let form = ConnectionForm::new(Connection { services: terminal, ..screen }, false, &[]);
+        let form = form.adding_service(1);
+        assert_eq!(form.draft.connection.services, Services { sftp: false, vnc: true, ssh: true });
+        assert_eq!(form.pane, Pane::Vnc);
     }
 
     #[test]

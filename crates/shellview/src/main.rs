@@ -26,6 +26,7 @@ mod opener;
 mod port_check;
 mod ports;
 mod prefs;
+mod service_help;
 mod session_layout;
 mod settings_view;
 mod sftp;
@@ -366,6 +367,8 @@ struct ShellView {
     quick: Option<ConnectForm>,
     /// "Open a connection", the "+" of the tab bar.
     opener: Option<opener::Opener>,
+    /// Why a session lacks the service clicked in its header.
+    service_help: Option<service_help::ServiceHelp>,
     /// The tab of the quick connection dialog: the one it waits on while
     /// connecting, or the failed one it opens again. The dialog stays open
     /// until the tab connects, or fails for another cause than the login.
@@ -484,6 +487,7 @@ impl ShellView {
             group_credential: None,
             quick: None,
             opener: None,
+            service_help: None,
             quick_tab: None,
             confirm_delete: None,
             wall: None,
@@ -1076,9 +1080,10 @@ impl ShellView {
                         let change = Change::Set(password);
                         self.vault_task(ctx, move || vault::apply(&connection, Secret::SshPassword, &change));
                     }
+                    // The tab keeps the form, to open the host again with
+                    // a service it lacks.
                     if self.quick_tab == Some(id) {
-                        self.quick = None;
-                        self.quick_tab = None;
+                        self.close_quick();
                     }
                 }
                 Message::HostKey(question, reply) => self.host_key_questions.push_back((question, reply)),
@@ -1810,8 +1815,15 @@ impl ShellView {
                     self.editor = None;
                     let id = connection.id.clone();
                     self.save_connection(ctx, *connection, changes);
-                    if connect {
-                        self.open_connection(ctx, &id);
+                    // A session of it opens again in its tab, with what changed.
+                    let open = self.sessions.iter().find(|(_, tab)| tab.connection.as_deref() == Some(&id));
+                    match open.map(|(tab, _)| tab) {
+                        Some(tab) if connect => {
+                            self.sessions.activate(tab);
+                            self.retry_tab(ctx, tab);
+                        }
+                        _ if connect => self.open_connection(ctx, &id),
+                        _ => {}
                     }
                 }
             }
@@ -1901,6 +1913,7 @@ impl ShellView {
         self.import_ui(ctx);
         self.bulk_ui(ctx);
         self.opener_ui(ctx);
+        self.service_help_ui(ctx);
         self.quick_ui(ctx);
         self.shortcut_sheet_ui(ctx);
         self.ssh_import_ui(ctx);
@@ -2148,6 +2161,35 @@ impl ShellView {
         }
     }
 
+    /// The answer to a click on a service the session lacks.
+    fn service_help_ui(&mut self, ctx: &egui::Context) {
+        let Some(help) = &self.service_help else { return };
+        let asked = help.show(ctx);
+        if asked == service_help::Asked::Nothing {
+            return;
+        }
+        let Some(help) = self.service_help.take() else { return };
+        let connection = self.sessions.get(help.tab).and_then(|tab| tab.connection.clone());
+        match (asked, connection) {
+            (service_help::Asked::Reconnect, _) => {
+                self.sessions.activate(help.tab);
+                self.retry_tab(ctx, help.tab);
+            }
+            (service_help::Asked::Edit, Some(id)) => self.catalog_action(ctx, CatalogAction::Edit(id)),
+            (service_help::Asked::Add, Some(id)) => {
+                self.catalog_action(ctx, CatalogAction::Edit(id));
+                self.editor = self.editor.take().map(|editor| editor.adding_service(help.column));
+            }
+            (service_help::Asked::Add, None) => {
+                let kind = if help.column == 1 { form::Kind::Screen } else { form::Kind::Shell };
+                let form = self.sessions.get_mut(help.tab).and_then(|tab| tab.form.take());
+                self.quick = form.map(|form| form.adding(kind));
+                self.quick_tab = Some(help.tab);
+            }
+            _ => {}
+        }
+    }
+
     fn quick_ui(&mut self, ctx: &egui::Context) {
         let connecting = self.quick_tab.is_some_and(|id| {
             matches!(self.sessions.get(id), Some(Tab { state: TabState::Connecting(_), .. }))
@@ -2294,6 +2336,7 @@ impl ShellView {
             || self.group_credential.is_some()
             || self.quick.is_some()
             || self.opener.is_some()
+            || self.service_help.is_some()
             || self.confirm_delete.is_some()
             || self.file_dialog.is_some()
             || !self.host_key_questions.is_empty()
@@ -2846,6 +2889,12 @@ impl ShellView {
         if stop {
             self.fail(id, failure::Stage::Lost, t!("failure-stopped"));
             return;
+        }
+        if let Some(column) = head.missing {
+            grab.set_active(false);
+            let saved = connection.as_ref().and_then(|id| self.catalog.get(id)).map(|c| c.services);
+            let why = service_help::Why::of(column, session.services, saved, session.vnc_failed.as_deref());
+            self.service_help = Some(service_help::ServiceHelp::new(id, column, why, saved.is_some()));
         }
         if head.save_quick {
             grab.set_active(false);
@@ -4306,6 +4355,8 @@ struct HeadClick {
     edit: bool,
     save_quick: bool,
     layout: Option<LayoutAsk>,
+    /// A service the session lacks was clicked: 0 to 2, SFTP, VNC, SSH.
+    missing: Option<usize>,
 }
 
 /// The layout menu of the session header, `sessionOptions` of the mockup.
@@ -4532,8 +4583,12 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                         if let (Some(position), Some(columns)) =
                             (components::column_switch(ui, &items), columns)
                         {
-                            let shown = [&mut columns.sftp, &mut columns.vnc, &mut columns.ssh];
-                            *shown[position] = !*shown[position];
+                            if present[position] {
+                                let shown = [&mut columns.sftp, &mut columns.vnc, &mut columns.ssh];
+                                *shown[position] = !*shown[position];
+                            } else {
+                                click.missing = Some(position);
+                            }
                         }
                     }
                 });

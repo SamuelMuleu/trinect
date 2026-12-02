@@ -311,8 +311,8 @@ fn segmented_sized(
 
 /// The session's column switch, `.colsw` in the mockup: one frame of
 /// `border_strong` around toggles that are on or off on their own, each
-/// `(label, present, on, hint)`. One that is not present is struck out and
-/// cannot be clicked. Returns the index clicked.
+/// `(label, present, on, hint)`. One that is not present is struck out;
+/// clicking it asks why. Returns the index clicked.
 pub fn column_switch(ui: &mut Ui, items: &[(&str, bool, bool, String)]) -> Option<usize> {
     let theme = theme::current(ui.ctx());
     let c = |hex: theme::Hex| hex.color32();
@@ -338,7 +338,6 @@ pub fn column_switch(ui: &mut Ui, items: &[(&str, bool, bool, String)]) -> Optio
         let rect = Rect::from_x_y_ranges(left..=left + widths[index], outline.y_range());
         left = rect.right();
         let response = ui.interact(rect, ui.make_persistent_id(("column-switch", index)), Sense::click());
-        let response = if *present { response } else { response.on_disabled_hover_text(hint) };
         response.widget_info(|| WidgetInfo::selected(Role::Button, *present, *on, *label));
         let response = response.on_hover_text(hint);
         let first = index == 0;
@@ -351,7 +350,7 @@ pub fn column_switch(ui: &mut Ui, items: &[(&str, bool, bool, String)]) -> Optio
             se: if last { outer } else { 0 },
         };
         let painter = ui.painter();
-        let hovered = *present && response.hovered();
+        let hovered = response.hovered();
         if *on || hovered {
             painter.rect_filled(rect, radius, c(if *on { theme.selection } else { theme.hover }));
         }
@@ -375,7 +374,7 @@ pub fn column_switch(ui: &mut Ui, items: &[(&str, bool, bool, String)]) -> Optio
             painter.vline(rect.left() + style::STROKE_THIN / 2.0, rect.y_range(), border);
         }
         focus_ring(ui, &response, -style::STROKE_FOCUS);
-        if *present && response.clicked() {
+        if response.clicked() {
             clicked = Some(index);
         }
     }
