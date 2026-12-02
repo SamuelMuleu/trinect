@@ -156,7 +156,6 @@ lost-reason = { $cause ->
    *[other] { $error }
 }
 
-session-state-connected = Conectada
 session-state-reconnecting = Reconectando
 session-state-failed = Não conectou
 session-state-disconnected = Desconectada
@@ -251,7 +250,6 @@ session-snapshot-failed = Imagem da tela não salva: { $error }
 session-snapshot-no-dir = sem pasta pessoal
 session-keys-print = Print Screen
 session-read-only = somente leitura
-session-info = Informações da conexão
 session-info-hint = Informações e observações da conexão
 session-info-host = Host
 session-info-ports = Portas
@@ -268,7 +266,7 @@ session-info-no-notes = Nenhuma. Edite a conexão para anotar.
 session-info-edit = Editar a conexão…
 session-head-more = Mais dados desta sessão
 session-layout = Layout
-session-layout-hint = Layout desta sessão e informações da conexão
+session-layout-hint = Layout desta sessão
 session-layout-default = Usar este layout como padrão
 session-layout-pin = Fixar layout desta conexão
 session-layout-reset = Voltar ao layout padrão
