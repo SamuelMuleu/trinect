@@ -61,6 +61,7 @@ pub enum Icon {
     Log,
     Alert,
     Check,
+    Home,
     Catalog,
     Sidebar,
     Link,
@@ -201,6 +202,7 @@ impl Icon {
                 Part::Path("M12 9v4M12 17h.01"),
             ],
             Icon::Check => &[Part::Path("M20 6 9 17l-5-5")],
+            Icon::Home => &[Part::Path("M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z")],
             // Two machines of a rack, each with its light.
             Icon::Catalog => &[
                 Part::Rect([3.0, 4.0, 18.0, 7.0, 1.5]),
@@ -560,7 +562,7 @@ fn arc(from: Pos2, radii: Vec2, rotation: f32, large: bool, sweep: bool, to: Pos
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 60] = [
+    const ALL: [Icon; 61] = [
         Icon::Search,
         Icon::Star,
         Icon::Folder,
@@ -607,6 +609,7 @@ mod tests {
         Icon::Log,
         Icon::Alert,
         Icon::Check,
+        Icon::Home,
         Icon::Catalog,
         Icon::Sidebar,
         Icon::Link,
