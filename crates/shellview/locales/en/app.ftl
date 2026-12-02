@@ -37,7 +37,6 @@ app-imported = { $count ->
 }
 app-import-failed = import failed: { $path }: { $error }
 app-quick-connect = Quick connection
-app-quick-connect-hint = Nothing typed here is saved.
 app-connect = Connect
 app-connecting = Connecting to { $name }…
 app-host-key-title = Unknown host key
@@ -307,6 +306,22 @@ quick-auth-agent = SSH agent
 quick-password = Password
 quick-key = Key file
 quick-nothing-saved = Nothing here is saved. To keep it, use "Save to the catalog" after you log in.
+quick-kind = Open
+quick-kind-hint = What to open on this machine
+quick-kind-shell = Terminal and files
+quick-kind-screen = Screen
+quick-kind-both = Both
+quick-detect-testing = Testing ports { $ssh } (SSH) and { $vnc } (VNC)…
+quick-detect-found = SSH on port { $ssh } { $ssh_state ->
+        [open] answers
+       *[closed] does not answer
+    }, VNC on { $vnc } { $vnc_state ->
+        [open] answers
+       *[closed] does not answer
+    }.
+quick-vnc-port = VNC port
+quick-vnc-password-hint = Leave it empty if the screen asks for no password.
+quick-refused = { $host } refused the login of { $user }. Nothing was saved. Check it and try again.
 close-title = Disconnect { $name }?
 close-stops = Disconnecting stops:
 close-no-ask = Do not ask again for this session

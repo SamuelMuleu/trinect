@@ -37,7 +37,6 @@ app-imported = { $count ->
 }
 app-import-failed = importação falhou: { $path }: { $error }
 app-quick-connect = Conexão rápida
-app-quick-connect-hint = Nada do que for digitado aqui é salvo.
 app-connect = Conectar
 app-connecting = Conectando a { $name }…
 app-host-key-title = Chave de host desconhecida
@@ -310,6 +309,22 @@ quick-auth-agent = Agente SSH
 quick-password = Senha
 quick-key = Arquivo da chave
 quick-nothing-saved = Nada daqui é salvo. Para guardar, use "Salvar no catálogo" depois de entrar.
+quick-kind = Abrir
+quick-kind-hint = O que abrir nesta máquina
+quick-kind-shell = Terminal e arquivos
+quick-kind-screen = Tela
+quick-kind-both = Os dois
+quick-detect-testing = Testando as portas { $ssh } (SSH) e { $vnc } (VNC)…
+quick-detect-found = SSH na porta { $ssh } { $ssh_state ->
+        [open] responde
+       *[closed] não responde
+    }, VNC na { $vnc } { $vnc_state ->
+        [open] responde
+       *[closed] não responde
+    }.
+quick-vnc-port = Porta VNC
+quick-vnc-password-hint = Deixe vazia se a tela não pede senha.
+quick-refused = { $host } recusou o login de { $user }. Nada foi guardado. Confira e tente de novo.
 close-title = Desconectar { $name }?
 close-stops = Desconectar interrompe:
 close-no-ask = Não perguntar de novo para esta sessão

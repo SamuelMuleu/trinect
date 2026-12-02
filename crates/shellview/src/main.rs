@@ -7,6 +7,7 @@ mod color_picker;
 mod components;
 mod connection_form;
 mod credentials;
+mod detect;
 mod failure;
 mod fonts;
 mod form;
@@ -352,10 +353,9 @@ struct ShellView {
     group_credential: Option<connection_form::GroupCredentialForm>,
     /// Open while the quick connection dialog is shown.
     quick: Option<ConnectForm>,
-    /// Password, key or agent in the quick connection to SSH.
-    quick_auth: usize,
-    /// The tab the quick connection dialog waits on; the dialog stays open
-    /// until the tab connects or fails.
+    /// The tab of the quick connection dialog: the one it waits on while
+    /// connecting, or the failed one it opens again. The dialog stays open
+    /// until the tab connects, or fails for another cause than the login.
     quick_tab: Option<TabId>,
     confirm_delete: Option<Vec<String>>,
     undo: UndoStack,
@@ -484,7 +484,6 @@ impl ShellView {
             host_key_questions: VecDeque::new(),
             key_changed: None,
             login_prompt: None,
-            quick_auth: 0,
             close_prompt: None,
             close_no_ask: std::collections::HashSet::new(),
             focus_before_dialog: None,
@@ -598,19 +597,43 @@ impl ShellView {
 
     fn start_quick_connect(&mut self, ctx: &egui::Context) {
         let Some(form) = &self.quick else { return };
-        match form.target() {
-            Ok(mut target) => {
-                target.apply(&self.prefs);
-                let tab = self.start_connect(
-                    ctx,
-                    target.name.clone(),
-                    None,
-                    PendingTarget::Ready(Box::new(target)),
-                );
-                self.quick_tab = Some(tab);
-            }
-            Err(message) => self.notices.error(message, Instant::now()),
+        let mut target = match form.target() {
+            Ok(target) => target,
+            Err(message) => return self.notices.error(message, Instant::now()),
+        };
+        target.apply(&self.prefs);
+        let (name, host) = (target.name.clone(), target.host.clone());
+        let target = PendingTarget::Ready(Box::new(target));
+        // A failed tab the dialog came back from opens again in place.
+        let failed = self
+            .quick_tab
+            .filter(|id| matches!(self.sessions.get(*id), Some(Tab { state: TabState::Failed(_), .. })));
+        let Some(id) = failed else {
+            self.quick_tab = Some(self.start_connect(ctx, name, None, target));
+            return;
+        };
+        let spawn = self.connect_task(ctx, target);
+        if let Some(tab) = self.sessions.get_mut(id) {
+            (tab.name, tab.host) = (name, host);
+            tab.state = TabState::Connecting(spawn(id));
         }
+        self.sessions.activate(id);
+    }
+
+    /// Closes the quick connection dialog; its tab keeps the form for
+    /// "Try again" and "Edit".
+    fn close_quick(&mut self) {
+        let form = self.quick.take();
+        if let Some(tab) = self.quick_tab.take().and_then(|id| self.sessions.get_mut(id)) {
+            tab.form = form;
+        }
+    }
+
+    /// Opens the quick connection dialog again with the form a tab kept.
+    fn edit_quick(&mut self, id: TabId) {
+        let Some(form) = self.sessions.get_mut(id).and_then(|tab| tab.form.take()) else { return };
+        self.quick = Some(form);
+        self.quick_tab = Some(id);
     }
 
     fn open_connection(&mut self, ctx: &egui::Context, id: &str) {
@@ -1008,14 +1031,11 @@ impl ShellView {
                     self.key_changed = Some(KeyChanged { tab, name, key: *key, forget: None });
                 }
                 Message::Failed(id, reason) => {
-                    if self.quick_tab == Some(id) {
-                        // The failure screen replaces the dialog; the tab
-                        // keeps the form to try again.
-                        self.quick_tab = None;
-                        let form = self.quick.take();
-                        if let Some(tab) = self.sessions.get_mut(id) {
-                            tab.form = form;
-                        }
+                    // A refused login keeps the dialog, to correct it; any
+                    // other failure leaves the form with the tab.
+                    let refused = self.quick.as_ref().is_some_and(|form| form.refused.is_some());
+                    if self.quick_tab == Some(id) && !refused {
+                        self.close_quick();
                     }
                     self.fail(id, failure::Stage::Open, reason);
                 }
@@ -2049,34 +2069,14 @@ impl ShellView {
     }
 
     fn quick_ui(&mut self, ctx: &egui::Context) {
-        let Some(form) = &mut self.quick else { return };
-        let connecting = self.quick_tab.is_some();
-        let mut connect = false;
-        let mut close = false;
-        if form.ssh_only {
-            let modal = quick_ssh_ui(ctx, form, &mut self.quick_auth, connecting, &mut connect, &mut close);
-            if close || (modal && !connecting) {
-                self.quick = None;
-            } else if connect && !connecting {
-                self.start_quick_connect(ctx);
-            }
-            return;
-        }
-        let modal = components::modal(ctx, egui::Id::unique("quick-connect")).show(ctx, |ui| {
-            ui.heading(t!("app-quick-connect"));
-            ui.weak(t!("app-quick-connect-hint"));
-            ui.add_space(style::SPACE_2);
-            connect = form.ui(ui);
-            ui.add_space(style::SPACE_2);
-            ui.horizontal(|ui| {
-                connect |= ui.add_enabled(!connecting, components::primary(t!("app-connect"))).clicked();
-                close = ui.add(components::button(t!("app-close"))).clicked();
-            });
+        let connecting = self.quick_tab.is_some_and(|id| {
+            matches!(self.sessions.get(id), Some(Tab { state: TabState::Connecting(_), .. }))
         });
-        if close || (modal.should_close() && !connecting) {
-            self.quick = None;
-        } else if connect && !connecting {
-            self.start_quick_connect(ctx);
+        let Some(form) = &mut self.quick else { return };
+        match form.show(ctx, connecting) {
+            form::Asked::Nothing => {}
+            form::Asked::Close => self.close_quick(),
+            form::Asked::Connect => self.start_quick_connect(ctx),
         }
     }
 
@@ -2245,6 +2245,11 @@ impl ShellView {
     }
 
     fn login_refused(&mut self, tab: TabId, password_tried: bool) {
+        if self.quick_tab == Some(tab)
+            && let Some(form) = &mut self.quick
+        {
+            return form.refuse();
+        }
         let Some(id) = self.sessions.get_mut(tab).and_then(|tab| tab.connection.clone()) else { return };
         let Some(connection) = self.catalog.get(&id) else { return };
         if !credentials::asks_password(connection) {
@@ -2688,14 +2693,14 @@ impl ShellView {
                     self.layout_ask(id, ask);
                     return;
                 }
-                let editable = tab.connection.as_ref().is_some_and(|id| self.catalog.get(id).is_some());
+                let editable = tab.form.is_some()
+                    || tab.connection.as_ref().is_some_and(|id| self.catalog.get(id).is_some());
                 match failure_ui(ui, &tab.name, failure, destination.as_ref(), editable) {
                     Some(FailureClick::Retry) => self.retry_tab(&ctx, id),
-                    Some(FailureClick::Edit) => {
-                        if let Some(connection) = tab.connection.clone() {
-                            self.catalog_action(&ctx, CatalogAction::Edit(connection));
-                        }
-                    }
+                    Some(FailureClick::Edit) => match tab.connection.clone() {
+                        Some(connection) => self.catalog_action(&ctx, CatalogAction::Edit(connection)),
+                        None => self.edit_quick(id),
+                    },
                     Some(FailureClick::Copy) => {
                         ctx.copy_text(failure.details(&tab.name));
                         self.notices.push(NoticeKind::Ok, t!("failure-copied"), None, Instant::now());
@@ -3235,96 +3240,6 @@ fn pinned_layout(columns: &Columns) -> prefs::PinnedLayout {
             ssh_height: heights[2],
         },
     }
-}
-
-/// `quickPrompt` of the mockup for an SSH address: user, how to log in
-/// and its secret; nothing of it is saved. Returns whether the window
-/// asked to close.
-fn quick_ssh_ui(
-    ctx: &egui::Context,
-    form: &mut ConnectForm,
-    auth: &mut usize,
-    connecting: bool,
-    connect: &mut bool,
-    close: &mut bool,
-) -> bool {
-    let title = t!("quick-title", host = form.address.as_str());
-    let modal = components::dialog(ctx, egui::Id::unique("quick-connect"), style::DIALOG_M, |ui| {
-        *close |= components::dialog_header(ui, Icon::Zap, &title, None, true);
-        let mut enter = false;
-        components::dialog_body(ui, |ui| {
-            egui::Grid::new("quick-form")
-                .num_columns(2)
-                .spacing([style::SPACE_4, style::SPACE_3])
-                .min_col_width(136.0 - style::SPACE_4)
-                .show(ui, |ui| {
-                    ui.label(t!("quick-user"));
-                    let user = egui::TextEdit::singleline(&mut form.ssh_user).desired_width(f32::INFINITY);
-                    let user = components::field(ui, user, None);
-                    if ui.memory(|memory| memory.focused().is_none()) {
-                        user.request_focus();
-                    }
-                    enter |= user.lost_focus();
-                    ui.end_row();
-                    ui.label(t!("quick-auth"));
-                    let options = [
-                        (None, t!("quick-auth-password")),
-                        (None, t!("quick-auth-key")),
-                        (None, t!("quick-auth-agent")),
-                    ];
-                    if let Some(chosen) = components::segmented(ui, &options, *auth, &t!("quick-auth")) {
-                        *auth = chosen;
-                        // Only the way picked goes to the server.
-                        if chosen != 0 {
-                            form.ssh_password.clear();
-                        }
-                        if chosen != 1 {
-                            form.ssh_key.clear();
-                            form.ssh_passphrase.clear();
-                        }
-                    }
-                    ui.end_row();
-                    match *auth {
-                        0 => {
-                            ui.label(t!("quick-password"));
-                            let field = egui::TextEdit::singleline(&mut form.ssh_password)
-                                .password(true)
-                                .desired_width(f32::INFINITY);
-                            enter |= components::field(ui, field, None).lost_focus();
-                            ui.end_row();
-                        }
-                        1 => {
-                            ui.label(t!("quick-key"));
-                            let field = egui::TextEdit::singleline(&mut form.ssh_key)
-                                .font(style::monospace(style::TEXT_BODY))
-                                .hint_text(t!("catalog-form-key-file-hint"))
-                                .desired_width(f32::INFINITY);
-                            enter |= components::field(ui, field, None).lost_focus();
-                            ui.end_row();
-                            ui.label(t!("catalog-form-passphrase"));
-                            let field = egui::TextEdit::singleline(&mut form.ssh_passphrase)
-                                .password(true)
-                                .desired_width(f32::INFINITY);
-                            enter |= components::field(ui, field, None).lost_focus();
-                            ui.end_row();
-                        }
-                        _ => {}
-                    }
-                });
-            components::note_box(ui, Icon::Lock, &t!("quick-nothing-saved"));
-        });
-        let enter = enter && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        components::dialog_footer(
-            ui,
-            |_| {},
-            |ui| {
-                *close |= ui.add(components::button(t!("app-cancel"))).clicked();
-                *connect |= ui.add_enabled(!connecting, components::primary(t!("app-connect"))).clicked();
-            },
-        );
-        *connect |= enter;
-    });
-    modal.should_close()
 }
 
 /// What the user asked in a session this frame.
@@ -5147,8 +5062,43 @@ mod tests {
         app.handle_messages(&egui::Context::default());
         assert!(app.quick.is_none());
         assert!(app.quick_tab.is_none());
-        let tab = app.sessions.get_mut(tab).unwrap();
-        assert!(matches!(tab.state, TabState::Failed(_)));
-        assert_eq!(tab.form.as_ref().unwrap().target().unwrap().name, "127.0.0.1");
+        let failed = app.sessions.get_mut(tab).unwrap();
+        assert!(matches!(failed.state, TabState::Failed(_)));
+        assert_eq!(failed.form.as_ref().unwrap().target().unwrap().name, "127.0.0.1");
+
+        // "Edit" on the failure screen brings the form back for that tab.
+        app.edit_quick(tab);
+        assert_eq!(app.quick_tab, Some(tab));
+        assert!(app.quick.is_some() && app.sessions.get_mut(tab).unwrap().form.is_none());
+    }
+
+    #[test]
+    fn refused_quick_login_keeps_the_dialog_to_correct_it() {
+        let runtime = Runtime::new().unwrap();
+        let task = runtime.spawn(async {});
+        let mut app = ShellView::new(runtime, None);
+        let target = QuickTarget { user: "pdv".into(), host: "127.0.0.1".into(), port: Some(2222) };
+        let mut form = ConnectForm::quick(&target);
+        form.ssh_password = "errada".into();
+        app.quick = Some(form);
+        let tab = app.sessions.open_with(|_| Tab {
+            name: "127.0.0.1".into(),
+            host: "127.0.0.1".into(),
+            connection: None,
+            form: None,
+            state: TabState::Connecting(task),
+        });
+        app.quick_tab = Some(tab);
+        app.tx.send(Message::LoginRefused(tab, true)).unwrap();
+        app.tx.send(Message::Failed(tab, "SSH 127.0.0.1: authentication refused".into())).unwrap();
+        app.handle_messages(&egui::Context::default());
+        let form = app.quick.as_ref().unwrap();
+        assert!(form.refused.is_some() && form.ssh_password.is_empty());
+        assert_eq!(app.quick_tab, Some(tab));
+        assert!(matches!(app.sessions.get_mut(tab).unwrap().state, TabState::Failed(_)));
+
+        // Cancelling leaves the form with the tab.
+        app.close_quick();
+        assert!(app.quick.is_none() && app.sessions.get_mut(tab).unwrap().form.is_some());
     }
 }

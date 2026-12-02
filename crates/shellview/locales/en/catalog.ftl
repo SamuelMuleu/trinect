@@ -120,13 +120,8 @@ form-usage = usage: shellview [--ssh USER] [--ssh-port PORT] [--ssh-key FILE] [A
 form-missing-value = { $option } needs a value
 form-unknown-option = unknown option: { $arg }
 form-extra-argument = extra argument: { $arg }
-form-vnc-address = VNC address
-form-vnc-address-hint = host, host:1 or host::5900
 form-vnc-password = VNC password
-form-ssh-tunnel = SSH tunnel
-form-ssh-user = SSH user
 form-ssh-port = SSH port
-form-ssh-password = SSH password
 
 ## VNC address (address.rs)
 address-missing = enter an address
