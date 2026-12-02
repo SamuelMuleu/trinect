@@ -137,14 +137,11 @@ failure-at = às { $time }
 failure-guidance = { $cause ->
     [timeout] O host não respondeu em { $seconds } s. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta { $port }.
     [refused] O host recusou a conexão. Confira a porta e se o serviço está no ar.
-    [no-ssh] O SSH não respondeu na porta { $port }. Se esta máquina só tem a tela (um Windows com VNC e sem servidor SSH, por exemplo), abra só a tela. SFTP e terminal precisam de um servidor SSH nela.
     [auth] O login foi recusado. Confira usuário, senha e chave no editor da conexão.
     [address] O endereço não foi encontrado. Confira o nome ou o IP no editor da conexão.
    *[other] Confira os dados da conexão e a rede, e tente de novo.
 }
-failure-screen-only = Abrir só a tela
-failure-screen-only-hint = Desmarca SFTP e SSH desta conexão e abre o VNC direto na porta dele, sem o túnel.
-failure-screen-only-saved = { $name } ficou só com VNC. Para voltar, marque SFTP e SSH no editor da conexão.
+session-ssh-failed = { $name } abriu só com a tela, direto na porta do VNC: { $reason }. Clique em SFTP ou SSH no cabeçalho para configurar.
 session-vnc-failed = { $name } abriu sem a tela: { $reason }. Terminal e arquivos seguem disponíveis.
 failure-retry = Tentar de novo
 failure-edit = Editar conexão
@@ -178,6 +175,11 @@ session-column-missing = Esta sessão não tem { $column }. Clique para ver o mo
 service-help-title = Sem { $column } nesta sessão
 service-help-failed = A conexão tem VNC, mas a tela não abriu:
 service-help-failed-hint = Se a máquina não tem VNC, desmarque VNC no editor da conexão para ele não ser tentado de novo.
+service-help-ssh-failed = A conexão tem login SSH, mas o SSH não abriu:
+service-help-ssh-failed-hint = A tela foi aberta direto na porta do VNC, sem o túnel. Se a máquina não tem servidor SSH, desmarque SFTP e SSH no editor da conexão.
+service-help-login-refused = O servidor recusou o login SSH:
+service-help-login-refused-hint = A tela foi aberta direto na porta do VNC, sem o túnel. Corrija o login e a sessão reconecta com terminal e arquivos.
+service-help-login = Corrigir o login…
 service-help-partial = Esta sessão foi aberta só com parte dos serviços da conexão. Reconecte para abrir todos.
 service-help-unchecked = Esta conexão tem login SSH, mas { $column } está desmarcado nela.
 service-help-no-login = SFTP e terminal usam um login SSH, que esta conexão não tem. A máquina precisa de um servidor SSH no ar; no Windows é o recurso opcional “Servidor OpenSSH”.

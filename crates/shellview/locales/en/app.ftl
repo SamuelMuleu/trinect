@@ -137,14 +137,11 @@ failure-at = at { $time }
 failure-guidance = { $cause ->
     [timeout] The host did not answer in { $seconds } s. Check that the machine is on, the address, and that the network lets port { $port } through.
     [refused] The host refused the connection. Check the port and that the service is running.
-    [no-ssh] SSH did not answer on port { $port }. If this machine only has the screen (a Windows with VNC and no SSH server, for one), open only the screen. SFTP and the terminal need an SSH server on it.
     [auth] The login was refused. Check user, password and key in the connection editor.
     [address] The address was not found. Check the name or IP in the connection editor.
    *[other] Check the connection details and the network, and try again.
 }
-failure-screen-only = Open only the screen
-failure-screen-only-hint = Unchecks SFTP and SSH of this connection and opens VNC straight on its port, without the tunnel.
-failure-screen-only-saved = { $name } now has VNC only. To go back, check SFTP and SSH in the connection editor.
+session-ssh-failed = { $name } opened with the screen alone, straight on the VNC port: { $reason }. Click SFTP or SSH in the header to set it up.
 session-vnc-failed = { $name } opened without the screen: { $reason }. The terminal and the files are still available.
 failure-retry = Try again
 failure-edit = Edit connection
@@ -178,6 +175,11 @@ session-column-missing = This session has no { $column }. Click to see why and h
 service-help-title = No { $column } in this session
 service-help-failed = The connection has VNC, but the screen did not open:
 service-help-failed-hint = If the machine has no VNC, uncheck VNC in the connection editor so it is not tried again.
+service-help-ssh-failed = The connection has an SSH login, but SSH did not open:
+service-help-ssh-failed-hint = The screen was opened straight on the VNC port, without the tunnel. If the machine has no SSH server, uncheck SFTP and SSH in the connection editor.
+service-help-login-refused = The server refused the SSH login:
+service-help-login-refused-hint = The screen was opened straight on the VNC port, without the tunnel. Correct the login and the session reconnects with the terminal and the files.
+service-help-login = Correct the login…
 service-help-partial = This session was opened with only some services of the connection. Reconnect to open them all.
 service-help-unchecked = This connection has an SSH login, but { $column } is unchecked in it.
 service-help-no-login = SFTP and the terminal use an SSH login, which this connection does not have. The machine needs an SSH server running; on Windows it is the optional feature “OpenSSH Server”.
