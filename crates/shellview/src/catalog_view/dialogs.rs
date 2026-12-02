@@ -274,6 +274,12 @@ fn open_action(mut ids: Vec<String>) -> CatalogAction {
     if ids.len() == 1 { CatalogAction::Open(ids.remove(0)) } else { CatalogAction::OpenMany(ids) }
 }
 
+/// Esc closes any window; a click outside closes only one without a form,
+/// as `modal` of the mockup.
+fn closed<R>(modal: &egui::ModalResponse<R>, form: bool) -> bool {
+    modal.should_close() && !(form && modal.backdrop_response.clicked())
+}
+
 /// The ports the check tests on a connection: one per login, as `checkPorts`.
 fn checked_ports(connection: &Connection) -> Vec<u16> {
     let mut ports = Vec::new();
@@ -311,6 +317,8 @@ fn delete_group_ui(
     let prefix = format!("{path}{FOLDER_SEPARATOR}");
     let subgroups = catalog.folders.iter().filter(|folder| folder.starts_with(&prefix)).count();
     let empty = inside == 0 && subgroups == 0;
+    // The empty group only asks; with something inside, the window is a form.
+    let form = !empty;
     let label_of = |folder: &str| {
         if folder.is_empty() { t!("catalog-ungrouped") } else { catalog.folder_label(folder) }
     };
@@ -379,7 +387,7 @@ fn delete_group_ui(
             },
         );
     });
-    if modal.should_close() && answer.is_none() {
+    if closed(&modal, form) && answer.is_none() {
         answer = Some(false);
     }
     match answer {
@@ -404,6 +412,7 @@ fn tags_ui(
     let theme = theme::current(ctx);
     let picked: Vec<&Connection> = ids.iter().filter_map(|id| catalog.get(id)).collect();
     let have: BTreeSet<&str> = picked.iter().flat_map(|c| c.tags.iter().map(String::as_str)).collect();
+    let form = true;
     let mut answer = None;
     let modal = components::dialog(ctx, egui::Id::unique("catalog-tags"), style::DIALOG_M, |ui| {
         let title = t!("catalog-tags-title", count = picked.len());
@@ -488,7 +497,7 @@ fn tags_ui(
             },
         );
     });
-    if modal.should_close() && answer.is_none() {
+    if closed(&modal, form) && answer.is_none() {
         answer = Some(false);
     }
     match answer {
@@ -524,6 +533,7 @@ fn group_color_ui(
     let theme = theme::current(ctx);
     let label = catalog.folder_label(&path);
     let name = path.rsplit(FOLDER_SEPARATOR).next().unwrap_or(&path).to_string();
+    let form = true;
     let mut answer = None;
     let modal = components::dialog(ctx, egui::Id::unique("catalog-group-color"), style::DIALOG_M, |ui| {
         if components::dialog_header(ui, Icon::Edit, &t!("color-title", group = label.as_str()), None, true) {
@@ -614,7 +624,7 @@ fn group_color_ui(
             },
         );
     });
-    if modal.should_close() && answer.is_none() {
+    if closed(&modal, form) && answer.is_none() {
         answer = Some(false);
     }
     match answer {
@@ -646,13 +656,6 @@ fn contrast_row(
     );
     preview(ui, cell);
     let font = style::proportional(style::TEXT_CAPTION);
-    ui.painter().text(
-        Pos2::new(cell.right() + style::SPACE_2, row.center().y),
-        Align2::LEFT_CENTER,
-        place,
-        font.clone(),
-        theme.text.color32(),
-    );
     let mut right = row.right();
     if let Some(fix) = fix {
         let suggestion = btn(fix.to_string()).ghost().small();
@@ -668,7 +671,23 @@ fn contrast_row(
         Some(_) => (t!("color-below", ratio = ratio), theme.danger),
         None => (ratio.to_string(), theme.text_weak),
     };
-    ui.painter().text(Pos2::new(right, row.center().y), Align2::RIGHT_CENTER, text, font, color.color32());
+    let ratio = ui.painter().text(
+        Pos2::new(right, row.center().y),
+        Align2::RIGHT_CENTER,
+        text,
+        font.clone(),
+        color.color32(),
+    );
+    // The place gives way to the ratio and its suggestion, as `minmax(0, 1fr)`.
+    let left = cell.right() + style::SPACE_2;
+    let place = elided(
+        ui.painter(),
+        place.to_string(),
+        font,
+        theme.text.color32(),
+        ratio.left() - style::SPACE_2 - left,
+    );
+    ui.painter().galley(Pos2::new(left, row.center().y - place.size().y / 2.0), place, theme.text.color32());
     clicked
 }
 

@@ -33,7 +33,7 @@ catalog-groups = Grupos
 catalog-rail-hint = Recolher a lateral (Ctrl+B)
 catalog-rail-open-hint = Abrir a lateral (Ctrl+B)
 catalog-count = { $count ->
-    [one] 1 conexão
+    [1] 1 conexão
    *[other] { $count } conexões
 }
 catalog-shown-of-total = { $shown } de { $total }
@@ -43,7 +43,7 @@ catalog-quick-no-match = Nenhuma conexão do catálogo bate com “{ $query }”
 catalog-nothing-found = Nenhuma conexão com “{ $query }”
 catalog-nothing-found-hint = A busca olha nome, host, grupo e tags. Vários termos precisam bater todos; #tag olha só as tags.
 catalog-empty-title = Nenhuma conexão aqui
-catalog-empty-first = Cadastre a primeira máquina ou traga as que já estão no seu ~/.ssh/config.
+catalog-empty-first = Cadastre a primeira máquina ou traga as que já estão no seu{" "}
 catalog-empty-favorites = Marque a estrela de uma conexão para ela aparecer aqui.
 catalog-empty-recent = As conexões abertas aparecem aqui.
 catalog-empty-group = Este grupo está vazio. Cadastre uma conexão nele ou arraste uma para cá.
@@ -435,14 +435,14 @@ catalog-delete-group-title = Excluir grupo
 catalog-delete-group-title-named = Excluir { $name }
 catalog-delete-group-empty = Excluir o grupo “{ $name }”? Ele está vazio.
 catalog-delete-group-has = O grupo tem { $count ->
-    [one] 1 conexão
+    [1] 1 conexão
    *[other] { $count } conexões
 }.
 catalog-delete-group-has-subgroups = O grupo tem { $count ->
-    [one] 1 conexão
+    [1] 1 conexão
    *[other] { $count } conexões
 } e { $subgroups ->
-    [one] 1 subgrupo
+    [1] 1 subgrupo
    *[other] { $subgroups } subgrupos
 }, que saem junto.
 catalog-delete-group-move-to = Mover para
@@ -515,3 +515,16 @@ sheet-about = Sobre o shellview
 sheet-change = Mudar os atalhos…
 catalog-open-screen = Abrir só a tela
 catalog-open-terminal = Abrir só o terminal
+catalog-empty-first-end = .
+## Importar do ~/.ssh/config (ssh_import_view.rs)
+ssh-import-title = Importar do ~/.ssh/config
+ssh-import-note = Lido de ~/.ssh/config. As conexões entram com SSH e SFTP marcados; senha nunca vem do arquivo.
+ssh-import-group = Grupo de destino
+ssh-import-group-default = Importadas do SSH
+ssh-import-run = Importar { $count }
+ssh-import-known = Já está no catálogo como { $name }.
+ssh-import-source = ~/.ssh/config
+ssh-import-done = { $count ->
+    [1] 1 conexão importada
+   *[other] { $count } conexões importadas
+} para { $group }.

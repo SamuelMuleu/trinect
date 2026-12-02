@@ -51,6 +51,8 @@ pub enum CatalogAction {
     Undo,
     Import,
     ImportFrom(crate::import::Source),
+    /// The window that lists the hosts of `~/.ssh/config`.
+    ImportSsh,
     Bulk,
     Export,
     Settings,
@@ -255,6 +257,8 @@ const SUBBAR_HEIGHT: f32 = 40.0;
 const SEARCH_COMPACT: f32 = 240.0;
 /// `.batchbar`.
 const BATCH_HEIGHT: f32 = 44.0;
+/// The file "Importar do ~/.ssh/config…" reads, as the empty catalog names it.
+const SSH_CONFIG: &str = "~/.ssh/config";
 /// Space between two rows of the list.
 const ROW_GAP: f32 = 1.0;
 const SECTION_HEIGHT: f32 = 32.0;
@@ -763,7 +767,7 @@ impl CatalogView {
                         *action = Some(CatalogAction::ImportFrom(crate::import::Source::Remmina));
                     }
                     if ui.add(menu_item(t!("catalog-import-ssh")).icon(Icon::Import)).clicked() {
-                        *action = Some(CatalogAction::ImportFrom(crate::import::Source::SshConfig));
+                        *action = Some(CatalogAction::ImportSsh);
                     }
                 });
             });
@@ -786,7 +790,7 @@ impl CatalogView {
                     *action = Some(CatalogAction::Import);
                 }
                 if ui.add(menu_item(t!("catalog-import-ssh")).icon(Icon::Import)).clicked() {
-                    *action = Some(CatalogAction::ImportFrom(crate::import::Source::SshConfig));
+                    *action = Some(CatalogAction::ImportSsh);
                 }
                 if ui.add(menu_item(t!("catalog-export")).icon(Icon::Export)).clicked() {
                     *action = Some(CatalogAction::Export);
@@ -1475,6 +1479,11 @@ impl CatalogView {
     ) {
         let theme = theme::current(ui.ctx());
         let query = self.query.trim().to_string();
+        let first = !quick
+            && query.is_empty()
+            && self.filter == Filter::All
+            && self.state_filter == StateFilter::All
+            && catalog.connections.is_empty();
         let (title, text) = if quick {
             (None, t!("catalog-quick-no-match", query = query.as_str()))
         } else if !query.is_empty() {
@@ -1499,15 +1508,30 @@ impl CatalogView {
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(column).layout(layout));
         let ui = &mut ui;
         ui.spacing_mut().item_spacing = vec2(style::SPACE_2, style::SPACE_2);
-        let centered = |text: String, font: egui::FontId, color: Color32| {
-            let mut job = egui::text::LayoutJob::simple(text, font, color, width);
+        let centered = |mut job: egui::text::LayoutJob| {
+            job.wrap.max_width = width;
             job.halign = egui::Align::Center;
             egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap)
         };
         if let Some(title) = title {
-            ui.add(centered(title, style::strong(style::TEXT_SECTION), theme.text_strong.color32()));
+            let title = egui::text::LayoutJob::simple_format(
+                title,
+                egui::TextFormat::simple(style::strong(style::TEXT_SECTION), theme.text_strong.color32()),
+            );
+            ui.add(centered(title));
         }
-        ui.add(centered(text, style::proportional(style::TEXT_BODY), theme.text.color32()));
+        let body = egui::TextFormat::simple(style::proportional(style::TEXT_BODY), theme.text.color32());
+        let mut job = egui::text::LayoutJob::simple_format(text, body.clone());
+        if first {
+            // The file the second button reads, in mono as in the mockup.
+            let path = egui::TextFormat {
+                valign: egui::Align::Center,
+                ..egui::TextFormat::simple(style::monospace(style::TEXT_MONO), theme.text.color32())
+            };
+            job.append(SSH_CONFIG, 0.0, path);
+            job.append(&t!("catalog-empty-first-end"), 0.0, body);
+        }
+        ui.add(centered(job));
         if quick {
             return;
         }
@@ -1545,7 +1569,7 @@ impl CatalogView {
                         self.state_filter = StateFilter::All;
                     }
                     2 => *action = Some(CatalogAction::New),
-                    _ => *action = Some(CatalogAction::ImportFrom(crate::import::Source::SshConfig)),
+                    _ => *action = Some(CatalogAction::ImportSsh),
                 }
             }
         });
@@ -2734,7 +2758,7 @@ fn columns(width: f32, flat: bool) -> Vec<(Column, f32, f32)> {
         .collect()
 }
 
-fn checkbox(ui: &egui::Ui, theme: &AppTheme, cell: Rect, on: bool, shown: bool) {
+pub(crate) fn checkbox(ui: &egui::Ui, theme: &AppTheme, cell: Rect, on: bool, shown: bool) {
     if !shown {
         return;
     }
@@ -2879,7 +2903,8 @@ fn check_progress_ui(
             .map(|time| time.format("%H:%M").to_string())
             .unwrap_or_default();
         let minutes = port_check::EVERY.as_secs() / 60;
-        ui.label(weak(t!("catalog-checked-at", time = time, minutes = minutes)));
+        // Cut with an ellipsis where the title and its count leave no room.
+        ui.add(egui::Label::new(weak(t!("catalog-checked-at", time = time, minutes = minutes))).truncate());
     }
 }
 

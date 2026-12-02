@@ -33,7 +33,7 @@ catalog-groups = Groups
 catalog-rail-hint = Collapse the sidebar (Ctrl+B)
 catalog-rail-open-hint = Open the sidebar (Ctrl+B)
 catalog-count = { $count ->
-    [one] 1 connection
+    [1] 1 connection
    *[other] { $count } connections
 }
 catalog-shown-of-total = { $shown } of { $total }
@@ -43,7 +43,7 @@ catalog-quick-no-match = No catalog connection matches “{ $query }”. To keep
 catalog-nothing-found = No connection with “{ $query }”
 catalog-nothing-found-hint = The search looks at name, host, group and tags. Several terms must all match; #tag looks only at tags.
 catalog-empty-title = No connections here
-catalog-empty-first = Add the first machine or bring in the ones already in your ~/.ssh/config.
+catalog-empty-first = Add the first machine or bring in the ones already in your{" "}
 catalog-empty-favorites = Star a connection to see it here.
 catalog-empty-recent = Connections you open show up here.
 catalog-empty-group = This group is empty. Add a connection to it or drag one here.
@@ -494,3 +494,16 @@ sheet-about = About shellview
 sheet-change = Change the shortcuts…
 catalog-open-screen = Open only the screen
 catalog-open-terminal = Open only the terminal
+catalog-empty-first-end = .
+## Importar do ~/.ssh/config (ssh_import_view.rs)
+ssh-import-title = Import from ~/.ssh/config
+ssh-import-note = Read from ~/.ssh/config. The connections come in with SSH and SFTP checked; a password never comes from the file.
+ssh-import-group = Destination group
+ssh-import-group-default = Imported from SSH
+ssh-import-run = Import { $count }
+ssh-import-known = Already in the catalog as { $name }.
+ssh-import-source = ~/.ssh/config
+ssh-import-done = { $count ->
+    [1] 1 connection imported
+   *[other] { $count } connections imported
+} to { $group }.

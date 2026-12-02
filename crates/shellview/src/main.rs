@@ -28,6 +28,7 @@ mod sftp;
 mod shortcuts;
 mod shortcuts_view;
 mod snapshot;
+mod ssh_import_view;
 mod style;
 mod tabs;
 mod target;
@@ -372,6 +373,8 @@ struct ShellView {
     settings: Option<SettingsView>,
     /// The shortcut sheet of F1 is open.
     shortcut_sheet: bool,
+    /// The window of "Importar do ~/.ssh/config".
+    ssh_import: Option<ssh_import_view::SshImport>,
     /// The language the text is formatted in.
     language: Language,
     /// The app and terminal themes in use, to apply a change once.
@@ -421,6 +424,7 @@ impl ShellView {
             themes: None,
             settings: None,
             shortcut_sheet: false,
+            ssh_import: None,
             prefs,
             catalog_view: CatalogView::default(),
             session_side: false,
@@ -1326,6 +1330,9 @@ impl ShellView {
             }
             CatalogAction::Import => self.file_dialog = Some(FileDialog::Import(default_export_path())),
             CatalogAction::ImportFrom(source) => self.import = Some(import_view::ImportWizard::new(source)),
+            CatalogAction::ImportSsh => {
+                self.ssh_import = Some(ssh_import_view::SshImport::open(&self.catalog));
+            }
             CatalogAction::Bulk => {
                 let folder = match &self.catalog_view.filter {
                     catalog_list::Filter::Group(folder) => folder.clone(),
@@ -1715,6 +1722,39 @@ impl ShellView {
         self.bulk_ui(ctx);
         self.quick_ui(ctx);
         self.shortcut_sheet_ui(ctx);
+        self.ssh_import_ui(ctx);
+    }
+
+    /// As `importSsh` of the mockup: the hosts picked come in at once, the
+    /// catalog shows their group and the notice undoes it all.
+    fn ssh_import_ui(&mut self, ctx: &egui::Context) {
+        let Some(window) = &mut self.ssh_import else { return };
+        match window.show(ctx, &self.catalog) {
+            None => {}
+            Some(ssh_import_view::SshImportAction::Close) => self.ssh_import = None,
+            Some(ssh_import_view::SshImportAction::Import(connections, group)) => {
+                self.ssh_import = None;
+                self.remember(ctx, Vec::new());
+                let count = connections.len();
+                for connection in connections {
+                    self.catalog.upsert(connection);
+                }
+                self.save_catalog();
+                self.sessions.show_catalog();
+                self.wall_shown = false;
+                let label = self.catalog.folder_label(&group);
+                self.catalog_view.filter = if group.is_empty() {
+                    catalog_list::Filter::Ungrouped
+                } else {
+                    catalog_list::Filter::Group(group)
+                };
+                self.notify_undo(if label.is_empty() {
+                    t!("ssh-import-done", count = count, group = t!("catalog-ungrouped"))
+                } else {
+                    t!("ssh-import-done", count = count, group = label)
+                });
+            }
+        }
     }
 
     /// F1 opens the shortcut sheet and Ctrl+, the settings, from the
@@ -1978,6 +2018,7 @@ impl ShellView {
     fn dialog_open(&self) -> bool {
         self.settings.is_some()
             || self.shortcut_sheet
+            || self.ssh_import.is_some()
             || self.catalog_view.dialog_open()
             || self.multi.is_some()
             || self.editor.is_some()

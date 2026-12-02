@@ -171,11 +171,12 @@ impl CatalogView {
             match shown {
                 Some(shown) => {
                     painter.rect_filled(thumb, top, Color32::BLACK);
+                    // As `fitTiles` of the mockup: the picture takes the width
+                    // and what is left over at the bottom is cut.
                     let size = shown.texture.size_vec2();
-                    let scale = (thumb.width() / size.x).min(thumb.height() / size.y);
-                    let image = Rect::from_min_size(thumb.min, size * scale);
+                    let image = Rect::from_min_size(thumb.min, size * (thumb.width() / size.x));
                     let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-                    painter.image(shown.texture.id(), image, uv, Color32::WHITE);
+                    painter.with_clip_rect(thumb).image(shown.texture.id(), image, uv, Color32::WHITE);
                 }
                 None => {
                     // `.no-snap`: two lines, 4 apart, wrapped 12 from the sides.
