@@ -56,6 +56,8 @@ pub struct SettingsView {
     editor: Option<ThemeEditor>,
     /// "Restore default settings" asks in its own window.
     confirm_restore: bool,
+    /// "Copiar informações" was clicked while the pane is open.
+    about_copied: bool,
     /// The preferences before a restore, for the app to offer Undo.
     restored: Option<Preferences>,
     /// "Restore the default layout" asks in its own window.
@@ -179,6 +181,7 @@ impl SettingsView {
                 let chosen = Pane::ALL.iter().position(|pane| *pane == self.pane).unwrap_or(0);
                 if let Some(index) = components::side_nav(ui, nav, &labels, chosen) {
                     self.pane = Pane::ALL[index];
+                    self.about_copied = false;
                     self.recording = None;
                     self.shortcut_check = None;
                 }
@@ -327,24 +330,19 @@ impl SettingsView {
     ) {
         match self.pane {
             Pane::Appearance => self.appearance_ui(ui, prefs),
-            Pane::Catalog => catalog_ui(ui, prefs),
             Pane::Session => self.layout_ui(ui, prefs),
             Pane::Terminal => self.terminal_ui(ui, prefs, fonts),
             Pane::Keyboard => self.keyboard_ui(ui, prefs),
             Pane::Commands => self.commands_ui(ui, catalog),
-            Pane::Connection => self.connection_ui(ui, prefs, catalog),
-            Pane::Team => self.team_ui(ui, catalog),
-            Pane::Data => self.data_ui(ui),
-            Pane::Updates => {
-                components::section_title(ui, &t!("settings-version", version = VERSION));
-                components::note(ui, &t!("settings-updates-note"));
-            }
-            Pane::Privacy => {
-                privacy_box(ui);
+            Pane::Connection => {
+                self.connection_ui(ui, prefs, catalog);
                 self.host_keys_ui(ui, prefs);
             }
-            Pane::Diagnostics => self.diagnostics_ui(ui),
-            Pane::About => about_ui(ui),
+            Pane::Catalog => {
+                self.data_ui(ui);
+                self.team_ui(ui, catalog);
+            }
+            Pane::About => self.about_ui(ui),
         }
     }
 }
@@ -468,6 +466,7 @@ impl SettingsView {
                     &t!("settings-compression-hint"),
                 );
                 ui.end_row();
+                thumbnail_rows(ui, prefs);
             });
         });
         self.ssh_ui(ui, prefs);
@@ -520,7 +519,7 @@ impl SettingsView {
         let path = catalog_path();
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            components::section_title(ui, &t!("settings-pane-catalog"));
+            components::section_title(ui, &t!("settings-catalog-file"));
             components::fingerprint_box(ui, &path.as_deref().map(home_relative).unwrap_or_default());
             ui.add_space(6.0);
             components::note(ui, &t!("settings-data-note"));
@@ -563,20 +562,16 @@ impl SettingsView {
         });
     }
 
-    fn diagnostics_ui(&mut self, ui: &mut egui::Ui) {
-        components::note(ui, &t!("settings-diagnostics-note"));
-        let restore = components::danger(t!("settings-restore-button")).icon(Icon::Refresh);
-        if ui.add(restore).clicked() {
-            self.confirm_restore = true;
-        }
-    }
-
     /// The `equipe` pane of the mockup: one row per source in one box, then
     /// the form to add one.
     fn team_ui(&mut self, ui: &mut egui::Ui, catalog: &Catalog) {
         use crate::team::{Kind, Mode, Source};
         let theme = theme::current(ui.ctx());
-        components::note(ui, &t!("settings-team-note"));
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, &t!("settings-team-title"));
+            components::note(ui, &t!("settings-team-note"));
+        });
         egui::Frame::new()
             .stroke(egui::Stroke::new(style::STROKE_THIN, theme.border.color32()))
             .corner_radius(egui::CornerRadius::same(style::RADIUS_M))
@@ -939,90 +934,126 @@ const KEY_DEFAULT: f32 = 72.0;
 /// Height of a shortcut row, `.kb-row`.
 const KEY_ROW: f32 = 36.0;
 
-fn catalog_ui(ui: &mut egui::Ui, prefs: &mut Preferences) {
-    components::form_grid(ui, "catalog", |ui| {
-        components::form_label(ui, &t!("settings-thumbnail-quality"));
-        egui::ComboBox::from_id_salt("thumbnail-quality")
-            .width(SELECT_M)
-            .selected_text(prefs.thumbnail_quality.label())
-            .show_ui(ui, |ui| {
-                for quality in ThumbnailQuality::ALL {
-                    ui.selectable_value(&mut prefs.thumbnail_quality, quality, quality.label());
-                }
-            });
-        ui.end_row();
-        let params = prefs.thumbnail_quality.params();
-        components::form_hint(
-            ui,
-            &t!(
-                "settings-thumbnail-params",
-                jpeg = params.jpeg_quality,
-                compression = params.compress_level,
-                width = params.max_width
-            ),
-        );
-    });
+/// Quality of the grid thumbnails, in the VNC section: what the server is
+/// asked for the small screens.
+fn thumbnail_rows(ui: &mut egui::Ui, prefs: &mut Preferences) {
+    components::form_label(ui, &t!("settings-thumbnail-quality"));
+    egui::ComboBox::from_id_salt("thumbnail-quality")
+        .width(SELECT_M)
+        .selected_text(prefs.thumbnail_quality.label())
+        .show_ui(ui, |ui| {
+            for quality in ThumbnailQuality::ALL {
+                ui.selectable_value(&mut prefs.thumbnail_quality, quality, quality.label());
+            }
+        });
+    ui.end_row();
+    let params = prefs.thumbnail_quality.params();
+    components::form_hint(
+        ui,
+        &t!(
+            "settings-thumbnail-params",
+            jpeg = params.jpeg_quality,
+            compression = params.compress_level,
+            width = params.max_width
+        ),
+    );
 }
 
-fn about_ui(ui: &mut egui::Ui) {
-    let theme = theme::current(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = style::SPACE_3;
-        let (mark, _) = ui.allocate_exact_size(egui::Vec2::splat(32.0), egui::Sense::hover());
-        // The bars of `about-mark`, on its 16 point grid.
-        let unit = mark.width() / 16.0;
-        for (x, width) in [(0.0, 2.0), (4.0, 6.0), (12.0, 4.0)] {
-            let bar = egui::Rect::from_min_size(
-                mark.min + egui::vec2(x * unit, 0.0),
-                egui::vec2(width * unit, mark.height()),
-            );
-            ui.painter().rect_filled(bar, 0.0, theme.text_strong.color32());
-        }
+impl SettingsView {
+    /// `sobre` of the mockup: what the app is, the facts asked in a bug
+    /// report, where it keeps its files, privacy once, and the way back to
+    /// the defaults.
+    fn about_ui(&mut self, ui: &mut egui::Ui) {
+        let theme = theme::current(ui.ctx());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = style::SPACE_3;
+            let (mark, _) = ui.allocate_exact_size(egui::Vec2::splat(32.0), egui::Sense::hover());
+            // The bars of `about-mark`, on its 16 point grid.
+            let unit = mark.width() / 16.0;
+            for (x, width) in [(0.0, 2.0), (4.0, 6.0), (12.0, 4.0)] {
+                let bar = egui::Rect::from_min_size(
+                    mark.min + egui::vec2(x * unit, 0.0),
+                    egui::vec2(width * unit, mark.height()),
+                );
+                ui.painter().rect_filled(bar, 0.0, theme.text_strong.color32());
+            }
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = style::SPACE_1;
+                ui.label(
+                    egui::RichText::new(APP_NAME)
+                        .font(style::strong(style::TEXT_SECTION))
+                        .color(theme.text_strong.color32()),
+                );
+                ui.add(egui::Label::new(t!("settings-about-description")).wrap());
+            });
+        });
+        let system = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+        let folder = catalog_path()
+            .and_then(|path| path.parent().map(home_relative))
+            .unwrap_or_else(|| t!("settings-no-config-dir"));
+        let rows = [
+            (t!("settings-about-version"), VERSION.to_string(), true),
+            (t!("settings-about-system"), system.clone(), true),
+            (t!("settings-about-license"), LICENSE.to_string(), false),
+            (t!("settings-about-repository"), REPOSITORY.to_string(), true),
+            (t!("settings-about-files"), folder, true),
+        ];
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = style::SPACE_1;
-            ui.label(
-                egui::RichText::new(APP_NAME)
-                    .font(style::strong(style::TEXT_SECTION))
-                    .color(theme.text_strong.color32()),
-            );
-            ui.add(egui::Label::new(t!("settings-about-description")).wrap());
+            ui.spacing_mut().interact_size.y = 0.0;
+            for (label, value, mono) in rows {
+                ui.horizontal(|ui| {
+                    let (cell, _) = ui.allocate_exact_size(egui::vec2(104.0, 17.0), egui::Sense::hover());
+                    ui.painter().text(
+                        cell.left_center(),
+                        egui::Align2::LEFT_CENTER,
+                        label,
+                        egui::FontId::proportional(style::TEXT_CAPTION),
+                        theme.text_weak.color32(),
+                    );
+                    let font = if mono {
+                        style::monospace(style::TEXT_CAPTION)
+                    } else {
+                        egui::FontId::proportional(style::TEXT_CAPTION)
+                    };
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(value).font(font).color(theme.text_strong.color32()),
+                        )
+                        .selectable(true)
+                        .truncate(),
+                    );
+                });
+            }
         });
-    });
-    let system = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
-    let rows = [
-        (t!("settings-about-version"), VERSION.to_string(), false),
-        (t!("settings-about-system"), system, false),
-        (t!("settings-about-license"), LICENSE.to_string(), false),
-        (t!("settings-about-repository"), REPOSITORY.to_string(), true),
-    ];
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = style::SPACE_1;
-        ui.spacing_mut().interact_size.y = 0.0;
-        for (label, value, mono) in rows {
-            ui.horizontal(|ui| {
-                let (cell, _) = ui.allocate_exact_size(egui::vec2(104.0, 17.0), egui::Sense::hover());
-                ui.painter().text(
-                    cell.left_center(),
-                    egui::Align2::LEFT_CENTER,
-                    label,
-                    egui::FontId::proportional(style::TEXT_CAPTION),
-                    theme.text_weak.color32(),
+        ui.horizontal_wrapped(|ui| {
+            if ui.add(components::button(t!("settings-about-releases")).icon(Icon::External)).clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{REPOSITORY}/releases")));
+            }
+            if ui.add(components::button(t!("settings-about-copy")).icon(Icon::Copy)).clicked() {
+                ui.ctx().copy_text(format!("{APP_NAME} {VERSION} ({system})"));
+                self.about_copied = true;
+            }
+            if self.about_copied {
+                ui.label(
+                    egui::RichText::new(t!("settings-about-copied"))
+                        .size(style::TEXT_CAPTION)
+                        .color(theme.ok.color32()),
                 );
-                let font = if mono {
-                    style::monospace(style::TEXT_CAPTION)
-                } else {
-                    egui::FontId::proportional(style::TEXT_CAPTION)
-                };
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(value).font(font).color(theme.text_strong.color32()),
-                    )
-                    .selectable(true),
-                );
-            });
-        }
-    });
-    privacy_box(ui);
+            }
+        });
+        privacy_box(ui);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            components::section_title(ui, &t!("settings-diagnostics-title"));
+            components::note(ui, &t!("settings-diagnostics-note"));
+            ui.add_space(style::SPACE_3);
+            let restore = components::danger(t!("settings-restore-button")).icon(Icon::Refresh);
+            if ui.add(restore).clicked() {
+                self.confirm_restore = true;
+            }
+        });
+    }
 }
 
 /// `privacyHtml` of the mockup, with what the app really reaches.
@@ -1924,51 +1955,36 @@ fn open_folder(folder: &std::path::Path) -> Result<(), String> {
 pub enum Pane {
     #[default]
     Appearance,
-    Catalog,
     Session,
     Terminal,
     Keyboard,
     Commands,
     Connection,
-    Team,
-    Data,
-    Updates,
-    Privacy,
-    Diagnostics,
+    Catalog,
     About,
 }
 
 impl Pane {
-    pub const ALL: [Pane; 13] = [
+    pub const ALL: [Pane; 8] = [
         Pane::Appearance,
-        Pane::Catalog,
         Pane::Session,
         Pane::Terminal,
         Pane::Keyboard,
         Pane::Commands,
         Pane::Connection,
-        Pane::Team,
-        Pane::Data,
-        Pane::Updates,
-        Pane::Privacy,
-        Pane::Diagnostics,
+        Pane::Catalog,
         Pane::About,
     ];
 
     fn label(self) -> String {
         match self {
             Pane::Appearance => t!("settings-appearance"),
-            Pane::Catalog => t!("settings-pane-catalog"),
             Pane::Session => t!("settings-pane-session"),
             Pane::Terminal => t!("settings-terminal"),
             Pane::Keyboard => t!("settings-pane-keyboard"),
             Pane::Commands => t!("settings-pane-commands"),
             Pane::Connection => t!("settings-pane-connection"),
-            Pane::Team => t!("settings-pane-team"),
-            Pane::Data => t!("settings-pane-data"),
-            Pane::Updates => t!("settings-pane-updates"),
-            Pane::Privacy => t!("settings-pane-privacy"),
-            Pane::Diagnostics => t!("settings-pane-diagnostics"),
+            Pane::Catalog => t!("settings-pane-catalog"),
             Pane::About => t!("settings-pane-about"),
         }
     }
