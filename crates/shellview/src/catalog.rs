@@ -108,6 +108,9 @@ impl Default for Services {
 }
 
 impl Services {
+    /// What a connection made in the editor starts with, as the mockup.
+    pub const ALL: Services = Services { sftp: true, vnc: true, ssh: true };
+
     /// SFTP and the terminal share one SSH login.
     pub fn uses_ssh_login(self) -> bool {
         self.sftp || self.ssh
@@ -395,15 +398,29 @@ impl Catalog {
         self.connections.retain(|connection| connection.id != id);
     }
 
-    /// Removes a folder and its subfolders, only when no connection is in
-    /// them.
-    pub fn remove_folder(&mut self, folder: &str) -> bool {
-        if self.connections.iter().any(|connection| connection.in_folder(folder)) {
-            return false;
+    /// Removes a group and its subgroups. Their connections go to
+    /// `destination` (empty for no group), and so does the scope of the
+    /// saved commands kept for them. Returns how many connections moved.
+    pub fn delete_folder(&mut self, folder: &str, destination: &str) -> usize {
+        if folder.is_empty() || is_within(destination, folder) && !destination.is_empty() {
+            return 0;
+        }
+        let mut moved = 0;
+        for connection in &mut self.connections {
+            if is_within(&connection.folder, folder) {
+                connection.folder = destination.to_string();
+                moved += 1;
+            }
+        }
+        for command in &mut self.commands {
+            if !command.scope.is_empty() && is_within(&command.scope, folder) {
+                command.scope = destination.to_string();
+            }
         }
         self.folders.retain(|current| !is_within(current, folder));
         self.folder_colors.retain(|current, _| !is_within(current, folder));
-        true
+        self.normalize();
+        moved
     }
 }
 
@@ -536,10 +553,41 @@ mod tests {
         assert_eq!(names("Lojas"), ["A", "B"]);
         assert_eq!(names("Lojas/Loja 117"), ["A"]);
         assert_eq!(names(""), ["A", "B"]);
-        assert!(!catalog.remove_folder("Lojas"));
-        catalog.connections.clear();
-        assert!(catalog.remove_folder("Lojas"));
+    }
+
+    #[test]
+    fn deleting_a_group_moves_what_is_inside() {
+        let mut catalog = Catalog {
+            folders: vec!["Lojas/Loja 117/Caixas".into(), "Quiosques".into()],
+            connections: vec![
+                pdv("A", "Lojas/Loja 117", &[]),
+                pdv("B", "Lojas/Loja 117/Caixas", &[]),
+                pdv("C", "Lojas/Loja 204", &[]),
+            ],
+            commands: vec![
+                SavedCommand {
+                    name: "carga".into(),
+                    scope: "Lojas/Loja 117/Caixas".into(),
+                    ..Default::default()
+                },
+                SavedCommand { name: "uptime".into(), ..Default::default() },
+            ],
+            ..Catalog::default()
+        };
+        catalog.folder_colors.insert("Lojas/Loja 117".into(), "#55a6e6".into());
+        catalog.normalize();
+        assert_eq!(catalog.delete_folder("Lojas/Loja 117", "Lojas/Loja 117/Caixas"), 0, "not into itself");
+        assert_eq!(catalog.delete_folder("Lojas/Loja 117", "Lojas"), 2);
+        let folder = |name: &str| catalog.connections.iter().find(|c| c.name == name).unwrap().folder.clone();
+        assert_eq!([folder("A"), folder("B"), folder("C")], ["Lojas", "Lojas", "Lojas/Loja 204"]);
+        assert_eq!(catalog.folders, ["Lojas", "Lojas/Loja 204", "Quiosques"]);
+        assert!(catalog.folder_colors.is_empty());
+        assert_eq!(catalog.commands[0].scope, "Lojas");
+        assert_eq!(catalog.commands[1].scope, "");
+        assert_eq!(catalog.delete_folder("Quiosques", ""), 0);
+        assert_eq!(catalog.delete_folder("Lojas", ""), 3);
         assert!(catalog.folders.is_empty());
+        assert!(catalog.connections.iter().all(|c| c.folder.is_empty()));
     }
 
     #[test]

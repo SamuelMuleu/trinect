@@ -67,17 +67,6 @@ pub fn icon_toggle(ui: &mut Ui, icon: Icon, on: bool, hint: impl Into<String>) -
     response.on_hover_text(hint)
 }
 
-/// Square primary button with an icon alone, for the main action of a bar
-/// too narrow for its label; `hint` names it for the pointer and the screen reader.
-pub fn primary_icon_button(ui: &mut Ui, icon: Icon, hint: impl Into<String>) -> Response {
-    let hint = hint.into();
-    let button =
-        Button { kind: Kind::Primary, text: None, icon: Some(icon), on: false, small: false, height: None };
-    let response = ui.add(button);
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), &hint));
-    response.on_hover_text(hint)
-}
-
 impl Button {
     /// Draws `icon` before the text.
     pub fn icon(mut self, icon: Icon) -> Self {
@@ -450,7 +439,7 @@ pub fn search_field(
 /// Space left of the search text, for the magnifier.
 const SEARCH_TEXT_INSET: f32 = 30.0;
 const SEARCH_KEY_INSET: f32 = 6.0;
-const KEY_HEIGHT: f32 = 18.0;
+const KEY_HEIGHT: f32 = 16.0;
 
 fn key_size(ui: &Ui, key: &str) -> Vec2 {
     let galley =
@@ -458,7 +447,7 @@ fn key_size(ui: &Ui, key: &str) -> Vec2 {
     vec2(galley.size().x + 2.0 * KEY_PADDING, KEY_HEIGHT)
 }
 
-const KEY_PADDING: f32 = 5.0;
+const KEY_PADDING: f32 = 6.0;
 
 /// A key cap, as the `kbd` of the mockup.
 fn paint_key(ui: &Ui, rect: Rect, key: &str) {

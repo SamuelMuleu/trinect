@@ -103,7 +103,8 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 /// The connections shown: those the filter admits and the query finds,
 /// in sections per group (groups by name, ungrouped after them and team
 /// groups last, as the sidebar) unless the list
-/// is flat. Inside a section, `sort` orders, and the name breaks ties.
+/// is flat. Inside a section, `sort` orders and the name breaks ties;
+/// without a `sort` the connections stay in the order of the catalog.
 /// `state` ranks a connection for the State column, lowest first.
 pub fn visible<'a>(
     catalog: &'a Catalog,
@@ -145,7 +146,9 @@ pub fn visible<'a>(
                 .then_with(|| natural_cmp(&a.folder, &b.folder))
         };
         let sorted = section.then_with(|| column(a, b));
-        if sort.is_some() || !flat { sorted.then_with(|| by_name(a, b)) } else { sorted }
+        // Without a column to sort by, a section keeps the order of the
+        // catalog, as `sortConns` of the mockup.
+        if sort.is_some() { sorted.then_with(|| by_name(a, b)) } else { sorted }
     });
     found
 }
@@ -258,19 +261,6 @@ pub fn parent_of(path: &str) -> &str {
     path.rsplit_once(FOLDER_SEPARATOR).map_or("", |(parent, _)| parent)
 }
 
-/// A rename is refused when empty, with a separator, or when a sibling
-/// already has the name.
-pub fn can_rename_group(catalog: &Catalog, path: &str, name: &str) -> bool {
-    let name = name.trim();
-    if name.is_empty() || name.contains(FOLDER_SEPARATOR) {
-        return false;
-    }
-    let parent = parent_of(path);
-    let renamed =
-        if parent.is_empty() { name.to_string() } else { format!("{parent}{FOLDER_SEPARATOR}{name}") };
-    renamed == path || !catalog.folders.contains(&renamed)
-}
-
 /// One undoable change: the catalog as it was before, and the connections
 /// it deleted, whose vault entries wait until the step can no longer be
 /// undone.
@@ -365,10 +355,13 @@ mod tests {
     }
 
     #[test]
-    fn sections_by_group_then_natural_name_order() {
+    fn sections_by_group_keep_the_order_of_the_catalog() {
         let catalog = catalog();
         let list = visible(&catalog, &Filter::All, "", None, |_| 0);
-        assert_eq!(names(&list), ["PDV 9", "PDV 10", "Balança", "Servidor"]);
+        assert_eq!(names(&list), ["PDV 10", "PDV 9", "Balança", "Servidor"]);
+        let by_name = Sort::clicked(None, SortKey::Name);
+        let list = visible(&catalog, &Filter::All, "", Some(by_name), |_| 0);
+        assert_eq!(names(&list), ["PDV 9", "PDV 10", "Balança", "Servidor"], "natural order of the names");
     }
 
     #[test]
@@ -391,8 +384,8 @@ mod tests {
     fn filters_by_group_favorites_recent_and_ungrouped() {
         let catalog = catalog();
         let shown = |filter: Filter, query: &str| names(&visible(&catalog, &filter, query, None, |_| 0));
-        assert_eq!(shown(Filter::Group("Lojas".into()), ""), ["PDV 9", "PDV 10", "Balança"]);
-        assert_eq!(shown(Filter::Group("Lojas/Loja 117".into()), "10"), ["PDV 9", "PDV 10"]);
+        assert_eq!(shown(Filter::Group("Lojas".into()), ""), ["PDV 10", "PDV 9", "Balança"]);
+        assert_eq!(shown(Filter::Group("Lojas/Loja 117".into()), "10"), ["PDV 10", "PDV 9"]);
         assert_eq!(shown(Filter::Group("Lojas/Loja 117".into()), "pdv 9"), ["PDV 9"]);
         assert_eq!(shown(Filter::Favorites, ""), ["PDV 9"]);
         assert_eq!(shown(Filter::Recent, ""), ["PDV 9", "Balança", "PDV 10"]);
@@ -505,10 +498,6 @@ mod tests {
         };
         assert!(!can_drop_connections(&catalog, &ids(&["PDV 9", "PDV 10"]), "Lojas/Loja 117"));
         assert!(can_drop_connections(&catalog, &ids(&["PDV 9", "Servidor"]), "Lojas/Loja 117"));
-        assert!(can_rename_group(&catalog, "Lojas/Loja 117", "Loja 118"));
-        assert!(!can_rename_group(&catalog, "Lojas/Loja 117", "Loja 2280"));
-        assert!(!can_rename_group(&catalog, "Lojas/Loja 117", "a/b"));
-        assert!(can_rename_group(&catalog, "Lojas/Loja 117", "Loja 117"));
     }
 
     #[test]

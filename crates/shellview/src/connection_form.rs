@@ -321,6 +321,8 @@ pub struct ConnectionForm {
     /// The team catalog the connection comes from, and whether it is
     /// read-only there.
     team: Option<(String, bool)>,
+    /// The connection was just duplicated: the title says so.
+    copy: bool,
 }
 
 impl ConnectionForm {
@@ -340,7 +342,14 @@ impl ConnectionForm {
             test: None,
             focus_pane: true,
             team: None,
+            copy: false,
         }
+    }
+
+    /// The editor of a connection just duplicated, "Editar a cópia".
+    pub fn duplicated(mut self) -> Self {
+        self.copy = true;
+        self
     }
 
     /// A connection of the team catalog `name`: the editor says so and,
@@ -416,6 +425,8 @@ impl ConnectionForm {
                     t!("team-form-title")
                 } else if self.is_new {
                     t!("catalog-form-new")
+                } else if self.copy {
+                    t!("catalog-form-copy")
                 } else {
                     t!("catalog-form-edit")
                 };
