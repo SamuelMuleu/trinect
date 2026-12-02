@@ -71,7 +71,34 @@ pub enum Error {
     AuthFailed { user: String, tried: Vec<String> },
 }
 
+/// Why the server refused an SFTP request, for a message in the user's
+/// language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SftpRefusal {
+    Missing,
+    Denied,
+    Unsupported,
+    /// `SSH_FX_FAILURE`: the server gives no reason, as for a folder that
+    /// already exists or is not empty.
+    Failure,
+}
+
 impl Error {
+    /// The answer of the server when it refused an SFTP request.
+    pub fn sftp_refusal(&self) -> Option<SftpRefusal> {
+        use russh_sftp::protocol::StatusCode;
+        match self {
+            Error::Sftp(russh_sftp::client::error::Error::Status(status)) => match status.status_code {
+                StatusCode::NoSuchFile => Some(SftpRefusal::Missing),
+                StatusCode::PermissionDenied => Some(SftpRefusal::Denied),
+                StatusCode::OpUnsupported => Some(SftpRefusal::Unsupported),
+                StatusCode::Failure => Some(SftpRefusal::Failure),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     /// Whether trying again later may work: network trouble, as opposed to
     /// a refused host key or login, or a key that needs a passphrase.
     pub fn is_retryable(&self) -> bool {

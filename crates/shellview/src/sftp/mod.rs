@@ -39,6 +39,8 @@ pub fn shell_quote(path: &str) -> String {
 enum Reply {
     Home(String),
     Listed(String, Result<Vec<Entry>, String>),
+    /// What the path typed in the field is.
+    Resolved(Entry),
     /// An operation ended; the listed folders are read again.
     Changed {
         refresh: Vec<String>,
@@ -80,6 +82,53 @@ enum Dialog {
         dir: String,
         local: String,
     },
+}
+
+impl Dialog {
+    /// Whether what was typed can be sent to the server.
+    fn ready(&self) -> bool {
+        match self {
+            Dialog::NewFolder { name, .. } => valid_name(name),
+            Dialog::Rename { path, name } => valid_name(name) && name.trim() != sftp::file_name(path),
+            Dialog::Upload { local, .. } => !local.trim().is_empty(),
+            Dialog::Delete { .. } | Dialog::Permissions { .. } => true,
+        }
+    }
+}
+
+/// The error in the user's language when the server says why it refused.
+fn readable(error: &shellview_ssh::Error) -> String {
+    use shellview_ssh::SftpRefusal;
+    match error.sftp_refusal() {
+        Some(SftpRefusal::Missing) => t!("sftp-error-missing"),
+        Some(SftpRefusal::Denied) => t!("sftp-error-denied"),
+        Some(SftpRefusal::Unsupported) => t!("sftp-error-unsupported"),
+        Some(SftpRefusal::Failure) => t!("sftp-error-failure"),
+        None => error.to_string(),
+    }
+}
+
+/// A name the server takes for one item of a folder.
+fn valid_name(name: &str) -> bool {
+    let name = name.trim();
+    !name.is_empty() && !name.contains('/') && name != "." && name != ".."
+}
+
+/// `~` and `~/…` as the folder the session starts in.
+fn expand_home(typed: &str, home: Option<&str>) -> String {
+    match (typed.strip_prefix('~'), home) {
+        (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with('/') => {
+            format!("{}{rest}", home.trim_end_matches('/'))
+        }
+        _ => typed.to_string(),
+    }
+}
+
+/// The speed of a running transfer, measured about once a second.
+struct Rate {
+    at: f64,
+    done: u64,
+    per_second: f64,
 }
 
 /// What a row of the tree asks for, applied after the tree is drawn.
@@ -131,6 +180,13 @@ pub struct SftpColumn {
     refocus: bool,
     /// The bar of several selected items was shown in the last frame.
     batch_shown: bool,
+    /// The folder the session starts in, what `~` stands for.
+    home: Option<String>,
+    /// Listings asked for and not answered yet.
+    pending: usize,
+    /// Bytes and time of each running transfer when its speed was last
+    /// measured, and that speed in bytes per second.
+    rates: HashMap<u64, Rate>,
     /// What was typed over the tree to jump to a name, and when.
     typed: (String, f64),
     show_hidden: bool,
@@ -180,6 +236,9 @@ impl SftpColumn {
             reveal: false,
             refocus: false,
             batch_shown: false,
+            home: None,
+            pending: 0,
+            rates: HashMap::new(),
             typed: (String::new(), 0.0),
             show_hidden: false,
             follow_terminal: true,
@@ -192,8 +251,12 @@ impl SftpColumn {
             edits: Vec::new(),
             uploaded: HashSet::new(),
         };
-        column.task(Reply::Failed, |sftp| async move { Ok(Reply::Home(sftp.canonicalize(".").await?)) });
+        column.open_home();
         column
+    }
+
+    fn open_home(&self) {
+        self.task(Reply::Failed, |sftp| async move { Ok(Reply::Home(sftp.canonicalize(".").await?)) });
     }
 
     /// Runs `work` on the session's SFTP channel in the background. A stale
@@ -230,7 +293,7 @@ impl SftpColumn {
                 }
             }
             .await;
-            let _ = tx.send(result.unwrap_or_else(|error| fallback(error.to_string())));
+            let _ = tx.send(result.unwrap_or_else(|error| fallback(readable(&error))));
             ctx.request_repaint();
         });
     }
@@ -241,6 +304,7 @@ impl SftpColumn {
             self.dirs.insert(path.to_string(), Listing::Loading);
         }
         self.rows = None;
+        self.pending += 1;
         let path = path.to_string();
         let failed = path.clone();
         self.task(
@@ -249,7 +313,7 @@ impl SftpColumn {
                 let path = path.clone();
                 async move {
                     let entries = sftp.list(&path).await;
-                    Ok(Reply::Listed(path, entries.map_err(|error| error.to_string())))
+                    Ok(Reply::Listed(path, entries.map_err(|error| readable(&error))))
                 }
             },
         );
@@ -294,6 +358,11 @@ impl SftpColumn {
 
     /// Reads the open folders again, keeping what is expanded.
     fn refresh(&mut self) {
+        if self.root.is_none() {
+            // The session never opened: try from the start.
+            self.error = None;
+            return self.open_home();
+        }
         let open: Vec<String> = self.root.iter().cloned().chain(self.expanded.iter().cloned()).collect();
         for path in open {
             self.load(&path);
@@ -416,12 +485,23 @@ impl SftpColumn {
         self.rows = None;
         match reply {
             Reply::Home(path) => {
+                self.home = Some(path.clone());
                 if self.root.is_none() {
                     self.root = Some("/".into());
                     self.go(path);
                 }
             }
+            Reply::Resolved(entry) => {
+                if entry.kind == EntryKind::Dir {
+                    self.go(entry.path);
+                } else {
+                    // A file: its folder opens with the file selected.
+                    self.go(sftp::parent(&entry.path));
+                    self.selection.only(&entry.path);
+                }
+            }
             Reply::Listed(path, result) => {
+                self.pending = self.pending.saturating_sub(1);
                 if self.dirs.contains_key(&path) {
                     let listing = match result {
                         Ok(entries) => Listing::Loaded(entries),
@@ -472,21 +552,23 @@ impl SftpColumn {
         }
     }
 
-    /// Changes on the server, then reads `refresh` again.
-    fn change<F, Fut>(&self, refresh: Vec<String>, work: F)
+    /// Changes on the server, then reads `refresh` again; `what` names the
+    /// change in the message of a failure.
+    fn change<F, Fut>(&self, what: String, refresh: Vec<String>, work: F)
     where
         F: Fn(Arc<Sftp>) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<(), shellview_ssh::Error>> + Send,
     {
         let failed = refresh.clone();
         let done = refresh.clone();
+        let label = what.clone();
         self.task(
-            move |error| Reply::Changed { refresh: failed, error: Some(error) },
+            move |error| Reply::Changed { refresh: failed, error: Some(format!("{label}: {error}")) },
             move |sftp| {
-                let done = done.clone();
+                let (done, what) = (done.clone(), what.clone());
                 let step = work(sftp);
                 async move {
-                    let error = step.await.err().map(|error| error.to_string());
+                    let error = step.await.err().map(|error| format!("{what}: {}", readable(&error)));
                     Ok(Reply::Changed { refresh: done, error })
                 }
             },
@@ -695,9 +777,13 @@ impl SftpColumn {
             ui.memory_mut(|memory| memory.set_focus_lock_filter(self.tree_id, filter));
         }
         let page = (ui.available_height() / TREE_ROW).floor().max(2.0) as isize - 1;
-        let reveal = std::mem::take(&mut self.reveal)
+        let reveal = self
+            .reveal
             .then(|| self.selection.cursor().and_then(|path| tree::position(&rows, path)))
             .flatten();
+        // A row still to come (a new folder, a typed path) is shown once
+        // its listing arrives.
+        self.reveal &= reveal.is_none() && self.pending > 0;
         if self.root.is_none() {
             ui.add_space(style::SPACE_2);
             ui.horizontal(|ui| {
@@ -769,6 +855,13 @@ impl SftpColumn {
             {
                 self.dialog = Some(Dialog::NewFolder { parent: dir, name: String::new() });
             }
+            if menu::item(ui, &t!("sftp-go-home"), menu::Item::new(Icon::Home).enabled(self.home.is_some()))
+                .clicked()
+                && let Some(home) = self.home.clone()
+            {
+                self.follow_terminal = false;
+                self.go(home);
+            }
             menu::separator(ui);
             if menu::check(ui, &t!("sftp-hidden-hint"), self.show_hidden).clicked() {
                 self.show_hidden = !self.show_hidden;
@@ -805,7 +898,7 @@ impl SftpColumn {
         {
             self.dialog = Some(Dialog::Upload { dir, local: String::new() });
         }
-        if bar::button(ui, Icon::Refresh, None, false, &t!("sftp-refresh")).clicked() {
+        if bar::button(ui, Icon::Refresh, None, self.pending > 0, &t!("sftp-refresh")).clicked() {
             self.refresh();
         }
         if bar::button(ui, Icon::Up, None, false, &t!("sftp-up-hint")).clicked()
@@ -830,8 +923,30 @@ impl SftpColumn {
             && ui.input(|input| input.key_pressed(egui::Key::Enter))
             && !self.path_input.is_empty()
         {
-            self.go(self.path_input.trim_end_matches('/').to_string().max("/".to_string()));
+            self.go_typed();
         }
+    }
+
+    /// Opens what was typed in the path field once the server says it
+    /// exists; `~` is the folder the session starts in.
+    fn go_typed(&mut self) {
+        let typed = self.path_input.trim();
+        let path = expand_home(typed, self.home.as_deref());
+        let shown = path.clone();
+        self.error = None;
+        self.task(
+            move |error| Reply::Failed(t!("sftp-path-failed", path = shown.as_str(), error = error)),
+            move |sftp| {
+                let path = path.clone();
+                async move {
+                    let path = sftp.canonicalize(&path).await?;
+                    Ok(match sftp.stat(&path).await? {
+                        Some(entry) => Reply::Resolved(entry),
+                        None => Reply::Failed(t!("sftp-path-missing", path = path.as_str())),
+                    })
+                }
+            },
+        );
     }
 
     /// The 24 point head of the tree: "Nome" and the other columns shown,
@@ -1292,6 +1407,14 @@ impl SftpColumn {
                 self.rows = None;
                 self.sort = if self.sort.0 == sort { (sort, !self.sort.1) } else { (sort, true) };
             }
+            Action::Edit(entry) if entry.size > EDIT_MAX_BYTES => {
+                self.error = Some(t!(
+                    "sftp-edit-too-large",
+                    name = entry.name.as_str(),
+                    size = human_size(entry.size),
+                    limit = human_size(EDIT_MAX_BYTES)
+                ));
+            }
             Action::Edit(entry) => {
                 if let Some(edit) = self.edits.iter().position(|edit| edit.remote == entry.path) {
                     self.error = edit::open_with_system(&self.edits[edit].local).err();
@@ -1382,7 +1505,8 @@ impl SftpColumn {
         .collect();
         let summary = if parts.is_empty() { t!("sftp-transfers-none") } else { parts.join(", ") };
         bar_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if done > 0 && bar::button_text(ui, &t!("sftp-clear"), &t!("sftp-clear-hint")).clicked() {
+            if done + failed > 0 && bar::button_text(ui, &t!("sftp-clear"), &t!("sftp-clear-hint")).clicked()
+            {
                 self.transfers.clear_finished();
             }
             ui.add(
@@ -1406,6 +1530,23 @@ impl SftpColumn {
                     );
                 });
             }
+            let now = ui.input(|input| input.time);
+            self.rates.retain(|id, _| jobs.iter().any(|job| job.id == *id && job.state == JobState::Running));
+            for job in jobs.iter().filter(|job| job.state == JobState::Running) {
+                let rate =
+                    self.rates.entry(job.id).or_insert(Rate { at: now, done: job.done, per_second: 0.0 });
+                let elapsed = now - rate.at;
+                if elapsed >= RATE_SECONDS {
+                    let latest = job.done.saturating_sub(rate.done) as f64 / elapsed;
+                    // Half of the last measure, so the time left does not jump.
+                    let smooth =
+                        if rate.per_second > 0.0 { (rate.per_second + latest) / 2.0 } else { latest };
+                    *rate = Rate { at: now, done: job.done, per_second: smooth };
+                }
+            }
+            if !self.rates.is_empty() {
+                ui.ctx().request_repaint_after(Duration::from_secs_f64(RATE_SECONDS));
+            }
             for job in jobs.iter().rev() {
                 self.job_ui(ui, job);
             }
@@ -1426,6 +1567,11 @@ impl SftpColumn {
                 let icon = if download { Icon::Download } else { Icon::Upload };
                 icons::paint(ui.painter(), rect, icon, theme.text.color32());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if job.state.is_finished()
+                        && bar::button(ui, Icon::X, None, false, &t!("sftp-job-remove")).clicked()
+                    {
+                        self.transfers.remove(job.id);
+                    }
                     match &job.state {
                         JobState::Failed(_) | JobState::Cancelled => {
                             if bar::button_text(ui, &t!("sftp-retry"), "").clicked() {
@@ -1492,7 +1638,7 @@ impl SftpColumn {
                 JobState::Running => {
                     let done = human_size(job.done);
                     let total = job.total.map(human_size).unwrap_or_else(|| "?".into());
-                    match job.resumed_from {
+                    let progress = match job.resumed_from {
                         Some(from) => t!(
                             "sftp-job-progress-resumed",
                             done = done,
@@ -1500,6 +1646,18 @@ impl SftpColumn {
                             from = human_size(from)
                         ),
                         None => t!("sftp-job-progress", done = done, total = total),
+                    };
+                    match (self.rates.get(&job.id), job.total) {
+                        (Some(rate), Some(all)) if rate.per_second >= 1.0 => {
+                            let left = all.saturating_sub(job.done) as f64 / rate.per_second;
+                            t!(
+                                "sftp-job-rate",
+                                progress = progress,
+                                speed = human_size(rate.per_second as u64),
+                                left = time_left(left)
+                            )
+                        }
+                        _ => progress,
                     }
                 }
                 JobState::Retrying { attempt, error } => {
@@ -1525,42 +1683,62 @@ impl SftpColumn {
         );
     }
 
+    /// The files open in the local editor, drawn as the transfers are:
+    /// icon, name in mono and its button, then what is going on.
     fn edits_ui(&mut self, ui: &mut egui::Ui) {
+        let theme = theme::current(ui.ctx());
         let mut stop = None;
         let mut force = None;
         for (index, edit) in self.edits.iter().enumerate() {
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.label(format!("✎ {}", sftp::file_name(&edit.remote))).on_hover_text(format!(
-                    "{}\n{}",
-                    edit.remote,
-                    t!("sftp-edit-local-copy", path = edit.local.display().to_string())
-                ));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .small_button(t!("sftp-edit-stop"))
-                        .on_hover_text(t!("sftp-edit-stop-hint"))
-                        .clicked()
-                    {
-                        stop = Some(index);
-                    }
+            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = style::SPACE_1;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::Vec2::splat(bar::ICON), egui::Sense::hover());
+                    icons::paint(ui.painter(), rect, Icon::Edit, theme.text.color32());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if bar::button_text(ui, &t!("sftp-edit-stop"), &t!("sftp-edit-stop-hint")).clicked() {
+                            stop = Some(index);
+                        }
+                        if matches!(edit.state, EditState::Failed(_))
+                            && bar::button_text(ui, &t!("sftp-edit-retry"), "").clicked()
+                        {
+                            force = Some(index);
+                        }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            let name = egui::RichText::new(sftp::file_name(&edit.remote))
+                                .monospace()
+                                .size(style::TEXT_CAPTION)
+                                .color(theme.text_strong.color32());
+                            ui.add(egui::Label::new(name).truncate()).on_hover_text(format!(
+                                "{}\n{}",
+                                edit.remote,
+                                t!("sftp-edit-local-copy", path = edit.local.display().to_string())
+                            ));
+                        });
+                    });
                 });
-            });
-            match &edit.state {
-                EditState::Watching => ui.weak(t!("sftp-edit-watching")),
-                EditState::Sending => ui.weak(t!("sftp-edit-sending")),
-                EditState::Conflict => ui.colored_label(ui.visuals().warn_fg_color, t!("sftp-edit-conflict")),
-                EditState::Failed(error) => {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        t!("sftp-edit-failed", error = error.as_str()),
-                    );
-                    if ui.add(components::button(t!("sftp-edit-retry"))).clicked() {
-                        force = Some(index);
+                let (status, color) = match &edit.state {
+                    EditState::Watching => (t!("sftp-edit-watching"), theme.text_weak),
+                    EditState::Sending => (t!("sftp-edit-sending"), theme.text_weak),
+                    EditState::Conflict => (t!("sftp-edit-conflict"), theme.warn),
+                    EditState::Failed(error) => {
+                        (t!("sftp-edit-failed", error = error.as_str()), theme.danger)
                     }
-                    ui.response()
-                }
-            };
+                };
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(status).size(style::TEXT_CAPTION).color(color.color32()),
+                    )
+                    .wrap(),
+                );
+            });
+            ui.painter().hline(
+                ui.min_rect().x_range(),
+                ui.cursor().top() - 0.5,
+                egui::Stroke::new(style::STROKE_THIN, theme.border.color32()),
+            );
         }
         if let Some(index) = force {
             let time = std::fs::metadata(&self.edits[index].local)
@@ -1694,10 +1872,11 @@ impl SftpColumn {
                         Dialog::Rename { .. } => components::primary(t!("sftp-rename-apply")),
                         Dialog::Permissions { .. } => components::primary(t!("sftp-apply")),
                     };
-                    confirm |= ui.add(action).clicked();
+                    confirm |= ui.add_enabled(dialog.ready(), action).clicked();
                 },
             );
         });
+        confirm &= dialog.ready();
         close |= modal.should_close();
         if confirm || close {
             self.refocus = true;
@@ -1717,7 +1896,10 @@ impl SftpColumn {
             Dialog::NewFolder { parent, name } => {
                 let path = sftp::join(&parent, name.trim());
                 self.expanded.insert(parent.clone());
-                self.change(vec![parent], move |sftp| {
+                self.selection.only(&path);
+                self.reveal = true;
+                let what = format!("{} {path}", t!("sftp-new-folder-title"));
+                self.change(what, vec![parent], move |sftp| {
                     let path = path.clone();
                     async move { sftp.mkdir(&path).await }
                 });
@@ -1726,7 +1908,8 @@ impl SftpColumn {
                 let parent = sftp::parent(&path);
                 let to = sftp::join(&parent, name.trim());
                 self.selection.renamed(&path, &to);
-                self.change(vec![parent], move |sftp| {
+                let what = format!("{} {path}", t!("sftp-rename-title"));
+                self.change(what, vec![parent], move |sftp| {
                     let (from, to) = (path.clone(), to.clone());
                     async move { sftp.rename(&from, &to).await }
                 });
@@ -1741,7 +1924,7 @@ impl SftpColumn {
                     self.expanded.remove(path);
                 }
                 self.selection.clear();
-                self.change(parents, move |sftp| {
+                self.change(t!("sftp-delete"), parents, move |sftp| {
                     let paths = paths.clone();
                     async move {
                         for path in &paths {
@@ -1764,7 +1947,8 @@ impl SftpColumn {
                     None
                 };
                 let mode = (mode != original.0).then_some(mode);
-                self.change(vec![sftp::parent(&path)], move |sftp| {
+                let what = format!("{} {path}", t!("sftp-permissions-title"));
+                self.change(what, vec![sftp::parent(&path)], move |sftp| {
                     let path = path.clone();
                     async move {
                         if let Some(mode) = mode {
@@ -1930,6 +2114,23 @@ fn unique_local(dir: &Path, name: &str) -> PathBuf {
         .unwrap_or(first)
 }
 
+/// The largest file "Abrir no editor local" reads: it goes whole through
+/// memory, and a bigger one is better downloaded.
+const EDIT_MAX_BYTES: u64 = 32 * 1024 * 1024;
+
+/// How often the speed of a transfer is measured.
+const RATE_SECONDS: f64 = 1.0;
+
+/// `45 s`, `3 min` or `1 h 05 min` for the time a transfer still takes.
+fn time_left(seconds: f64) -> String {
+    let seconds = seconds.ceil().max(1.0) as u64;
+    match seconds {
+        0..60 => format!("{seconds} s"),
+        60..3600 => format!("{} min", seconds.div_ceil(60)),
+        _ => format!("{} h {:02} min", seconds / 3600, seconds % 3600 / 60),
+    }
+}
+
 /// How long a pause starts a new name when typing over the tree.
 const TYPE_AHEAD_SECONDS: f64 = 1.0;
 
@@ -1974,6 +2175,34 @@ fn mode_string(mode: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_with_a_slash_or_nothing_are_refused() {
+        assert!(valid_name("relatorio 2026.txt") && valid_name(" .config "));
+        for name in ["", "  ", "a/b", "/", ".", ".."] {
+            assert!(!valid_name(name), "{name:?}");
+        }
+        let rename = |name: &str| Dialog::Rename { path: "/home/pdv/a.txt".into(), name: name.into() };
+        assert!(rename("b.txt").ready() && !rename("a.txt").ready() && !rename("x/y").ready());
+    }
+
+    #[test]
+    fn the_tilde_is_the_home_folder() {
+        assert_eq!(expand_home("~", Some("/home/pdv")), "/home/pdv");
+        assert_eq!(expand_home("~/logs", Some("/home/pdv")), "/home/pdv/logs");
+        assert_eq!(expand_home("~/logs", Some("/")), "/logs");
+        assert_eq!(expand_home("~pdv", Some("/home/pdv")), "~pdv");
+        assert_eq!(expand_home("~/logs", None), "~/logs");
+        assert_eq!(expand_home("/etc", Some("/home/pdv")), "/etc");
+    }
+
+    #[test]
+    fn the_time_left_reads_in_the_largest_unit() {
+        assert_eq!(time_left(0.2), "1 s");
+        assert_eq!(time_left(59.0), "59 s");
+        assert_eq!(time_left(61.0), "2 min");
+        assert_eq!(time_left(3900.0), "1 h 05 min");
+    }
 
     #[test]
     fn quotes_paths_for_the_shell_only_when_needed() {

@@ -175,6 +175,11 @@ impl Queue {
     pub fn clear_finished(&mut self) {
         self.jobs.retain(|job| !job.state.is_finished());
     }
+
+    /// Takes one finished job off the list; one still to run stays.
+    pub fn remove(&mut self, id: u64) {
+        self.jobs.retain(|job| job.id != id || !job.state.is_finished());
+    }
 }
 
 /// Where a copy should start: the size of the part already there, when it
@@ -332,6 +337,10 @@ impl Transfers {
 
     pub fn clear_finished(&self) {
         self.shared.update(Queue::clear_finished);
+    }
+
+    pub fn remove(&self, id: u64) {
+        self.shared.update(|queue| queue.remove(id));
     }
 }
 
@@ -537,6 +546,21 @@ mod tests {
         queue.clear_finished();
         assert_eq!(queue.jobs().len(), 1);
         assert_eq!(queue.jobs()[0].id, second);
+    }
+
+    #[test]
+    fn remove_takes_only_a_finished_job() {
+        let mut queue = Queue::default();
+        let request = |name: &str| Request {
+            direction: Direction::Download,
+            local: PathBuf::from(name),
+            remote: format!("/{name}"),
+        };
+        let (first, second) = (queue.push(request("a")), queue.push(request("b")));
+        queue.cancel(first);
+        queue.remove(first);
+        queue.remove(second);
+        assert_eq!(queue.jobs().iter().map(|job| job.id).collect::<Vec<_>>(), [second]);
     }
 
     #[test]
