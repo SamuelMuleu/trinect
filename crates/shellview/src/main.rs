@@ -360,6 +360,11 @@ struct ShellView {
     /// The blocked connection of a changed host key.
     key_changed: Option<KeyChanged>,
     login_prompt: Option<credentials::LoginPrompt>,
+    /// A connection the last check found down, asked about before it
+    /// opens (`downPrompt` of the mockup).
+    down_prompt: Option<String>,
+    /// Connections opened anyway although found down.
+    down_ok: std::collections::HashSet<String>,
     /// While a dialog is open: the widget focused before it, to give the
     /// focus back on closing.
     focus_before_dialog: Option<Option<egui::Id>>,
@@ -461,6 +466,8 @@ impl ShellView {
             host_key_questions: VecDeque::new(),
             key_changed: None,
             login_prompt: None,
+            down_prompt: None,
+            down_ok: std::collections::HashSet::new(),
             focus_before_dialog: None,
             focus_returning: None,
             logins: HashMap::new(),
@@ -1173,7 +1180,18 @@ impl ShellView {
     fn catalog_action(&mut self, ctx: &egui::Context, action: CatalogAction) {
         let Some(action) = self.read_only_guard(action) else { return };
         match action {
-            CatalogAction::Open(id) => self.open_connection(ctx, &id),
+            CatalogAction::Open(id) => {
+                let down = self
+                    .checker
+                    .results
+                    .get(&id)
+                    .is_some_and(|result| result.state == port_check::CheckState::Down);
+                if down && !self.down_ok.contains(&id) && !self.is_open(&id) {
+                    self.down_prompt = Some(id);
+                } else {
+                    self.open_connection(ctx, &id);
+                }
+            }
             CatalogAction::OpenMany(ids) => {
                 for id in ids {
                     self.open_connection(ctx, &id);
@@ -1874,6 +1892,94 @@ impl ShellView {
             self.quick = None;
         } else if connect && !connecting {
             self.start_quick_connect(ctx);
+        }
+    }
+
+    /// Whether a tab holds a session of the catalog connection `id`.
+    fn is_open(&self, id: &str) -> bool {
+        self.sessions.iter().any(|(_, tab)| tab.connection.as_deref() == Some(id))
+    }
+
+    /// `downPrompt` of the mockup: the connection was found down; wait for
+    /// the timeout anyway, check again or give up.
+    fn down_prompt_ui(&mut self, ctx: &egui::Context) {
+        let Some(id) = self.down_prompt.clone() else { return };
+        let Some(connection) = self.catalog.get(&id).cloned() else {
+            self.down_prompt = None;
+            return;
+        };
+        let result = self.checker.results.get(&id).cloned();
+        let at = result
+            .as_ref()
+            .and_then(|result| chrono::DateTime::from_timestamp(result.at as i64, 0))
+            .map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
+            .unwrap_or_default();
+        let port = result
+            .as_ref()
+            .and_then(|result| result.ports.iter().find(|(_, open)| !open).map(|(port, _)| *port))
+            .unwrap_or(connection.ssh.port);
+        let seconds = shellview_ssh::CONNECT_TIMEOUT.as_secs();
+        let theme = theme::current(ctx);
+        let mut answer = None;
+        let title = t!("down-title", name = connection.name.as_str());
+        let modal = components::dialog(ctx, egui::Id::unique("down-prompt"), style::DIALOG_S, |ui| {
+            if components::dialog_header_colored(
+                ui,
+                Icon::Alert,
+                Some(theme.warn.color32()),
+                &title,
+                None,
+                true,
+            ) {
+                answer = Some(0);
+            }
+            components::dialog_body(ui, |ui| {
+                let mut job = egui::text::LayoutJob::default();
+                let plain =
+                    egui::TextFormat::simple(style::proportional(style::TEXT_BODY), theme.text.color32());
+                let mono =
+                    egui::TextFormat::simple(style::monospace(style::TEXT_BODY), theme.text_strong.color32());
+                job.append(&t!("down-before", at = at.as_str(), port = port), 0.0, plain.clone());
+                job.append(&connection.host, 0.0, mono);
+                job.append(&t!("down-after", seconds = seconds), 0.0, plain);
+                job.wrap.max_width = ui.available_width();
+                ui.label(job);
+            });
+            let mut cancel = false;
+            components::dialog_footer(
+                ui,
+                |ui| {
+                    let button = ui.add(components::button(t!("app-cancel")));
+                    if ui.memory(|memory| memory.focused().is_none()) {
+                        button.request_focus();
+                    }
+                    cancel = button.clicked();
+                },
+                |ui| {
+                    if ui.add(components::button(t!("down-check"))).clicked() {
+                        answer = Some(1);
+                    }
+                    if ui.add(components::primary(t!("down-anyway"))).clicked() {
+                        answer = Some(2);
+                    }
+                },
+            );
+            if cancel {
+                answer = Some(0);
+            }
+        });
+        if modal.should_close() && answer.is_none() {
+            answer = Some(0);
+        }
+        let Some(answer) = answer else { return };
+        self.down_prompt = None;
+        match answer {
+            1 => self.check(port_check::Scope::Group(connection.folder.clone())),
+            2 => {
+                self.down_ok.insert(id.clone());
+                self.open_connection(ctx, &id);
+            }
+            _ => {}
         }
     }
 
@@ -2693,6 +2799,7 @@ impl eframe::App for ShellView {
         self.host_key_ui(&ctx);
         self.key_changed_ui(&ctx);
         self.login_ui(&ctx);
+        self.down_prompt_ui(&ctx);
 
         self.status_bar(ui);
         let mut click = None;
