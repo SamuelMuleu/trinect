@@ -179,6 +179,7 @@ async fn ra2_encrypts_the_whole_session() {
     let session = connect(client_io, credentials(), |_| {}).await.unwrap();
     assert_eq!(session.name, "caixa");
     assert_eq!(session.security, "RA2");
+    assert!(session.encrypted);
     server_task.await.unwrap();
 }
 
@@ -198,6 +199,7 @@ async fn ra2_256_uses_full_sha256_keys_and_password_only() {
 
     let session = connect(client_io, credentials(), |_| {}).await.unwrap();
     assert_eq!(session.security, "RA2-256");
+    assert!(session.encrypted);
     server_task.await.unwrap();
 }
 
@@ -213,6 +215,7 @@ async fn ra2ne_returns_to_plain_rfb_after_the_credentials() {
 
     let session = connect(client_io, credentials(), |_| {}).await.unwrap();
     assert_eq!(session.security, "RA2ne");
+    assert!(!session.encrypted, "only the handshake is encrypted");
     server_task.await.unwrap();
 }
 

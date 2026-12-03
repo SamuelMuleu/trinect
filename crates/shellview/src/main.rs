@@ -3377,9 +3377,9 @@ fn quick_connect_window(target: &terminal::links::Target) -> Result<(), String> 
 
 /// The VNC route of a catalog connection for the session header: through
 /// the tunnel or not, the VNC port, the SSH port and the host.
-fn vnc_route(connection: &Connection) -> Option<(bool, u16, u16, &str)> {
+fn vnc_route(connection: &Connection) -> Option<(bool, u16, u16, &str, Option<&str>)> {
     connection.services.vnc.then(|| {
-        (connection.tunnels_vnc(), connection.vnc.port, connection.ssh.port, connection.host.as_str())
+        (connection.tunnels_vnc(), connection.vnc.port, connection.ssh.port, connection.host.as_str(), None)
     })
 }
 
@@ -3461,10 +3461,10 @@ fn session_ui(
         columns: Some((session.services, Some(&mut session.columns))),
         ended,
         jump: session.jump.as_ref(),
-        vnc: session
-            .vnc_route
-            .as_ref()
-            .map(|(tunnel, vnc, ssh)| (*tunnel, *vnc, *ssh, session.host.as_str())),
+        vnc: session.vnc_route.as_ref().map(|(tunnel, vnc, ssh)| {
+            let encrypted = session.vnc.as_ref().filter(|(rfb, _)| rfb.encrypted);
+            (*tunnel, *vnc, *ssh, session.host.as_str(), encrypted.map(|(rfb, _)| rfb.security.as_str()))
+        }),
         ports: session.ports.as_ref().map(|ports| (ports.active(), ports.forwards.len())),
         meta,
     };
@@ -4354,7 +4354,9 @@ struct Head<'a> {
     jump: Option<&'a target::Jump>,
     /// The VNC route: `Some(true)` through the SSH tunnel, `Some(false)`
     /// direct, with the VNC port, the SSH port and the host.
-    vnc: Option<(bool, u16, u16, &'a str)>,
+    /// Tunnel, VNC and SSH ports, host, and the security type when it
+    /// encrypts the session by itself.
+    vnc: Option<(bool, u16, u16, &'a str, Option<&'a str>)>,
     /// Active forwards, when the session has SSH.
     ports: Option<(usize, usize)>,
     meta: &'a HeadMeta,
@@ -4422,8 +4424,8 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
         ui.painter().layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER).size().x
     };
     let via = jump.map(|jump| t!("session-via", jump = jump.label.as_str()));
-    let route = vnc.map(|(tunnel, vnc_port, ssh_port, host)| match (tunnel, jump) {
-        (true, Some(jump)) => (
+    let route = vnc.map(|(tunnel, vnc_port, ssh_port, host, encrypted)| match (tunnel, jump, encrypted) {
+        (true, Some(jump), _) => (
             Icon::Lock,
             t!("session-vnc-tunnel"),
             t!(
@@ -4434,12 +4436,17 @@ fn session_head(ui: &mut egui::Ui, head: Head<'_>) -> HeadClick {
                 jump = jump.label.as_str()
             ),
         ),
-        (true, None) => (
+        (true, None, _) => (
             Icon::Lock,
             t!("session-vnc-tunnel"),
             t!("session-vnc-tunnel-hint", vnc = vnc_port, host = host, ssh = ssh_port),
         ),
-        (false, _) => (
+        (false, _, Some(security)) => (
+            Icon::Lock,
+            t!("session-vnc-encrypted", security = security),
+            t!("session-vnc-encrypted-hint", vnc = vnc_port, host = host, security = security),
+        ),
+        (false, _, None) => (
             Icon::Alert,
             t!("session-vnc-direct"),
             t!("session-vnc-direct-hint", vnc = vnc_port, host = host),

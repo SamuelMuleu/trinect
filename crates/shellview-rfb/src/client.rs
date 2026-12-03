@@ -183,6 +183,9 @@ pub struct Session {
     pub name: String,
     /// Security type in use, e.g. "VNC" or "VeNCrypt X509Vnc".
     pub security: String,
+    /// Whether the security type encrypts the whole session (VeNCrypt,
+    /// RA2, RA2-256), so the link is private without an SSH tunnel.
+    pub encrypted: bool,
     pub framebuffer: Arc<Mutex<Framebuffer>>,
     /// Shape of the remote cursor; `None` until the server sends one.
     pub cursor: Arc<Mutex<Option<Cursor>>>,
@@ -226,6 +229,7 @@ struct Handshake {
     height: u16,
     name: String,
     security: String,
+    encrypted: bool,
 }
 
 /// Performs the RFB handshake over `stream` and spawns the session task on
@@ -281,6 +285,7 @@ fn start(
     let session = Session {
         name: handshake.name.clone(),
         security: handshake.security.clone(),
+        encrypted: handshake.encrypted,
         framebuffer: Arc::clone(&shared.framebuffer),
         cursor: Arc::clone(&shared.cursor),
         rect_counts: Arc::clone(&shared.rect_counts),
@@ -416,7 +421,7 @@ async fn supervise(
 
 async fn handshake(mut stream: BoxedTransport, config: &Config) -> Result<Handshake, Error> {
     let minor = negotiate_version(&mut stream).await?;
-    let (mut stream, security) = authenticate(stream, minor, config).await?;
+    let (mut stream, security, encrypted) = authenticate(stream, minor, config).await?;
 
     stream.write_u8(u8::from(config.shared)).await?;
     stream.flush().await?;
@@ -425,7 +430,7 @@ async fn handshake(mut stream: BoxedTransport, config: &Config) -> Result<Handsh
     let mut server_format = [0u8; 16];
     stream.read_exact(&mut server_format).await?;
     let name = read_string(&mut stream).await?;
-    Ok(Handshake { transport: stream, width, height, name, security })
+    Ok(Handshake { transport: stream, width, height, name, security, encrypted })
 }
 
 async fn negotiate_version<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S) -> Result<u8, Error> {
@@ -479,7 +484,7 @@ async fn authenticate(
     mut stream: BoxedTransport,
     minor: u8,
     config: &Config,
-) -> Result<(BoxedTransport, String), Error> {
+) -> Result<(BoxedTransport, String, bool), Error> {
     let security = if minor == 3 {
         let chosen = stream.read_u32().await?;
         if chosen == 0 {
@@ -517,23 +522,23 @@ async fn authenticate(
             if minor == 8 {
                 check_security_result(&mut stream, minor).await?;
             }
-            Ok((stream, "None".into()))
+            Ok((stream, "None".into(), false))
         }
         SECURITY_VNC => {
             vnc_auth(&mut stream, config.password.as_deref()).await?;
             check_security_result(&mut stream, minor).await?;
-            Ok((stream, "VNC".into()))
+            Ok((stream, "VNC".into(), false))
         }
         SECURITY_VENCRYPT => {
             let (stream, subtype) = vencrypt::negotiate(stream, config).await?;
             let mut stream = stream;
             check_security_result(&mut stream, minor).await?;
-            Ok((stream, format!("VeNCrypt {subtype}")))
+            Ok((stream, format!("VeNCrypt {subtype}"), true))
         }
         RA2 | RA2NE | RA2_256 | RA2NE_256 => {
             let mut stream = ra2::negotiate(stream, security, config).await?;
             check_security_result(&mut stream, minor).await?;
-            Ok((stream, ra2::name(security).into()))
+            Ok((stream, ra2::name(security).into(), matches!(security, RA2 | RA2_256)))
         }
         other => Err(Error::NoSupportedSecurity(vec![u32::from(other)])),
     }
