@@ -94,6 +94,8 @@ pub struct Target {
 #[derive(Default)]
 pub struct Secrets {
     pub vnc_password: Option<String>,
+    /// The VNC password is the one of a group credential.
+    pub vnc_from_group: bool,
     pub ssh_password: Option<String>,
     pub ssh_key_passphrase: Option<String>,
 }
@@ -126,9 +128,17 @@ impl Secrets {
             std::iter::once(connection_id).chain(inherited_vaults.iter().map(String::as_str)).collect();
         let groups_first: Vec<&str> =
             inherited_vaults.iter().map(String::as_str).chain(std::iter::once(connection_id)).collect();
-        let mut first = |vaults: &[&str], secret| vaults.iter().find_map(|vault| get(vault, secret));
+        let mut first = |vaults: &[&str], secret| {
+            vaults
+                .iter()
+                .enumerate()
+                .find_map(|(index, vault)| get(vault, secret).map(|found| (index, found)))
+        };
+        let vnc = first(&own_first, Secret::VncPassword);
+        let mut first = |vaults: &[&str], secret| first(vaults, secret).map(|(_, found)| found);
         Self {
-            vnc_password: first(&own_first, Secret::VncPassword),
+            vnc_from_group: vnc.as_ref().is_some_and(|(index, _)| *index > 0),
+            vnc_password: vnc.map(|(_, found)| found),
             ssh_password: first(&groups_first, Secret::SshPassword),
             ssh_key_passphrase: first(&[connection_id], Secret::SshKeyPassphrase),
         }
@@ -244,10 +254,12 @@ mod tests {
         let groups = ["group-caixas".to_string(), "group-lojas".to_string()];
         let secrets = Secrets::resolve("c1", &groups, get);
         assert_eq!(secrets.vnc_password.as_deref(), Some("vnc-caixas"), "the nearest group");
+        assert!(secrets.vnc_from_group);
         assert_eq!(secrets.ssh_password.as_deref(), Some("ssh-lojas"), "the group login over an old copy");
         assert_eq!(secrets.ssh_key_passphrase.as_deref(), Some("frase"));
         let secrets = Secrets::resolve("c2", &groups, get);
         assert_eq!(secrets.vnc_password.as_deref(), Some("propria"), "its own VNC password wins");
+        assert!(!secrets.vnc_from_group);
         assert_eq!(secrets.ssh_key_passphrase, None, "the passphrase is never inherited");
         let secrets = Secrets::resolve("c1", &[], get);
         assert_eq!((secrets.vnc_password, secrets.ssh_password.as_deref()), (None, Some("copia-antiga")));
