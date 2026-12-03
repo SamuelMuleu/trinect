@@ -16,7 +16,7 @@ use shellview_ssh::{Config, Connection, HostKeyPrompt};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-pub const USER: &str = "pdv";
+pub const USER: &str = "ops";
 pub const PASSWORD: &str = "secret";
 pub const PASSPHRASE: &str = "frase de teste";
 

@@ -488,7 +488,7 @@ mod tests {
         jump.host = "127.0.0.1".into();
         jump.ssh = crate::catalog::SshSettings {
             port: 2223,
-            user: "pdv".into(),
+            user: "ops".into(),
             key_file: Some(key),
             ..Default::default()
         };

@@ -96,7 +96,7 @@ settings-shortcut-release = { $combo } libera o teclado capturado; escolha outra
 settings-shortcut-fixed = { $combo } é fixa: serve para digitar, andar nas listas ou trocar de sessão.
 settings-shortcut-system = { $combo } é reservada pelo sistema: pode nunca chegar ao shellview.
 settings-shortcut-ctrl-alt = Com a tela VNC capturada, { $combo } vai para a máquina remota, não para o shellview.
-settings-shortcut-fixed-note = Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado: o app de caixa usa "F8 Cancelar".
+settings-shortcut-fixed-note = Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado: aplicativos em tela cheia costumam usar F8 para uma ação própria.
 settings-theme-text-weak = Texto fraco
 settings-theme-panel = Painel
 settings-theme-contrast = Contraste
@@ -145,7 +145,7 @@ theme-editor-confirm = { $count ->
    *[other] { $count } pares ficam abaixo do mínimo de contraste. Salvar de novo grava assim mesmo.
 }
 theme-editor-preview-all = Todas
-theme-editor-preview-stores = Lojas
+theme-editor-preview-branches = Filiais
 theme-editor-preview-servers = Servidores
 theme-editor-preview-new = Nova conexão
 theme-editor-preview-search = Buscar

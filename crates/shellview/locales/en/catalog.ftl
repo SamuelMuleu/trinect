@@ -2,7 +2,7 @@
 
 ## Start screen (catalog_view.rs)
 catalog-search-hint = Search name, host or #tag, or connect to user@host
-catalog-search-tooltip = Space-separated terms must all match; #pdv looks only at tags. user@host, host or host:port offers to connect without saving.
+catalog-search-tooltip = Space-separated terms must all match; #linux looks only at tags. user@host, host or host:port offers to connect without saving.
 catalog-clear-search = Clear the search
 catalog-settings = Settings
 catalog-more = Import, export, check and where the catalog is kept
@@ -104,7 +104,7 @@ catalog-form-cancel = Cancel
 catalog-form-saved-hint = leave blank to keep the saved one
 catalog-form-name = Name
 catalog-form-host = Host
-catalog-form-host-hint = 192.0.2.10 or pos301.store
+catalog-form-host-hint = 192.0.2.10 or web01.example
 catalog-form-tags = Tags
 catalog-form-tags-hint = comma separated
 catalog-form-port = Port

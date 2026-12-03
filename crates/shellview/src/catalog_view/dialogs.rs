@@ -699,10 +699,10 @@ mod tests {
     fn a_deleted_group_never_moves_into_itself_or_a_team() {
         let mut catalog = Catalog {
             folders: vec![
-                "Lojas/Loja 117/Caixas".into(),
-                "Lojas/Loja 204".into(),
+                "Filiais/Filial 117/Estações".into(),
+                "Filiais/Filial 204".into(),
                 "Servidores".into(),
-                "@n2/CD Norte".into(),
+                "@n2/Filial Norte".into(),
             ],
             ..Catalog::default()
         };
@@ -716,10 +716,10 @@ mod tests {
         });
         catalog.normalize();
         assert_eq!(
-            delete_destinations(&catalog, "Lojas/Loja 117"),
-            ["Lojas", "Lojas/Loja 204", "Servidores"]
+            delete_destinations(&catalog, "Filiais/Filial 117"),
+            ["Filiais", "Filiais/Filial 204", "Servidores"]
         );
-        assert_eq!(delete_destinations(&catalog, "Lojas"), ["Servidores"]);
+        assert_eq!(delete_destinations(&catalog, "Filiais"), ["Servidores"]);
     }
 
     #[test]

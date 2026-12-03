@@ -1086,7 +1086,7 @@ mod tests {
     fn candidate(index: usize, down: bool) -> (String, String, String, Option<String>) {
         (
             format!("c{index}"),
-            format!("PDV {index}"),
+            format!("Estação {index}"),
             format!("10.0.0.{index}"),
             down.then(|| "fora do ar".into()),
         )

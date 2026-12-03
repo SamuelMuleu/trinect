@@ -218,7 +218,7 @@ mod tests {
 
     fn ssh_connection(user: &str, key: Option<&str>) -> Connection {
         let mut connection = Connection::new();
-        connection.host = "pdv401".into();
+        connection.host = "web401".into();
         connection.services.ssh = true;
         connection.ssh.user = user.into();
         connection.ssh.key_file = key.map(Into::into);
@@ -229,7 +229,7 @@ mod tests {
     fn asks_the_user_only_when_the_ssh_login_has_none() {
         assert!(missing_user(&ssh_connection("", None)));
         assert!(missing_user(&ssh_connection("  ", None)));
-        assert!(!missing_user(&ssh_connection("pdv", None)));
+        assert!(!missing_user(&ssh_connection("ops", None)));
         let mut vnc_only = ssh_connection("", None);
         vnc_only.services.ssh = false;
         vnc_only.services.sftp = false;
@@ -240,17 +240,17 @@ mod tests {
 
     #[test]
     fn an_inherited_login_names_its_group() {
-        let mut connection = ssh_connection("pdv", None);
+        let mut connection = ssh_connection("ops", None);
         assert_eq!(LoginPrompt::user(&connection, None).inherited, None);
-        connection.folder = "Lojas/Loja 117".into();
+        connection.folder = "Filiais/Filial 117".into();
         connection.inherit = true;
-        assert_eq!(LoginPrompt::user(&connection, None).inherited.as_deref(), Some("Lojas / Loja 117"));
+        assert_eq!(LoginPrompt::user(&connection, None).inherited.as_deref(), Some("Filiais / Filial 117"));
     }
 
     #[test]
     fn a_refused_key_asks_no_password() {
-        assert!(asks_password(&ssh_connection("pdv", None)));
-        assert!(!asks_password(&ssh_connection("pdv", Some("id_ed25519"))));
+        assert!(asks_password(&ssh_connection("ops", None)));
+        assert!(!asks_password(&ssh_connection("ops", Some("id_ed25519"))));
     }
 
     #[test]

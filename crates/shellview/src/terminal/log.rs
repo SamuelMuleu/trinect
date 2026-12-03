@@ -120,19 +120,19 @@ mod tests {
     fn keeps_text_and_drops_escape_sequences() {
         let dir = std::env::temp_dir().join(format!("shellview-log-{}", std::process::id()));
         let now = UNIX_EPOCH + Duration::from_secs(1_795_341_845);
-        let mut log = SessionLog::create(&dir, "PDV 117/aba 1", now).unwrap();
+        let mut log = SessionLog::create(&dir, "Estação 117/aba 1", now).unwrap();
         let path = log.path().to_path_buf();
-        assert_eq!(path.file_name().unwrap(), "PDV_117_aba_1-20261122-100405.log");
-        log.write(b"\x1b]0;root@pdv\x07\x1b[01;32mroot@pdv\x1b[0m:~# ls\r\n").unwrap();
+        assert_eq!(path.file_name().unwrap(), "Estação_117_aba_1-20261122-100405.log");
+        log.write(b"\x1b]0;root@ops\x07\x1b[01;32mroot@ops\x1b[0m:~# ls\r\n").unwrap();
         log.write(b"a.txt  b\xc3\xa7.txt\r\n10%\r50%\r100%\r\n").unwrap();
-        log.write(b"root@pdv:~# exiz\x08t").unwrap();
+        log.write(b"root@ops:~# exiz\x08t").unwrap();
         log.finish().unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
             text,
-            "# ShellView: PDV 117/aba 1, início 2026-11-22 10:04:05 UTC\n\
-             root@pdv:~# ls\na.txt  bç.txt\n100%\nroot@pdv:~# exit\n"
+            "# ShellView: Estação 117/aba 1, início 2026-11-22 10:04:05 UTC\n\
+             root@ops:~# ls\na.txt  bç.txt\n100%\nroot@ops:~# exit\n"
         );
     }
 }

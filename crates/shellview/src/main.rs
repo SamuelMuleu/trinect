@@ -4384,7 +4384,7 @@ struct HeadMeta {
 }
 
 struct HeadGroup {
-    /// "Lojas / Loja 117", empty without a group.
+    /// "Filiais / Filial 117", empty without a group.
     label: String,
     color: egui::Color32,
     read_only: bool,
@@ -5025,7 +5025,7 @@ fn fingerprint_block(ui: &mut egui::Ui, caption: &str, fingerprint: &str) {
 
 /// A host and port inside a sentence: mono in the strong text color, as
 /// `.mono.strong` in the mockup.
-/// "de todas as conexões" or "de Lojas", for the notice of a busy check.
+/// "de todas as conexões" or "de Filiais", for the notice of a busy check.
 fn scope_text(scope: &port_check::Scope) -> String {
     match scope {
         port_check::Scope::All => t!("app-check-scope-all"),
@@ -5457,7 +5457,7 @@ mod tests {
         let runtime = Runtime::new().unwrap();
         let task = runtime.spawn(async {});
         let mut app = ShellView::new(runtime, None);
-        let target = QuickTarget { user: "pdv".into(), host: "127.0.0.1".into(), port: Some(2222) };
+        let target = QuickTarget { user: "ops".into(), host: "127.0.0.1".into(), port: Some(2222) };
         app.quick = Some(ConnectForm::quick(&target));
         let tab = app.sessions.open_with(|_| Tab {
             name: "127.0.0.1".into(),
@@ -5486,7 +5486,7 @@ mod tests {
         let runtime = Runtime::new().unwrap();
         let task = runtime.spawn(async {});
         let mut app = ShellView::new(runtime, None);
-        let target = QuickTarget { user: "pdv".into(), host: "127.0.0.1".into(), port: Some(2222) };
+        let target = QuickTarget { user: "ops".into(), host: "127.0.0.1".into(), port: Some(2222) };
         let mut form = ConnectForm::quick(&target);
         form.ssh_password = "errada".into();
         app.quick = Some(form);

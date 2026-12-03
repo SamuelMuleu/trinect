@@ -509,7 +509,7 @@ pub fn guess_field(header: &str) -> Field {
         Field::Host
     } else if has(&["usuario", "user", "login"]) {
         Field::User
-    } else if has(&["grupo", "group", "pasta", "folder", "loja"]) {
+    } else if has(&["grupo", "group", "pasta", "folder", "unidade"]) {
         Field::Group
     } else if has(&["tag", "etiqueta"]) {
         Field::Tags
@@ -983,11 +983,11 @@ mod tests {
             vec![
                 (s("Estação 601"), s("192.0.2.221"), Some(22), Protocol::Ssh, s("operador"), s("Sala 301")),
                 (s("Estação 601"), s("192.0.2.221"), None, Protocol::Vnc, s("operador"), s("Sala 301")),
-                (s("Consulta; preço"), s("192.0.2.229"), None, Protocol::Vnc, s(""), s("Sala 301")),
+                (s("Painel; recepção"), s("192.0.2.229"), None, Protocol::Vnc, s(""), s("Sala 301")),
                 (s("Servidor"), s("192.0.2.220"), Some(2222), Protocol::Ssh, s("suporte"), s("Sala 301")),
             ]
         );
-        assert_eq!(entries[0].tags, vec![s("estacao"), s("balcao")]);
+        assert_eq!(entries[0].tags, vec![s("estacao"), s("recepcao")]);
     }
 
     #[test]

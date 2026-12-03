@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn finds_the_dangerous_words_once_and_in_order() {
-        assert_eq!(words("sudo systemctl restart caixa"), ["sudo", "systemctl restart"]);
+        assert_eq!(words("sudo systemctl restart nginx"), ["sudo", "systemctl restart"]);
         assert_eq!(words("rm -rf /tmp/x; rm y"), ["rm"]);
         assert_eq!(words("cd /; reboot"), ["reboot"]);
         assert_eq!(words("(shutdown -h now)"), ["shutdown"]);
@@ -303,7 +303,7 @@ mod tests {
         let runs = machines(4);
         let exec = |index: usize| async move {
             match index {
-                1 => Err("connect to host 10.0.0.2 port 22: Connection refused".to_string()),
+                1 => Err("connect to host 192.0.2.2 port 22: Connection refused".to_string()),
                 2 => exited(3, "no such file"),
                 _ => exited(0, &format!("out {index}")),
             }
@@ -401,7 +401,7 @@ mod tests {
                 use_agent: false,
                 key_file: Some(key.clone()),
                 known_hosts: keys.join("known_hosts"),
-                ..shellview_ssh::Config::new("127.0.0.1", "pdv").unwrap()
+                ..shellview_ssh::Config::new("127.0.0.1", "ops").unwrap()
             };
             async move {
                 let accept: shellview_ssh::HostKeyPrompt = Arc::new(|_| Box::pin(async { true }));

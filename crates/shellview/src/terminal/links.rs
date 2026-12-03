@@ -37,7 +37,7 @@ pub struct Found {
 const SCHEMES: [&str; 3] = ["https://", "http://", "ftp://"];
 
 /// Endings that make a dotted word a host name rather than a file name or a
-/// version number: the ones seen in store and office networks.
+/// version number: the ones seen in company and home networks.
 const TLDS: [&str; 10] = ["br", "com", "net", "org", "io", "dev", "local", "lan", "internal", "corp"];
 
 pub fn find(line: &str) -> Vec<Found> {
@@ -89,7 +89,7 @@ fn is_host_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "._-@:/".contains(c)
 }
 
-/// The host in a word such as `root@pdv117`, `192.0.2.10:5900`,
+/// The host in a word such as `root@web117`, `192.0.2.10:5900`,
 /// `inet 192.0.2.10/24` or `addr:192.0.2.10`.
 fn host_in(chars: &[char], word: Range<usize>) -> Option<Found> {
     let text: String = chars[word.clone()].iter().collect();
@@ -210,12 +210,15 @@ mod tests {
     #[test]
     fn user_at_host_and_named_hosts() {
         assert_eq!(
-            targets("[root@pdv117 ~]#"),
-            vec![("root@pdv117".into(), host(Some("root"), "pdv117", None))]
+            targets("[root@web117 ~]#"),
+            vec![("root@web117".into(), host(Some("root"), "web117", None))]
         );
         assert_eq!(
-            targets("ssh suporte@loja117.example.com"),
-            vec![("suporte@loja117.example.com".into(), host(Some("suporte"), "loja117.example.com", None))]
+            targets("ssh suporte@filial117.example.com"),
+            vec![(
+                "suporte@filial117.example.com".into(),
+                host(Some("suporte"), "filial117.example.com", None)
+            )]
         );
         assert_eq!(targets("ping srv01.corp"), vec![("srv01.corp".into(), host(None, "srv01.corp", None))]);
     }

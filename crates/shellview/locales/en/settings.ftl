@@ -96,7 +96,7 @@ settings-shortcut-release = { $combo } releases the captured keyboard; pick anot
 settings-shortcut-fixed = { $combo } is fixed: it types, moves through lists or switches sessions.
 settings-shortcut-system = { $combo } is reserved by the system: it may never reach shellview.
 settings-shortcut-ctrl-alt = With the VNC screen captured, { $combo } goes to the remote machine, not to shellview.
-settings-shortcut-fixed-note = Arrows, Enter, Esc, Delete and Ctrl+1 to 9 are fixed. Avoid F8 to release the keyboard: the checkout app uses "F8 Cancel".
+settings-shortcut-fixed-note = Arrows, Enter, Esc, Delete and Ctrl+1 to 9 are fixed. Avoid F8 to release the keyboard: full-screen applications often use F8 for an action of their own.
 settings-theme-text-weak = Weak text
 settings-theme-panel = Panel
 settings-theme-contrast = Contrast
@@ -145,7 +145,7 @@ theme-editor-confirm = { $count ->
    *[other] { $count } pairs stay below the minimum contrast. Save again to keep them anyway.
 }
 theme-editor-preview-all = All
-theme-editor-preview-stores = Stores
+theme-editor-preview-branches = Branches
 theme-editor-preview-servers = Servers
 theme-editor-preview-new = New connection
 theme-editor-preview-search = Search

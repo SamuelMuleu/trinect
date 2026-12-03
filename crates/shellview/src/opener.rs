@@ -206,8 +206,8 @@ mod tests {
         };
         Catalog {
             connections: vec![
-                connection("Loja 117", "10.0.0.17", Some(10)),
-                connection("Loja 118", "10.0.0.18", Some(30)),
+                connection("Filial 117", "192.0.2.17", Some(10)),
+                connection("Filial 118", "192.0.2.18", Some(30)),
                 connection("Bastião", "bastiao.lan", None),
             ],
             ..Catalog::default()
@@ -227,23 +227,23 @@ mod tests {
     #[test]
     fn an_empty_search_lists_the_catalog_by_last_use() {
         let catalog = catalog();
-        assert_eq!(names(&rows(&catalog, "")), ["Loja 118", "Loja 117", "Bastião", "new"]);
+        assert_eq!(names(&rows(&catalog, "")), ["Filial 118", "Filial 117", "Bastião", "new"]);
     }
 
     #[test]
     fn a_name_finds_connections_and_offers_the_address_after_them() {
         let catalog = catalog();
-        assert_eq!(names(&rows(&catalog, "loja")), ["Loja 118", "Loja 117", "quick:loja", "new"]);
-        assert_eq!(names(&rows(&catalog, "loja 118")), ["Loja 118", "new"]);
+        assert_eq!(names(&rows(&catalog, "filial")), ["Filial 118", "Filial 117", "quick:filial", "new"]);
+        assert_eq!(names(&rows(&catalog, "filial 118")), ["Filial 118", "new"]);
     }
 
     #[test]
     fn an_address_offers_the_quick_connection_first() {
         let catalog = catalog();
         // Even to a host of the catalog: another user or port is a new login.
-        assert_eq!(names(&rows(&catalog, "root@10.0.0.17:2222")), ["quick:10.0.0.17", "new"]);
-        assert_eq!(names(&rows(&catalog, "10.0.0.17")), ["Loja 117", "quick:10.0.0.17", "new"]);
+        assert_eq!(names(&rows(&catalog, "root@192.0.2.17:2222")), ["quick:192.0.2.17", "new"]);
+        assert_eq!(names(&rows(&catalog, "192.0.2.17")), ["Filial 117", "quick:192.0.2.17", "new"]);
         assert_eq!(names(&rows(&catalog, "servidor")), ["quick:servidor", "new"]);
-        assert_eq!(names(&rows(&catalog, "#pdv")), ["new"]);
+        assert_eq!(names(&rows(&catalog, "#ops")), ["new"]);
     }
 }

@@ -2,7 +2,7 @@
 
 ## Tela inicial (catalog_view.rs)
 catalog-search-hint = Buscar nome, host ou #tag, ou conectar a usuario@host
-catalog-search-tooltip = Termos separados por espaço precisam bater todos; #pdv olha só as tags. usuario@host, host ou host:porta oferece conectar sem salvar.
+catalog-search-tooltip = Termos separados por espaço precisam bater todos; #linux olha só as tags. usuario@host, host ou host:porta oferece conectar sem salvar.
 catalog-clear-search = Limpar a busca
 catalog-settings = Configurações
 catalog-more = Importar, exportar, verificar e onde fica o catálogo
@@ -104,7 +104,7 @@ catalog-form-cancel = Cancelar
 catalog-form-saved-hint = em branco mantém a do cofre
 catalog-form-name = Nome
 catalog-form-host = Host
-catalog-form-host-hint = 192.0.2.10 ou pdv301.loja
+catalog-form-host-hint = 192.0.2.10 ou web01.example
 catalog-form-tags = Tags
 catalog-form-tags-hint = separadas por vírgula
 catalog-form-port = Porta
@@ -196,7 +196,7 @@ editor-jump-hint-catalog = Credencial do salto: a de { $name }. SSH, SFTP e o t�
 editor-jump-hint-other = O salto entra pelo agente SSH ou pelas chaves de ~/.ssh.
 editor-tunnel-hint-jump = A tela passa cifrada dentro da conexão SSH, pelo salto.
 editor-ports-note = Encaminhamentos passam pela conexão SSH e pelo salto, se houver. Os marcados em "Ao conectar" iniciam sozinhos; os outros, pelo botão Portas da sessão.
-editor-forwards-empty = Nenhum. Ex.: Local -L 15432 → 127.0.0.1:5432 para abrir o banco do caixa daqui.
+editor-forwards-empty = Nenhum. Ex.: Local -L 15432 → 127.0.0.1:5432 para abrir daqui o banco da máquina remota.
 editor-forwards-legend = Local -L: a porta de escuta fica neste computador e o destino é visto do servidor. Remoto -R: o contrário.
 editor-forward-add = Encaminhamento
 editor-forward-type = Tipo
