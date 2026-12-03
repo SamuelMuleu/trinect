@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=trinect
+Comment=VNC, SSH and SFTP in one session
+Comment[pt_BR]=VNC, SSH e SFTP numa sessão só
+Exec=trinect
+Icon=io.github.lucaswotta.Trinect
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=vnc;ssh;sftp;remote;
+StartupWMClass=io.github.lucaswotta.Trinect

@@ -1,6 +1,6 @@
 # Auditoria do app contra o mockup
 
-Levantamento de 01/12/2026, commit `f252389`. Compara o app egui (`target/release/shellview`) com `docs/mockup/shellview.html`, elemento a elemento. Nada foi corrigido; a lista serve para decidir as correções.
+Levantamento de 01/12/2026, commit `f252389`. Compara o app egui (`target/release/trinect`) com `docs/mockup/trinect.html`, elemento a elemento. Nada foi corrigido; a lista serve para decidir as correções.
 
 ## Método
 
@@ -44,13 +44,13 @@ Levantamento de 01/12/2026, commit `f252389`. Compara o app egui (`target/releas
 
 ## CAT: Casca e catálogo
 
-Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido pelo DOM (CDP); app medido nos pixels da captura. Código em `crates/shellview/src/`.
+Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido pelo DOM (CDP); app medido nos pixels da captura. Código em `crates/trinect/src/`.
 
 #### CAT-01: logo da marca ausente na lateral
 - Tela: casca, topo da lateral
 - Elemento: marca
-- Mockup: símbolo de 3 barras (16x16, x12 y10) + logotipo "shellview" em SVG (77x16, x32), cor #f2f8f8; conjunto ocupa x12-108, y10-25 (linha ~1100 do HTML, `.brand`)
-- App: só o texto "shellview" em fonte de interface 16 px semibold, x8-80, y15-28, cor #d3d9d9 (mais apagada); sem símbolo
+- Mockup: símbolo de 3 barras (16x16, x12 y10) + logotipo "trinect" em SVG (77x16, x32), cor #f2f8f8; conjunto ocupa x12-108, y10-25 (linha ~1100 do HTML, `.brand`)
+- App: só o texto "trinect" em fonte de interface 16 px semibold, x8-80, y15-28, cor #d3d9d9 (mais apagada); sem símbolo
 - Severidade: visível
 - Código: `catalog_view.rs:662`
 
@@ -337,7 +337,7 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 #### CAT-37: janela de atalhos (F1) não existe
 - Tela: catálogo, tecla F1
 - Elemento: janela "Atalhos de teclado"
-- Mockup: F1 abre diálogo de 760 px "Atalhos de teclado" com rodapé "Sobre o shellview" e "Mudar os atalhos…" (linha 1929; no HTML o corpo do diálogo está vazio, a tabela `shortcutTable` não é chamada)
+- Mockup: F1 abre diálogo de 760 px "Atalhos de teclado" com rodapé "Sobre o trinect" e "Mudar os atalhos…" (linha 1929; no HTML o corpo do diálogo está vazio, a tabela `shortcutTable` não é chamada)
 - App: F1 não faz nada; não há ação de ajuda em `shortcuts.rs` nem diálogo
 - Severidade: bloqueia
 - Código: `shortcuts.rs` (sem ação Help), `main.rs`
@@ -556,7 +556,7 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 
 ## SES: Sessão SSH, SFTP e VNC
 
-App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:2222 + VNC direto em 127.0.0.1:5920) e "Estação 301" (192.0.2.31, não responde). Mockup `docs/mockup/shellview.html` no Chrome 1440x900, sessão `est301`. Código em `crates/shellview/src/`.
+App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:2222 + VNC direto em 127.0.0.1:5920) e "Estação 301" (192.0.2.31, não responde). Mockup `docs/mockup/trinect.html` no Chrome 1440x900, sessão `est301`. Código em `crates/trinect/src/`.
 
 ### Abas de sessão
 
@@ -864,9 +864,9 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - Tela: sessão nos temas Claro, Nord e Dracula
 - Elemento: fundo e cores do terminal
 - Mockup: `termTheme: 'follow'` (l. 1016): Claro #fbfcfc com texto #232727, Nord #242933, Dracula #21222c, Alto contraste #000
-- App: sempre o "ShellView escuro" (#0e1111 com texto claro), inclusive no tema Claro
+- App: sempre o "Trinect escuro" (#0e1111 com texto claro), inclusive no tema Claro
 - Severidade: visível
-- Código: `prefs.rs:100` (`terminal_theme: theme::SHELLVIEW_TERMINAL`)
+- Código: `prefs.rs:100` (`terminal_theme: theme::TRINECT_TERMINAL`)
 
 ### Diálogos da sessão
 
@@ -962,7 +962,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: janela fixa 760x540 (x340..1100); nota em caixa de 386 px com o texto quebrado em 3 linhas (689,349 386x68), linha 4387 e CSS 661
 - App: a nota não quebra linha; a janela passa a ocupar x157..1285 (~1128 px), a linha do cabeçalho termina em x917 e o X fica em x897, no meio da janela; a navegação lateral se desloca de x340 para x157. Voltando para Portas a janela volta a 760 px. É o defeito "janela muda de tamanho ao trocar de seção"
 - Severidade: visível
-- Código: `crates/shellview/src/connection_form.rs:683` (`note_box` dentro do `Grid`), `connection_form.rs:1020`
+- Código: `crates/trinect/src/connection_form.rs:683` (`note_box` dentro do `Grid`), `connection_form.rs:1020`
 
 #### EDI-02: tabela de encaminhamentos com colunas estreitas e texto cortado
 - Tela: Editor, seção Portas, com uma linha de encaminhamento
@@ -970,7 +970,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: grade `112px 72px 1fr 64px 76px 28px` (Tipo 112, Escuta 72, Destino 142, Porta 64, "Ao conectar" 76, lixeira 24), ocupa os 534 px; "15432", "127.0.0.1" e "5432" aparecem inteiros (CSS 380, linha 4439)
 - App: Escuta ~40 px mostra "1543", Destino ~42 px mostra "127.", Porta ~36 px mostra "432" cortado à esquerda; a tabela ocupa ~370 px e sobra espaço à direita. Fonte dos campos 13 px (mockup 12 px)
 - Severidade: visível
-- Código: `crates/shellview/src/connection_form.rs:791` (larguras em 813-838)
+- Código: `crates/trinect/src/connection_form.rs:791` (larguras em 813-838)
 
 #### EDI-03: depois do erro em Host, a primeira tecla tira o foco do campo
 - Tela: Editor, Geral, Host vazio, Salvar, digitar
@@ -978,7 +978,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: o foco vai para o campo com erro e a digitação continua nele (linhas 4493, 4149)
 - App: ao digitar "abc" só o "a" entra; o erro some e o campo perde o foco, "bc" se perde (repetido duas vezes, também com "192.0.2.31" que virou "1")
 - Severidade: bloqueia
-- Código: `crates/shellview/src/components.rs:383` (com erro o campo fica dentro de `ui.vertical`, sem erro não; o id muda), `connection_form.rs:546`
+- Código: `crates/trinect/src/components.rs:383` (com erro o campo fica dentro de `ui.vertical`, sem erro não; o id muda), `connection_form.rs:546`
 
 #### EDI-04: clicar no seletor de cor do grupo fecha o menu e não abre nada
 - Tela: Lateral, botão direito num grupo, quadrado de cor "Cor do grupo"
@@ -986,7 +986,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: item "Cor…" abre a janela "Cor de Filiais / Filial 117" (480x529): área de cor, Hex/R/G/B, 6 sugestões, tabela "Onde a cor aparece (mínimo 3:1 para marcador)" com 4 fundos, "Texto sobre a cor", Cancelar e "Usar esta cor" (linha 5291)
 - App: o menu tem um botão de cor do egui e o rótulo "Cor do grupo"; ao clicar o menu fecha e nenhum seletor aparece (repetido 3 vezes). Não existe a janela do mockup nem a checagem de contraste
 - Severidade: bloqueia
-- Código: `crates/shellview/src/catalog_view.rs:975`
+- Código: `crates/trinect/src/catalog_view.rs:975`
 
 #### EDI-05: não existe "Credenciais padrão do grupo" nem herança no editor
 - Tela: menu do grupo; Editor, SSH e SFTP; Várias conexões
@@ -994,7 +994,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: item "Credenciais padrão do grupo…" abre janela de 480 px (Usuário, Autenticação, Senha/Arquivo da chave, Salto, Remover/Cancelar/Salvar; linha 4227). No editor, faixa `.inh-row` "Herdado de Filiais / Filial 117: ops · chave ~/.ssh/filial117_ed25519" com botão "Sobrescrever" (554,250; botão 95x24) e campos travados com borda tracejada (linha 4381)
 - App: nenhum dos dois existe; não há ocorrência de herança no código (`grep inherit` vazio). Não consta em ROADMAP/HANDOFF
 - Severidade: bloqueia
-- Código: `crates/shellview/src/catalog_view.rs:960-990` (menu do grupo), `connection_form.rs:630`
+- Código: `crates/trinect/src/catalog_view.rs:960-990` (menu do grupo), `connection_form.rs:630`
 
 #### EDI-06: "Nova conexão" sem a seta dividida; itens foram para o "…"
 - Tela: Catálogo, barra de ferramentas
@@ -1002,7 +1002,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: botão 133x28 + seta 24x28 colada; menu de 229 px com ícones: "Uma conexão [Ctrl+N]", "Várias conexões…", separador, "Importar de outro programa…", "Importar do ~/.ssh/config…", itens de 28 px (linha 4049)
 - App: botão único sem seta. "Várias conexões...", "Importar de outro programa...", "Importar do ~/.ssh/config...", "Importar catálogo...", "Exportar catálogo..." ficam no "…", sem ícones, itens de 32 px, sem "Uma conexão Ctrl+N", reticências "..." em vez de "…"
 - Severidade: visível
-- Código: `crates/shellview/src/catalog_view.rs:600-622`
+- Código: `crates/trinect/src/catalog_view.rs:600-622`
 
 #### EDI-07: conexão nova abre só com VNC marcado
 - Tela: Editor, Nova conexão, Geral
@@ -1010,7 +1010,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: SFTP, VNC e SSH marcados (linha 4349)
 - App: só VNC marcado; SSH e SFTP, Portas ficam desabilitados até marcar
 - Severidade: visível
-- Código: `crates/shellview/src/catalog.rs:104`
+- Código: `crates/trinect/src/catalog.rs:104`
 
 #### EDI-08: seção de serviço desmarcado continua na navegação
 - Tela: Editor, Geral com SFTP e SSH desmarcados
@@ -1018,7 +1018,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: só "Geral" e "VNC" (linha 4461); sem nenhum serviço, só "Geral"
 - App: mantém Geral, SSH e SFTP, Portas, VNC; a seção abre com os campos tracejados e a nota "Marque SSH ou SFTP em Geral para usar estes campos."
 - Severidade: visível
-- Código: `crates/shellview/src/connection_form.rs:464`, `:632`
+- Código: `crates/trinect/src/connection_form.rs:464`, `:632`
 
 #### EDI-09: Observações com 32 px corta a segunda linha
 - Tela: Editor, Geral
@@ -1026,7 +1026,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: textarea 386x50 (2 linhas, padding 6/8, alça de redimensionar)
 - App: ~380x32 com texto de 2 linhas, "pico." cortado embaixo; vazio fica com 28 px (uma linha). Sem alça
 - Severidade: visível
-- Código: `crates/shellview/src/connection_form.rs:591`
+- Código: `crates/trinect/src/connection_form.rs:591`
 
 #### EDI-10: campos de senha estreitos e caixa "apagar" que o mockup não tem
 - Tela: Editor, SSH e SFTP (Senha, Senha da chave) e VNC (Senha)
@@ -1034,7 +1034,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: campo de 386 px, sem controle ao lado
 - App: campo de ~250 px seguido de caixa "apagar"
 - Severidade: visível
-- Código: `crates/shellview/src/connection_form.rs:1076`
+- Código: `crates/trinect/src/connection_form.rs:1076`
 
 #### EDI-11: falta o botão "Escolher…" do arquivo da chave
 - Tela: Editor, SSH e SFTP, Autenticação = Chave
@@ -1042,7 +1042,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: campo 291 px + botão "Escolher…" 87x28 (linha 4385)
 - App: só o campo, largura inteira; placeholder em fonte proporcional (mockup: mono)
 - Severidade: visível
-- Código: `crates/shellview/src/connection_form.rs:664`
+- Código: `crates/trinect/src/connection_form.rs:664`
 
 #### EDI-12: placeholder da senha não distingue "nenhuma no cofre"
 - Tela: Editor de conexão existente sem senha guardada
@@ -1050,7 +1050,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: "nenhuma no cofre: pedida ao conectar" quando não há senha; "em branco mantém a do cofre" quando há (linha 4383)
 - App: sempre "em branco mantém a do cofre" (cofre vazio no teste)
 - Severidade: visível
-- Código: `crates/shellview/src/connection_form.rs:631`, `:860`
+- Código: `crates/trinect/src/connection_form.rs:631`, `:860`
 
 #### EDI-13: dica do salto "Outro" com texto diferente e afastada
 - Tela: Editor, SSH e SFTP, Salto = Outro
@@ -1058,7 +1058,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: "A senha do salto é pedida à parte ao conectar e fica no cofre." a 4 px do campo (689,489)
 - App: "O salto entra pelo agente SSH ou pelas chaves de ~/.ssh." a ~12 px do campo; placeholder "usuario@host:porta" em fonte proporcional (mockup: mono)
 - Severidade: visível
-- Código: `crates/shellview/locales/pt-BR/catalog.ftl:206`, `connection_form.rs:746`
+- Código: `crates/trinect/locales/pt-BR/catalog.ftl:206`, `connection_form.rs:746`
 
 #### EDI-14: lista do salto e do grupo cortada em ~200 px
 - Tela: Editor, lista de Salto e de Grupo
@@ -1066,7 +1066,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: select nativo; opção do salto "Estação 302 (est302)" (nome e host do prompt)
 - App: popup mostra 5 a 6 itens e corta o resto; "Outro: usuario@host:porta" só aparece rolando; Grupo corta em "Quiosques". Opção no formato "Estação 302 (ops@192.0.2.32)". Seta é triângulo cheio (mockup: chevron)
 - Severidade: detalhe
-- Código: `crates/shellview/src/connection_form.rs:706`, `:576`
+- Código: `crates/trinect/src/connection_form.rs:706`, `:576`
 
 #### EDI-15: Enter num campo não salva
 - Tela: Editor, foco em Host, Enter
@@ -1074,7 +1074,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: Enter em campo de texto envia o formulário (= Salvar, linha 4361)
 - App: nada acontece
 - Severidade: visível
-- Código: `crates/shellview/src/connection_form.rs:402`
+- Código: `crates/trinect/src/connection_form.rs:402`
 
 #### EDI-16: clique fora fecha o editor
 - Tela: Editor aberto, clique no véu
@@ -1082,7 +1082,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: janela com formulário não fecha por clique fora (linha 4119)
 - App: sem alteração, fecha; com alteração, mostra "Há alterações não salvas."
 - Severidade: visível
-- Código: `crates/shellview/src/connection_form.rs:446`
+- Código: `crates/trinect/src/connection_form.rs:446`
 
 #### EDI-17: rodapé do editor some em janela baixa
 - Tela: Editor com a janela em 720x500
@@ -1090,7 +1090,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: `max-height: 88vh`: janela 440 px, corpo encolhe e o rodapé fica à vista (y421..469)
 - App: mantém 540 px; rodapé com Testar/Cancelar/Salvar fica cortado na borda de baixo. Em 720 de largura o app centra e corta os dois lados (ícone do título, "Geral" e X); o mockup encosta em x0 e corta só à direita
 - Severidade: visível
-- Código: `crates/shellview/src/connection_form.rs:22-23`, `:412`
+- Código: `crates/trinect/src/connection_form.rs:22-23`, `:412`
 
 #### EDI-18: erro de campo desalinha o rótulo e esconde a borda vermelha
 - Tela: Editor, Geral, Host vazio, Salvar
@@ -1098,7 +1098,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: rótulo alinhado ao campo; borda `--danger` no campo; erro 12 px abaixo
 - App: rótulo "Host" centrado no bloco campo+erro (desce ~13 px); o campo mostra o anel de foco no lugar da borda vermelha
 - Severidade: detalhe
-- Código: `crates/shellview/src/components.rs:383`
+- Código: `crates/trinect/src/components.rs:383`
 
 #### EDI-19: erro de serviços com texto diferente
 - Tela: Editor, Geral, nenhum serviço, Salvar
@@ -1106,7 +1106,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: "Marque ao menos um serviço." colado às caixas (541,498)
 - App: "marque ao menos um serviço" (minúscula, sem ponto), ~12 px abaixo
 - Severidade: detalhe
-- Código: `crates/shellview/src/connection_form.rs:617`
+- Código: `crates/trinect/src/connection_form.rs:617`
 
 #### EDI-20: título "Serviços desta máquina" sem negrito
 - Tela: Editor, Geral
@@ -1114,7 +1114,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: 13 px peso 600, `#f2f8f8`, a 0 px do campo acima
 - App: peso normal, ~8 px mais abaixo
 - Severidade: detalhe
-- Código: `crates/shellview/src/connection_form.rs:600-601`
+- Código: `crates/trinect/src/connection_form.rs:600-601`
 
 #### EDI-21: caixas de marcação diferentes
 - Tela: Editor (serviços, Túnel, Iniciar), Várias conexões, prévia da importação
@@ -1122,7 +1122,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: 16x16, preenchida com o destaque e visto escuro; rótulo do Túnel em `--text`
 - App: nas caixas de serviço 14x14 com preenchimento mais claro e visto fino; nas demais (`ui.checkbox`) ~12 px só com contorno e visto, rótulo em branco forte
 - Severidade: detalhe
-- Código: `crates/shellview/src/connection_form.rs:1048`, `:840`, `:874`
+- Código: `crates/trinect/src/connection_form.rs:1048`, `:840`, `:874`
 
 #### EDI-22: espaçamentos da seção Portas e caixa "Nenhum" encolhida
 - Tela: Editor, Portas sem encaminhamento
@@ -1130,7 +1130,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: caixa "Nenhum. Ex.: …" com 534 px de largura; 16 px entre nota, caixa e botão (y241, 291, 341)
 - App: caixa do tamanho do texto (~483 px); 8 px entre os blocos
 - Severidade: detalhe
-- Código: `crates/shellview/src/connection_form.rs:766-786`
+- Código: `crates/trinect/src/connection_form.rs:766-786`
 
 #### EDI-23: largura útil do painel 8 px menor; janela 2 px maior
 - Tela: Editor
@@ -1138,7 +1138,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: campos x689..1075 (386); janela 760x540 com a borda dentro (x340..1099, y180..719)
 - App: campos x688..1068 (380); borda por fora: x339..1100, y179..720 (762x542)
 - Severidade: detalhe
-- Código: `crates/shellview/src/connection_form.rs:505`, `:406`
+- Código: `crates/trinect/src/connection_form.rs:505`, `:406`
 
 #### EDI-24: peso da fonte de botões e do segmentado
 - Tela: Editor, rodapé e Autenticação
@@ -1146,7 +1146,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: botões peso 500; opção não escolhida do segmentado 500 em `#d3d9d9`; "Cancelar" 78 px
 - App: rótulos em negrito (600) e branco forte; "Cancelar" 75 px
 - Severidade: detalhe
-- Código: `crates/shellview/src/components.rs` (button, segmented)
+- Código: `crates/trinect/src/components.rs` (button, segmented)
 
 #### EDI-25: resultado do teste com textos diferentes
 - Tela: Editor, Testar conexão
@@ -1154,7 +1154,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: "SSH 22: respondeu, login aceito" e "VNC 5900: respondeu pelo túnel"
 - App: "SSH 22: sem resposta em 5 s" (host de teste fora do ar) e "VNC 5900: pelo túnel: testada ao conectar" com ponto verde sem ter testado; o teste lê só o banner, sem login
 - Severidade: detalhe
-- Código: `crates/shellview/src/connection_form.rs:920`, `catalog.ftl:190`
+- Código: `crates/trinect/src/connection_form.rs:920`, `catalog.ftl:190`
 
 #### EDI-26: Duplicar não abre o editor "Editar a cópia"
 - Tela: menu da conexão, Duplicar
@@ -1162,7 +1162,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: cria "Estação 401 (cópia)" e abre o editor com título "Editar a cópia" e o nome selecionado (linha 4072); último acesso zerado
 - App: cria a cópia e só a seleciona; a barra de status mostra "último acesso há 12 h" para a cópia
 - Severidade: visível
-- Código: `crates/shellview/src/catalog_view.rs:1764`
+- Código: `crates/trinect/src/catalog_view.rs:1764`
 
 #### EDI-27: "Mover para" é submenu
 - Tela: menu da conexão
@@ -1170,7 +1170,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: cabeçalho "Mover para grupo" e os grupos na própria lista (linha 3996)
 - App: item "Mover para ▸" com submenu
 - Severidade: detalhe
-- Código: `crates/shellview/src/catalog_view.rs:1771`
+- Código: `crates/trinect/src/catalog_view.rs:1771`
 
 #### EDI-28: "Excluir grupo" desabilitado para grupo com conexões
 - Tela: menu do grupo Filiais / Filial 117
@@ -1178,7 +1178,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: "Excluir grupo…" em vermelho com lixeira; abre "Excluir Filiais / Filial 117" com "O grupo tem 5 conexões", lista "Mover para", nota de desfazer e botão "Excluir e mover 5" (linha 4087)
 - App: "Excluir grupo" cinza, desabilitado; não há a janela com destino
 - Severidade: visível
-- Código: `crates/shellview/src/catalog_view.rs:988`
+- Código: `crates/trinect/src/catalog_view.rs:988`
 
 #### EDI-29: Várias conexões fora do padrão do mockup
 - Tela: Várias conexões
@@ -1186,7 +1186,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: ícone "many"; rótulos em coluna de 136 px; Grupo em select de 562 px só com grupos; Serviços em 3 caixas de 182x36; linha "Credencial"; resumo "20 endereços: 18 conexões novas, 2 já no catálogo ficam de fora."; nomes da prévia em negrito; "já existe: Estação 501" em cor de texto
 - App: ícone "+"; rótulos em ~90 px; Grupo em lista do tamanho do texto, com "Topo do catálogo"; Serviços em 3 caixas simples numa linha; rótulo "Usuário"; resumo "… 2 já no catálogo."; nomes sem negrito; "já existe" em amarelo. Sem IPs a janela tem ~334 px e passa a ~612 px, recentrando, quando a prévia aparece
 - Severidade: visível
-- Código: `crates/shellview/src/main.rs:1775`, `import_view.rs:665`
+- Código: `crates/trinect/src/main.rs:1775`, `import_view.rs:665`
 
 #### EDI-30: não existe a janela "Importar do ~/.ssh/config"
 - Tela: "Importar do ~/.ssh/config…"
@@ -1194,7 +1194,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: janela própria de 760 px: nota "Lido de ~/.ssh/config…", tabela Host/HostName/User/Port/IdentityFile/ProxyJump com caixa por entrada, avisos em amarelo ("Curinga: vale para vários hosts, não é uma máquina.", "Já está no catálogo como Bastião filial 117."), "Grupo de destino" = "Importadas do SSH", botão "Importar 4" (linha 4829)
 - App: abre o assistente geral no passo Origem com "~/.ssh/config" marcado
 - Severidade: visível
-- Código: `crates/shellview/src/catalog_view.rs:614`
+- Código: `crates/trinect/src/catalog_view.rs:614`
 
 #### EDI-31: passo Origem do assistente
 - Tela: Importar de outro programa, passo 1
@@ -1202,7 +1202,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: passos em pílulas de 24 px com número em círculo, o atual com fundo de seleção; origens numa caixa com borda (710x133, linhas a cada 24 px); "Arquivo ou pasta" como rótulo à esquerda, campo mono de 467 px com "~/.local/share/remmina/" e botão "Escolher…"; janela 760x356
 - App: passos em texto corrido "1 Origem 2 Prévia 3 Resumo"; origens sem caixa, a cada 40 px, com a origem extra "~/.ssh/config hosts do OpenSSH"; PuTTY com "sessões salvas ou exportação .reg do registro"; rótulo acima do campo, campo de largura inteira em fonte proporcional com caminho absoluto, sem "Escolher…"; janela ~470 px de altura
 - Severidade: visível
-- Código: `crates/shellview/src/import_view.rs:224`, `:249`
+- Código: `crates/trinect/src/import_view.rs:224`, `:249`
 
 #### EDI-32: passo Colunas do CSV
 - Tela: Importar, CSV, passo 2
@@ -1210,15 +1210,15 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: "Separador detectado: ponto e vírgula; 5 linhas além do cabeçalho."; 3 colunas ocupando 710 px (253 / 253 / select de 180), cabeçalho em negrito mono
 - App: "Separador: ;; 5 linhas além do cabeçalho."; colunas coladas à esquerda (~275 px no total), listas de ~100 px, cabeçalho sem negrito; "Salvar modelo CSV" sem ícone (mockup: "Baixar modelo CSV" com ícone)
 - Severidade: visível
-- Código: `crates/shellview/src/import_view.rs:270`
+- Código: `crates/trinect/src/import_view.rs:270`
 
 #### EDI-33: passo Prévia
 - Tela: Importar, passo Prévia (Remmina e CSV)
 - Elemento: destino, duplicatas, lista, ignoradas, senhas
-- Mockup: "Grupos em" com select de 562 px e "Duplicatas" com 220 px, rótulos em 136 px; passo concluído com visto; nome em negrito; grupo "Filiais / Filial 117"; "Ignoradas (1)" em caixa com borda, linha com selo "RDP" e "o shellview abre…"; caixa "Senhas" com ícone de chave e a opção "Importar 2 senhas salvas para o cofre do sistema"
-- App: listas do tamanho do texto; passos sem visto; nome sem negrito; grupo "Filiais/Filial 117"; "já existe" em amarelo; "Ignoradas (1)" como linha recolhível sem caixa, sem selo, "o ShellView abre…"; só a frase "Senhas não são importadas: são pedidas ao conectar e guardadas no cofre." (sem importar senhas); linha do CSV com SSH+VNC mostra "· juntou SSH e VNC"; caminho absoluto no resumo
+- Mockup: "Grupos em" com select de 562 px e "Duplicatas" com 220 px, rótulos em 136 px; passo concluído com visto; nome em negrito; grupo "Filiais / Filial 117"; "Ignoradas (1)" em caixa com borda, linha com selo "RDP" e "o trinect abre…"; caixa "Senhas" com ícone de chave e a opção "Importar 2 senhas salvas para o cofre do sistema"
+- App: listas do tamanho do texto; passos sem visto; nome sem negrito; grupo "Filiais/Filial 117"; "já existe" em amarelo; "Ignoradas (1)" como linha recolhível sem caixa, sem selo, "o Trinect abre…"; só a frase "Senhas não são importadas: são pedidas ao conectar e guardadas no cofre." (sem importar senhas); linha do CSV com SSH+VNC mostra "· juntou SSH e VNC"; caminho absoluto no resumo
 - Severidade: visível
-- Código: `crates/shellview/src/import_view.rs:305`
+- Código: `crates/trinect/src/import_view.rs:305`
 
 #### EDI-34: passo Resumo
 - Tela: Importar, resultado
@@ -1226,7 +1226,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: lista em caixa, linhas de 36 px com visto verde ou ponto; "Nenhuma senha importada: pedidas ao conectar"; aviso após desfazer "Importação desfeita."
 - App: três linhas de texto sem caixa nem ícones; "Senhas não são importadas: são pedidas ao conectar e guardadas no cofre."; aviso "Desfeito."
 - Severidade: visível
-- Código: `crates/shellview/src/import_view.rs:420`
+- Código: `crates/trinect/src/import_view.rs:420`
 
 #### EDI-35: Exportar/Importar catálogo em janela sem o padrão
 - Tela: "…" > Exportar catálogo... / Importar catálogo...
@@ -1234,7 +1234,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Mockup: abre o seletor de arquivos do sistema (linha 5505); item "Importar catálogo TOML…"
 - App: janela interna de ~410 px sem cabeçalho de 44 px, sem ícone, sem X, sem margem; título, "Arquivo TOML; senhas nunca entram nele." (também na de importar), campo com caminho absoluto e botões à esquerda com o primário primeiro ("Exportar", "Cancelar")
 - Severidade: visível
-- Código: `crates/shellview/src/main.rs:1259-1268`
+- Código: `crates/trinect/src/main.rs:1259-1268`
 
 ### Fora da área
 - Menu "…" do catálogo: faltam "Verificar tudo", "Cancelar a verificação" e "Onde fica o catálogo"; botão "…" sem borda nem fundo (mockup 28x28 com borda).
@@ -1402,7 +1402,7 @@ Retângulo da janela Configurações por seção:
 - Tela: Configurações > Aparência
 - Elemento: importar tema
 - Mockup: botão "Importar tema TOML…" (182x28) ao lado de "Criar tema…"
-- App: campo de texto com "~/tema.shellview-theme.toml" e botão "Importar"
+- App: campo de texto com "~/tema.trinect-theme.toml" e botão "Importar"
 - Severidade: visível
 - Código: `settings_view.rs:904`
 
@@ -1416,8 +1416,8 @@ Retângulo da janela Configurações por seção:
 #### CFG-17: tema do terminal sem "Acompanhar o tema do app"
 - Tela: Configurações > Aparência
 - Elemento: seletor "Tema do terminal" e prévia
-- Mockup: seletor de 386 px com Acompanhar o tema do app (padrão), shellview escuro, shellview claro, Solarized Dark, Gruvbox Dark; prévia de uma linha `ops@est301:~$ tail app.log WARN ERROR 192.0.2.10`
-- App: seletor de 200 px em "shellview escuro" mesmo com o app no Claro (prévia preta em janela branca), botão "Copiar", prévia `user@host:~/logs$ ls` com 16 quadrados de cor, título "Tema do terminal" repetido acima do rótulo e nota "Os temas prontos não mudam…"
+- Mockup: seletor de 386 px com Acompanhar o tema do app (padrão), trinect escuro, trinect claro, Solarized Dark, Gruvbox Dark; prévia de uma linha `ops@est301:~$ tail app.log WARN ERROR 192.0.2.10`
+- App: seletor de 200 px em "trinect escuro" mesmo com o app no Claro (prévia preta em janela branca), botão "Copiar", prévia `user@host:~/logs$ ls` com 16 quadrados de cor, título "Tema do terminal" repetido acima do rótulo e nota "Os temas prontos não mudam…"
 - Severidade: visível
 - Código: `settings_view.rs:1039` (`terminal_theme_picker`), `settings_view.rs:1116`
 
@@ -1431,7 +1431,7 @@ Retângulo da janela Configurações por seção:
 #### CFG-19: falta a nota do idioma
 - Tela: Configurações > Aparência
 - Elemento: Idioma
-- Mockup: seletor de 220 px e dica "A troca de idioma vale ao reabrir o shellview."
+- Mockup: seletor de 220 px e dica "A troca de idioma vale ao reabrir o trinect."
 - App: seletor de 148 px, sem a dica
 - Severidade: detalhe
 - Código: `settings_view.rs:610`
@@ -1465,7 +1465,7 @@ Retângulo da janela Configurações por seção:
 #### CFG-23: Terminal: controles diferentes
 - Tela: Configurações > Terminal
 - Elemento: Fonte, Tamanho, Histórico, Pasta de logs
-- Mockup: Fonte (seletor 220 px: JetBrains Mono, DejaVu Sans Mono), Tamanho (seletor 80 px: 12, 13, 14, 16; padrão 13), Histórico (campo 100 px "10000" + "linhas"), Pasta de logs (campo mono de 386 px `~/.local/share/shellview/logs`)
+- Mockup: Fonte (seletor 220 px: JetBrains Mono, DejaVu Sans Mono), Tamanho (seletor 80 px: 12, 13, 14, 16; padrão 13), Histórico (campo 100 px "10000" + "linhas"), Pasta de logs (campo mono de 386 px `~/.local/share/trinect/logs`)
 - App: Fonte "Padrão (Hack)" + "8 fontes monoespaçadas", Tamanho em controle deslizante + "14.0 pt" (padrão 14), Histórico "10000 linhas" num `DragValue`, sem Pasta de logs; nota extra "Fonte e histórico valem também para os terminais abertos."
 - Severidade: visível
 - Código: `settings_view.rs:1152`
@@ -1569,14 +1569,14 @@ Retângulo da janela Configurações por seção:
 - Tela: Configurações > Atualizações
 - Elemento: seção inteira
 - Mockup: Verificação (caixa + dica), Quando, Canal, Instalado como, "Versão 0.1.0", caixa de estado, Novidades, "Baixar e instalar · 14,2 MB", "Pular esta versão", "Verificar agora"
-- App: "Versão 0.1.0-dev" e "O shellview não consulta a rede para buscar atualizações. As versões novas ficam no GitHub Releases do projeto."
+- App: "Versão 0.1.0-dev" e "O trinect não consulta a rede para buscar atualizações. As versões novas ficam no GitHub Releases do projeto."
 - Severidade: visível
 - Código: `settings_view.rs:314`
 
 #### CFG-36: Privacidade com outro conteúdo
 - Tela: Configurações > Privacidade
 - Elemento: seção inteira
-- Mockup: caixa "Sem telemetria. O shellview não envia dados de uso." com a lista de acessos à rede, botão "Política de privacidade", caixas "Verificar atualizações no GitHub Releases" e "Testar as portas das máquinas do catálogo"
+- Mockup: caixa "Sem telemetria. O trinect não envia dados de uso." com a lista de acessos à rede, botão "Política de privacidade", caixas "Verificar atualizações no GitHub Releases" e "Testar as portas das máquinas do catálogo"
 - App: uma frase solta e a tabela "Chaves de host salvas" (que o mockup não põe aqui); botões "Remover" com 16 px de altura, menores que o texto
 - Severidade: visível
 - Código: `settings_view.rs:318`, `settings_view.rs:855`

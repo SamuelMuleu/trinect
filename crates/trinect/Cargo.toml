@@ -1,0 +1,48 @@
+[package]
+name = "trinect"
+description = "VNC, SSH and SFTP for the same host in one window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+trinect-rfb.workspace = true
+trinect-ssh.workspace = true
+tokio.workspace = true
+eframe = "0.37"
+raw-window-handle = "0.6"
+serde = { version = "1.0", features = ["derive"] }
+toml = "1.2"
+directories = "6.0"
+rfd = "0.17"
+# Already built by epaint; writes the last screen of each connection.
+png = "0.18"
+# Local date and hour of a kept screen ("imagem de hoje 14:32").
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+keyring = "4.2"
+alacritty_terminal = { version = "0.26", default-features = false }
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+sys-locale = "0.3"
+
+[dev-dependencies]
+# Paused time in the port_check tests.
+tokio = { workspace = true, features = ["test-util"] }
+
+# Keyboard capture uses the crates winit already links: no new code is built.
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+x11-dl = "2.21"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

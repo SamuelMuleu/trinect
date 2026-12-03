@@ -1,12 +1,12 @@
-# Premissas da marca shellview
+# Premissas da marca trinect
 
-Registro de 29/11/2026. A entrevista da skill `marca` foi respondida sem o dono do projeto, a partir de `docs/VISAO.md` e do mockup `docs/mockup/shellview.html`. Cada resposta abaixo é premissa: a escolha final de direção e de símbolo é do dono.
+Registro de 29/11/2026. A entrevista da skill `marca` foi respondida sem o dono do projeto, a partir de `docs/VISAO.md` e do mockup `docs/mockup/trinect.html`. Cada resposta abaixo é premissa: a escolha final de direção e de símbolo é do dono.
 
 ## Rodada 1: o projeto
 
 | Pergunta | Resposta assumida | De onde veio |
 | --- | --- | --- |
-| O que é e para quem | shellview é um cliente de acesso remoto para técnicos de suporte, que abre VNC, SSH e SFTP do mesmo host numa janela. | `docs/VISAO.md`, seção Problema |
+| O que é e para quem | trinect é um cliente de acesso remoto para técnicos de suporte, que abre VNC, SSH e SFTP do mesmo host numa janela. | `docs/VISAO.md`, seção Problema |
 | Personalidade | preciso (não frio), discreto (não apagado), direto (não seco) | público de suporte, uso por horas seguidas, tela remota e terminal ocupam o centro |
 | O que já existe | só o nome, sempre em minúsculas. O quadrado índigo com `>_` do mockup é marcador provisório: o mesmo ícone identifica a coluna SSH e os blocos "Sem tela". | mockup, `.logo` e `ICONS.terminal` |
 

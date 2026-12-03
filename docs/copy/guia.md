@@ -1,6 +1,6 @@
 # Guia de copy
 
-Regras para os textos da interface (`crates/shellview/locales/*/*.ftl`) e do README. Valem para pt-BR, o idioma de referência, e para o inglês, que traduz o sentido e não a frase.
+Regras para os textos da interface (`crates/trinect/locales/*/*.ftl`) e do README. Valem para pt-BR, o idioma de referência, e para o inglês, que traduz o sentido e não a frase.
 
 ## Tom de voz
 

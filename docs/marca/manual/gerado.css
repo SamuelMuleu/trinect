@@ -132,9 +132,9 @@
 .t-2xl { font-size: var(--font-size-2xl); }
 .t-3xl { font-size: var(--font-size-3xl); }
 .prop-simbolo { aspect-ratio: 16 / 16; }
-.prop-nome { aspect-ratio: 77 / 16; }
-.prop-logo-horizontal { aspect-ratio: 97 / 16; }
-.prop-logo-vertical { aspect-ratio: 77 / 36; }
+.prop-nome { aspect-ratio: 58 / 16; }
+.prop-logo-horizontal { aspect-ratio: 78 / 16; }
+.prop-logo-vertical { aspect-ratio: 58 / 36; }
 /* Coreografia do logo: toca dentro de um elemento com a classe la-tocar. */
 .la-tocar .la-traco { animation: la-desenhar var(--motion-logo-draw) var(--easing-standard) backwards; }
 .la-tocar .la-massa { animation: la-pousar var(--motion-logo-land) var(--easing-spring) var(--motion-logo-land-delay) backwards; }

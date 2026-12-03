@@ -1,6 +1,6 @@
-# Avaliação de UX e UI do shellview
+# Avaliação de UX e UI do trinect
 
-Auditoria de 29/11/2026 sobre `docs/mockup/shellview.html` (commit `95d559b`), com proposta de sistema de design e identidade. Em 29/11/2026 a proposta foi aplicada no próprio `docs/mockup/shellview.html`, com a direção A da marca escolhida pelo dono; os 54 achados estão resolvidos nele (última coluna das tabelas da seção 3; medição na seção 9).
+Auditoria de 29/11/2026 sobre `docs/mockup/trinect.html` (commit `95d559b`), com proposta de sistema de design e identidade. Em 29/11/2026 a proposta foi aplicada no próprio `docs/mockup/trinect.html`, com a direção A da marca escolhida pelo dono; os 54 achados estão resolvidos nele (última coluna das tabelas da seção 3; medição na seção 9).
 
 ## 1. Resumo executivo
 
@@ -128,7 +128,7 @@ O mockup não tem marca: o quadrado índigo com `>_` é o ícone genérico de te
 Proposta, feita com a skill `marca` e registrada em `docs/marca/`:
 
 - **Símbolo.** Três barras verticais de largura X, 3X e 2X, separadas por X, em 8X por 8X. É a sessão do produto: SFTP estreita, VNC larga, SSH média. A 16 px X vale 2 px e os dois vãos continuam abertos. No `egui` são três `rect_filled`.
-- **Nome.** `shellview` em minúsculas, desenhado com o mesmo traço X, hastes de 8X e altura de x de 5X.
+- **Nome.** `trinect` em minúsculas, desenhado com o mesmo traço X, hastes de 8X e altura de x de 5X.
 - **Cor.** Paleta neutra com um acento. O logo é quase preto no claro e branco no escuro. O ciano-petróleo `#0f8b8d` (OKLCH 0,58 0,096 197) dá origem à rampa de acento: fica a 47 graus do verde de "ligado" e a 48 do azul dos vizinhos de categoria.
 - **Regras.** O ciano marca seleção, foco e ação principal; tudo sai da barra X; estado tem texto, não só cor.
 - **Tipografia.** Inter para a interface e JetBrains Mono para terminal e tudo que se copia. Ambas OFL-1.1, embutidas no binário.
@@ -138,7 +138,7 @@ As alternativas são a B, brutalista de terminal em laranja, e a C, geométrica 
 
 ## 5. Sistema de design proposto
 
-Tudo abaixo está aplicado em `docs/mockup/shellview.html` e mapeado para `crates/shellview/src/style.rs` e `theme.rs`. Nenhum código Rust foi alterado.
+Tudo abaixo está aplicado em `docs/mockup/trinect.html` e mapeado para `crates/trinect/src/style.rs` e `theme.rs`. Nenhum código Rust foi alterado.
 
 ### 5.1 Espaçamento
 
@@ -241,7 +241,7 @@ Os pares desta tabela passam nos três temas. A medição sobre o que o mockup p
 
 Cores fixas em `style.rs`, iguais nos três temas, usadas só no quadrado de 10 px do grupo (3:1 ou mais contra `background` e `panel`): índigo `#6d7cff`, ciano `#1295ab`, esmeralda `#22a06b`, âmbar `#b27d14`, rosa `#e0607a`, violeta `#9a78ea`. Menor valor medido: 3,06 (esmeralda no painel claro).
 
-Terminal: os temas de `TerminalTheme` ficam. O `shellview-light` precisa de ajuste, porque sobre `#fafafa` o verde `#50a14f` dá 3,07, o amarelo `#c18401` 3,06, o vermelho `#e45649` 3,51 e o branco `#a0a1a7` 2,47. Proposta sobre `#fbfcfc`: vermelho `#c93c32` (4,89), verde `#2f7d32` (4,98), amarelo `#8a6100` (5,39), azul `#2f5fd0` (5,57), magenta `#9a2a98` (6,47), ciano `#0b7285` (5,43), branco `#6b6f76` (4,91).
+Terminal: os temas de `TerminalTheme` ficam. O `trinect-light` precisa de ajuste, porque sobre `#fafafa` o verde `#50a14f` dá 3,07, o amarelo `#c18401` 3,06, o vermelho `#e45649` 3,51 e o branco `#a0a1a7` 2,47. Proposta sobre `#fbfcfc`: vermelho `#c93c32` (4,89), verde `#2f7d32` (4,98), amarelo `#8a6100` (5,39), azul `#2f5fd0` (5,57), magenta `#9a2a98` (6,47), ciano `#0b7285` (5,43), branco `#6b6f76` (4,91).
 
 ### 5.5 Ícones
 
@@ -351,7 +351,7 @@ Em seguida, por ordem: editor em seções (E2), marca aplicada (seção 4), limp
 
 ## 9. Aplicação no mockup principal
 
-Verificação de 29/11/2026 sobre `docs/mockup/shellview.html`, em Chrome headless 1440×900 dirigido por CDP.
+Verificação de 29/11/2026 sobre `docs/mockup/trinect.html`, em Chrome headless 1440×900 dirigido por CDP.
 
 | Medida | Auditado (`95d559b`) | Unificado |
 | --- | --- | --- |

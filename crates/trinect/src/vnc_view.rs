@@ -1,0 +1,804 @@
+use std::collections::BTreeSet;
+
+use eframe::egui::{
+    self, Color32, ColorImage, CursorIcon, EventFilter, Key, Modifiers, PointerButton, Pos2, Rect, Sense,
+    TextureHandle, TextureOptions, Vec2, ViewportCommand,
+};
+use trinect_rfb::{Changes, Input, Screen, Session, keysym};
+
+use crate::grab::KeyboardGrab;
+use crate::keyboard::{ReleaseTap, modifier_changes, shortcut_keysym, special_keysym};
+
+const WHEEL_UP: u8 = 1 << 3;
+const WHEEL_DOWN: u8 = 1 << 4;
+
+struct RemoteCursor {
+    texture: TextureHandle,
+    hotspot: Vec2,
+}
+
+/// Remote screen widget: keeps the texture in sync with the framebuffer,
+/// draws the remote cursor and forwards pointer, keyboard and clipboard
+/// while focused.
+pub struct VncView {
+    texture: Option<TextureHandle>,
+    pub actual_size: bool,
+    /// Id of the remote monitor shown alone; `None` shows the whole desktop.
+    pub monitor: Option<u32>,
+    /// Monitors of the remote desktop, from ExtendedDesktopSize.
+    screens: Vec<Screen>,
+    /// Gives the keyboard back to this machine.
+    release_key: Key,
+    release_tap: ReleaseTap,
+    /// Why the connection dropped, while it reconnects or after it gave up.
+    pub status: Option<String>,
+    /// The attempt that comes next and when it starts.
+    pub retry: Option<(u32, std::time::Instant)>,
+    /// The client stopped reconnecting; the status gets a retry button.
+    pub gave_up: bool,
+    /// "View only": no pointer, key or clipboard event reaches the server.
+    pub view_only: bool,
+    /// The clipboard is exchanged with the server in both directions.
+    pub clipboard_sync: bool,
+    last_pointer: Option<(u16, u16, u8)>,
+    last_modifiers: Modifiers,
+    /// Keysyms pressed and not yet released, released when focus leaves.
+    held_keys: BTreeSet<u32>,
+    /// Set once the server sent a cursor shape; from then on the local
+    /// cursor is hidden over the screen, even when the shape is empty.
+    remote_cursor_known: bool,
+    remote_cursor_changed: bool,
+    remote_cursor: Option<RemoteCursor>,
+    /// Last text exchanged in either direction, so a copy is not echoed back.
+    clipboard: String,
+    /// Frames left in which a Paste event answers our own clipboard read.
+    clipboard_probe: u8,
+    was_focused: bool,
+    window_was_focused: bool,
+}
+
+impl VncView {
+    pub fn new(release_key: Key) -> Self {
+        Self {
+            texture: None,
+            actual_size: false,
+            monitor: None,
+            screens: Vec::new(),
+            release_key,
+            release_tap: ReleaseTap::default(),
+            status: None,
+            retry: None,
+            gave_up: false,
+            view_only: false,
+            clipboard_sync: true,
+            last_pointer: None,
+            last_modifiers: Modifiers::NONE,
+            held_keys: BTreeSet::new(),
+            remote_cursor_known: false,
+            remote_cursor_changed: false,
+            remote_cursor: None,
+            clipboard: String::new(),
+            clipboard_probe: 0,
+            was_focused: false,
+            window_was_focused: false,
+        }
+    }
+
+    /// Remote monitors, when the server reports more than one.
+    pub fn screens(&self) -> &[Screen] {
+        if self.screens.len() > 1 { &self.screens } else { &[] }
+    }
+
+    pub fn cursor_changed(&mut self) {
+        self.remote_cursor_known = true;
+        self.remote_cursor_changed = true;
+    }
+
+    /// Text the remote machine copied.
+    pub fn remote_clipboard(&mut self, ctx: &egui::Context, text: String) {
+        if self.clipboard_sync && text != self.clipboard {
+            ctx.copy_text(text.clone());
+            self.clipboard = text;
+        }
+    }
+
+    /// Height over width of the remote screen shown, once a frame arrived.
+    pub fn aspect(&self) -> Option<f32> {
+        let desktop = self.texture.as_ref()?.size_vec2();
+        let area = visible_area(&self.screens, self.monitor, desktop);
+        (area.width() >= 1.0).then(|| area.height() / area.width())
+    }
+
+    pub fn show(&mut self, ui: &mut egui::Ui, session: &Session, grab: &mut KeyboardGrab) {
+        self.sync_texture(ui.ctx(), session);
+        self.sync_cursor(ui.ctx(), session);
+        // Black in every theme around the remote screen, as `.viewport` of the mockup.
+        ui.painter().rect_filled(ui.available_rect_before_wrap(), 0.0, Color32::BLACK);
+        let Some(texture) = &self.texture else { return };
+        let (texture_id, desktop) = (texture.id(), texture.size_vec2());
+        let area = visible_area(&self.screens, self.monitor, desktop);
+        let uv = Rect::from_min_max(
+            (area.min.to_vec2() / desktop).to_pos2(),
+            (area.max.to_vec2() / desktop).to_pos2(),
+        );
+
+        let focused = if self.actual_size {
+            egui::ScrollArea::both()
+                .show(ui, |ui| {
+                    let (rect, response) = ui.allocate_exact_size(area.size(), Sense::click_and_drag());
+                    ui.painter().image(texture_id, rect, uv, Color32::WHITE);
+                    self.handle_input(ui, &response, rect, area, session)
+                })
+                .inner
+        } else {
+            let available = ui.available_rect_before_wrap();
+            let scale = (available.width() / area.width()).min(available.height() / area.height());
+            let rect = Rect::from_center_size(available.center(), area.size() * scale.max(0.01));
+            let response = ui.allocate_rect(available, Sense::click_and_drag());
+            ui.painter().image(texture_id, rect, uv, Color32::WHITE);
+            self.handle_input(ui, &response, rect, area, session)
+        };
+
+        let window_focused = ui.input(|input| input.focused);
+        grab.set_active(focused && window_focused);
+        for (keysym, down) in grab.take_keys() {
+            session.send(Input::Key { keysym, down });
+        }
+        // Whatever was copied on this machine while the screen was not in
+        // use goes to the remote clipboard when it is used again.
+        if focused && window_focused && !(self.was_focused && self.window_was_focused) {
+            ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaste);
+            self.clipboard_probe = 2;
+        }
+        self.was_focused = focused;
+        self.window_was_focused = window_focused;
+    }
+
+    fn sync_texture(&mut self, ctx: &egui::Context, session: &Session) {
+        let mut fb = session.framebuffer.lock().expect("framebuffer lock poisoned");
+        let size = [usize::from(fb.width()), usize::from(fb.height())];
+        if fb.screens() != self.screens.as_slice() {
+            self.screens = fb.screens().to_vec();
+            // A monitor that went away gives the whole desktop back.
+            if !self.screens.iter().any(|screen| Some(screen.id) == self.monitor) {
+                self.monitor = None;
+            }
+        }
+        match (fb.take_changes(), &mut self.texture) {
+            (Changes::Full, _) | (_, None) => {
+                let image = ColorImage::from_rgba_unmultiplied(size, fb.rgba());
+                self.texture = Some(ctx.load_texture("vnc-screen", image, TextureOptions::LINEAR));
+            }
+            (Changes::Region(rect), Some(texture)) => {
+                let region = [usize::from(rect.width), usize::from(rect.height)];
+                let image = ColorImage::from_rgba_unmultiplied(region, &fb.region_rgba(rect));
+                texture.set_partial(
+                    [usize::from(rect.x), usize::from(rect.y)],
+                    image,
+                    TextureOptions::LINEAR,
+                );
+            }
+            (Changes::None, Some(_)) => {}
+        }
+    }
+
+    fn sync_cursor(&mut self, ctx: &egui::Context, session: &Session) {
+        if !std::mem::take(&mut self.remote_cursor_changed) {
+            return;
+        }
+        let cursor = session.cursor.lock().expect("cursor lock poisoned");
+        self.remote_cursor = cursor.as_ref().map(|cursor| {
+            let size = [usize::from(cursor.width), usize::from(cursor.height)];
+            let image = ColorImage::from_rgba_unmultiplied(size, &cursor.rgba);
+            RemoteCursor {
+                texture: ctx.load_texture("vnc-cursor", image, TextureOptions::NEAREST),
+                hotspot: Vec2::new(f32::from(cursor.hotspot_x), f32::from(cursor.hotspot_y)),
+            }
+        });
+    }
+
+    /// Returns whether the screen has keyboard focus.
+    fn handle_input(
+        &mut self,
+        ui: &mut egui::Ui,
+        response: &egui::Response,
+        rect: Rect,
+        area: Rect,
+        session: &Session,
+    ) -> bool {
+        if self.view_only {
+            if response.has_focus() {
+                response.surrender_focus();
+            }
+            self.release_keys(session);
+            return false;
+        }
+        if response.clicked() || response.drag_started() {
+            response.request_focus();
+        }
+        if response.has_focus() {
+            // Without this, Tab, arrows and Esc would move egui's focus instead
+            // of reaching the remote machine.
+            let filter =
+                EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };
+            ui.memory_mut(|memory| memory.set_focus_lock_filter(response.id, filter));
+        }
+
+        let (events, modifiers, pointer_pos, buttons) = ui.input(|input| {
+            let mut buttons = 0u8;
+            for (bit, button) in [PointerButton::Primary, PointerButton::Middle, PointerButton::Secondary]
+                .into_iter()
+                .enumerate()
+            {
+                if input.pointer.button_down(button) {
+                    buttons |= 1 << bit;
+                }
+            }
+            (input.events.clone(), input.modifiers, input.pointer.latest_pos(), buttons)
+        });
+
+        if response.hovered() || response.dragged() {
+            if let Some(pos) = pointer_pos.filter(|pos| rect.contains(*pos)) {
+                self.draw_cursor(ui, pos, rect.width() / area.width());
+            }
+            if let Some(pos) = pointer_pos.and_then(|pos| to_remote(pos, rect, area)) {
+                let state = (pos.0, pos.1, buttons);
+                if self.last_pointer != Some(state) {
+                    session.send(Input::Pointer { x: pos.0, y: pos.1, buttons });
+                    self.last_pointer = Some(state);
+                }
+                for event in &events {
+                    if let egui::Event::MouseWheel { delta, .. } = event
+                        && delta.y != 0.0
+                    {
+                        let wheel = if delta.y > 0.0 { WHEEL_UP } else { WHEEL_DOWN };
+                        session.send(Input::Pointer { x: pos.0, y: pos.1, buttons: buttons | wheel });
+                        session.send(Input::Pointer { x: pos.0, y: pos.1, buttons });
+                    }
+                }
+            }
+        }
+
+        if !response.has_focus() {
+            self.release_keys(session);
+            return false;
+        }
+        let answers_probe = self.clipboard_probe > 0;
+        self.clipboard_probe = self.clipboard_probe.saturating_sub(1);
+        // Modifiers follow the event order: a quick Ctrl+C presses and
+        // releases Ctrl within one frame, so the frame's final state misses it.
+        for event in events {
+            // egui turns Ctrl+C, Ctrl+X and Ctrl+V into Copy, Cut and Paste
+            // and drops the key press, so the key is sent from those events.
+            let (copy_key, cut_key, paste_key) = if self.last_modifiers.command {
+                (u32::from('c'), u32::from('x'), u32::from('v'))
+            } else {
+                (keysym::INSERT, keysym::DELETE, keysym::INSERT)
+            };
+            match event {
+                egui::Event::ModifiersChanged(modifiers) => self.sync_modifiers(session, modifiers),
+                event if self.release_tap.fires(self.release_key, &event) => {
+                    response.surrender_focus();
+                    self.release_keys(session);
+                    return false;
+                }
+                egui::Event::Key { key, pressed, modifiers, .. } => {
+                    self.sync_modifiers(session, modifiers);
+                    if let Some(sym) = special_keysym(key) {
+                        self.send_key(session, sym, pressed);
+                    } else if pressed
+                        && (modifiers.ctrl || modifiers.alt)
+                        && let Some(sym) = shortcut_keysym(key)
+                    {
+                        // The release may come after Ctrl is up, when egui no
+                        // longer reports it as a shortcut, so tap the key now.
+                        tap(session, sym);
+                    }
+                }
+                egui::Event::Text(text) => {
+                    for c in text.chars() {
+                        tap(session, keysym::from_char(c));
+                    }
+                }
+                egui::Event::Copy => tap(session, copy_key),
+                egui::Event::Cut => tap(session, cut_key),
+                egui::Event::Paste(text) => {
+                    if self.clipboard_sync && text != self.clipboard {
+                        session.send(Input::CutText(text.clone()));
+                        self.clipboard = text;
+                    }
+                    if !(answers_probe && !self.last_modifiers.command) {
+                        tap(session, paste_key);
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.sync_modifiers(session, modifiers);
+        true
+    }
+
+    fn sync_modifiers(&mut self, session: &Session, modifiers: Modifiers) {
+        for (sym, down) in modifier_changes(self.last_modifiers, modifiers) {
+            session.send(Input::Key { keysym: sym, down });
+        }
+        self.last_modifiers = modifiers;
+    }
+
+    fn draw_cursor(&self, ui: &egui::Ui, pos: Pos2, scale: f32) {
+        if !self.remote_cursor_known {
+            return;
+        }
+        ui.ctx().set_cursor_icon(CursorIcon::None);
+        if let Some(cursor) = &self.remote_cursor {
+            let rect = Rect::from_min_size(pos - cursor.hotspot * scale, cursor.texture.size_vec2() * scale);
+            ui.painter().image(cursor.texture.id(), rect, uv_full(), Color32::WHITE);
+        }
+    }
+
+    fn send_key(&mut self, session: &Session, keysym: u32, down: bool) {
+        if down {
+            self.held_keys.insert(keysym);
+        } else {
+            self.held_keys.remove(&keysym);
+        }
+        session.send(Input::Key { keysym, down });
+    }
+
+    fn release_keys(&mut self, session: &Session) {
+        for keysym in std::mem::take(&mut self.held_keys) {
+            session.send(Input::Key { keysym, down: false });
+        }
+        for (sym, down) in modifier_changes(self.last_modifiers, Modifiers::NONE) {
+            session.send(Input::Key { keysym: sym, down });
+        }
+        self.last_modifiers = Modifiers::NONE;
+    }
+}
+
+fn tap(session: &Session, keysym: u32) {
+    session.send(Input::Key { keysym, down: true });
+    session.send(Input::Key { keysym, down: false });
+}
+
+/// The combinations of the "Teclas" menu, which this machine would keep
+/// for itself when typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpecialKeys {
+    CtrlAltDel,
+    /// Ctrl+Alt+F1 to F7, to change the console.
+    Console(u8),
+    AltTab,
+    Super,
+    Print,
+}
+
+impl SpecialKeys {
+    pub fn keysyms(self) -> Vec<u32> {
+        match self {
+            Self::CtrlAltDel => vec![keysym::CONTROL_L, keysym::ALT_L, keysym::DELETE],
+            Self::Console(number) => {
+                vec![keysym::CONTROL_L, keysym::ALT_L, keysym::F1 + u32::from(number.clamp(1, 12)) - 1]
+            }
+            Self::AltTab => vec![keysym::ALT_L, keysym::TAB],
+            Self::Super => vec![keysym::SUPER_L],
+            Self::Print => vec![keysym::PRINT],
+        }
+    }
+}
+
+/// Presses the keys of `combo` in order and releases them backwards.
+pub fn send_combo(session: &Session, combo: SpecialKeys) {
+    let keys = combo.keysyms();
+    for &sym in &keys {
+        session.send(Input::Key { keysym: sym, down: true });
+    }
+    for &sym in keys.iter().rev() {
+        session.send(Input::Key { keysym: sym, down: false });
+    }
+}
+
+/// Writes the whole remote screen, at its size, as a PNG in `dir`.
+pub fn save_screen(
+    session: &Session,
+    dir: &std::path::Path,
+    name: &str,
+) -> std::io::Result<std::path::PathBuf> {
+    let (width, height, rgba) = {
+        let fb = session.framebuffer.lock().expect("framebuffer lock poisoned");
+        (u32::from(fb.width()), u32::from(fb.height()), fb.rgba().to_vec())
+    };
+    std::fs::create_dir_all(dir)?;
+    // As "Estação 301 2026-11-29 08-14-22.png".
+    let now = chrono::Local::now();
+    let stamp = format!("{} {}", now.format("%Y-%m-%d"), now.format("%H-%M-%S"));
+    let safe: String = name.chars().map(|c| if c == '/' || c == '\\' { '-' } else { c }).collect();
+    let path = dir.join(format!("{safe} {stamp}.png"));
+    let invalid = |error: png::EncodingError| std::io::Error::other(error.to_string());
+    let file = std::io::BufWriter::new(std::fs::File::create(&path)?);
+    let mut encoder = png::Encoder::new(file, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(invalid)?;
+    writer.write_image_data(&rgba).map_err(invalid)?;
+    writer.finish().map_err(invalid)?;
+    Ok(path)
+}
+
+fn uv_full() -> Rect {
+    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
+}
+
+/// The part of the desktop drawn, in framebuffer pixels: the chosen
+/// monitor cut to the desktop, or the whole desktop.
+fn visible_area(screens: &[Screen], monitor: Option<u32>, desktop: Vec2) -> Rect {
+    let whole = Rect::from_min_size(Pos2::ZERO, desktop);
+    let Some(screen) = monitor.and_then(|id| screens.iter().find(|screen| screen.id == id)) else {
+        return whole;
+    };
+    let r = screen.rect;
+    let area = Rect::from_min_size(
+        Pos2::new(f32::from(r.x), f32::from(r.y)),
+        Vec2::new(f32::from(r.width), f32::from(r.height)),
+    )
+    .intersect(whole);
+    if area.width() >= 1.0 && area.height() >= 1.0 { area } else { whole }
+}
+
+/// Where `pos`, inside `rect` on this screen, falls on the remote desktop
+/// when `rect` shows `area` of it.
+fn to_remote(pos: Pos2, rect: Rect, area: Rect) -> Option<(u16, u16)> {
+    if !rect.contains(pos) {
+        return None;
+    }
+    let relative = (pos - rect.min) / rect.size();
+    let x = area.min.x + (relative.x * area.width()).clamp(0.0, area.width() - 1.0);
+    let y = area.min.y + (relative.y * area.height()).clamp(0.0, area.height() - 1.0);
+    Some((x as u16, y as u16))
+}
+
+#[cfg(test)]
+mod tests {
+    //! Feeds the view the events egui-winit 0.37 produces and checks the RFB
+    //! messages that reach the server. egui-winit turns the press of
+    //! Ctrl+C, Ctrl+X and Ctrl+V into `Copy`, `Cut` and `Paste` without a
+    //! `Key` event, while the release still arrives as `Key`.
+
+    use eframe::egui::{Event, RawInput};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
+
+    use super::*;
+
+    #[derive(Debug, PartialEq)]
+    enum Sent {
+        Key(u32, bool),
+        CutText(String),
+        Pointer,
+    }
+
+    struct Frame {
+        modifiers: Modifiers,
+        events: Vec<Event>,
+    }
+
+    fn frame(modifiers: Modifiers, events: Vec<Event>) -> Frame {
+        Frame { modifiers, events }
+    }
+
+    fn key(key: Key, pressed: bool, modifiers: Modifiers) -> Event {
+        Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers }
+    }
+
+    /// Like `play_from_focus`, after letting the clipboard read that focusing
+    /// asks for go unanswered, as with an empty clipboard.
+    fn play(frames: Vec<Frame>) -> Vec<Sent> {
+        let mut all = vec![frame(Modifiers::NONE, vec![]), frame(Modifiers::NONE, vec![])];
+        all.extend(frames);
+        play_from_focus(all)
+    }
+
+    /// Focuses the view with a click, plays `frames` and returns the key and
+    /// clipboard messages the client sent.
+    fn play_from_focus(frames: Vec<Frame>) -> Vec<Sent> {
+        play_view(false, frames).into_iter().filter(|sent| *sent != Sent::Pointer).collect()
+    }
+
+    /// Clicks the view, plays `frames` and returns every input message the
+    /// client sent, pointer events included.
+    fn play_view(view_only: bool, frames: Vec<Frame>) -> Vec<Sent> {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (client_io, mut server) = duplex(1 << 16);
+        let server_task = runtime.spawn(async move {
+            server.write_all(b"RFB 003.008\n").await.unwrap();
+            server.read_exact(&mut [0u8; 12]).await.unwrap();
+            server.write_all(&[1, 1]).await.unwrap();
+            server.read_u8().await.unwrap();
+            server.write_all(&0u32.to_be_bytes()).await.unwrap();
+            server.read_u8().await.unwrap();
+            let mut init = vec![0, 8, 0, 8, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0];
+            init.extend_from_slice(&[0, 0, 0, 0]);
+            server.write_all(&init).await.unwrap();
+            let mut sent = Vec::new();
+            server.read_to_end(&mut sent).await.unwrap();
+            sent
+        });
+        let session = runtime
+            .block_on(trinect_rfb::connect(client_io, trinect_rfb::Config::default(), |_| {}))
+            .unwrap();
+
+        let ctx = egui::Context::default();
+        let mut view = VncView::new(Key::ControlRight);
+        view.view_only = view_only;
+        let mut grab = KeyboardGrab::unavailable();
+        let center = Pos2::new(400.0, 300.0);
+        let click = vec![
+            frame(Modifiers::NONE, vec![Event::PointerMoved(center)]),
+            frame(
+                Modifiers::NONE,
+                vec![Event::PointerButton {
+                    pos: center,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                }],
+            ),
+            frame(
+                Modifiers::NONE,
+                vec![Event::PointerButton {
+                    pos: center,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                }],
+            ),
+        ];
+        for Frame { modifiers, events } in click.into_iter().chain(frames) {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
+                events: std::iter::once(Event::ModifiersChanged(modifiers)).chain(events).collect(),
+                ..RawInput::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| view.show(ui, &session, &mut grab));
+            });
+            output.textures_delta.clear();
+        }
+        drop(session);
+        let bytes = runtime.block_on(server_task).unwrap();
+        parse_client_messages(&bytes)
+    }
+
+    fn parse_client_messages(bytes: &[u8]) -> Vec<Sent> {
+        let mut sent = Vec::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            at += match bytes[at] {
+                0 => 20,
+                2 => 4 + 4 * usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]])),
+                3 => 10,
+                4 => {
+                    let keysym = u32::from_be_bytes(bytes[at + 4..at + 8].try_into().unwrap());
+                    sent.push(Sent::Key(keysym, bytes[at + 1] == 1));
+                    8
+                }
+                5 => {
+                    sent.push(Sent::Pointer);
+                    6
+                }
+                6 => {
+                    let length = u32::from_be_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
+                    let text = bytes[at + 8..at + 8 + length].iter().map(|&b| char::from(b)).collect();
+                    sent.push(Sent::CutText(text));
+                    8 + length
+                }
+                other => panic!("unexpected message {other}"),
+            };
+        }
+        sent
+    }
+
+    const CTRL: Modifiers = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
+
+    #[test]
+    fn view_only_sends_no_input() {
+        let sent = play_view(
+            true,
+            vec![
+                frame(Modifiers::NONE, vec![Event::PointerMoved(Pos2::new(420.0, 310.0))]),
+                frame(CTRL, vec![Event::Copy, key(Key::C, false, CTRL)]),
+                frame(Modifiers::NONE, vec![key(Key::Enter, true, Modifiers::NONE), Event::Text("a".into())]),
+                frame(Modifiers::NONE, vec![Event::Paste("texto".into())]),
+            ],
+        );
+        assert_eq!(sent, vec![]);
+    }
+
+    #[test]
+    fn pointer_reaches_the_server_without_view_only() {
+        let sent = play_view(
+            false,
+            vec![frame(Modifiers::NONE, vec![Event::PointerMoved(Pos2::new(420.0, 310.0))])],
+        );
+        assert!(sent.contains(&Sent::Pointer));
+    }
+
+    #[test]
+    fn ctrl_c_sends_one_press_and_one_release() {
+        let sent = play(vec![
+            frame(CTRL, vec![Event::Copy]),
+            frame(CTRL, vec![key(Key::C, false, CTRL)]),
+            frame(Modifiers::NONE, vec![]),
+        ]);
+        let c = u32::from('c');
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(c, true),
+                Sent::Key(c, false),
+                Sent::Key(keysym::CONTROL_L, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn ctrl_pressed_and_released_within_one_frame_still_reaches_the_server() {
+        let sent = play(vec![frame(
+            Modifiers::NONE,
+            vec![
+                Event::ModifiersChanged(CTRL),
+                Event::Copy,
+                key(Key::C, false, CTRL),
+                Event::ModifiersChanged(Modifiers::NONE),
+                Event::ModifiersChanged(CTRL),
+                key(Key::A, true, CTRL),
+                Event::ModifiersChanged(Modifiers::NONE),
+                key(Key::A, false, Modifiers::NONE),
+            ],
+        )]);
+        let (a, c) = (u32::from('a'), u32::from('c'));
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(c, true),
+                Sent::Key(c, false),
+                Sent::Key(keysym::CONTROL_L, false),
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(a, true),
+                Sent::Key(a, false),
+                Sent::Key(keysym::CONTROL_L, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn ctrl_v_syncs_clipboard_before_the_keystroke() {
+        let sent = play(vec![
+            frame(CTRL, vec![Event::Paste("olá".into())]),
+            frame(CTRL, vec![key(Key::V, false, CTRL)]),
+            frame(Modifiers::NONE, vec![]),
+        ]);
+        let v = u32::from('v');
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::CutText("olá".into()),
+                Sent::Key(v, true),
+                Sent::Key(v, false),
+                Sent::Key(keysym::CONTROL_L, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn shortcut_released_after_ctrl_does_not_stick() {
+        let sent = play(vec![
+            frame(CTRL, vec![key(Key::A, true, CTRL)]),
+            frame(Modifiers::NONE, vec![key(Key::A, false, Modifiers::NONE)]),
+        ]);
+        let a = u32::from('a');
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(a, true),
+                Sent::Key(a, false),
+                Sent::Key(keysym::CONTROL_L, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn super_key_is_forwarded_and_released_on_right_ctrl() {
+        let sent = play(vec![
+            frame(Modifiers::NONE, vec![key(Key::SuperLeft, true, Modifiers::NONE)]),
+            frame(CTRL, vec![key(Key::ControlRight, true, CTRL)]),
+            frame(Modifiers::NONE, vec![key(Key::ControlRight, false, Modifiers::NONE)]),
+            frame(Modifiers::NONE, vec![Event::Text("x".into())]),
+        ]);
+        // Ctrl reaches the screen while held and is let go with it; once
+        // released, typing stays on this machine.
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::SUPER_L, true),
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(keysym::CONTROL_L, false),
+                Sent::Key(keysym::SUPER_L, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn right_ctrl_in_a_shortcut_keeps_the_keyboard() {
+        let sent = play(vec![
+            frame(CTRL, vec![key(Key::ControlRight, true, CTRL), key(Key::A, true, CTRL)]),
+            frame(Modifiers::NONE, vec![key(Key::ControlRight, false, Modifiers::NONE)]),
+            frame(Modifiers::NONE, vec![Event::Text("x".into())]),
+        ]);
+        let (a, x) = (u32::from('a'), u32::from('x'));
+        assert_eq!(
+            sent,
+            vec![
+                Sent::Key(keysym::CONTROL_L, true),
+                Sent::Key(a, true),
+                Sent::Key(a, false),
+                Sent::Key(keysym::CONTROL_L, false),
+                Sent::Key(x, true),
+                Sent::Key(x, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn f8_reaches_the_screen() {
+        let sent = play(vec![
+            frame(Modifiers::NONE, vec![key(Key::F8, true, Modifiers::NONE)]),
+            frame(Modifiers::NONE, vec![key(Key::F8, false, Modifiers::NONE)]),
+        ]);
+        let f8 = keysym::function_key(8);
+        assert_eq!(sent, vec![Sent::Key(f8, true), Sent::Key(f8, false)]);
+    }
+
+    #[test]
+    fn clipboard_read_on_focus_sends_text_without_keystroke() {
+        // The frame right after the click answers the clipboard read.
+        let sent = play_from_focus(vec![frame(Modifiers::NONE, vec![Event::Paste("copiado aqui".into())])]);
+        assert_eq!(sent, vec![Sent::CutText("copiado aqui".into())]);
+    }
+
+    fn screen(id: u32, x: u16, y: u16, width: u16, height: u16) -> Screen {
+        Screen { id, rect: trinect_rfb::Rect { x, y, width, height } }
+    }
+
+    #[test]
+    fn chosen_monitor_is_cut_from_the_desktop() {
+        let desktop = Vec2::new(3840.0, 1080.0);
+        let screens = [screen(10, 0, 0, 1920, 1080), screen(11, 1920, 0, 1920, 1080)];
+        let whole = Rect::from_min_size(Pos2::ZERO, desktop);
+        assert_eq!(visible_area(&screens, None, desktop), whole);
+        assert_eq!(
+            visible_area(&screens, Some(11), desktop),
+            Rect::from_min_size(Pos2::new(1920.0, 0.0), Vec2::new(1920.0, 1080.0))
+        );
+        // An unknown id, or a monitor outside the desktop, shows it all.
+        assert_eq!(visible_area(&screens, Some(99), desktop), whole);
+        assert_eq!(visible_area(&[screen(1, 4000, 0, 800, 600)], Some(1), desktop), whole);
+        // A monitor reaching past the edge is cut to it.
+        let past = visible_area(&[screen(1, 3000, 500, 1920, 1080)], Some(1), desktop);
+        assert_eq!(past, Rect::from_min_max(Pos2::new(3000.0, 500.0), Pos2::new(3840.0, 1080.0)));
+    }
+
+    #[test]
+    fn pointer_on_a_scaled_monitor_lands_on_that_monitor() {
+        // The right monitor of 3840x1080 drawn at half size at (100, 50).
+        let area = Rect::from_min_size(Pos2::new(1920.0, 0.0), Vec2::new(1920.0, 1080.0));
+        let rect = Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(960.0, 540.0));
+        assert_eq!(to_remote(Pos2::new(100.0, 50.0), rect, area), Some((1920, 0)));
+        assert_eq!(to_remote(Pos2::new(580.0, 320.0), rect, area), Some((2880, 540)));
+        assert_eq!(to_remote(Pos2::new(1060.0, 590.0), rect, area), Some((3839, 1079)));
+        assert_eq!(to_remote(Pos2::new(99.0, 50.0), rect, area), None);
+    }
+}

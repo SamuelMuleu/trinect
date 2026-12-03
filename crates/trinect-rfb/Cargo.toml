@@ -1,0 +1,29 @@
+[package]
+name = "trinect-rfb"
+description = "Async RFB (VNC) client protocol used by Trinect"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tokio.workspace = true
+thiserror.workspace = true
+# VNC authentication is DES by spec; 0.8 keeps the stable cipher 0.4 traits.
+des = "0.8"
+flate2 = "1.1"
+# ring instead of the default aws-lc-rs: no C toolchain or NASM on Windows.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+zune-jpeg = "0.5"
+# RSA-AES (RA2) needs PKCS#1 v1.5 encryption, which rsa 0.10 puts behind a feature.
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+aes = "0.9"
+eax = "0.6"
+sha1 = "0.11"
+sha2 = "0.11"
+rand = "0.10"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "test-util"] }

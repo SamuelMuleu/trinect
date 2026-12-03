@@ -6,11 +6,11 @@ members = ["crates/*"]
 version = "0.1.0-dev"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/lucaswotta/shellview"
+repository = "https://github.com/lucaswotta/trinect"
 rust-version = "1.89"
 
 [workspace.dependencies]
-shellview-rfb = { path = "crates/shellview-rfb" }
-shellview-ssh = { path = "crates/shellview-ssh" }
+trinect-rfb = { path = "crates/trinect-rfb" }
+trinect-ssh = { path = "crates/trinect-ssh" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
 thiserror = "2.0"

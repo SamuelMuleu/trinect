@@ -1,6 +1,6 @@
-# Visão do ShellView
+# Visão do Trinect
 
-ShellView é um cliente de acesso remoto em Rust que junta VNC, SSH e SFTP para o mesmo host numa única janela, para Linux e Windows.
+Trinect é um cliente de acesso remoto em Rust que junta VNC, SSH e SFTP para o mesmo host numa única janela, para Linux e Windows.
 
 ## Problema
 

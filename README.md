@@ -1,4 +1,4 @@
-# ShellView
+# Trinect
 
 Cliente de acesso remoto que abre VNC, SSH e SFTP do mesmo host numa única janela, para Linux e Windows.
 
@@ -15,7 +15,7 @@ Em desenvolvimento: a versão atual conecta por VNC (RFB 3.3, 3.7 e 3.8; autenti
 cargo build --release
 ```
 
-O binário fica em `target/release/shellview`.
+O binário fica em `target/release/trinect`.
 
 ## Uso
 
@@ -29,13 +29,13 @@ Cada conexão marca os serviços que usa (SFTP, VNC e SSH), com porta, usuário 
 | `preferences.toml` | Idioma, tema, tecla que solta o teclado, qualidade do VNC, qualidade das telas do mural, reconexão, caminhos do SSH |
 | `known_hosts` | Chaves de host aceitas, separadas das do `ssh` do sistema |
 
-Os arquivos ficam em `~/.config/shellview` no Linux e em `%APPDATA%\shellview` no Windows. As senhas vão para o cofre do sistema (Secret Service no Linux, Credential Manager no Windows). "Exportar catálogo…", no menu "…" do catálogo, grava o catálogo sem senhas em outro arquivo.
+Os arquivos ficam em `~/.config/trinect` no Linux e em `%APPDATA%\trinect` no Windows. As senhas vão para o cofre do sistema (Secret Service no Linux, Credential Manager no Windows). "Exportar catálogo…", no menu "…" do catálogo, grava o catálogo sem senhas em outro arquivo.
 
 Conexão rápida, sem salvar nada:
 
 ```bash
-shellview 192.0.2.5:1
-shellview --ssh root 192.0.2.5
+trinect 192.0.2.5:1
+trinect --ssh root 192.0.2.5
 ```
 
 O endereço aceita `host` (display 0, porta 5900), `host:N` (display N, ou porta N quando N >= 100) e `host::PORTA`. Com `--ssh USUÁRIO` o VNC vai pelo túnel SSH; as senhas são pedidas na janela, nunca na linha de comando.
@@ -49,16 +49,16 @@ Na coluna SFTP, a árvore abre na pasta de login e segue o `cd` do terminal quan
 Para testar um servidor sem abrir a janela:
 
 ```bash
-cargo run -p shellview-rfb --example probe -- 192.0.2.5:5901 SENHA
+cargo run -p trinect-rfb --example probe -- 192.0.2.5:5901 SENHA
 ```
 
 ## Estrutura
 
 | Crate | Conteúdo |
 |-------|----------|
-| `shellview-rfb` | Cliente RFB assíncrono (Tokio), sem dependência de interface |
-| `shellview-ssh` | Cliente SSH sobre `russh`: autenticação, `known_hosts` próprio, túnel, shell e SFTP com fila de transferências |
-| `shellview` | Aplicativo `egui` |
+| `trinect-rfb` | Cliente RFB assíncrono (Tokio), sem dependência de interface |
+| `trinect-ssh` | Cliente SSH sobre `russh`: autenticação, `known_hosts` próprio, túnel, shell e SFTP com fila de transferências |
+| `trinect` | Aplicativo `egui` |
 
 ## Limitações
 
