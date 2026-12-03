@@ -43,6 +43,17 @@ impl Direction {
         [&length[..], &body, &tag].concat()
     }
 
+    /// The client's plaintext from as many frames as it takes to hold
+    /// `count` bytes: the client seals what it has, so one frame may carry
+    /// several RFB messages.
+    async fn open_at_least(&mut self, server: &mut DuplexStream, count: usize) -> Vec<u8> {
+        let mut plain = Vec::new();
+        while plain.len() < count {
+            plain.extend(self.open(server).await);
+        }
+        plain
+    }
+
     async fn open(&mut self, server: &mut DuplexStream) -> Vec<u8> {
         let length = server.read_u16().await.unwrap();
         let mut body = vec![0u8; usize::from(length)];
@@ -180,9 +191,9 @@ async fn ra2_encrypts_the_whole_session() {
         let mut plain = 0u32.to_be_bytes().to_vec();
         plain.extend(server_init("caixa"));
         server.write_all(&to_client.seal(&plain)).await.unwrap();
-        assert_eq!(from_client.open(&mut server).await, [0], "shared flag, encrypted");
-        let setup = from_client.open(&mut server).await;
-        assert_eq!(setup[0], 0, "SetPixelFormat, encrypted");
+        let plain = from_client.open_at_least(&mut server, 2).await;
+        assert_eq!(plain[0], 0, "shared flag, encrypted");
+        assert_eq!(plain[1], 0, "SetPixelFormat, encrypted");
     });
 
     let session = connect(client_io, credentials(), |_| {}).await.unwrap();
@@ -203,7 +214,7 @@ async fn ra2_256_uses_full_sha256_keys_and_password_only() {
         let mut plain = 0u32.to_be_bytes().to_vec();
         plain.extend(server_init("srv"));
         server.write_all(&to_client.seal(&plain)).await.unwrap();
-        assert_eq!(from_client.open(&mut server).await, [0]);
+        assert_eq!(from_client.open_at_least(&mut server, 1).await[0], 0, "shared flag");
     });
 
     let session = connect(client_io, credentials(), |_| {}).await.unwrap();
@@ -292,7 +303,7 @@ async fn ra2_without_a_key_check_is_not_counted_as_encrypted() {
         let mut plain = 0u32.to_be_bytes().to_vec();
         plain.extend(server_init("caixa"));
         server.write_all(&to_client.seal(&plain)).await.unwrap();
-        assert_eq!(from_client.open(&mut server).await, [0]);
+        assert_eq!(from_client.open_at_least(&mut server, 1).await[0], 0, "shared flag");
     });
     let config = Config { server_key_check: None, ..credentials() };
     let session = connect(client_io, config, |_| {}).await.unwrap();
