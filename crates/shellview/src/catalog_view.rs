@@ -3323,12 +3323,12 @@ mod tests {
     #[test]
     fn move_search_matches_every_word_in_any_case() {
         use super::label_matches;
-        assert!(label_matches("Lojas / Loja 117", ""));
-        assert!(label_matches("Lojas / Loja 117", "117"));
-        assert!(label_matches("Lojas / Loja 117", "loja 117"));
-        assert!(label_matches("Lojas / Loja 117", "117 LOJAS"));
-        assert!(!label_matches("Lojas / Loja 117", "118"));
-        assert!(!label_matches("Servidores", "loja"));
+        assert!(label_matches("Filiais / Filial 117", ""));
+        assert!(label_matches("Filiais / Filial 117", "117"));
+        assert!(label_matches("Filiais / Filial 117", "filial 117"));
+        assert!(label_matches("Filiais / Filial 117", "117 FILIAIS"));
+        assert!(!label_matches("Filiais / Filial 117", "118"));
+        assert!(!label_matches("Servidores", "filial"));
     }
 
     #[test]
