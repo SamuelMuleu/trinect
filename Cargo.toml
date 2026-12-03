@@ -14,7 +14,3 @@ trinect-rfb = { path = "crates/trinect-rfb" }
 trinect-ssh = { path = "crates/trinect-ssh" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
 thiserror = "2.0"
-
-# The packages ship the binary without symbols: 37 MB down to about a third.
-[profile.release]
-strip = true
