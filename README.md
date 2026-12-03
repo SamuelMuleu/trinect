@@ -19,7 +19,7 @@ O binário fica em `target/release/shellview`.
 
 ## Uso
 
-Sem argumento, o app abre o catálogo de conexões: pastas à esquerda, conexões à direita e busca no topo, que exige cada palavra digitada no nome, host, pasta ou tag ("117 301" acha o PDV 301 da Loja 117). Duplo clique ou Enter abre a conexão; o botão direito edita, duplica, move ou exclui.
+Sem argumento, o app abre o catálogo de conexões: pastas à esquerda, conexões à direita e busca no topo, que exige cada palavra digitada no nome, host, pasta ou tag ("117 301" acha a Estação 301 da Filial 117). Duplo clique ou Enter abre a conexão; o botão direito edita, duplica, move ou exclui.
 
 Cada conexão marca os serviços que usa (SFTP, VNC e SSH), com porta, usuário e credencial. SFTP e terminal usam a mesma conexão SSH, e o VNC vai pelo túnel dela por padrão. A sessão abre uma coluna por serviço marcado, cada uma minimizável.
 
@@ -34,8 +34,8 @@ Os arquivos ficam em `~/.config/shellview` no Linux e em `%APPDATA%\shellview` n
 Conexão rápida, sem salvar nada:
 
 ```bash
-shellview 10.0.0.5:1
-shellview --ssh root 10.0.0.5
+shellview 192.0.2.5:1
+shellview --ssh root 192.0.2.5
 ```
 
 O endereço aceita `host` (display 0, porta 5900), `host:N` (display N, ou porta N quando N >= 100) e `host::PORTA`. Com `--ssh USUÁRIO` o VNC vai pelo túnel SSH; as senhas são pedidas na janela, nunca na linha de comando.
@@ -49,7 +49,7 @@ Na coluna SFTP, a árvore abre na pasta de login e segue o `cd` do terminal quan
 Para testar um servidor sem abrir a janela:
 
 ```bash
-cargo run -p shellview-rfb --example probe -- 10.0.0.5:5901 SENHA
+cargo run -p shellview-rfb --example probe -- 192.0.2.5:5901 SENHA
 ```
 
 ## Estrutura

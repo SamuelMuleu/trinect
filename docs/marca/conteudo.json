@@ -62,7 +62,7 @@
     { "papel": "bg.page", "nome": "Fundo", "uso": "Fundo das telas" }
   ],
   "tipografia": {
-    "amostra": "pdv@192.0.2.31:22 aberta",
+    "amostra": "ops@192.0.2.31:22 aberta",
     "texto": "No manual o texto corrido usa Inter em 16 px com entrelinha de 1,5. No app a base é 13 pt, com 12 pt para apoio e 11 pt só para rótulo de seção."
   },
   "componentes": {
@@ -71,7 +71,7 @@
     "campo": "Host",
     "valor": "192.0.2.31",
     "avisos": {
-      "success": "PDV 301 respondeu: VNC e SSH no ar.",
+      "success": "Estação 301 respondeu: VNC e SSH no ar.",
       "warning": "Conexão perdida. Nova tentativa em 5 s (2 de 5).",
       "danger": "Não foi possível conectar: chave de host mudou.",
       "info": "A grade mostra a última imagem guardada."
@@ -90,8 +90,8 @@
       "titulo": "Catálogo",
       "menu": ["Todas as conexões", "Favoritas", "Recentes"],
       "itens": [
-        { "nome": "PDV 301", "detalhe": "pdv@192.0.2.31", "estado": "success", "rotulo": "Ligado" },
-        { "nome": "PDV 402", "detalhe": "pdv@192.0.2.142", "estado": "warning", "rotulo": "Só SSH responde" },
+        { "nome": "Estação 301", "detalhe": "ops@192.0.2.31", "estado": "success", "rotulo": "Ligado" },
+        { "nome": "Estação 402", "detalhe": "ops@192.0.2.142", "estado": "warning", "rotulo": "Só SSH responde" },
         { "nome": "Servidor de arquivos", "detalhe": "suporte@198.51.100.20", "estado": "danger", "rotulo": "Fora do ar" }
       ]
     }
