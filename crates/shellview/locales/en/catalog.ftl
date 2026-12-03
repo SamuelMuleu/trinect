@@ -549,6 +549,7 @@ editor-inherit-key = key { $path }
 editor-inherit-agent = ssh-agent
 editor-inherit-via = via { $name }
 editor-vnc-inherit = Inherit the credentials of { $group }
+editor-vnc-user-hint = only if the server asks for one (RealVNC with system login)
 editor-vnc-inherited = Blank uses the VNC password of { $group }, if it has one.
 editor-vnc-own = Does not inherit: { $group } has default credentials.
 editor-key-pick = Choose…

@@ -5170,6 +5170,7 @@ async fn open_vnc(
     let vnc_port = target.vnc_port;
     let config = Config {
         password: target.vnc_password.clone(),
+        username: target.vnc_user.clone(),
         shared: true,
         jpeg_quality: options.jpeg_quality,
         compress_level: options.compress_level,

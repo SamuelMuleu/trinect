@@ -1,6 +1,7 @@
 # vnc
 vnc-retrying = Trying again…
 vnc-font-not-read = font { $path } not read: { $error }
+vnc-username-required = the server asks for a user name and password. Fill in the user under Edit > VNC
 vnc-proprietary-security = the server only accepts RealVNC's own authentication (types { $types }), which ShellView does not implement. Turn on "VNC password" in RealVNC Server's authentication or open it in RealVNC Viewer
 # wall
 wall-batch = Open in the wall

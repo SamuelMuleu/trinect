@@ -1170,6 +1170,11 @@ impl ConnectionForm {
                     .font(style::monospace(style::TEXT_BODY))
                     .desired_width(FIELD_PORT)
             });
+            self.text_row(ui, &t!("catalog-form-user"), None, false, |draft| {
+                egui::TextEdit::singleline(&mut draft.connection.vnc.user)
+                    .hint_text(t!("editor-vnc-user-hint"))
+                    .desired_width(f32::INFINITY)
+            });
             secret_row(ui, &t!("catalog-form-password"), &mut self.secrets[0], &saved_hint);
             if let Some(group) = self.credential_group() {
                 let label = group.replace('/', " / ");
@@ -2141,7 +2146,9 @@ mod tests {
         assert_eq!(written, b"RFB 003.008\n");
 
         let (state, _) = vnc_test("RFB 004.001", &[2, 5, 129]);
-        assert_eq!(state, ProbeState::Failed(crate::failure::proprietary_security(&[5, 129])));
+        assert_eq!(state, ProbeState::Answered(t!("editor-test-answered", server = "RFB 4.1")));
+        let (state, _) = vnc_test("RFB 004.001", &[2, 13, 128]);
+        assert_eq!(state, ProbeState::Failed(crate::failure::proprietary_security(&[13, 128])));
 
         let (state, _) = vnc_test("RFB 003.008", &[1, 16]);
         assert_eq!(

@@ -80,6 +80,7 @@ pub struct Target {
     pub host: String,
     pub services: Services,
     pub vnc_port: u16,
+    pub vnc_user: Option<String>,
     pub vnc_password: Option<String>,
     /// The SSH login, when SFTP, the terminal or the tunnel need it.
     pub ssh: Option<shellview_ssh::Config>,
@@ -164,6 +165,7 @@ impl Target {
             host: connection.host.clone(),
             services: connection.services,
             vnc_port: connection.vnc.port,
+            vnc_user: Some(connection.vnc.user.trim().to_string()).filter(|user| !user.is_empty()),
             vnc_password: secrets.vnc_password,
             ssh,
             tunnel: connection.tunnels_vnc(),
