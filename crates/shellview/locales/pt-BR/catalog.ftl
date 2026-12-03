@@ -398,6 +398,8 @@ catalog-delete-folder-hint = { $count ->
 } para o grupo que você escolher
 catalog-move-to-group = Mover para grupo
 catalog-move-many = Mover { $count } para
+catalog-move-search = Buscar grupo
+catalog-move-none = Nenhum grupo encontrado
 catalog-key-enter = Enter
 catalog-key-delete = Delete
 catalog-check-cancel-menu = Cancelar a verificação

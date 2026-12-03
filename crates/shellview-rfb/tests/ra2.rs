@@ -18,6 +18,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
 struct Direction {
     key: Vec<u8>,
     counter: u128,
+    /// Plaintext opened but not yet consumed by `read_plain`.
+    received: Vec<u8>,
 }
 
 impl Direction {
@@ -41,17 +43,6 @@ impl Direction {
         }
         .unwrap();
         [&length[..], &body, &tag].concat()
-    }
-
-    /// The client's plaintext from as many frames as it takes to hold
-    /// `count` bytes: the client seals what it has, so one frame may carry
-    /// several RFB messages.
-    async fn open_at_least(&mut self, server: &mut DuplexStream, count: usize) -> Vec<u8> {
-        let mut plain = Vec::new();
-        while plain.len() < count {
-            plain.extend(self.open(server).await);
-        }
-        plain
     }
 
     async fn open(&mut self, server: &mut DuplexStream) -> Vec<u8> {
@@ -80,6 +71,17 @@ impl Direction {
         }
         .expect("client frame authenticates");
         body
+    }
+
+    /// Reads `n` bytes of the plain RFB stream after the handshake. The
+    /// client frames whatever its session wrote since the last frame, so
+    /// one frame may hold several messages, or part of one.
+    async fn read_plain(&mut self, server: &mut DuplexStream, n: usize) -> Vec<u8> {
+        while self.received.len() < n {
+            let body = self.open(server).await;
+            self.received.extend(body);
+        }
+        self.received.drain(..n).collect()
     }
 }
 
@@ -150,8 +152,10 @@ async fn server_handshake(
         key.truncate(if wide { 32 } else { 16 });
         key
     };
-    let mut to_client = Direction { key: session_key(&client_random, &server_random), counter: 0 };
-    let mut from_client = Direction { key: session_key(&server_random, &client_random), counter: 0 };
+    let mut to_client =
+        Direction { key: session_key(&client_random, &server_random), counter: 0, received: Vec::new() };
+    let mut from_client =
+        Direction { key: session_key(&server_random, &client_random), counter: 0, received: Vec::new() };
 
     server.write_all(&to_client.seal(&hash(wide, &[&server_blob, &client_blob]))).await.unwrap();
     assert_eq!(from_client.open(server).await, hash(wide, &[&client_blob, &server_blob]));
@@ -191,9 +195,8 @@ async fn ra2_encrypts_the_whole_session() {
         let mut plain = 0u32.to_be_bytes().to_vec();
         plain.extend(server_init("caixa"));
         server.write_all(&to_client.seal(&plain)).await.unwrap();
-        let plain = from_client.open_at_least(&mut server, 2).await;
-        assert_eq!(plain[0], 0, "shared flag, encrypted");
-        assert_eq!(plain[1], 0, "SetPixelFormat, encrypted");
+        assert_eq!(from_client.read_plain(&mut server, 1).await, [0], "shared flag, encrypted");
+        assert_eq!(from_client.read_plain(&mut server, 1).await, [0], "SetPixelFormat, encrypted");
     });
 
     let session = connect(client_io, credentials(), |_| {}).await.unwrap();
@@ -214,7 +217,7 @@ async fn ra2_256_uses_full_sha256_keys_and_password_only() {
         let mut plain = 0u32.to_be_bytes().to_vec();
         plain.extend(server_init("srv"));
         server.write_all(&to_client.seal(&plain)).await.unwrap();
-        assert_eq!(from_client.open_at_least(&mut server, 1).await[0], 0, "shared flag");
+        assert_eq!(from_client.read_plain(&mut server, 1).await, [0]);
     });
 
     let session = connect(client_io, credentials(), |_| {}).await.unwrap();
@@ -303,7 +306,7 @@ async fn ra2_without_a_key_check_is_not_counted_as_encrypted() {
         let mut plain = 0u32.to_be_bytes().to_vec();
         plain.extend(server_init("caixa"));
         server.write_all(&to_client.seal(&plain)).await.unwrap();
-        assert_eq!(from_client.open_at_least(&mut server, 1).await[0], 0, "shared flag");
+        assert_eq!(from_client.read_plain(&mut server, 1).await, [0]);
     });
     let config = Config { server_key_check: None, ..credentials() };
     let session = connect(client_io, config, |_| {}).await.unwrap();
