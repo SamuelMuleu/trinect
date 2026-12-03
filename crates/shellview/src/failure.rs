@@ -202,10 +202,10 @@ mod tests {
 
     #[test]
     fn cause_reads_the_library_message() {
-        assert_eq!(cause("ssh: connect to 10.0.0.1 port 22: Connection timed out"), "timeout");
+        assert_eq!(cause("ssh: connect to 192.0.2.1 port 22: Connection timed out"), "timeout");
         assert_eq!(cause("Connection refused (os error 111)"), "refused");
         assert_eq!(cause("authentication failed: publickey"), "auth");
-        let refused_login = "SSH pdv: autenticação recusada para pdv; tentado: senha recusada";
+        let refused_login = "SSH ops: autenticação recusada para ops; tentado: senha recusada";
         assert_eq!(cause(refused_login), "auth");
         assert_eq!(cause("authentication refused for root"), "auth");
         assert_eq!(cause("failed to lookup address information"), "address");

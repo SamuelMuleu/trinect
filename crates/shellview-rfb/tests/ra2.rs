@@ -193,14 +193,14 @@ async fn ra2_encrypts_the_whole_session() {
         // SecurityResult and ServerInit in one frame: frames need not match
         // RFB messages.
         let mut plain = 0u32.to_be_bytes().to_vec();
-        plain.extend(server_init("caixa"));
+        plain.extend(server_init("web"));
         server.write_all(&to_client.seal(&plain)).await.unwrap();
         assert_eq!(from_client.read_plain(&mut server, 1).await, [0], "shared flag, encrypted");
         assert_eq!(from_client.read_plain(&mut server, 1).await, [0], "SetPixelFormat, encrypted");
     });
 
     let session = connect(client_io, credentials(), |_| {}).await.unwrap();
-    assert_eq!(session.name, "caixa");
+    assert_eq!(session.name, "web");
     assert_eq!(session.security, "RA2");
     assert!(session.encrypted);
     server_task.await.unwrap();
@@ -304,7 +304,7 @@ async fn ra2_without_a_key_check_is_not_counted_as_encrypted() {
     let server_task = tokio::spawn(async move {
         let (_, mut to_client, mut from_client) = server_handshake(&mut server, &[5], 5, 1).await;
         let mut plain = 0u32.to_be_bytes().to_vec();
-        plain.extend(server_init("caixa"));
+        plain.extend(server_init("web"));
         server.write_all(&to_client.seal(&plain)).await.unwrap();
         assert_eq!(from_client.read_plain(&mut server, 1).await, [0]);
     });

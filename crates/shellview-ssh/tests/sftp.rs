@@ -21,7 +21,7 @@ use common::*;
 use shellview_ssh::transfer::{Direction, Job, JobState, Request};
 use shellview_ssh::{Config, Connection, EntryKind, Link, Transfers};
 
-const REMOTE_DIR: &str = "/home/pdv/sftp-test";
+const REMOTE_DIR: &str = "/home/ops/sftp-test";
 const SIZE_MB: u64 = 1024;
 
 fn sshd_config(dir: &TempDir) -> Config {
@@ -40,7 +40,7 @@ fn docker(args: &[&str]) -> String {
 }
 
 fn remote_sh(script: &str) -> String {
-    docker(&["exec", "-u", "pdv", &container(), "sh", "-c", script])
+    docker(&["exec", "-u", "ops", &container(), "sh", "-c", script])
 }
 
 fn sha256_local(path: &Path) -> String {
@@ -61,7 +61,7 @@ async fn openssh_sftp_lists_and_changes_files() {
     ));
     let connection = Connection::open(&sshd_config(&dir), accept_all()).await.unwrap();
     let sftp = connection.sftp().await.unwrap();
-    assert_eq!(sftp.canonicalize(".").await.unwrap(), "/home/pdv");
+    assert_eq!(sftp.canonicalize(".").await.unwrap(), "/home/ops");
 
     sftp.write_file(&format!("{REMOTE_DIR}/nota.txt"), b"ola").await.unwrap();
     sftp.mkdir(&format!("{REMOTE_DIR}/Nova")).await.unwrap();

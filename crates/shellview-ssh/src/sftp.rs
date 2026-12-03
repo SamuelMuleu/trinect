@@ -264,11 +264,11 @@ mod tests {
     #[test]
     fn joins_and_splits_remote_paths() {
         assert_eq!(join("/", "etc"), "/etc");
-        assert_eq!(join("/home/pdv", "a b"), "/home/pdv/a b");
-        assert_eq!(parent("/home/pdv/"), "/home");
+        assert_eq!(join("/home/ops", "a b"), "/home/ops/a b");
+        assert_eq!(parent("/home/ops/"), "/home");
         assert_eq!(parent("/home"), "/");
         assert_eq!(parent("/"), "/");
-        assert_eq!(file_name("/home/pdv/notas.txt"), "notas.txt");
-        assert_eq!(file_name("/home/pdv/"), "pdv");
+        assert_eq!(file_name("/home/ops/notas.txt"), "notas.txt");
+        assert_eq!(file_name("/home/ops/"), "ops");
     }
 }

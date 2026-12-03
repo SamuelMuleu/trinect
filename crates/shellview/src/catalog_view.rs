@@ -3323,36 +3323,37 @@ mod tests {
     #[test]
     fn move_search_matches_every_word_in_any_case() {
         use super::label_matches;
-        assert!(label_matches("Lojas / Loja 117", ""));
-        assert!(label_matches("Lojas / Loja 117", "117"));
-        assert!(label_matches("Lojas / Loja 117", "loja 117"));
-        assert!(label_matches("Lojas / Loja 117", "117 LOJAS"));
-        assert!(!label_matches("Lojas / Loja 117", "118"));
-        assert!(!label_matches("Servidores", "loja"));
+        assert!(label_matches("Filiais / Filial 117", ""));
+        assert!(label_matches("Filiais / Filial 117", "117"));
+        assert!(label_matches("Filiais / Filial 117", "filial 117"));
+        assert!(label_matches("Filiais / Filial 117", "117 FILIAIS"));
+        assert!(!label_matches("Filiais / Filial 117", "118"));
+        assert!(!label_matches("Servidores", "filial"));
     }
 
     #[test]
     fn arrow_keys_walk_and_fold_the_sidebar_tree() {
         use super::{Key, TreeMove, tree_move};
-        let folders: Vec<String> = ["Lojas", "Lojas/117", "Lojas/118", "Servidores"].map(String::from).into();
+        let folders: Vec<String> =
+            ["Filiais", "Filiais/117", "Filiais/118", "Servidores"].map(String::from).into();
         let open = std::collections::BTreeSet::new();
         let walk = |current, key| tree_move(&folders, &folders, &open, current, key);
-        assert_eq!(walk("Lojas", Key::ArrowDown), Some(TreeMove::Focus("Lojas/117".into())));
-        assert_eq!(walk("Lojas", Key::ArrowUp), None);
-        assert_eq!(walk("Lojas/118", Key::End), Some(TreeMove::Focus("Servidores".into())));
-        assert_eq!(walk("Servidores", Key::Home), Some(TreeMove::Focus("Lojas".into())));
-        assert_eq!(walk("Lojas", Key::ArrowLeft), Some(TreeMove::Close("Lojas".into())));
-        assert_eq!(walk("Lojas", Key::ArrowRight), None);
-        assert_eq!(walk("Lojas/118", Key::ArrowLeft), Some(TreeMove::Focus("Lojas".into())));
+        assert_eq!(walk("Filiais", Key::ArrowDown), Some(TreeMove::Focus("Filiais/117".into())));
+        assert_eq!(walk("Filiais", Key::ArrowUp), None);
+        assert_eq!(walk("Filiais/118", Key::End), Some(TreeMove::Focus("Servidores".into())));
+        assert_eq!(walk("Servidores", Key::Home), Some(TreeMove::Focus("Filiais".into())));
+        assert_eq!(walk("Filiais", Key::ArrowLeft), Some(TreeMove::Close("Filiais".into())));
+        assert_eq!(walk("Filiais", Key::ArrowRight), None);
+        assert_eq!(walk("Filiais/118", Key::ArrowLeft), Some(TreeMove::Focus("Filiais".into())));
         assert_eq!(walk("Servidores", Key::ArrowLeft), None);
-        let closed = std::collections::BTreeSet::from(["Lojas".to_string()]);
-        let shown: Vec<String> = ["Lojas", "Servidores"].map(String::from).into();
+        let closed = std::collections::BTreeSet::from(["Filiais".to_string()]);
+        let shown: Vec<String> = ["Filiais", "Servidores"].map(String::from).into();
         assert_eq!(
-            tree_move(&shown, &folders, &closed, "Lojas", Key::ArrowRight),
-            Some(TreeMove::Open("Lojas".into()))
+            tree_move(&shown, &folders, &closed, "Filiais", Key::ArrowRight),
+            Some(TreeMove::Open("Filiais".into()))
         );
         assert_eq!(
-            tree_move(&shown, &folders, &closed, "Lojas", Key::ArrowDown),
+            tree_move(&shown, &folders, &closed, "Filiais", Key::ArrowDown),
             Some(TreeMove::Focus("Servidores".into()))
         );
     }
@@ -3368,7 +3369,7 @@ mod tests {
             for width in [40.0, 1000.0] {
                 let galley = elided(
                     ui.painter(),
-                    "caixa-301.loja-12.interno".into(),
+                    "web-301.filial-12.interno".into(),
                     font.clone(),
                     Color32::WHITE,
                     width,
@@ -3384,10 +3385,10 @@ mod tests {
     #[test]
     fn host_column_shows_the_ssh_user() {
         let mut connection = Connection { host: "192.0.2.31".into(), ..Connection::new() };
-        connection.ssh.user = "pdv".into();
+        connection.ssh.user = "ops".into();
         assert_eq!(user_host(&connection), "192.0.2.31", "VNC only has no SSH user");
         connection.services.ssh = true;
-        assert_eq!(user_host(&connection), "pdv@192.0.2.31");
+        assert_eq!(user_host(&connection), "ops@192.0.2.31");
         connection.ssh.user.clear();
         assert_eq!(user_host(&connection), "192.0.2.31");
     }
@@ -3429,35 +3430,38 @@ mod tests {
     /// replaces it, and Enter renames.
     #[test]
     fn typing_over_a_group_name_and_enter_renames_it() {
-        let connection = Connection { name: "PDV 302".into(), folder: "Lojas".into(), ..Connection::new() };
+        let connection =
+            Connection { name: "Estação 302".into(), folder: "Filiais".into(), ..Connection::new() };
         let mut catalog = Catalog { connections: vec![connection], ..Catalog::default() };
         catalog.normalize();
-        let mut view =
-            CatalogView { renaming: Some(("Lojas".into(), "Lojas".into(), false)), ..CatalogView::default() };
+        let mut view = CatalogView {
+            renaming: Some(("Filiais".into(), "Filiais".into(), false)),
+            ..CatalogView::default()
+        };
         let typed =
-            vec![vec![], vec![], vec![egui::Event::Text("Filiais".into())], vec![key(Key::Enter)], vec![]];
+            vec![vec![], vec![], vec![egui::Event::Text("Empresa".into())], vec![key(Key::Enter)], vec![]];
         let renamed =
             frames(&mut view, &catalog, typed).into_iter().flatten().find_map(|action| match action {
                 CatalogAction::RenameGroup(path, renamed) => Some((path, renamed)),
                 _ => None,
             });
-        assert_eq!(renamed, Some(("Lojas".into(), "Filiais".into())));
+        assert_eq!(renamed, Some(("Filiais".into(), "Empresa".into())));
         assert!(view.renaming.is_none());
     }
 
     #[test]
     fn a_group_name_with_a_bar_or_taken_is_refused() {
         let catalog =
-            Catalog { folders: vec!["Lojas".into(), "Lojas/Loja 117".into()], ..Catalog::default() };
-        assert!(group_name_problem(&catalog, "Loja 204", "Lojas/Loja 204").is_none());
-        assert!(group_name_problem(&catalog, "Loja 117", "Lojas/Loja 117").is_some());
-        assert!(group_name_problem(&catalog, "a/b", "Lojas/a/b").is_some());
+            Catalog { folders: vec!["Filiais".into(), "Filiais/Filial 117".into()], ..Catalog::default() };
+        assert!(group_name_problem(&catalog, "Filial 204", "Filiais/Filial 204").is_none());
+        assert!(group_name_problem(&catalog, "Filial 117", "Filiais/Filial 117").is_some());
+        assert!(group_name_problem(&catalog, "a/b", "Filiais/a/b").is_some());
     }
 
     /// F2 opens the editor of the picked connection, as "Editar…" of the mockup.
     #[test]
     fn f2_edits_the_picked_connection() {
-        let connection = Connection { name: "PDV 302".into(), ..Connection::new() };
+        let connection = Connection { name: "Estação 302".into(), ..Connection::new() };
         let id = connection.id.clone();
         let catalog = Catalog { connections: vec![connection], ..Catalog::default() };
         let mut view = CatalogView::default();
@@ -3470,24 +3474,27 @@ mod tests {
     /// check for a refused drop, and the move saw none.
     #[test]
     fn dropping_connections_on_a_group_moves_them() {
-        let connection =
-            Connection { name: "PDV 401".into(), folder: "Lojas/Loja 204".into(), ..Connection::new() };
+        let connection = Connection {
+            name: "Estação 401".into(),
+            folder: "Filiais/Filial 204".into(),
+            ..Connection::new()
+        };
         let id = connection.id.clone();
         let mut catalog = Catalog {
-            folders: vec!["Lojas/Loja 216".into()],
+            folders: vec!["Filiais/Filial 216".into()],
             connections: vec![connection],
             ..Catalog::default()
         };
         catalog.normalize();
         let payload = Payload::Connections(vec![id.clone()]);
-        let moved = drop_action(&catalog, &payload, "Lojas/Loja 216");
+        let moved = drop_action(&catalog, &payload, "Filiais/Filial 216");
         assert!(
-            matches!(moved, Some(CatalogAction::Move(ids, folder)) if ids == [id] && folder == "Lojas/Loja 216")
+            matches!(moved, Some(CatalogAction::Move(ids, folder)) if ids == [id] && folder == "Filiais/Filial 216")
         );
-        assert!(drop_action(&catalog, &payload, "Lojas/Loja 204").is_none(), "already there");
-        let group = Payload::Group("Lojas/Loja 216".into());
+        assert!(drop_action(&catalog, &payload, "Filiais/Filial 204").is_none(), "already there");
+        let group = Payload::Group("Filiais/Filial 216".into());
         assert!(matches!(drop_action(&catalog, &group, ""), Some(CatalogAction::MoveGroup(..))));
-        assert!(drop_action(&catalog, &group, "Lojas").is_none(), "its own parent");
+        assert!(drop_action(&catalog, &group, "Filiais").is_none(), "its own parent");
     }
 
     /// The List at 1440: the columns start where the grid of the mockup puts them.
@@ -3526,7 +3533,7 @@ mod tests {
         let connections: Vec<Connection> = (0..3)
             .map(|index| {
                 let mut connection = Connection {
-                    name: format!("PDV {index}"),
+                    name: format!("Estação {index}"),
                     host: "127.0.0.1".into(),
                     ..Connection::new()
                 };
@@ -3578,7 +3585,7 @@ mod tests {
 
     #[test]
     fn home_end_and_up_to_the_search() {
-        let connections: Vec<Connection> = ["PDV 301", "PDV 302", "PDV 303"]
+        let connections: Vec<Connection> = ["Estação 301", "Estação 302", "Estação 303"]
             .into_iter()
             .map(|name| Connection { name: name.into(), host: "192.0.2.31".into(), ..Connection::new() })
             .collect();
@@ -3629,7 +3636,7 @@ mod tests {
     #[test]
     fn down_from_search_keeps_the_cursor() {
         let ctx = egui::Context::default();
-        let connections: Vec<Connection> = ["PDV 301", "PDV 302"]
+        let connections: Vec<Connection> = ["Estação 301", "Estação 302"]
             .into_iter()
             .map(|name| Connection { name: name.into(), host: "192.0.2.31".into(), ..Connection::new() })
             .collect();

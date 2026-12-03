@@ -148,7 +148,7 @@ theme-editor-confirm = { $count ->
    *[other] { $count } pares ficam abaixo do mínimo de contraste. Salvar de novo grava assim mesmo.
 }
 theme-editor-preview-all = Todas
-theme-editor-preview-stores = Lojas
+theme-editor-preview-branches = Filiais
 theme-editor-preview-servers = Servidores
 theme-editor-preview-new = Nova conexão
 theme-editor-preview-search = Buscar

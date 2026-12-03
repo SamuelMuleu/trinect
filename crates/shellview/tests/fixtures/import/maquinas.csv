@@ -1,5 +1,5 @@
-Descrição;IP;Porta SSH;Login;Loja;Etiquetas;Acesso
-Estação 601;192.0.2.221;22;operador;Sala 301;estacao, balcao;SSH+VNC
-"Consulta; preço";192.0.2.229;;;Sala 301;quiosque;VNC
+Descrição;IP;Porta SSH;Login;Unidade;Etiquetas;Acesso
+Estação 601;192.0.2.221;22;operador;Sala 301;estacao, recepcao;SSH+VNC
+"Painel; recepção";192.0.2.229;;;Sala 301;quiosque;VNC
 Servidor;192.0.2.220;2222;suporte;Sala 301;servidor;SSH
 ;;;;;;

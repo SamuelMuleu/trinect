@@ -64,8 +64,8 @@ mod tests {
 
     #[test]
     fn sees_the_sudo_prompt_in_any_language() {
-        assert!(asks_password(b"[sudo] password for lucas: "));
-        assert!(asks_password(b"[sudo] senha para lucas: "));
+        assert!(asks_password(b"[sudo] password for ops: "));
+        assert!(asks_password(b"[sudo] senha para ops: "));
         assert!(asks_password(b"Password:"));
         assert!(!asks_password(b"Filesystem Size Used\n"));
     }

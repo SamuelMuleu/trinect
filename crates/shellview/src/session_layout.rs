@@ -4,7 +4,7 @@
 
 use crate::style;
 
-/// Useful minimum width of SFTP, VNC and SSH: the 800x600 checkout screen
+/// Useful minimum width of SFTP, VNC and SSH: an 800x600 remote screen
 /// at 0.6, a file name with its size, about 38 terminal columns.
 pub const COLUMN_MIN: [f32; 3] = [260.0, 480.0, 320.0];
 /// Stacked height of SFTP and SSH before the user drags it.

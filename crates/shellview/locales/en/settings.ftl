@@ -148,7 +148,7 @@ theme-editor-confirm = { $count ->
    *[other] { $count } pairs stay below the minimum contrast. Save again to keep them anyway.
 }
 theme-editor-preview-all = All
-theme-editor-preview-stores = Stores
+theme-editor-preview-branches = Branches
 theme-editor-preview-servers = Servers
 theme-editor-preview-new = New connection
 theme-editor-preview-search = Search

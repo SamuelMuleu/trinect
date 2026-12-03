@@ -192,7 +192,7 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png)
 
 #### CAT-17: cartões sem tela desalinhados da grade e com folga de 4 px
-- Tela: catálogo em Grade, grupo Lojas / Loja 117
+- Tela: catálogo em Grade, grupo Filiais / Filial 117
 - Elemento: fileira de cartões baixos (sem VNC)
 - Mockup: mesma grade dos cartões com tela: 226 px de largura, folga 12 px (x248-474, x486-712)
 - App: primeiro cartão x249-472, segundo x477-702: folga de ~4 px e o segundo cartão não alinha com a coluna de cima (que começa em x486)
@@ -202,7 +202,7 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 
 #### CAT-18: cartão sem tela corta o host em vez do usuário
 - Tela: catálogo em Grade
-- Elemento: linha 2 do cartão baixo ("Servidor da loja 117")
+- Elemento: linha 2 do cartão baixo ("Servidor da filial 117")
 - Mockup: usuário encolhe com reticências e o host fica inteiro: "suport… 192.0.2.10" + ícone de salto + estado
 - App: "suporte@192.0.…": o fim do host é cortado
 - Severidade: visível
@@ -220,9 +220,9 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 
 #### CAT-20: ordem dos cartões dentro do grupo
 - Tela: catálogo em Grade
-- Elemento: cartões sem tela de Lojas / Loja 117
-- Mockup: ordem do cadastro: "Servidor da loja 117", depois "Bastião loja 117" (a Grade não reordena; só a Lista usa `sortConns`)
-- App: ordem alfabética: "Bastião loja 117", depois "Servidor da loja 117"
+- Elemento: cartões sem tela de Filiais / Filial 117
+- Mockup: ordem do cadastro: "Servidor da filial 117", depois "Bastião filial 117" (a Grade não reordena; só a Lista usa `sortConns`)
+- App: ordem alfabética: "Bastião filial 117", depois "Servidor da filial 117"
 - Severidade: detalhe
 - Código: `catalog_list.rs:108`
 - Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png)
@@ -237,7 +237,7 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - Captura: [cat-03-barra-ferramentas.png](auditoria-mockup/cat-03-barra-ferramentas.png)
 
 #### CAT-22: menu de contexto da conexão: itens, ícones, atalhos e cores diferentes
-- Tela: catálogo, botão direito numa conexão (PDV 301, com VNC e SSH)
+- Tela: catálogo, botão direito numa conexão (Estação 301, com VNC e SSH)
 - Elemento: menu de contexto
 - Mockup (linha 3974): "Abrir [Enter]", "Abrir só a tela", "Abrir só o terminal", "Copiar host", separador, "Editar… [F2]", "Duplicar", "Tirar das favoritas"/"Favoritar", separador, título "MOVER PARA GRUPO" e a lista de grupos em linha com o quadrado de cor (mais "Sem grupo" tracejado), separador, "Excluir… [Delete]" em vermelho #e98b80; todo item com ícone 14 px; atalhos em `<kbd>` à direita; largura 208, peso 400
 - App: "Abrir" (único com ícone, em negrito), "Editar…", "Renomear (F2)", "Duplicar", "Remover das favoritas", "Mover para ▸" (submenu), separador, "Excluir…" em cor normal; faltam "Abrir só a tela", "Abrir só o terminal" e "Copiar host"; sem `<kbd>`; sem ícones; texto em peso médio; "Renomear (F2)" não existe no mockup
@@ -255,9 +255,9 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - Captura: [cat-06-menu-conexao.png](auditoria-mockup/cat-06-menu-conexao.png)
 
 #### CAT-24: menu de contexto do grupo incompleto
-- Tela: lateral, botão direito num grupo (Loja 117)
+- Tela: lateral, botão direito num grupo (Filial 117)
 - Elemento: menu de contexto do grupo
-- Mockup (linha 4001): título "LOJAS / LOJA 117", "Abrir todas (5)", "Executar em várias…", "Abrir mural do grupo", "Verificar estado do grupo", "Credenciais padrão do grupo…", separador, "Novo subgrupo", "Renomear [F2]", "Cor…" (com quadrado 10 px), separador, "Excluir grupo…" vermelho e habilitado (leva as conexões para outro grupo); ícone em todo item; largura 238
+- Mockup (linha 4001): título "FILIAIS / FILIAL 117", "Abrir todas (5)", "Executar em várias…", "Abrir mural do grupo", "Verificar estado do grupo", "Credenciais padrão do grupo…", separador, "Novo subgrupo", "Renomear [F2]", "Cor…" (com quadrado 10 px), separador, "Excluir grupo…" vermelho e habilitado (leva as conexões para outro grupo); ícone em todo item; largura 238
 - App: "Executar em várias…", separador, "Renomear", "Novo subgrupo", quadrado grande de cor + "Cor do grupo", "Usar a cor do tema", separador, "Excluir grupo" desabilitado (cinza); faltam o título, "Abrir todas (N)", "Abrir mural do grupo", "Verificar estado do grupo", "Credenciais padrão do grupo…"; sem ícones e sem `[F2]`
 - Severidade: visível
 - Código: `catalog_view.rs:836-995` (group_row_ui)
@@ -273,7 +273,7 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - Captura: [cat-07-menu-grupo.png](auditoria-mockup/cat-07-menu-grupo.png)
 
 #### CAT-26: cabeçalho de seção de grupo sem menu de contexto
-- Tela: catálogo em Grade, botão direito em "Lojas / Loja 117"
+- Tela: catálogo em Grade, botão direito em "Filiais / Filial 117"
 - Elemento: cabeçalho de seção
 - Mockup: `oncontextmenu="folderMenu(...)"` no `.group-title`: abre o mesmo menu do grupo
 - App: o botão direito só realça o cabeçalho; nenhum menu abre
@@ -318,9 +318,9 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - Captura: [cat-02-lateral-rodape.png](auditoria-mockup/cat-02-lateral-rodape.png)
 
 #### CAT-31: arrastar conexão para um grupo não move
-- Tela: catálogo, arrastar cartão PDV 401 até "Loja 216" na lateral
+- Tela: catálogo, arrastar cartão Estação 401 até "Filial 216" na lateral
 - Elemento: arrastar e soltar
-- Mockup: soltar sobre um grupo move a conexão e mostra "PDV 401 movida para Lojas / Loja 216." com Desfazer (`dropOn`/`moveTo`, linhas 2000 e 4064)
+- Mockup: soltar sobre um grupo move a conexão e mostra "Estação 401 movida para Filiais / Filial 216." com Desfazer (`dropOn`/`moveTo`, linhas 2000 e 4064)
 - App: o grupo ganha o contorno de alvo durante o arrasto, mas ao soltar nada acontece (contagens 2 e 2 iguais, sem aviso); repetido 2 vezes. Causa lida no código: `dnd_release_payload` do egui 0.37 consome o payload (`take_payload`); a primeira chamada (teste de recusa) esvazia e a segunda, que faria o `Move`, recebe `None`
 - Severidade: bloqueia
 - Código: `catalog_view.rs:1104-1116`
@@ -330,7 +330,7 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - Tela: catálogo em Grade
 - Elemento: fileira de cartões
 - Mockup: passar o mouse ou selecionar só troca a borda e mostra "Abrir" dentro do cartão; os outros não se mexem
-- App: com PDV 301 selecionado (ou sob o mouse), PDV 302 passa de x487 para x478 e PDV 303 de x724 para x716: a folga cai de 12 para ~4 px e a fileira deixa de alinhar com as outras; acontece em todo hover, em todos os temas
+- App: com Estação 301 selecionado (ou sob o mouse), Estação 302 passa de x487 para x478 e Estação 303 de x724 para x716: a folga cai de 12 para ~4 px e a fileira deixa de alinhar com as outras; acontece em todo hover, em todos os temas
 - Severidade: visível
 - Código: `catalog_view/grid.rs:235` (`ui.put` do botão avança o cursor da fileira)
 - Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png), [cat-13-temas-claro-nord.png](auditoria-mockup/cat-13-temas-claro-nord.png)
@@ -410,8 +410,8 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 #### CAT-41: linha da Lista: ícone de observações, salto, "nunca aberta" e cores
 - Tela: catálogo em Lista
 - Elemento: células da linha
-- Mockup: ícone "i" ao lado do nome quando há observações (PDV 301); "via bastiao-loja117" (rótulo do salto); "nunca aberta" quando não há acesso; Tags em #a6acac separadas por 6 px; Último acesso em #a6acac
-- App: sem ícone de observações (PDV 301 tem `notes` no catálogo de teste); "via 192.0.2.5" (host do salto); "—" em vez de "nunca aberta"; Último acesso em #d3d9d9
+- Mockup: ícone "i" ao lado do nome quando há observações (Estação 301); "via bastiao-filial117" (rótulo do salto); "nunca aberta" quando não há acesso; Tags em #a6acac separadas por 6 px; Último acesso em #a6acac
+- App: sem ícone de observações (Estação 301 tem `notes` no catálogo de teste); "via 192.0.2.5" (host do salto); "—" em vez de "nunca aberta"; Último acesso em #d3d9d9
 - Severidade: detalhe
 - Código: `catalog_view.rs:1498-1676`, `catalog_view.rs:2413` (last_used)
 - Captura: [cat-14-lista.png](auditoria-mockup/cat-14-lista.png)
@@ -428,16 +428,16 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 #### CAT-43: coluna Grupo (Recentes) sem quadrado de cor
 - Tela: catálogo em Lista, filtro Recentes
 - Elemento: célula Grupo
-- Mockup: quadrado de cor de 10 px + rótulo em 12 px ("Lojas / Loja 117")
+- Mockup: quadrado de cor de 10 px + rótulo em 12 px ("Filiais / Filial 117")
 - App: só o rótulo em 13 px, sem quadrado
 - Severidade: detalhe
 - Código: `catalog_view.rs:1498-1676`
 - Captura: (sem)
 
 #### CAT-44: termos da busca não viram etiquetas ao lado do título
-- Tela: catálogo, busca "pdv #self"
+- Tela: catálogo, busca "estacao #touch"
 - Elemento: `#terms`
-- Mockup: ao lado da contagem, uma etiqueta por termo (24 px de altura, fundo #213738, borda #52aaab, fonte mono 12): "pdv x" e "tag self x", cada uma com botão de tirar o termo (linha 1141)
+- Mockup: ao lado da contagem, uma etiqueta por termo (24 px de altura, fundo #213738, borda #52aaab, fonte mono 12): "estacao x" e "tag touch x", cada uma com botão de tirar o termo (linha 1141)
 - App: nenhuma etiqueta; só "2 de 16"
 - Severidade: visível
 - Código: `catalog_view.rs:316` (show)
@@ -462,17 +462,17 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - Captura: [cat-09-busca.png](auditoria-mockup/cat-09-busca.png)
 
 #### CAT-47: título de grupo sem tamanho de título nem "/" apagada
-- Tela: catálogo filtrado por grupo (Lojas / Loja 117)
+- Tela: catálogo filtrado por grupo (Filiais / Filial 117)
 - Elemento: título com caminho
-- Mockup: quadrado 10 px + "Lojas / Loja 117" em 16 px/600, com a barra em #a6acac
-- App: quadrado + "Lojas / Loja 117" em 13 px, barra na cor do texto
+- Mockup: quadrado 10 px + "Filiais / Filial 117" em 16 px/600, com a barra em #a6acac
+- App: quadrado + "Filiais / Filial 117" em 13 px, barra na cor do texto
 - Severidade: visível
 - Código: `catalog_view.rs:316` (show)
 - Captura: (sem)
 
 #### CAT-48: aviso de exclusão azul em vez de verde
 - Tela: barra de status depois de excluir uma conexão
-- Elemento: notificação "PDV 302 excluída. Desfazer"
+- Elemento: notificação "Estação 302 excluída. Desfazer"
 - Mockup: tipo `ok`: faixa esquerda de 2 px #61b475 e ícone de visto verde; "Desfazer" 12 px/500
 - App: tipo informação: faixa #55a6e6 e ícone "i" azul; "Desfazer" em semibold
 - Severidade: detalhe
@@ -510,13 +510,13 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - Tela: lateral, Renomear num grupo
 - Elemento: campo de renomear
 - Mockup: o quadrado de cor fica; campo de 24 px (x66-215) com o texto todo selecionado
-- App: o quadrado some; campo de 28 px com contorno de foco ocupando a linha; texto não selecionado (digitar "X" deu "Loja 204X")
+- App: o quadrado some; campo de 28 px com contorno de foco ocupando a linha; texto não selecionado (digitar "X" deu "Filial 204X")
 - Severidade: detalhe
 - Código: `catalog_view.rs:836-870`
 - Captura: [cat-07-menu-grupo.png](auditoria-mockup/cat-07-menu-grupo.png)
 
 #### CAT-53: F2 num grupo da lateral não renomeia
-- Tela: lateral, grupo Loja 204 clicado, tecla F2
+- Tela: lateral, grupo Filial 204 clicado, tecla F2
 - Elemento: atalho F2
 - Mockup: F2 na linha do grupo em foco começa a renomear (`treeKey`, linha 1416)
 - App: nada acontece; a linha só mostra o contorno de foco (renomear só pelo menu)
@@ -527,16 +527,16 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 #### CAT-54: "Cor…" do grupo não abre a janela de cor
 - Tela: lateral, menu do grupo
 - Elemento: cor do grupo
-- Mockup: "Cor…" abre a janela "Cor de Lojas / Loja 204" (480x529): área de saturação e brilho, faixa de matiz, Hex e R/G/B, Sugestões, tabela "Onde a cor aparece" com contraste, "Cancelar" e "Usar esta cor" (linha 5291)
+- Mockup: "Cor…" abre a janela "Cor de Filiais / Filial 204" (480x529): área de saturação e brilho, faixa de matiz, Hex e R/G/B, Sugestões, tabela "Onde a cor aparece" com contraste, "Cancelar" e "Usar esta cor" (linha 5291)
 - App: o item é um quadrado de cor do egui (`color_edit_button_srgb`) + rótulo "Cor do grupo" e o item "Usar a cor do tema"; ao clicar no quadrado o menu fechou e nenhum seletor ficou na tela (1 tentativa por xdotool); a janela do mockup não existe
 - Severidade: visível
 - Código: `catalog_view.rs:975-984`
 - Captura: [cat-07-menu-grupo.png](auditoria-mockup/cat-07-menu-grupo.png)
 
 #### CAT-55: abrir conexão "Fora do ar" não avisa
-- Tela: catálogo, Enter em PDV 301 marcado "Fora do ar"
+- Tela: catálogo, Enter em Estação 301 marcado "Fora do ar"
 - Elemento: aviso antes de abrir
-- Mockup: janela "PDV 501 estava fora do ar" com "Cancelar", "Verificar de novo" e "Tentar mesmo assim" (linha 1306)
+- Mockup: janela "Estação 501 estava fora do ar" com "Cancelar", "Verificar de novo" e "Tentar mesmo assim" (linha 1306)
 - App: abre a aba e tenta conectar direto
 - Severidade: visível
 - Código: `main.rs` (ação Open)
@@ -554,7 +554,7 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 #### CAT-57: dicas de hover resumidas
 - Tela: catálogo em Grade
 - Elemento: tooltips
-- Mockup: cartão "Bastião loja 117 · 192.0.2.5 · terminal e arquivos, sem tela · último acesso há 2 dias"; glifo de serviços com dica própria "Serviços, na ordem das barras: SFTP sim, VNC não, SSH sim"; filtro "Filtrar por estado: todos"
+- Mockup: cartão "Bastião filial 117 · 192.0.2.5 · terminal e arquivos, sem tela · último acesso há 2 dias"; glifo de serviços com dica própria "Serviços, na ordem das barras: SFTP sim, VNC não, SSH sim"; filtro "Filtrar por estado: todos"
 - App: cartão "… · terminal e arquivos, sem tela · há 2 dias" (sem "último acesso"); sobre o glifo aparece a dica do cartão; filtro "Filtrar por estado"
 - Severidade: detalhe
 - Código: `catalog_view/grid.rs:127` (tile_ui), `locales/pt-BR/catalog.ftl:361`
@@ -588,7 +588,7 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - Captura: [cat-01-casca-topo.png](auditoria-mockup/cat-01-casca-topo.png)
 
 ### Fora da área
-- Aba de sessão que falhou ("PDV 301 falhou"): `Ctrl+W` enviado por xdotool não fechou a aba; fechou pelo botão "Fechar a aba". Conferir com teclado real.
+- Aba de sessão que falhou ("Estação 301 falhou"): `Ctrl+W` enviado por xdotool não fechou a aba; fechou pelo botão "Fechar a aba". Conferir com teclado real.
 - Grupos de equipe ("Equipe: Suporte N2", "Equipe: Infra") aparecem na lateral do mockup; não havia equipe no catálogo de teste para comparar.
 
 ### Conferido e igual
@@ -617,7 +617,7 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 
 ## SES: Sessão SSH, SFTP e VNC
 
-App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:2222 + VNC direto em 127.0.0.1:5920) e "PDV 301" (192.0.2.31, não responde). Mockup `docs/mockup/shellview.html` no Chrome 1440x900, sessão `pdv301`. Código em `crates/shellview/src/`.
+App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:2222 + VNC direto em 127.0.0.1:5920) e "Estação 301" (192.0.2.31, não responde). Mockup `docs/mockup/shellview.html` no Chrome 1440x900, sessão `est301`. Código em `crates/shellview/src/`.
 
 ### Abas de sessão
 
@@ -661,17 +661,17 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 #### SES-05: tela "conectando" sem cabeçalho da sessão e sem a lista de etapas
 - Tela: aba recém-aberta, antes de conectar
 - Elemento: `connectingHtml` (l. 2472)
-- Mockup: cabeçalho da sessão já visível (ponto amarelo pulsando, "Conectando", nome, `usuario@host:porta`, (i), grupo, chips, alternador de colunas, Desconectar), colunas por baixo e, no centro, caixa de 520 px com a lista `.steplist` (linha de 36 px com borda #373b3b raio 4: spinner 14 px, "PDV 302 `192.0.2.32:22`", "conectando…" à direita; com salto, duas linhas Salto/Destino com "conectado/aguardando") e "Cancelar" alinhado à esquerda embaixo
-- App: tela vazia só com spinner de ~26 px, o texto "Conectando a PDV 301…" e "Cancelar" centrados em y=330..406; nenhum cabeçalho, nenhuma etapa, nenhum endereço
+- Mockup: cabeçalho da sessão já visível (ponto amarelo pulsando, "Conectando", nome, `usuario@host:porta`, (i), grupo, chips, alternador de colunas, Desconectar), colunas por baixo e, no centro, caixa de 520 px com a lista `.steplist` (linha de 36 px com borda #373b3b raio 4: spinner 14 px, "Estação 302 `192.0.2.32:22`", "conectando…" à direita; com salto, duas linhas Salto/Destino com "conectado/aguardando") e "Cancelar" alinhado à esquerda embaixo
+- App: tela vazia só com spinner de ~26 px, o texto "Conectando a Estação 301…" e "Cancelar" centrados em y=330..406; nenhum cabeçalho, nenhuma etapa, nenhum endereço
 - Severidade: visível (etapas Salto/Destino já registradas: HANDOFF "Restos da F3")
 - Código: `main.rs:2148` (`session_tab_ui`), texto `app-connecting` em `locales/pt-BR/app.ftl:44`
 - Captura: [ses-05-conectando.png](auditoria-mockup/ses-05-conectando.png)
 
 #### SES-06: tela de falha: cabeçalho pobre, passo e textos diferentes
-- Tela: aba que não conectou (PDV 301, tempo esgotado)
+- Tela: aba que não conectou (Estação 301, tempo esgotado)
 - Elemento: cabeçalho e caixa `.failscreen` (l. 2480)
-- Mockup: cabeçalho com triângulo + "Não conectou", nome, `pdv@host:22`, (i), grupo, chips, alternador de colunas desabilitado (riscado), botão de layout e "Fechar a aba"; caixa de 520 px centrada na altura (y=328..624 de 76..876); linha do passo de 36 px "Destino `192.0.2.33:22`" com "tempo esgotado em 10 s" à direita; texto "O host não respondeu em 10 s. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta 22."
-- App: cabeçalho só com ponto vermelho + "falhou" (minúsculo, cinza), nome em 16 px e "Fechar a aba"; sem `usuario@host`, sem chips, sem alternador; caixa em y=285..512 (centro em 398, não 476); passo de 48 px "Conexão a PDV 301" com "às 16:16:34"; caixa da causa com 45 px para uma linha (mockup 34); texto "O host não respondeu a tempo. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta." (sem os segundos e sem o número da porta)
+- Mockup: cabeçalho com triângulo + "Não conectou", nome, `ops@host:22`, (i), grupo, chips, alternador de colunas desabilitado (riscado), botão de layout e "Fechar a aba"; caixa de 520 px centrada na altura (y=328..624 de 76..876); linha do passo de 36 px "Destino `192.0.2.33:22`" com "tempo esgotado em 10 s" à direita; texto "O host não respondeu em 10 s. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta 22."
+- App: cabeçalho só com ponto vermelho + "falhou" (minúsculo, cinza), nome em 16 px e "Fechar a aba"; sem `usuario@host`, sem chips, sem alternador; caixa em y=285..512 (centro em 398, não 476); passo de 48 px "Conexão a Estação 301" com "às 16:16:34"; caixa da causa com 45 px para uma linha (mockup 34); texto "O host não respondeu a tempo. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta." (sem os segundos e sem o número da porta)
 - Severidade: visível
 - Código: `main.rs:2970` (`failure_ui`), `failure.rs`, `locales/pt-BR/app.ftl:131-152`
 - Captura: [ses-06-falha.png](auditoria-mockup/ses-06-falha.png)
@@ -688,8 +688,8 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 #### SES-08: abrir conexão "Fora do ar" não pergunta nada
 - Tela: catálogo, duplo clique em conexão marcada "Fora do ar"
 - Elemento: `downPrompt` (l. 1306)
-- Mockup: janela "PDV 301 estava fora do ar" com "Na verificação das HH:MM, a porta 22 de `host` não respondeu. A conexão deve esperar 10 s e falhar." e botões "Cancelar" (foco, à esquerda), "Verificar de novo", "Tentar mesmo assim" (primário)
-- App: abre a aba direto e espera o tempo esgotar (PDV 301 estava "Fora do ar" na grade)
+- Mockup: janela "Estação 301 estava fora do ar" com "Na verificação das HH:MM, a porta 22 de `host` não respondeu. A conexão deve esperar 10 s e falhar." e botões "Cancelar" (foco, à esquerda), "Verificar de novo", "Tentar mesmo assim" (primário)
+- App: abre a aba direto e espera o tempo esgotar (Estação 301 estava "Fora do ar" na grade)
 - Severidade: visível
 - Código: `main.rs:575` (`open_connection`)
 
@@ -707,7 +707,7 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 #### SES-10: nome da sessão em 16 px em vez de 14 px
 - Tela: cabeçalho da sessão
 - Elemento: `h1`
-- Mockup: 14px/600 (`.session-head h1`, l. 440); "PDV 301" mede 56 px; `usuario@host` começa 8 px depois
+- Mockup: 14px/600 (`.session-head h1`, l. 440); "Estação 301" mede 56 px; `usuario@host` começa 8 px depois
 - App: `TEXT_SECTION` = 16 px, peso médio; "Docker completo" mede ~130 px (107 px a 13 px na aba); `usuario@host` começa 13 px depois
 - Severidade: visível
 - Código: `main.rs:3122`, `style.rs:45`
@@ -724,7 +724,7 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 
 #### SES-12: falta o grupo no cabeçalho
 - Tela: cabeçalho da sessão
-- Elemento: `.meta-i` com quadrado da cor do grupo + "Lojas / Loja 117" (ou "Sem grupo" tracejado; "· somente leitura" em equipe)
+- Elemento: `.meta-i` com quadrado da cor do grupo + "Filiais / Filial 117" (ou "Sem grupo" tracejado; "· somente leitura" em equipe)
 - Mockup: 12 px, cor fraca, entre o (i) e os chips
 - App: não mostra o grupo ("Docker completo" está em Servidores / Docker)
 - Severidade: visível
@@ -828,7 +828,7 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 #### SES-23: menu "…" do SFTP sem ícones, sem "Colunas" e com textos diferentes
 - Tela: coluna SFTP, botão "…"
 - Elemento: `sftpMenu` (l. 3019)
-- Mockup: "+ Nova pasta em pdv", separador, caixa "Mostrar arquivos ocultos", caixa "Seguir a pasta do terminal", cabeçalho "Colunas" e uma caixa por coluna (Tamanho, Modificado, Permissões, Dono…), todos com ícone de 12 px
+- Mockup: "+ Nova pasta em ops", separador, caixa "Mostrar arquivos ocultos", caixa "Seguir a pasta do terminal", cabeçalho "Colunas" e uma caixa por coluna (Tamanho, Modificado, Permissões, Dono…), todos com ícone de 12 px
 - App: "Criar pasta" (botão padrão), caixa de marcar padrão do egui "Mostrar arquivos ocultos", "✓ Seguir a pasta do terminal" já marcado; não há "Colunas"; nenhum ícone
 - Severidade: visível
 - Código: `sftp/mod.rs:576-597`
@@ -846,7 +846,7 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - Tela: SFTP, qualquer ação que abre janela
 - Elemento: `Dialog::*` em `dialog_ui`
 - Mockup: nova pasta e renomear são edição na própria linha da árvore (campo de 24 px, `fsEditRow`); "Excluir do servidor" (420 px, cabeçalho de 44 px com lixeira, "Excluir `caminho` e tudo o que está dentro (3 itens)?", nota "O servidor não tem lixeira: não dá para desfazer.", Cancelar com foco e "Excluir" contornado em vermelho à direita); "Permissões e dono" (480x393: caminho em caixa mono, grade Ler/Gravar/Executar x Dono/Grupo/Outros, Octal "755" com "drwxr-xr-x" ao lado, Dono e Grupo com nome + número, "Aplicar às subpastas e arquivos", Cancelar | Aplicar à direita); enviar abre o seletor de arquivos do sistema
-- App: caixas de ~430 px sem cabeçalho de 44 px, sem ícone, sem X, margem de 4 px, título solto em 16 px; botão primário primeiro e à esquerda ("Aplicar | Cancelar", "Excluir | Cancelar" com Excluir verde-água primário); "Nova pasta" e "Renomear" em janela; excluir diz "Excluir a pasta /home/pdv/caixa e tudo o que há nela? Não há como desfazer."; permissões com rótulos minúsculos ("ler", "gravar", "dono"), octal "2755" de 4 dígitos, sem o texto `drwxr-xr-x`, só `uid`/`gid` numéricos, sem "Aplicar às subpastas e arquivos"; "Enviar" pede o caminho digitado em vez do seletor do sistema
+- App: caixas de ~430 px sem cabeçalho de 44 px, sem ícone, sem X, margem de 4 px, título solto em 16 px; botão primário primeiro e à esquerda ("Aplicar | Cancelar", "Excluir | Cancelar" com Excluir verde-água primário); "Nova pasta" e "Renomear" em janela; excluir diz "Excluir a pasta /home/ops/app e tudo o que há nela? Não há como desfazer."; permissões com rótulos minúsculos ("ler", "gravar", "dono"), octal "2755" de 4 dígitos, sem o texto `drwxr-xr-x`, só `uid`/`gid` numéricos, sem "Aplicar às subpastas e arquivos"; "Enviar" pede o caminho digitado em vez do seletor do sistema
 - Severidade: visível
 - Código: `sftp/mod.rs:960-1030` (`dialog_ui`), `sftp/mod.rs:1115` (`permissions_grid`)
 - Captura: [ses-08-sftp-permissoes.png](auditoria-mockup/ses-08-sftp-permissoes.png)
@@ -854,7 +854,7 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 #### SES-26: Transferências sem barra de título e com "Baixar em" a mais
 - Tela: coluna SFTP, parte de baixo
 - Elemento: `.transfers` (`transfersHtml`, l. 3376)
-- Mockup: barra de 32 px igual à das colunas: "Transferências" 12px/600 + resumo fraco ("1 em andamento, 1 com erro, 1 concluída" ou "nenhuma") + "Limpar" fantasma só quando há concluída; cada item: ícone baixar/enviar, nome em mono, botão fantasma "Cancelar"/"Repetir"/"Abrir pasta", barra de progresso fina e linha "Concluído, 4 KB para /home/pdv/caixa"
+- Mockup: barra de 32 px igual à das colunas: "Transferências" 12px/600 + resumo fraco ("1 em andamento, 1 com erro, 1 concluída" ou "nenhuma") + "Limpar" fantasma só quando há concluída; cada item: ícone baixar/enviar, nome em mono, botão fantasma "Cancelar"/"Repetir"/"Abrir pasta", barra de progresso fina e linha "Concluído, 4 KB para /home/ops/app"
 - App: "Transferências" em 13 px sem barra nem resumo, botão "limpar" minúsculo com borda sempre visível; linha extra "Baixar em [abrir] [campo de caminho]"; item = "↑ hostname" e uma barra larga com o texto "concluído, 19 B" dentro dela, sem destino e sem botão
 - Severidade: visível
 - Código: `sftp/mod.rs:826-905` (`transfers_ui`)
@@ -971,13 +971,13 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 #### SES-39: Desconectar com processo rodando não pergunta
 - Tela: terminal com `sleep 300` rodando, botão Desconectar
 - Elemento: `closeSession` (l. 2503)
-- Mockup: "Desconectar PDV 301?" com "Desconectar interrompe:", a lista (Terminal 2: tail -f…, download de …), "Não perguntar de novo para esta sessão", "Continuar conectado" (foco) e "Desconectar" (vermelho)
+- Mockup: "Desconectar Estação 301?" com "Desconectar interrompe:", a lista (Terminal 2: tail -f…, download de …), "Não perguntar de novo para esta sessão", "Continuar conectado" (foco) e "Desconectar" (vermelho)
 - App: fecha na hora, sem pergunta (não testei com transferência em andamento)
 - Severidade: visível
 - Código: `main.rs:998` (`close_tab`)
 
 #### SES-40: conexão rápida no formulário antigo
-- Tela: busca do catálogo com `pdv@localhost:2222`, Enter
+- Tela: busca do catálogo com `ops@localhost:2222`, Enter
 - Elemento: `quickPrompt` (l. 2350)
 - Mockup: diálogo de 480 px "⚡ Conexão rápida a <host>" com X; Usuário; Autenticação em segmentado "Senha | Chave | Agente SSH"; Senha (ou Arquivo da chave); nota com cadeado "Nada daqui é salvo. Para guardar, use "Salvar no catálogo" depois de entrar."; Cancelar | Conectar (primário) à direita
 - App: caixa de ~240 px sem cabeçalho: "Conexão rápida", "Nada do que for digitado aqui é salvo.", campos Host, Usuário SSH, Porta SSH, Senha SSH, Chave privada, Frase-senha; "Conectar | Fechar" à esquerda. Ao conectar, a janela de chave de host abre por cima e o formulário continua desenhado atrás dela
@@ -1004,21 +1004,21 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 #### SES-43: pedido de usuário e senha com o campo deslocado
 - Tela: "Entrar em <conexão>"
 - Elemento: `secretPrompt` (l. 4267)
-- Mockup: rótulo em coluna de 136 px, campo de 282 px em x=653 até a margem direita; `pdv@host` em mono forte; caixa de marcar preenchida em verde-água
-- App: campo de 250 px em x=596 (sobra 89 px à direita); `pdv@127.0.0.1` sem negrito; caixa de marcar só com contorno
+- Mockup: rótulo em coluna de 136 px, campo de 282 px em x=653 até a margem direita; `ops@host` em mono forte; caixa de marcar preenchida em verde-água
+- App: campo de 250 px em x=596 (sobra 89 px à direita); `ops@127.0.0.1` sem negrito; caixa de marcar só com contorno
 - Severidade: detalhe
 - Código: `main.rs:1922` (`login_ui`)
 
 #### SES-44: dica da aba
 - Tela: mouse parado sobre uma aba
 - Elemento: `title` da aba (l. 1567)
-- Mockup: "PDV 301 · 192.0.2.31 · Conectada · Ctrl+1"
+- Mockup: "Estação 301 · 192.0.2.31 · Conectada · Ctrl+1"
 - App: "Docker senha: não conectou" (sem host e sem o atalho)
 - Severidade: detalhe
 - Código: `main.rs:2547`
 
 ### Fora da área
-- Busca do catálogo: a linha "Conectar a pdv@localhost:2222 sem salvar" tem ~30 px, alvo sem mono/negrito e "nada daqui é salvo · Enter" como texto (mockup: 36 px, alvo em mono forte, `Enter` em `kbd`).
+- Busca do catálogo: a linha "Conectar a ops@localhost:2222 sem salvar" tem ~30 px, alvo sem mono/negrito e "nada daqui é salvo · Enter" como texto (mockup: 36 px, alvo em mono forte, `Enter` em `kbd`).
 - Peça da grade "Docker co…" corta o nome com o botão "Abrir" por cima do espaço do título.
 
 ### Conferido e igual
@@ -1077,7 +1077,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 #### EDI-04: clicar no seletor de cor do grupo fecha o menu e não abre nada
 - Tela: Lateral, botão direito num grupo, quadrado de cor "Cor do grupo"
 - Elemento: escolha de cor do grupo
-- Mockup: item "Cor…" abre a janela "Cor de Lojas / Loja 117" (480x529): área de cor, Hex/R/G/B, 6 sugestões, tabela "Onde a cor aparece (mínimo 3:1 para marcador)" com 4 fundos, "Texto sobre a cor", Cancelar e "Usar esta cor" (linha 5291)
+- Mockup: item "Cor…" abre a janela "Cor de Filiais / Filial 117" (480x529): área de cor, Hex/R/G/B, 6 sugestões, tabela "Onde a cor aparece (mínimo 3:1 para marcador)" com 4 fundos, "Texto sobre a cor", Cancelar e "Usar esta cor" (linha 5291)
 - App: o menu tem um botão de cor do egui e o rótulo "Cor do grupo"; ao clicar o menu fecha e nenhum seletor aparece (repetido 3 vezes). Não existe a janela do mockup nem a checagem de contraste
 - Severidade: bloqueia
 - Código: `crates/shellview/src/catalog_view.rs:975`
@@ -1086,7 +1086,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 #### EDI-05: não existe "Credenciais padrão do grupo" nem herança no editor
 - Tela: menu do grupo; Editor, SSH e SFTP; Várias conexões
 - Elemento: `groupCredDialog`, faixa "Herdado de …" com Sobrescrever/Voltar a herdar
-- Mockup: item "Credenciais padrão do grupo…" abre janela de 480 px (Usuário, Autenticação, Senha/Arquivo da chave, Salto, Remover/Cancelar/Salvar; linha 4227). No editor, faixa `.inh-row` "Herdado de Lojas / Loja 117: pdv · chave ~/.ssh/loja117_ed25519" com botão "Sobrescrever" (554,250; botão 95x24) e campos travados com borda tracejada (linha 4381)
+- Mockup: item "Credenciais padrão do grupo…" abre janela de 480 px (Usuário, Autenticação, Senha/Arquivo da chave, Salto, Remover/Cancelar/Salvar; linha 4227). No editor, faixa `.inh-row` "Herdado de Filiais / Filial 117: ops · chave ~/.ssh/filial117_ed25519" com botão "Sobrescrever" (554,250; botão 95x24) e campos travados com borda tracejada (linha 4381)
 - App: nenhum dos dois existe; não há ocorrência de herança no código (`grep inherit` vazio). Não consta em ROADMAP/HANDOFF
 - Severidade: bloqueia
 - Código: `crates/shellview/src/catalog_view.rs:960-990` (menu do grupo), `connection_form.rs:630`
@@ -1166,8 +1166,8 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 #### EDI-14: lista do salto e do grupo cortada em ~200 px
 - Tela: Editor, lista de Salto e de Grupo
 - Elemento: lista suspensa
-- Mockup: select nativo; opção do salto "PDV 302 (pdv302)" (nome e host do prompt)
-- App: popup mostra 5 a 6 itens e corta o resto; "Outro: usuario@host:porta" só aparece rolando; Grupo corta em "Quiosques". Opção no formato "PDV 302 (pdv@192.0.2.32)". Seta é triângulo cheio (mockup: chevron)
+- Mockup: select nativo; opção do salto "Estação 302 (est302)" (nome e host do prompt)
+- App: popup mostra 5 a 6 itens e corta o resto; "Outro: usuario@host:porta" só aparece rolando; Grupo corta em "Quiosques". Opção no formato "Estação 302 (ops@192.0.2.32)". Seta é triângulo cheio (mockup: chevron)
 - Severidade: detalhe
 - Código: `crates/shellview/src/connection_form.rs:706`, `:576`
 
@@ -1265,7 +1265,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 #### EDI-26: Duplicar não abre o editor "Editar a cópia"
 - Tela: menu da conexão, Duplicar
 - Elemento: fluxo de duplicar
-- Mockup: cria "PDV 401 (cópia)" e abre o editor com título "Editar a cópia" e o nome selecionado (linha 4072); último acesso zerado
+- Mockup: cria "Estação 401 (cópia)" e abre o editor com título "Editar a cópia" e o nome selecionado (linha 4072); último acesso zerado
 - App: cria a cópia e só a seleciona; a barra de status mostra "último acesso há 12 h" para a cópia
 - Severidade: visível
 - Código: `crates/shellview/src/catalog_view.rs:1764`
@@ -1279,9 +1279,9 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - Código: `crates/shellview/src/catalog_view.rs:1771`
 
 #### EDI-28: "Excluir grupo" desabilitado para grupo com conexões
-- Tela: menu do grupo Lojas / Loja 117
+- Tela: menu do grupo Filiais / Filial 117
 - Elemento: Excluir grupo
-- Mockup: "Excluir grupo…" em vermelho com lixeira; abre "Excluir Lojas / Loja 117" com "O grupo tem 5 conexões", lista "Mover para", nota de desfazer e botão "Excluir e mover 5" (linha 4087)
+- Mockup: "Excluir grupo…" em vermelho com lixeira; abre "Excluir Filiais / Filial 117" com "O grupo tem 5 conexões", lista "Mover para", nota de desfazer e botão "Excluir e mover 5" (linha 4087)
 - App: "Excluir grupo" cinza, desabilitado; não há a janela com destino
 - Severidade: visível
 - Código: `crates/shellview/src/catalog_view.rs:988`
@@ -1290,7 +1290,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 #### EDI-29: Várias conexões fora do padrão do mockup
 - Tela: Várias conexões
 - Elemento: formulário
-- Mockup: ícone "many"; rótulos em coluna de 136 px; Grupo em select de 562 px só com grupos; Serviços em 3 caixas de 182x36; linha "Credencial"; resumo "20 endereços: 18 conexões novas, 2 já no catálogo ficam de fora."; nomes da prévia em negrito; "já existe: PDV 501" em cor de texto
+- Mockup: ícone "many"; rótulos em coluna de 136 px; Grupo em select de 562 px só com grupos; Serviços em 3 caixas de 182x36; linha "Credencial"; resumo "20 endereços: 18 conexões novas, 2 já no catálogo ficam de fora."; nomes da prévia em negrito; "já existe: Estação 501" em cor de texto
 - App: ícone "+"; rótulos em ~90 px; Grupo em lista do tamanho do texto, com "Topo do catálogo"; Serviços em 3 caixas simples numa linha; rótulo "Usuário"; resumo "… 2 já no catálogo."; nomes sem negrito; "já existe" em amarelo. Sem IPs a janela tem ~334 px e passa a ~612 px, recentrando, quando a prévia aparece
 - Severidade: visível
 - Código: `crates/shellview/src/main.rs:1775`, `import_view.rs:665`
@@ -1299,7 +1299,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 #### EDI-30: não existe a janela "Importar do ~/.ssh/config"
 - Tela: "Importar do ~/.ssh/config…"
 - Elemento: `openSshImport`
-- Mockup: janela própria de 760 px: nota "Lido de ~/.ssh/config…", tabela Host/HostName/User/Port/IdentityFile/ProxyJump com caixa por entrada, avisos em amarelo ("Curinga: vale para vários hosts, não é uma máquina.", "Já está no catálogo como Bastião loja 117."), "Grupo de destino" = "Importadas do SSH", botão "Importar 4" (linha 4829)
+- Mockup: janela própria de 760 px: nota "Lido de ~/.ssh/config…", tabela Host/HostName/User/Port/IdentityFile/ProxyJump com caixa por entrada, avisos em amarelo ("Curinga: vale para vários hosts, não é uma máquina.", "Já está no catálogo como Bastião filial 117."), "Grupo de destino" = "Importadas do SSH", botão "Importar 4" (linha 4829)
 - App: abre o assistente geral no passo Origem com "~/.ssh/config" marcado
 - Severidade: visível
 - Código: `crates/shellview/src/catalog_view.rs:614`
@@ -1325,8 +1325,8 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 #### EDI-33: passo Prévia
 - Tela: Importar, passo Prévia (Remmina e CSV)
 - Elemento: destino, duplicatas, lista, ignoradas, senhas
-- Mockup: "Grupos em" com select de 562 px e "Duplicatas" com 220 px, rótulos em 136 px; passo concluído com visto; nome em negrito; grupo "Lojas / Loja 117"; "Ignoradas (1)" em caixa com borda, linha com selo "RDP" e "o shellview abre…"; caixa "Senhas" com ícone de chave e a opção "Importar 2 senhas salvas para o cofre do sistema"
-- App: listas do tamanho do texto; passos sem visto; nome sem negrito; grupo "Lojas/Loja 117"; "já existe" em amarelo; "Ignoradas (1)" como linha recolhível sem caixa, sem selo, "o ShellView abre…"; só a frase "Senhas não são importadas: são pedidas ao conectar e guardadas no cofre." (sem importar senhas); linha do CSV com SSH+VNC mostra "· juntou SSH e VNC"; caminho absoluto no resumo
+- Mockup: "Grupos em" com select de 562 px e "Duplicatas" com 220 px, rótulos em 136 px; passo concluído com visto; nome em negrito; grupo "Filiais / Filial 117"; "Ignoradas (1)" em caixa com borda, linha com selo "RDP" e "o shellview abre…"; caixa "Senhas" com ícone de chave e a opção "Importar 2 senhas salvas para o cofre do sistema"
+- App: listas do tamanho do texto; passos sem visto; nome sem negrito; grupo "Filiais/Filial 117"; "já existe" em amarelo; "Ignoradas (1)" como linha recolhível sem caixa, sem selo, "o ShellView abre…"; só a frase "Senhas não são importadas: são pedidas ao conectar e guardadas no cofre." (sem importar senhas); linha do CSV com SSH+VNC mostra "· juntou SSH e VNC"; caminho absoluto no resumo
 - Severidade: visível
 - Código: `crates/shellview/src/import_view.rs:305`
 - Captura: [edi-11-importar-previa.png](auditoria-mockup/edi-11-importar-previa.png)
@@ -1538,7 +1538,7 @@ Retângulo da janela Configurações por seção:
 #### CFG-17: tema do terminal sem "Acompanhar o tema do app"
 - Tela: Configurações > Aparência
 - Elemento: seletor "Tema do terminal" e prévia
-- Mockup: seletor de 386 px com Acompanhar o tema do app (padrão), shellview escuro, shellview claro, Solarized Dark, Gruvbox Dark; prévia de uma linha `pdv@pdv301:~$ tail app.log WARN ERROR 192.0.2.10`
+- Mockup: seletor de 386 px com Acompanhar o tema do app (padrão), shellview escuro, shellview claro, Solarized Dark, Gruvbox Dark; prévia de uma linha `ops@est301:~$ tail app.log WARN ERROR 192.0.2.10`
 - App: seletor de 200 px em "shellview escuro" mesmo com o app no Claro (prévia preta em janela branca), botão "Copiar", prévia `user@host:~/logs$ ls` com 16 quadrados de cor, título "Tema do terminal" repetido acima do rótulo e nota "Os temas prontos não mudam…"
 - Severidade: visível
 - Código: `settings_view.rs:1039` (`terminal_theme_picker`), `settings_view.rs:1116`
@@ -1618,7 +1618,7 @@ Retângulo da janela Configurações por seção:
 #### CFG-26: texto das linhas e nota final diferentes
 - Tela: Configurações > Teclado
 - Elemento: rótulos
-- Mockup: "Passar o foco para a próxima coluna (com Shift, a anterior)"; nota "Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado: o app de caixa usa "F8 Cancelar"."
+- Mockup: "Passar o foco para a próxima coluna (com Shift, a anterior)"; nota "Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado: aplicativos em tela cheia costumam usar F8 para uma ação própria."
 - App: "Passar o foco para a próxima coluna"; nota "Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos."
 - Severidade: detalhe
 
@@ -1777,7 +1777,7 @@ Retângulo da janela Configurações por seção:
 #### CFG-44: prévia sem terminal e aviso de contraste diferente
 - Tela: editor de tema
 - Elemento: prévia e linha de contraste
-- Mockup: prévia com "PDV 301 / 192.0.2.31 ● Ligado", linha de terminal `pdv@pdv301:~$ tail app.log WARN ERROR`, "Fora do ar · Só SSH · Acento"; "● Todos os 30 pares passam do mínimo." em texto normal com ponto verde
+- Mockup: prévia com "Estação 301 / 192.0.2.31 ● Ligado", linha de terminal `ops@est301:~$ tail app.log WARN ERROR`, "Fora do ar · Só SSH · Acento"; "● Todos os 30 pares passam do mínimo." em texto normal com ponto verde
 - App: IP em verde com ponto, sem "Ligado" e sem terminal, "Destaque" no lugar de "Acento"; "Todos os 25 pares passam do mínimo." em verde sem ponto
 - Severidade: detalhe
 - Código: `theme_editor.rs`
@@ -1839,7 +1839,7 @@ Retângulo da janela Configurações por seção:
 #### CFG-51: rótulo do grupo sem espaços na barra
 - Tela: Executar em várias, passo 1, "Escolher em"
 - Elemento: seletor
-- Mockup: "Grupo Lojas / Loja 117"
+- Mockup: "Grupo Filiais / Filial 117"
 - App: "Grupo Servidores/Docker"
 - Severidade: detalhe
 - Código: `multi_view.rs`
@@ -1866,7 +1866,7 @@ Retângulo da janela Configurações por seção:
 ### Equipe (lateral, menus, conflito)
 
 #### CFG-54: cadeado do grupo somente leitura longe do nome
-- Tela: lateral, "Equipe: Suporte N2" > CD Norte
+- Tela: lateral, "Equipe: Suporte N2" > Filial Norte
 - Elemento: cadeado
 - Mockup: logo depois do nome do grupo
 - App: à direita, junto do contador
@@ -1877,16 +1877,16 @@ Retângulo da janela Configurações por seção:
 #### CFG-55: menus da equipe com título e rodapé diferentes
 - Tela: menu do grupo e da conexão da equipe
 - Elemento: título, itens, nota final
-- Mockup: título em maiúsculas 11 px ("SUPORTE N2 / CD NORTE"), itens de 28 px em peso normal, nota "Somente leitura." recuada sob os itens; "Abrir" com "Enter" à direita
+- Mockup: título em maiúsculas 11 px ("SUPORTE N2 / FILIAL NORTE"), itens de 28 px em peso normal, nota "Somente leitura." recuada sob os itens; "Abrir" com "Enter" à direita
 - App: título em caixa normal 13 px, itens de 32 px em negrito, nota sem recuo; sem "Enter"
 - Severidade: detalhe
 - Código: `catalog_view.rs`, `components.rs` (menu)
 
 #### CFG-56: título do catálogo da equipe sem "somente leitura"
-- Tela: catálogo filtrado em Suporte N2 / CD Norte
+- Tela: catálogo filtrado em Suporte N2 / Filial Norte
 - Elemento: título
-- Mockup: "Suporte N2 / CD Norte" em 18 px/600, cadeado + "somente leitura", "2 de 18"
-- App: "Suporte N2 / CD Norte" em 13 px, "2 de 20", sem cadeado nem "somente leitura"
+- Mockup: "Suporte N2 / Filial Norte" em 18 px/600, cadeado + "somente leitura", "2 de 18"
+- App: "Suporte N2 / Filial Norte" em 13 px, "2 de 20", sem cadeado nem "somente leitura"
 - Severidade: visível
 - Código: `catalog_view.rs`
 

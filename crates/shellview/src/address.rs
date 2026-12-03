@@ -41,12 +41,12 @@ mod tests {
 
     #[test]
     fn accepts_viewer_address_forms() {
-        assert_eq!(parse_vnc_address("10.12.3.1"), Ok(("10.12.3.1".into(), 5900)));
-        assert_eq!(parse_vnc_address("pdv:1"), Ok(("pdv".into(), 5901)));
-        assert_eq!(parse_vnc_address("pdv:5999"), Ok(("pdv".into(), 5999)));
-        assert_eq!(parse_vnc_address("pdv::22"), Ok(("pdv".into(), 22)));
+        assert_eq!(parse_vnc_address("198.51.100.31"), Ok(("198.51.100.31".into(), 5900)));
+        assert_eq!(parse_vnc_address("web01:1"), Ok(("web01".into(), 5901)));
+        assert_eq!(parse_vnc_address("web01:5999"), Ok(("web01".into(), 5999)));
+        assert_eq!(parse_vnc_address("web01::22"), Ok(("web01".into(), 22)));
         assert_eq!(parse_vnc_address("[::1]:2"), Ok(("::1".into(), 5902)));
-        assert!(parse_vnc_address("pdv:x").is_err());
+        assert!(parse_vnc_address("web01:x").is_err());
         assert!(parse_vnc_address(" ").is_err());
     }
 }

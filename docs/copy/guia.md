@@ -55,7 +55,7 @@ Regras para os textos da interface (`crates/shellview/locales/*/*.ftl`) e do REA
 ### Erro
 
 - Duas formas, conforme onde aparece:
-  - Mensagem inteira (aviso, faixa, janela): frase com inicial maiúscula e ponto. Primeiro o que falhou, depois a causa, depois o que fazer. "A tela de caixa-01 não abriu (tempo esgotado). Terminal e arquivos seguem disponíveis."
+  - Mensagem inteira (aviso, faixa, janela): frase com inicial maiúscula e ponto. Primeiro o que falhou, depois a causa, depois o que fazer. "A tela de estacao-01 não abriu (tempo esgotado). Terminal e arquivos seguem disponíveis."
   - Trecho que entra em outra frase (`{ $error }`, `{ $reason }`): minúscula, sem ponto final. "porta VNC inválida: 99999".
 - O que fazer aponta o lugar exato: "no editor da conexão, seção VNC", "em Configurações > Conexão".
 - Não culpe quem usa e não especule. Quando há mais de uma causa provável, liste: "causas comuns: o nome já existe ou a pasta não está vazia".
@@ -63,7 +63,7 @@ Regras para os textos da interface (`crates/shellview/locales/*/*.ftl`) e do REA
 
 ### Confirmação
 
-- O título é a ação com o objeto: "Excluir 3 conexões", "Desconectar caixa-01?".
+- O título é a ação com o objeto: "Excluir 3 conexões", "Desconectar estacao-01?".
 - O corpo diz a consequência e se dá para desfazer: "Dá para desfazer logo depois, pelo aviso ou com Ctrl+Z" ou "O servidor não tem lixeira: não dá para desfazer."
 - O botão de confirmar repete o verbo do título com a quantidade ("Excluir 3", "Executar em 12 máquinas"). Nunca "OK" ou "Sim".
 - O botão de recusar diz o que mantém quando "Cancelar" for ambíguo: "Continuar conectado", "Manter a do servidor".
@@ -96,4 +96,4 @@ Regras para os textos da interface (`crates/shellview/locales/*/*.ftl`) e do REA
 - Aspas curvas “ ” nos dois idiomas, para nomes de botão citados e termos buscados.
 - Unidades com espaço: "5 s", "360 px", "60 MB". Hora "às 14:05".
 - Atalhos como o teclado escreve: Ctrl+Shift+F, Enter, Esc.
-- Exemplos usam endereços de documentação (192.0.2.0/24, 198.51.100.0/24, exemplo.lan) e nomes genéricos (caixa-01, srv-arquivos). Nada de cliente, loja ou IP real.
+- Exemplos usam endereços de documentação (192.0.2.0/24, 198.51.100.0/24, exemplo.lan) e nomes genéricos (estacao-01, srv-arquivos). Nada de cliente, loja ou IP real.

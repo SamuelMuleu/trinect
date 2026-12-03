@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_VNC_PORT: u16 = 5900;
 pub const DEFAULT_SSH_PORT: u16 = 22;
-/// Separates the levels of a folder path, as in "Lojas/Loja 117".
+/// Separates the levels of a folder path, as in "Filiais/Filial 117".
 pub const FOLDER_SEPARATOR: char = '/';
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -248,7 +248,7 @@ impl Connection {
     }
 
     /// Every word of the query must appear in the name, host, folder or a
-    /// tag, ignoring case: "117 301" finds "PDV 301" in "Loja 117"; "#pdv"
+    /// tag, ignoring case: "117 301" finds "Estação 301" in "Filial 117"; "#ops"
     /// looks only at the tags.
     pub fn matches(&self, query: &str) -> bool {
         let haystack =
@@ -348,7 +348,7 @@ pub fn clean_folder(folder: &str) -> String {
         .join(&FOLDER_SEPARATOR.to_string())
 }
 
-/// Splits tags typed as "pdv, caixa self" into ["pdv", "caixa self"].
+/// Splits tags typed as "ops, web desktop" into ["ops", "web desktop"].
 pub fn parse_tags(text: &str) -> Vec<String> {
     let mut tags: Vec<String> = Vec::new();
     for tag in text.split(',').map(str::trim).filter(|tag| !tag.is_empty()) {
@@ -494,8 +494,8 @@ impl Catalog {
         self.teams.iter().find(|team| team.id == id)
     }
 
-    /// `folderLabel` of the mockup: `CD Norte / Caixas`, or for a team
-    /// group `Suporte N2 / CD Norte`, with the team name for `@id`.
+    /// `folderLabel` of the mockup: `Filial Norte / Estações`, or for a team
+    /// group `Suporte N2 / Filial Norte`, with the team name for `@id`.
     pub fn folder_label(&self, folder: &str) -> String {
         match self.team_of(folder) {
             Some(team) => std::iter::once(team.name.as_str())
@@ -607,7 +607,7 @@ pub fn write_atomically(path: &Path, text: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    fn pdv(name: &str, folder: &str, tags: &[&str]) -> Connection {
+    fn machine(name: &str, folder: &str, tags: &[&str]) -> Connection {
         Connection {
             name: name.into(),
             host: "192.0.2.10".into(),
@@ -630,12 +630,12 @@ mod tests {
             commands: vec![],
             teams: vec![],
             folders: vec!["Vazia".into()],
-            folder_colors: BTreeMap::from([("Lojas".into(), "#3b82f6".into())]),
+            folder_colors: BTreeMap::from([("Filiais".into(), "#3b82f6".into())]),
             connections: vec![
                 Connection {
                     favorite: true,
                     last_used: Some(1_764_500_000),
-                    ..pdv("PDV 301", "Lojas/Loja 117", &["pdv", "self"])
+                    ..machine("Estação 301", "Filiais/Filial 117", &["ops", "desktop"])
                 },
                 Connection { name: "Servidor".into(), host: "srv".into(), ..Connection::new() },
             ],
@@ -643,14 +643,14 @@ mod tests {
         catalog.normalize();
         let text = catalog.to_toml();
         assert_eq!(Catalog::from_toml(&text).unwrap(), catalog);
-        assert_eq!(catalog.folders, ["Lojas", "Lojas/Loja 117", "Vazia"]);
+        assert_eq!(catalog.folders, ["Filiais", "Filiais/Filial 117", "Vazia"]);
         assert!(!text.to_lowercase().contains("password") && !text.contains("senha"));
         assert!(text.contains("favorite = true") && text.contains("[folder_colors]"));
     }
 
     #[test]
     fn old_files_without_the_new_fields_still_load() {
-        let old = "folders = [\"Lojas\"]\n\n[[connection]]\nid = \"a\"\nname = \"x\"\nhost = \"h\"\nfolder = \"Lojas\"\n";
+        let old = "folders = [\"Filiais\"]\n\n[[connection]]\nid = \"a\"\nname = \"x\"\nhost = \"h\"\nfolder = \"Filiais\"\n";
         let catalog = Catalog::from_toml(old).unwrap();
         assert!(catalog.folder_colors.is_empty());
         assert!(!catalog.connections[0].favorite && catalog.connections[0].last_used.is_none());
@@ -664,23 +664,26 @@ mod tests {
             folder_credentials: BTreeMap::new(),
             commands: vec![],
             teams: vec![],
-            folders: vec!["Lojas/Loja 117".into(), "Lojas 2".into()],
-            folder_colors: BTreeMap::from([("Lojas/Loja 117".into(), "#ff0000".into())]),
-            connections: vec![pdv("A", "Lojas/Loja 117", &[]), pdv("B", "Lojas 2", &[])],
+            folders: vec!["Filiais/Filial 117".into(), "Filiais 2".into()],
+            folder_colors: BTreeMap::from([("Filiais/Filial 117".into(), "#ff0000".into())]),
+            connections: vec![machine("A", "Filiais/Filial 117", &[]), machine("B", "Filiais 2", &[])],
         };
         catalog.normalize();
-        catalog.rename_folder("Lojas", "Filiais/Lojas");
-        assert_eq!(catalog.folders, ["Filiais", "Filiais/Lojas", "Filiais/Lojas/Loja 117", "Lojas 2"]);
-        assert_eq!(catalog.connections[0].folder, "Filiais/Lojas/Loja 117");
-        assert_eq!(catalog.connections[1].folder, "Lojas 2");
-        assert!(catalog.folder_colors.contains_key("Filiais/Lojas/Loja 117"));
+        catalog.rename_folder("Filiais", "Empresa/Filiais");
+        assert_eq!(
+            catalog.folders,
+            ["Empresa", "Empresa/Filiais", "Empresa/Filiais/Filial 117", "Filiais 2"]
+        );
+        assert_eq!(catalog.connections[0].folder, "Empresa/Filiais/Filial 117");
+        assert_eq!(catalog.connections[1].folder, "Filiais 2");
+        assert!(catalog.folder_colors.contains_key("Empresa/Filiais/Filial 117"));
     }
 
     #[test]
     fn hash_words_look_only_at_tags() {
-        let connection = pdv("PDV 301", "pdv", &["caixa"]);
-        assert!(connection.matches("#cai"));
-        assert!(!connection.matches("#pdv"));
+        let connection = machine("Estação 301", "ops", &["web"]);
+        assert!(connection.matches("#we"));
+        assert!(!connection.matches("#ops"));
     }
 
     #[test]
@@ -694,9 +697,9 @@ mod tests {
 
     #[test]
     fn search_matches_every_word_anywhere() {
-        let connection = pdv("PDV 301", "Loja 117", &["caixa"]);
+        let connection = machine("Estação 301", "Filial 117", &["web"]);
         assert!(connection.matches("117 301"));
-        assert!(connection.matches("CAIXA 192.0.2"));
+        assert!(connection.matches("WEB 192.0.2"));
         assert!(connection.matches(""));
         assert!(!connection.matches("117 302"));
     }
@@ -709,7 +712,10 @@ mod tests {
             teams: vec![],
             folders: vec![],
             folder_colors: BTreeMap::new(),
-            connections: vec![pdv("A", "Lojas/Loja 117", &[]), pdv("B", "Lojas/Loja 2280", &[])],
+            connections: vec![
+                machine("A", "Filiais/Filial 117", &[]),
+                machine("B", "Filiais/Filial 2280", &[]),
+            ],
         };
         catalog.normalize();
         let names = |folder| {
@@ -720,49 +726,53 @@ mod tests {
                 .map(|c| c.name.clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names("Lojas"), ["A", "B"]);
-        assert_eq!(names("Lojas/Loja 117"), ["A"]);
+        assert_eq!(names("Filiais"), ["A", "B"]);
+        assert_eq!(names("Filiais/Filial 117"), ["A"]);
         assert_eq!(names(""), ["A", "B"]);
     }
 
     #[test]
     fn deleting_a_group_moves_what_is_inside() {
         let mut catalog = Catalog {
-            folders: vec!["Lojas/Loja 117/Caixas".into(), "Quiosques".into()],
+            folders: vec!["Filiais/Filial 117/Estações".into(), "Quiosques".into()],
             connections: vec![
-                pdv("A", "Lojas/Loja 117", &[]),
-                pdv("B", "Lojas/Loja 117/Caixas", &[]),
-                pdv("C", "Lojas/Loja 204", &[]),
+                machine("A", "Filiais/Filial 117", &[]),
+                machine("B", "Filiais/Filial 117/Estações", &[]),
+                machine("C", "Filiais/Filial 204", &[]),
             ],
             commands: vec![
                 SavedCommand {
                     name: "carga".into(),
-                    scope: "Lojas/Loja 117/Caixas".into(),
+                    scope: "Filiais/Filial 117/Estações".into(),
                     ..Default::default()
                 },
                 SavedCommand { name: "uptime".into(), ..Default::default() },
             ],
             ..Catalog::default()
         };
-        catalog.folder_colors.insert("Lojas/Loja 117".into(), "#55a6e6".into());
+        catalog.folder_colors.insert("Filiais/Filial 117".into(), "#55a6e6".into());
         catalog.normalize();
-        assert_eq!(catalog.delete_folder("Lojas/Loja 117", "Lojas/Loja 117/Caixas"), 0, "not into itself");
-        assert_eq!(catalog.delete_folder("Lojas/Loja 117", "Lojas"), 2);
+        assert_eq!(
+            catalog.delete_folder("Filiais/Filial 117", "Filiais/Filial 117/Estações"),
+            0,
+            "not into itself"
+        );
+        assert_eq!(catalog.delete_folder("Filiais/Filial 117", "Filiais"), 2);
         let folder = |name: &str| catalog.connections.iter().find(|c| c.name == name).unwrap().folder.clone();
-        assert_eq!([folder("A"), folder("B"), folder("C")], ["Lojas", "Lojas", "Lojas/Loja 204"]);
-        assert_eq!(catalog.folders, ["Lojas", "Lojas/Loja 204", "Quiosques"]);
+        assert_eq!([folder("A"), folder("B"), folder("C")], ["Filiais", "Filiais", "Filiais/Filial 204"]);
+        assert_eq!(catalog.folders, ["Filiais", "Filiais/Filial 204", "Quiosques"]);
         assert!(catalog.folder_colors.is_empty());
-        assert_eq!(catalog.commands[0].scope, "Lojas");
+        assert_eq!(catalog.commands[0].scope, "Filiais");
         assert_eq!(catalog.commands[1].scope, "");
         assert_eq!(catalog.delete_folder("Quiosques", ""), 0);
-        assert_eq!(catalog.delete_folder("Lojas", ""), 3);
+        assert_eq!(catalog.delete_folder("Filiais", ""), 3);
         assert!(catalog.folders.is_empty());
         assert!(catalog.connections.iter().all(|c| c.folder.is_empty()));
     }
 
     #[test]
     fn import_replaces_by_id_and_adds_the_rest() {
-        let first = pdv("PDV 301", "Loja 117", &[]);
+        let first = machine("Estação 301", "Filial 117", &[]);
         let mut catalog = Catalog {
             folder_credentials: BTreeMap::new(),
             commands: vec![],
@@ -771,25 +781,25 @@ mod tests {
             folder_colors: BTreeMap::new(),
             connections: vec![first.clone()],
         };
-        let renamed = Connection { name: "PDV 301 novo".into(), ..first };
+        let renamed = Connection { name: "Estação 301 novo".into(), ..first };
         let other = Catalog {
             folder_credentials: BTreeMap::new(),
             commands: vec![],
             teams: vec![],
             folders: vec![],
             folder_colors: BTreeMap::new(),
-            connections: vec![renamed, pdv("PDV 302", "Loja 117", &[])],
+            connections: vec![renamed, machine("Estação 302", "Filial 117", &[])],
         };
         assert_eq!(catalog.import(other), 2);
         let names: Vec<_> = catalog.connections.iter().map(|c| c.name.as_str()).collect();
-        assert_eq!(names, ["PDV 301 novo", "PDV 302"]);
+        assert_eq!(names, ["Estação 301 novo", "Estação 302"]);
     }
 
     #[test]
     fn typed_folders_and_tags_are_cleaned() {
-        assert_eq!(clean_folder(" Lojas / /Loja 117/ "), "Lojas/Loja 117");
-        assert_eq!(parse_tags("pdv, caixa self,,pdv"), ["pdv", "caixa self"]);
-        assert!(pdv("A", "", &[]).tunnels_vnc());
+        assert_eq!(clean_folder(" Filiais / /Filial 117/ "), "Filiais/Filial 117");
+        assert_eq!(parse_tags("ops, web desktop,,ops"), ["ops", "web desktop"]);
+        assert!(machine("A", "", &[]).tunnels_vnc());
     }
 
     #[test]
@@ -803,7 +813,7 @@ mod tests {
             teams: vec![],
             folders: vec![],
             folder_colors: BTreeMap::new(),
-            connections: vec![pdv("PDV 301", "Loja 117", &[])],
+            connections: vec![machine("Estação 301", "Filial 117", &[])],
         };
         catalog.normalize();
         catalog.save(&path).unwrap();
@@ -814,7 +824,10 @@ mod tests {
     #[test]
     fn group_credentials_reach_the_connections_that_inherit() {
         let mut catalog = Catalog {
-            connections: vec![pdv("PDV 301", "Lojas/Loja 117", &[]), pdv("PDV 302", "Lojas/Loja 117", &[])],
+            connections: vec![
+                machine("Estação 301", "Filiais/Filial 117", &[]),
+                machine("Estação 302", "Filiais/Filial 117", &[]),
+            ],
             ..Catalog::default()
         };
         catalog.connections[0].inherit = true;
@@ -825,19 +838,19 @@ mod tests {
 
         let credential = GroupCredential {
             id: "g1".into(),
-            user: "pdv".into(),
+            user: "ops".into(),
             auth: CredentialAuth::Key,
-            key_file: Some("~/.ssh/loja117".into()),
+            key_file: Some("~/.ssh/filial117".into()),
             jump: catalog.connections[0].id.clone(),
         };
-        catalog.folder_credentials.insert("Lojas".into(), credential.clone());
+        catalog.folder_credentials.insert("Filiais".into(), credential.clone());
         catalog.normalize();
-        let (group, found) = group_credential(&catalog.folder_credentials, "Lojas/Loja 117").unwrap();
-        assert_eq!((group, found), ("Lojas", &credential));
+        let (group, found) = group_credential(&catalog.folder_credentials, "Filiais/Filial 117").unwrap();
+        assert_eq!((group, found), ("Filiais", &credential));
         let inherited = &catalog.connections[0].ssh;
         assert_eq!(
             (inherited.user.as_str(), inherited.key_file.as_deref()),
-            ("pdv", Some(Path::new("~/.ssh/loja117")))
+            ("ops", Some(Path::new("~/.ssh/filial117")))
         );
         assert!(inherited.jump.is_empty(), "a connection is never its own jump");
         assert_eq!(catalog.connections[0].inherited_vaults, ["group-g1"]);
@@ -846,55 +859,59 @@ mod tests {
 
         let text = catalog.to_toml();
         assert_eq!(Catalog::from_toml(&text).unwrap(), catalog);
-        catalog.rename_folder("Lojas", "Filiais");
-        let (_, renamed) = group_credential(&catalog.folder_credentials, "Filiais/Loja 117").unwrap();
+        catalog.rename_folder("Filiais", "Empresa");
+        let (_, renamed) = group_credential(&catalog.folder_credentials, "Empresa/Filial 117").unwrap();
         assert_eq!(renamed.vault_id(), "group-g1", "the passwords stay with the renamed group");
-        let edited = GroupCredential { id: String::new(), user: "caixa".into(), ..credential.clone() };
-        catalog.set_group_credential("Filiais", Some(edited));
-        assert_eq!(catalog.folder_credentials["Filiais"].id, "g1", "editing keeps the vault");
-        assert!(catalog.set_group_credential("Filiais", None).is_empty());
+        let edited = GroupCredential { id: String::new(), user: "web".into(), ..credential.clone() };
+        catalog.set_group_credential("Empresa", Some(edited));
+        assert_eq!(catalog.folder_credentials["Empresa"].id, "g1", "editing keeps the vault");
+        assert!(catalog.set_group_credential("Empresa", None).is_empty());
         assert!(catalog.connections[0].inherit, "removing the credential keeps the switch");
-        assert_eq!(catalog.connections[0].ssh.user, "caixa", "and the last login");
+        assert_eq!(catalog.connections[0].ssh.user, "web", "and the last login");
         assert!(catalog.connections[0].inherited_vaults.is_empty());
-        catalog.set_group_credential("Filiais", Some(credential));
+        catalog.set_group_credential("Empresa", Some(credential));
         catalog.connections.clear();
-        catalog.delete_folder("Filiais", "");
+        catalog.delete_folder("Empresa", "");
         assert!(catalog.folder_credentials.is_empty());
     }
 
     #[test]
     fn group_passwords_come_from_every_level_and_a_vnc_only_credential_keeps_the_login() {
         let mut catalog = Catalog {
-            connections: vec![pdv("PDV 301", "Lojas/Loja 117/Caixas", &[]), pdv("PDV 302", "Lojas", &[])],
+            connections: vec![
+                machine("Estação 301", "Filiais/Filial 117/Estações", &[]),
+                machine("Estação 302", "Filiais", &[]),
+            ],
             ..Catalog::default()
         };
         catalog.connections[0].ssh.user = "root".into();
         catalog.normalize();
-        let vnc_only = GroupCredential { id: "caixas".into(), ..GroupCredential::default() };
-        let login = GroupCredential { id: "lojas".into(), user: "pdv".into(), ..GroupCredential::default() };
-        catalog.set_group_credential("Lojas/Loja 117/Caixas", Some(vnc_only));
-        catalog.set_group_credential("Lojas", Some(login));
+        let vnc_only = GroupCredential { id: "estacoes".into(), ..GroupCredential::default() };
+        let login =
+            GroupCredential { id: "filiais".into(), user: "ops".into(), ..GroupCredential::default() };
+        catalog.set_group_credential("Filiais/Filial 117/Estações", Some(vnc_only));
+        catalog.set_group_credential("Filiais", Some(login));
         assert!(catalog.connections[0].inherited_vaults.is_empty(), "off until asked");
 
         let ids = vec![catalog.connections[0].id.clone(), catalog.connections[1].id.clone()];
         assert_eq!(catalog.inherit_group_credentials(&ids), 2);
         assert_eq!(catalog.inherit_group_credentials(&ids), 0, "already inheriting");
-        let caixa = &catalog.connections[0];
-        assert_eq!(caixa.inherited_vaults, ["group-caixas", "group-lojas"], "nearest first");
-        assert_eq!(caixa.ssh.user, "pdv", "the login comes from the nearest group that has one");
-        assert_eq!(catalog.connections[1].inherited_vaults, ["group-lojas"]);
+        let web = &catalog.connections[0];
+        assert_eq!(web.inherited_vaults, ["group-estacoes", "group-filiais"], "nearest first");
+        assert_eq!(web.ssh.user, "ops", "the login comes from the nearest group that has one");
+        assert_eq!(catalog.connections[1].inherited_vaults, ["group-filiais"]);
     }
 
     #[test]
     fn saved_commands_round_trip_and_follow_their_group() {
-        let text = "[[command]]\nname = \"Disco\"\ncmd = \"df -h\"\n\n[[command]]\nname = \"Caixa\"\ncmd = \"systemctl restart caixa\"\nscope = \"Lojas\"\nconfirm = true\n";
+        let text = "[[command]]\nname = \"Disco\"\ncmd = \"df -h\"\n\n[[command]]\nname = \"Nginx\"\ncmd = \"systemctl restart nginx\"\nscope = \"Filiais\"\nconfirm = true\n";
         let catalog: Catalog = toml::from_str(text).unwrap();
         assert_eq!(catalog.commands.len(), 2);
         assert_eq!(toml::from_str::<Catalog>(&toml::to_string(&catalog).unwrap()).unwrap(), catalog);
-        let (all, stores) = (&catalog.commands[0], &catalog.commands[1]);
+        let (all, scoped) = (&catalog.commands[0], &catalog.commands[1]);
         assert!(all.applies_to("Servidores") && all.applies_to(""));
-        assert!(stores.applies_to("Lojas") && stores.applies_to("Lojas/Loja 117"));
-        assert!(!stores.applies_to("Lojas2") && !stores.applies_to(""));
-        assert!(!all.needs_confirm() && stores.needs_confirm());
+        assert!(scoped.applies_to("Filiais") && scoped.applies_to("Filiais/Filial 117"));
+        assert!(!scoped.applies_to("Filiais2") && !scoped.applies_to(""));
+        assert!(!all.needs_confirm() && scoped.needs_confirm());
     }
 }

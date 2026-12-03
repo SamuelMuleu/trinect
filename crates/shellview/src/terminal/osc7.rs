@@ -84,15 +84,15 @@ mod tests {
     #[test]
     fn reads_bel_and_st_terminated_sequences() {
         let mut scanner = Osc7Scanner::default();
-        assert_eq!(scanner.feed(b"\x1b]7;file://pdv117/root\x07$ ").as_deref(), Some("/root"));
-        assert_eq!(scanner.feed(b"\x1b]7;file://pdv117/var/log\x1b\\").as_deref(), Some("/var/log"));
+        assert_eq!(scanner.feed(b"\x1b]7;file://web117/root\x07$ ").as_deref(), Some("/root"));
+        assert_eq!(scanner.feed(b"\x1b]7;file://web117/var/log\x1b\\").as_deref(), Some("/var/log"));
     }
 
     #[test]
     fn decodes_percent_escapes_and_utf8() {
         let mut scanner = Osc7Scanner::default();
-        let found = scanner.feed(b"\x1b]7;file://h/home/caixa/Relat%C3%B3rios%20de%20venda\x07");
-        assert_eq!(found.as_deref(), Some("/home/caixa/Relatórios de venda"));
+        let found = scanner.feed(b"\x1b]7;file://h/home/web/Relat%C3%B3rios%20mensais\x07");
+        assert_eq!(found.as_deref(), Some("/home/web/Relatórios mensais"));
     }
 
     #[test]
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn ignores_titles_other_urls_and_aborted_sequences() {
         let mut scanner = Osc7Scanner::default();
-        assert_eq!(scanner.feed(b"\x1b]0;root@pdv117: ~\x07"), None);
+        assert_eq!(scanner.feed(b"\x1b]0;root@web117: ~\x07"), None);
         assert_eq!(scanner.feed(b"\x1b]7;http://h/x\x07"), None);
         assert_eq!(scanner.feed(b"\x1b]7;file://h/x\x18\x07"), None);
         assert_eq!(scanner.feed(b"\x1b]7;file://h/x\x1b[0m\x07"), None);
