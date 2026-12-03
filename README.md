@@ -11,6 +11,21 @@ Em desenvolvimento: a versão atual conecta por VNC (RFB 3.3, 3.7 e 3.8; autenti
 
 ## Instalação
 
+Cada versão publicada em [Releases](https://github.com/lucaswotta/trinect/releases) traz:
+
+| Arquivo | Uso |
+|---------|-----|
+| `trinect_<versão>_amd64.deb` | Debian e Ubuntu: `sudo apt install ./trinect_<versão>_amd64.deb` |
+| `trinect-<versão>-x86_64.AppImage` | Outras distribuições Linux: `chmod +x` e executar |
+| `trinect-<versão>-linux-x86_64.tar.gz` | Binário avulso para Linux, com o `.desktop` e o ícone |
+| `trinect-<versão>-windows-x86_64-setup.exe` | Instalador para Windows, sem pedir administrador |
+| `trinect-<versão>-windows-x86_64.zip` | Windows portátil |
+| `SHA256SUMS.txt` | Hash de cada arquivo: `sha256sum -c SHA256SUMS.txt --ignore-missing` |
+
+Os pacotes Linux pedem glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12). As mudanças de cada versão estão em [CHANGELOG.md](CHANGELOG.md).
+
+Para compilar:
+
 ```bash
 cargo build --release
 ```
