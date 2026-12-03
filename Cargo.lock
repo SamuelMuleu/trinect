@@ -5115,7 +5115,7 @@ dependencies = [
 
 [[package]]
 name = "trinect"
-version = "0.1.0-dev"
+version = "0.0.1-beta"
 dependencies = [
  "alacritty_terminal",
  "chrono",
@@ -5144,7 +5144,7 @@ dependencies = [
 
 [[package]]
 name = "trinect-rfb"
-version = "0.1.0-dev"
+version = "0.0.1-beta"
 dependencies = [
  "aes",
  "des 0.8.1",
@@ -5163,7 +5163,7 @@ dependencies = [
 
 [[package]]
 name = "trinect-ssh"
-version = "0.1.0-dev"
+version = "0.0.1-beta"
 dependencies = [
  "russh",
  "russh-sftp",

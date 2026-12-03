@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0-dev"
+version = "0.0.1-beta"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/lucaswotta/trinect"
@@ -14,3 +14,7 @@ trinect-rfb = { path = "crates/trinect-rfb" }
 trinect-ssh = { path = "crates/trinect-ssh" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
 thiserror = "2.0"
+
+# The packages ship the binary without symbols: 37 MB down to about a third.
+[profile.release]
+strip = true
