@@ -17,6 +17,12 @@ struct RemoteCursor {
     hotspot: Vec2,
 }
 
+/// Whether an RGBA cursor shape has at least one pixel that is not fully
+/// transparent.
+fn shows_anything(rgba: &[u8]) -> bool {
+    rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0)
+}
+
 /// Remote screen widget: keeps the texture in sync with the framebuffer,
 /// draws the remote cursor and forwards pointer, keyboard and clipboard
 /// while focused.
@@ -44,10 +50,11 @@ pub struct VncView {
     last_modifiers: Modifiers,
     /// Keysyms pressed and not yet released, released when focus leaves.
     held_keys: BTreeSet<u32>,
-    /// Set once the server sent a cursor shape; from then on the local
-    /// cursor is hidden over the screen, even when the shape is empty.
-    remote_cursor_known: bool,
     remote_cursor_changed: bool,
+    /// The server's cursor shape, drawn in place of the local cursor.
+    /// `None` until the server sends one, and when it sends an empty or
+    /// fully transparent shape (kiosk and touch screens hide the pointer):
+    /// then the local cursor stays, so the pointer is never invisible.
     remote_cursor: Option<RemoteCursor>,
     /// Last text exchanged in either direction, so a copy is not echoed back.
     clipboard: String,
@@ -74,7 +81,6 @@ impl VncView {
             last_pointer: None,
             last_modifiers: Modifiers::NONE,
             held_keys: BTreeSet::new(),
-            remote_cursor_known: false,
             remote_cursor_changed: false,
             remote_cursor: None,
             clipboard: String::new(),
@@ -90,7 +96,6 @@ impl VncView {
     }
 
     pub fn cursor_changed(&mut self) {
-        self.remote_cursor_known = true;
         self.remote_cursor_changed = true;
     }
 
@@ -187,7 +192,7 @@ impl VncView {
             return;
         }
         let cursor = session.cursor.lock().expect("cursor lock poisoned");
-        self.remote_cursor = cursor.as_ref().map(|cursor| {
+        self.remote_cursor = cursor.as_ref().filter(|cursor| shows_anything(&cursor.rgba)).map(|cursor| {
             let size = [usize::from(cursor.width), usize::from(cursor.height)];
             let image = ColorImage::from_rgba_unmultiplied(size, &cursor.rgba);
             RemoteCursor {
@@ -326,14 +331,12 @@ impl VncView {
     }
 
     fn draw_cursor(&self, ui: &egui::Ui, pos: Pos2, scale: f32) {
-        if !self.remote_cursor_known {
+        let Some(cursor) = &self.remote_cursor else {
             return;
-        }
+        };
         ui.ctx().set_cursor_icon(CursorIcon::None);
-        if let Some(cursor) = &self.remote_cursor {
-            let rect = Rect::from_min_size(pos - cursor.hotspot * scale, cursor.texture.size_vec2() * scale);
-            ui.painter().image(cursor.texture.id(), rect, uv_full(), Color32::WHITE);
-        }
+        let rect = Rect::from_min_size(pos - cursor.hotspot * scale, cursor.texture.size_vec2() * scale);
+        ui.painter().image(cursor.texture.id(), rect, uv_full(), Color32::WHITE);
     }
 
     fn send_key(&mut self, session: &Session, keysym: u32, down: bool) {
@@ -800,5 +803,12 @@ mod tests {
         assert_eq!(to_remote(Pos2::new(580.0, 320.0), rect, area), Some((2880, 540)));
         assert_eq!(to_remote(Pos2::new(1060.0, 590.0), rect, area), Some((3839, 1079)));
         assert_eq!(to_remote(Pos2::new(99.0, 50.0), rect, area), None);
+    }
+
+    #[test]
+    fn transparent_cursor_keeps_the_local_one() {
+        assert!(!shows_anything(&[]), "empty shape");
+        assert!(!shows_anything(&[255, 255, 255, 0].repeat(16)), "fully transparent");
+        assert!(shows_anything(&[[0, 0, 0, 0].repeat(15), vec![0, 0, 0, 255]].concat()), "one opaque pixel");
     }
 }
