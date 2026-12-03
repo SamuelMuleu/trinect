@@ -1,0 +1,311 @@
+# Settings screen, preference options and theme names.
+
+settings-title = Settings
+settings-language = Language
+language-system = System default
+language-pt-br = Português (Brasil)
+language-en = English
+settings-release-key = Release the captured keyboard
+
+settings-appearance = Appearance
+settings-app-theme = App theme
+settings-terminal-theme = Terminal theme
+settings-terminal-follow = Follow the app theme
+settings-theme-copy = Copy
+settings-theme-delete = Delete
+settings-theme-name = Name
+settings-theme-name-taken = name empty or already used
+settings-theme-dark-base = Dark base
+settings-theme-background = Background
+settings-theme-surface = Windows and menus
+settings-theme-text = Text
+settings-theme-accent = Accent
+settings-theme-normal-colors = Normal colors
+settings-theme-bright-colors = Bright colors
+settings-theme-cursor = Cursor
+settings-theme-selection = Selection
+settings-theme-hint = Built-in themes do not change: copy one to edit it. Changes apply at once, open sessions included.
+theme-light = Light
+theme-custom = Custom
+theme-dark = Dark
+theme-high-contrast = High contrast
+theme-trinect-dark = trinect dark
+theme-trinect-light = trinect light
+
+settings-jpeg-quality = JPEG quality
+settings-lossless = lossless
+settings-jpeg-hint = 0 smallest, 9 best
+settings-compression = Compression
+settings-server-default = server default
+settings-compression-hint = 0 fastest, 9 smallest
+settings-auto-reconnect = Automatic reconnection
+settings-auto-reconnect-hint = retry the VNC screen when the network drops
+
+settings-thumbnail-quality = Grid thumbnails
+settings-thumbnail-params = JPEG { $jpeg }, compression { $compression }, up to { $width } px wide; also changes in the grid itself
+quality-minimal = Minimal
+quality-low = Low
+quality-medium = Medium
+quality-high = High
+
+settings-known-hosts = known_hosts file
+settings-keys-dir = Keys folder
+settings-keys-dir-hint = Keys with a relative path in the connections are looked up in the keys folder.
+
+settings-terminal = Terminal
+settings-font = Font
+settings-default-font = Default (Hack)
+settings-reading-fonts = reading the installed fonts
+settings-font-count = { $count ->
+    [one] 1 monospace font
+   *[other] { $count } monospace fonts
+}
+settings-font-size = Size
+settings-scrollback = Scrollback
+settings-lines = lines
+settings-terminal-hint = Font and scrollback also apply to open terminals.
+
+settings-host-keys = Saved host keys
+settings-no-config-dir = No configuration folder: set HOME or APPDATA.
+settings-no-host-keys = No saved keys yet. The first SSH connection, or VNC with RSA-AES, to each host asks and saves here.
+settings-host = Host
+settings-algorithm = Algorithm
+settings-fingerprint = Fingerprint
+settings-remove = Remove
+settings-remove-hint = The next connection asks again
+key-control-right = Right Ctrl
+
+shortcut-search = Search the catalog or connect to a host
+shortcut-new = New connection
+shortcut-open = Open a connection from any tab
+shortcut-sidebar = Sidebar: collapse in the catalog, show or hide in the session
+shortcut-undo = Undo the last move, delete or import
+shortcut-select-all = Select all visible
+shortcut-edit = Edit the connection or rename the group
+shortcut-cycle = Move the focus to the next column (with Shift, the previous one)
+shortcut-group-general = General
+shortcut-group-catalog = Catalog
+shortcut-group-sessions = Sessions
+settings-shortcuts = Shortcuts
+settings-shortcut-record = Press the keys… Esc cancels
+settings-shortcut-default = Default
+settings-shortcut-reset-all = Restore all
+settings-shortcut-swap = Swap
+settings-shortcut-conflict = { $combo } already belongs to "{ $action }".
+settings-shortcut-release = { $combo } releases the captured keyboard; pick another.
+settings-shortcut-fixed = { $combo } is fixed: it types, moves through lists or switches sessions.
+settings-shortcut-system = { $combo } is reserved by the system: it may never reach trinect.
+settings-shortcut-ctrl-alt = With the VNC screen captured, { $combo } goes to the remote machine, not to trinect.
+settings-shortcut-fixed-note = Arrows, Enter, Esc, Delete and Ctrl+1 to 9 are fixed. Avoid F8 to release the keyboard: the checkout app uses "F8 Cancel".
+settings-theme-text-weak = Weak text
+settings-theme-panel = Panel
+settings-theme-contrast = Contrast
+settings-theme-contrast-ok = Every pair is above its minimum.
+settings-theme-contrast-fail = { $pair }: { $ratio } (minimum { $minimum })
+settings-theme-export = Export TOML
+settings-theme-exported = Theme saved to { $path }.
+settings-theme-no-home = No home folder to save the theme in.
+settings-theme-import = Import theme
+settings-theme-import-hint = ~/theme.trinect-theme.toml
+settings-theme-import-button = Import
+settings-theme-imported = Colors of { $name } loaded. Save to apply them.
+settings-theme-import-contrast = Theme refused: { $count ->
+    [one] one pair falls
+   *[other] { $count } pairs fall
+} below the minimum contrast ({ $pairs }).
+settings-pane-catalog = Catalog
+settings-pane-session = Session
+settings-pane-keyboard = Keyboard
+settings-pane-about = About
+settings-privacy-note = On its own it only reaches the network to test whether the catalog machines answer, opening and closing a TCP connection, and it does not look for updates. Everything else is the connections you open and the team catalog sync when you ask for it. Passwords stay in the system keyring, never in the catalog or the preferences.
+settings-diagnostics-note = The log goes to standard error; RUST_LOG=debug shows every step of the connections.
+settings-about-description = Remote access client that brings VNC, SSH and SFTP to the same host in one window.
+settings-about-version = Version
+settings-about-license = License
+settings-about-repository = Repository
+theme-editor-title = Custom theme
+theme-editor-base = Base
+theme-editor-base-dark = Dark
+theme-editor-base-light = Light
+theme-editor-group-surfaces = Background and surfaces
+theme-editor-group-lines = Outlines
+theme-editor-group-text = Text
+theme-editor-group-accent = Accent
+theme-editor-group-states = States
+theme-editor-editing = Editing
+theme-editor-save = Save
+theme-editor-saved = Theme { $name } saved and applied.
+theme-editor-contrast-ok = All { $count } pairs are above their minimum.
+theme-editor-contrast-fails = { $count ->
+    [one] 1 pair below its minimum
+   *[other] { $count } pairs below their minimum
+}
+theme-editor-confirm = { $count ->
+    [one] 1 pair stays below the minimum contrast. Save again to keep it anyway.
+   *[other] { $count } pairs stay below the minimum contrast. Save again to keep them anyway.
+}
+theme-editor-preview-all = All
+theme-editor-preview-stores = Stores
+theme-editor-preview-servers = Servers
+theme-editor-preview-new = New connection
+theme-editor-preview-search = Search
+theme-editor-preview-down = Down
+theme-editor-preview-ssh = SSH only
+theme-editor-preview-accent = Accent
+settings-layout-title = Default layout
+settings-layout-sftp-width = SFTP width
+settings-layout-ssh-width = SSH width
+settings-layout-hint = The VNC screen takes the rest of the width.
+settings-narrow-title = Narrow window
+settings-layout-sftp-height = SFTP height
+settings-layout-ssh-height = SSH height
+settings-narrow-hint = Without room for the columns side by side, they stack one under the other.
+settings-layout-restore = Restore the default layout…
+settings-layout-restore-text = SFTP at { $sftp } px, SSH at { $ssh } px, the three columns in view and factory heights when stacked.
+settings-restore-title = Restore
+settings-restore-button = Restore default settings…
+settings-restore-reset = Back to the defaults: theme, language, shortcuts, layout, terminal, thumbnails, VNC and SSH.
+settings-restore-kept = Kept as they are: catalog, passwords in the vault, known host keys, the colors of the Custom theme and the terminal themes you made.
+settings-restore-confirm = Restore
+settings-pane-commands = Commands
+settings-commands-note = They appear in the Commands button of the terminal. Those of a group apply to its connections and its subgroups.
+settings-commands-danger = When run, commands with sudo, rm, reboot, shutdown, mkfs, dd or systemctl restart always ask for confirmation.
+settings-command-delete = Delete the command { $name }
+settings-command-run = Run
+settings-command-paste = Only paste at the prompt
+settings-command-mode = When the command is picked
+settings-command-confirm = Ask for confirmation
+settings-command-confirm-hint = Ask for confirmation before running
+settings-command-confirm-paste = Pasting does not run: you check before Enter
+settings-command-confirm-always = Always asks: the command has { $words }
+settings-command-add = Command
+settings-command-new = New command
+settings-command-deleted = Command { $name } deleted.
+team-file-missing = file not found
+team-git-missing = git is not installed: a team catalog from a repository uses the system git.
+team-drop-group = Groups of your catalog do not go into the team catalog { $team }. Move the connections, one by one or picked.
+team-drop-group-ro = Groups of your catalog do not go into the team catalog { $team }. Move the connections, one by one or picked, to a group of yours.
+team-drop-ro = { $group } is read-only: it comes from the team catalog { $team }. Drop it in a group of yours, or ask who keeps that catalog to add the connection.
+settings-team-note = A TOML file in a shared folder or a git repository. It shows in its own section of the sidebar. Passwords never go nor come: each person keeps their own in the system vault. It syncs only when you ask.
+team-none = No team catalog.
+team-kind-git = Git repository
+team-kind-folder = Shared folder
+team-kind-git-long = Git repository
+team-kind-folder-long = TOML file in a shared folder
+team-mode-ro = Read-only
+team-mode-rw = Can edit
+team-syncing = Syncing…
+team-syncing-short = syncing…
+team-synced-at = Synced at { $at }
+team-never-synced = Not synced yet
+team-state = { $state } · { $count ->
+    [0] 0 connections
+    [one] 1 connection
+   *[other] { $count } connections
+}
+team-sync = Sync
+team-sync-now = Sync { $team } now
+team-last-sync = Last sync
+team-head = Team: { $team }
+team-remove-hint = Remove { $team } (its connections leave this app; nothing changes at the source)
+team-remove-text = The { $count } connections of this catalog leave Trinect. Nothing changes at the source; you can add it again.
+team-remove = Remove
+team-add = Add team catalog…
+team-add-legend = Add team catalog
+team-name = Name
+team-name-hint = E.g.: Support L1
+team-source = Source
+team-path = Path or URL
+team-permission = Permission
+team-add-sync = Add and sync
+team-sync-failed = { $team } did not sync: { $error }
+team-changed-during-sync = { $team } changed here during the sync; nothing was applied. Sync again.
+team-synced-none = { $team } synced at { $at }: no changes.
+team-synced = { $team } synced at { $at }: { $received ->
+    [0] nothing received
+    [one] 1 connection received
+   *[other] { $received } connections received
+}{ $sent ->
+    [yes] , your changes sent.
+   *[no] .
+}
+team-ro-left-out = { $count } from the team (read-only) were left out.
+team-ro-connection = Read-only: copy it to your catalog to change it.
+team-ro-group = Read-only: renaming, moving and deleting are up to who keeps the catalog.
+team-copied-note = Copied from the team catalog { $team }.
+team-conflict-title = Conflict in { $name }
+team-conflict-text = You changed this connection and someone of the team { $team } did too, since the last sync.
+team-conflict-mine = Your version
+team-conflict-theirs = The team's
+team-conflict-deleted = deleted
+team-copy-to-mine = Copy to my catalog
+team-use-theirs = Use the team's
+team-keep-mine = Keep mine
+team-menu-head = { $team }, read-only
+team-copy-host = Copy host
+team-copied-host = Copied: { $host }
+team-view-data = View the data…
+team-ro-menu-hint = To change it, copy it to your catalog.
+team-copied-to-mine = { $name } copied to your catalog, in No group.
+team-open-all = Open all ({ $count })
+team-check-group = Check the group state
+team-wall-group = Open the group wall
+team-ro-short = Read-only.
+team-rw-short = Can edit.
+team-ro-group-hint = Renaming, moving and deleting are up to who keeps the catalog
+team-rw-group-hint = Changes go to the team at the next sync
+team-group-ro-hint = Read-only: comes from the team catalog
+team-group-rw-hint = Team catalog: changes go to everyone at the sync
+team-form-title = Team connection
+team-form-ro = Read-only: comes from the team catalog { $team }. To change it, copy it to your catalog.
+team-form-rw = Team catalog { $team }: what you save goes to everyone at the next sync. The password stays in your vault only.
+settings-pane-connection = Connection
+settings-reconnect = When the connection drops
+settings-check-title = Machine state
+settings-check-when = When
+settings-check-periodic = Check every connection every { $minutes } min
+settings-check-manual-hint = Off, it checks only when you ask: "Check all" in the "…" menu of the catalog or "Check state" in the group menu.
+settings-check-what = What is tested
+settings-check-what-text = It only opens and closes a TCP connection on the port of each checked service (through the jump host, if any). No data is sent.
+settings-check-cost = Cost
+settings-check-cost-text = { $count ->
+    [0] No connection in the catalog.
+    [one] 1 connection: about { $ports } port tests each check, up to { $parallel } at once.
+   *[other] { $count } connections: about { $ports } port tests each check, up to { $parallel } at once.
+}
+settings-data-note = Groups, connections, tags, notes and commands. Passwords stay in the system keyring, never in this file.
+settings-open-folder = Open the folder
+settings-export-toml = Export TOML…
+settings-import-toml = Import TOML…
+settings-import-other = Import from elsewhere
+settings-import-ssh = Import from ~/.ssh/config…
+settings-import-program = Import from another program…
+settings-import-note = Shows a preview before importing. Passwords never come from the file.
+settings-restore-button-title = Restore default settings
+settings-layout-restore-title = Restore the default layout
+settings-theme-import-toml = Import TOML theme…
+settings-theme-custom-hint = Your theme: click to pick it and edit its colors
+theme-copy-name = { $name } (copy)
+theme-copy-name-n = { $name } (copy { $number })
+settings-ui-scale = Interface size
+settings-language-hint = The new language applies when trinect opens again.
+settings-about-system = System
+settings-privacy-title = No telemetry. trinect sends no usage data.
+settings-shortcut-search = Search action or key
+settings-shortcut-none = No action with "{ $query }".
+settings-shortcut-back-to = Back to { $key }
+settings-release-only = To release the keyboard, use one key alone among { $keys }.
+settings-required = Fill in this field.
+shortcut-settings = Settings
+settings-pixels = px
+# The terminal preview, cut at | into the parts painted in their colors.
+settings-terminal-preview = admin@srv01|:|~|$ tail app.log  |WARN| |ERROR| |192.0.2.10
+theme-editor-hex = Hex
+theme-editor-preview-on = Online
+settings-catalog-file = Catalog file
+settings-team-title = Team catalogs
+settings-about-files = Settings
+settings-about-releases = Releases on GitHub
+settings-about-copy = Copy version and system
+settings-about-copied = Copied
+settings-diagnostics-title = Diagnostics

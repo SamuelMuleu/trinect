@@ -1,0 +1,140 @@
+# terminal
+terminal-tab-title = { $number } { $title }
+terminal-tab-closed = { $title } (encerrado)
+terminal-close-tab = Fechar o terminal
+terminal-new-tab = Novo terminal na mesma conexão
+terminal-log = Log
+terminal-log-recording = Gravando em { $path }. Clique para parar.
+terminal-log-hint = Gravar a saída deste terminal em arquivo de texto
+terminal-search = buscar
+terminal-search-shortcut = Ctrl+Shift+F
+terminal-no-tabs = Use + na barra para abrir um.
+terminal-opening = Abrindo o terminal…
+terminal-no-log-dir = sem pasta de dados para o log
+terminal-log-not-created = log não criado em { $dir }: { $error }
+terminal-log-interrupted = log interrompido: { $error }
+terminal-log-header = # Trinect: { $name }, início { $stamp } UTC
+terminal-not-opened = Terminal não aberto: { $error }
+terminal-connection-lost = Conexão perdida: { $error }
+terminal-shell-exited-code = Shell encerrado (código { $code })
+terminal-shell-exited = Shell encerrado
+terminal-reason-and-error = { $reason }; { $error }
+terminal-link-hint-url = Ctrl+clique abre no navegador
+terminal-link-hint-host = Ctrl+clique oferece conexão rápida a { $host }
+terminal-search-hint = Buscar no histórico
+terminal-search-previous = Anterior (Shift+Enter)
+terminal-search-next = Próxima (Enter)
+terminal-search-close = Fechar a busca (Esc)
+terminal-search-not-found = nada encontrado
+terminal-quick-connect = Conexão rápida a { $host }
+terminal-copy = Copiar
+terminal-more-tabs = { $count ->
+    [one] Mais 1 terminal
+   *[other] Mais { $count } terminais
+}
+
+## Executar em várias máquinas
+multi-title = Executar em várias máquinas
+multi-group-menu = Executar em várias…
+multi-session-lost = caiu
+multi-step-targets = Destinos
+multi-step-command = Comando
+multi-step-review = Revisão
+multi-step-result = Resultado
+multi-pick-in = Escolher em
+multi-source-sessions = Sessões abertas
+multi-source-group = Grupo { $name }
+multi-all-open = Todas as abertas
+multi-all-group = Todas do grupo
+multi-none = Nenhuma
+multi-no-ssh = Nenhuma conexão com SSH aqui.
+multi-picked = { $count ->
+    [one] 1 máquina marcada
+   *[other] { $count } máquinas marcadas
+}
+multi-picked-outside = , { $count } de fora desta lista
+multi-only-ssh = . Só conexões com SSH aparecem.
+multi-ended-hint = A sessão { $reason }: não entra no envio
+multi-channel-note = O comando roda num canal à parte em cada máquina; não mexe no terminal de nenhuma sessão aberta.
+multi-placeholder = Ex.: df -h /
+multi-danger-note = sudo, rm, reboot e afins pedem confirmação na revisão.
+multi-danger-bold = Comando perigoso: contém{" "}
+multi-danger-step2 = . Na revisão, você vai digitar o número de máquinas para confirmar.
+multi-danger-review = . Pode parar serviços, apagar dados ou reiniciar as máquinas.
+multi-saved = Comandos salvos
+multi-next-command = Próximo: comando
+multi-next-review = Próximo: revisar
+multi-run = { $count ->
+    [one] Executar em 1 máquina
+   *[other] Executar em { $count } máquinas
+}
+multi-back = Voltar
+multi-other-command = Outro comando
+multi-review-run = Vai executar{" "}
+multi-review-as = {" "}como{" "}
+multi-review-on = {" "}em{" "}
+multi-machines = { $count ->
+    [one] 1 máquina
+   *[other] { $count } máquinas
+}
+multi-order = Ordem
+multi-serial = Em série
+multi-parallel = Em paralelo
+multi-stop-on-fail = Parar na primeira falha
+multi-serial-hint = Uma máquina por vez, na ordem da lista.
+multi-parallel-hint = Todas ao mesmo tempo, até { $max } por vez; uma falha não interrompe as outras.
+multi-confirm = Confirmar
+multi-type-count = Digite { $count }
+multi-type-hint = Digite { $count }, o número de máquinas, para liberar o botão.
+multi-sudo-legend = Senha do sudo
+multi-sudo-password = Senha
+multi-nopasswd = As máquinas não pedem senha (NOPASSWD)
+multi-sudo-hint = Respondida em cada máquina só quando o sudo pedir, como { $users }. Nunca é guardada.
+multi-mode-serial = em série
+multi-mode-parallel = em paralelo
+multi-waiting = na fila
+multi-running = em andamento
+multi-ok = saída 0
+multi-failed-code = falhou, saída { $code }
+multi-failed-nocode = falhou, sem código de saída
+multi-failed-timeout = falhou, tempo esgotado
+multi-skipped = não executado
+multi-show-output = Ver a saída
+multi-hide-output = Esconder a saída
+multi-progress = Executando: { $done } de { $total } prontas.
+multi-summary = { $ok } ok, { $failed } com falha
+multi-summary-skipped = , { $count } não executadas
+multi-retry = Repetir nas que falharam
+multi-copy-report = Copiar relatório
+multi-report-copied = Relatório copiado: uma linha por máquina com saída e tempo.
+multi-no-ssh-login = A conexão não tem login SSH.
+terminal-commands = Comandos
+terminal-commands-hint = Comandos salvos
+terminal-commands-all = Todas as conexões
+terminal-commands-paste = cola: { $command }
+terminal-commands-paste-hint = Cola no prompt sem executar: { $command }
+terminal-commands-none = Nenhum comando para esta conexão.
+terminal-commands-edit = Editar comandos…
+terminal-multi = Em várias…
+terminal-multi-hint = Executar um comando em várias máquinas, com revisão antes de enviar
+terminal-confirm-title = Confirmar o comando
+terminal-confirm-question = Executar { $command } em { $name }?
+terminal-confirm-marked = Este comando está marcado para pedir confirmação.
+terminal-confirm-contains = Contém{" "}
+terminal-confirm-danger = : pode parar o serviço, apagar dados ou reiniciar a máquina.
+terminal-confirm-run = Executar em { $name }
+terminal-tab-shell = shell
+terminal-tab-hint = Terminal { $number }: { $title }
+terminal-column-more = Mais ações desta coluna
+terminal-log-recording-label = Gravando
+terminal-log-start = Gravar log
+terminal-log-stop = Parar a gravação do log
+terminal-log-saved = Log salvo em { $path }
+terminal-search-button = Buscar no histórico ({ $key })
+terminal-no-tabs-title = Nenhum terminal aberto
+terminal-search-placeholder = Buscar no histórico deste terminal
+terminal-search-count = { $index } de { $total }
+terminal-paste = Colar
+terminal-select-all = Selecionar tudo
+terminal-clear = Limpar
+terminal-log-start-menu = Gravar log

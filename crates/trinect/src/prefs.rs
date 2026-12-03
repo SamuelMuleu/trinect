@@ -1,0 +1,555 @@
+//! App preferences, in their own TOML file next to the catalog.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use eframe::egui;
+use serde::{Deserialize, Serialize};
+
+use crate::catalog::write_atomically;
+use crate::i18n::t;
+use crate::theme::{self, AppTheme, TerminalTheme};
+use crate::{session_layout, style};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    pub language: Language,
+    /// Name of the app theme: a built-in one or `theme::CUSTOM`.
+    pub theme: String,
+    pub terminal_theme: String,
+    /// Name of the key that gives the keyboard back to this machine, as
+    /// `egui::Key::name` writes it ("ControlRight", "Pause").
+    pub release_key: String,
+    /// Tight JPEG quality 0..=9; `None` keeps Tight lossless.
+    pub jpeg_quality: Option<u8>,
+    /// Tight and ZRLE compression 0..=9; `None` leaves it to the server.
+    pub compress_level: Option<u8>,
+    pub auto_reconnect: bool,
+    /// Checks the state of every connection every `port_check::EVERY`;
+    /// off, only "Verificar tudo" and the group menu check.
+    pub periodic_check: bool,
+    pub thumbnail_quality: ThumbnailQuality,
+    /// `None` uses Trinect's own file in the config folder.
+    pub known_hosts: Option<PathBuf>,
+    /// Where relative key files of the connections are taken from; `None`
+    /// is `~/.ssh`.
+    pub ssh_keys_dir: Option<PathBuf>,
+    /// Family of an installed monospace font; `None` is egui's own.
+    pub terminal_font: Option<String>,
+    pub terminal_font_size: f32,
+    /// Lines of terminal history kept above the screen.
+    pub terminal_scrollback: usize,
+    /// The colors of "Personalizado", always named `theme::CUSTOM`.
+    pub custom_theme: AppTheme,
+    /// The app themes of earlier versions, read once by `migrated`.
+    #[serde(rename = "app_themes", skip_serializing)]
+    pub legacy_app_themes: Vec<AppTheme>,
+    pub terminal_themes: Vec<TerminalTheme>,
+    /// Shortcuts changed from their defaults, by action id
+    /// (`shortcuts::Action::id`), as "Ctrl+Shift+K".
+    pub shortcuts: BTreeMap<String, String>,
+    pub layout: Layout,
+    /// Size of the interface in percent, one of `UI_SCALES`.
+    pub ui_scale: u16,
+    /// The layout a connection keeps ("Fixar layout desta conexão"), by
+    /// connection id.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub pinned_layouts: BTreeMap<String, PinnedLayout>,
+}
+
+/// The columns a connection opens with when its layout is pinned.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PinnedLayout {
+    /// SFTP, VNC and SSH minimized.
+    pub minimized: [bool; 3],
+    pub layout: Layout,
+}
+
+/// The columns every new session opens with: SFTP and SSH widths side by
+/// side and their heights stacked; VNC takes the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Layout {
+    pub sftp_width: f32,
+    pub ssh_width: f32,
+    pub sftp_height: f32,
+    pub ssh_height: f32,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self {
+            sftp_width: style::COLUMN_SIDE,
+            ssh_width: style::COLUMN_TERMINAL,
+            sftp_height: session_layout::ROW_DEFAULT[0],
+            ssh_height: session_layout::ROW_DEFAULT[2],
+        }
+    }
+}
+
+/// `terminal_theme` that takes the colors of the app theme.
+pub const FOLLOW_APP: &str = "follow";
+
+/// Widest a side column may be set, which the window may still narrow.
+pub const LAYOUT_WIDTH_MAX: f32 = 1200.0;
+
+impl Layout {
+    /// The widths, by position SFTP, VNC, SSH, within their useful minimum
+    /// and `LAYOUT_WIDTH_MAX`; VNC is 0, the rest of the window.
+    pub fn widths(&self) -> [f32; 3] {
+        let width =
+            |value: f32, position: usize| value.clamp(session_layout::COLUMN_MIN[position], LAYOUT_WIDTH_MAX);
+        [width(self.sftp_width, 0), 0.0, width(self.ssh_width, 2)]
+    }
+
+    /// The stacked heights, by position, within `ROW_MIN..=ROW_MAX`.
+    pub fn heights(&self) -> [f32; 3] {
+        let height = |value: f32| value.clamp(session_layout::ROW_MIN, session_layout::ROW_MAX);
+        [height(self.sftp_height), 0.0, height(self.ssh_height)]
+    }
+}
+
+/// Sizes of the interface offered, in percent.
+pub const UI_SCALES: [u16; 4] = [90, 100, 110, 125];
+
+pub const FONT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=32.0;
+pub const SCROLLBACK_LINES: std::ops::RangeInclusive<usize> = 0..=100_000;
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            language: Language::System,
+            theme: theme::DARK.into(),
+            terminal_theme: FOLLOW_APP.into(),
+            release_key: egui::Key::ControlRight.name().to_string(),
+            jpeg_quality: None,
+            compress_level: None,
+            auto_reconnect: true,
+            periodic_check: false,
+            thumbnail_quality: ThumbnailQuality::Low,
+            known_hosts: None,
+            ssh_keys_dir: None,
+            terminal_font: None,
+            terminal_font_size: 14.0,
+            terminal_scrollback: 10_000,
+            custom_theme: theme::custom_default(),
+            legacy_app_themes: Vec::new(),
+            terminal_themes: Vec::new(),
+            shortcuts: BTreeMap::new(),
+            layout: Layout::default(),
+            ui_scale: 100,
+            pinned_layouts: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Language {
+    /// Portuguese on a Portuguese system, English on any other.
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "pt-BR")]
+    PtBr,
+    #[serde(rename = "en")]
+    En,
+}
+
+impl Language {
+    pub const ALL: [Language; 3] = [Language::System, Language::PtBr, Language::En];
+
+    pub fn label(self) -> String {
+        match self {
+            Language::System => t!("language-system"),
+            Language::PtBr => t!("language-pt-br"),
+            Language::En => t!("language-en"),
+        }
+    }
+}
+
+/// Picture quality of the grid thumbnails: what the server is asked for
+/// and how far this client shrinks the screen before drawing it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThumbnailQuality {
+    Minimal,
+    Low,
+    Medium,
+    High,
+}
+
+/// Server and client settings behind a [`ThumbnailQuality`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThumbnailParams {
+    /// Tight JPEG quality 0..=9.
+    pub jpeg_quality: u8,
+    /// Tight and ZRLE compression 0..=9.
+    pub compress_level: u8,
+    /// Widest thumbnail kept in memory, in pixels.
+    pub max_width: u16,
+}
+
+impl ThumbnailQuality {
+    pub const ALL: [ThumbnailQuality; 4] =
+        [ThumbnailQuality::Minimal, ThumbnailQuality::Low, ThumbnailQuality::Medium, ThumbnailQuality::High];
+
+    pub fn label(self) -> String {
+        match self {
+            ThumbnailQuality::Minimal => t!("quality-minimal"),
+            ThumbnailQuality::Low => t!("quality-low"),
+            ThumbnailQuality::Medium => t!("quality-medium"),
+            ThumbnailQuality::High => t!("quality-high"),
+        }
+    }
+
+    pub fn params(self) -> ThumbnailParams {
+        let (jpeg_quality, compress_level, max_width) = match self {
+            ThumbnailQuality::Minimal => (0, 9, 240),
+            ThumbnailQuality::Low => (2, 9, 360),
+            ThumbnailQuality::Medium => (5, 6, 480),
+            ThumbnailQuality::High => (8, 3, 800),
+        };
+        ThumbnailParams { jpeg_quality, compress_level, max_width }
+    }
+}
+
+/// Keys offered for releasing the keyboard: ones remote desktops rarely
+/// need. F8 is out: the store checkout app answers it with "Cancel".
+pub const RELEASE_KEYS: [egui::Key; 6] = [
+    egui::Key::ControlRight,
+    egui::Key::F9,
+    egui::Key::F10,
+    egui::Key::F11,
+    egui::Key::F12,
+    egui::Key::Pause,
+];
+
+/// The name of a release key as the interface writes it.
+pub fn release_key_label(key: egui::Key) -> String {
+    match key {
+        egui::Key::ControlRight => crate::i18n::t!("key-control-right"),
+        key => key.name().to_string(),
+    }
+}
+
+impl Preferences {
+    /// Only one of `RELEASE_KEYS`: a letter edited into the file would
+    /// stop reaching the remote screen, and the old default F8 becomes the
+    /// right Ctrl.
+    pub fn release_key(&self) -> egui::Key {
+        egui::Key::from_name(&self.release_key)
+            .filter(|key| RELEASE_KEYS.contains(key))
+            .unwrap_or(egui::Key::ControlRight)
+    }
+
+    /// Size and history within their ranges, whatever the file says.
+    pub fn terminal(&self) -> crate::terminal::TerminalSettings {
+        let size = if self.terminal_font_size.is_finite() { self.terminal_font_size } else { 14.0 };
+        crate::terminal::TerminalSettings {
+            font_size: size.clamp(*FONT_SIZES.start(), *FONT_SIZES.end()),
+            scrollback: self.terminal_scrollback.min(*SCROLLBACK_LINES.end()),
+        }
+    }
+
+    /// The zoom of the interface, `ui_scale` within the sizes offered.
+    pub fn zoom(&self) -> f32 {
+        let scale = if UI_SCALES.contains(&self.ui_scale) { self.ui_scale } else { 100 };
+        f32::from(scale) / 100.0
+    }
+
+    /// Built-in app themes, then the user's.
+    /// The defaults, keeping the themes the user made, as "Restore
+    /// default settings" does; the catalog, the vault and the known hosts
+    /// live in other files.
+    pub fn restored(&self) -> Self {
+        Self {
+            custom_theme: self.custom_theme.clone(),
+            terminal_themes: self.terminal_themes.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// The built-in app themes, then "Personalizado".
+    pub fn app_themes(&self) -> Vec<AppTheme> {
+        let custom = AppTheme { name: theme::CUSTOM.into(), ..self.custom_theme.clone() };
+        AppTheme::builtin().into_iter().chain(std::iter::once(custom)).collect()
+    }
+
+    pub fn terminal_themes(&self) -> Vec<TerminalTheme> {
+        TerminalTheme::builtin().into_iter().chain(self.terminal_themes.iter().cloned()).collect()
+    }
+
+    /// The chosen app theme; a name no theme has gives the dark one.
+    pub fn app_theme(&self) -> AppTheme {
+        let mut themes = self.app_themes();
+        let chosen = themes.iter().position(|theme| theme.name == self.theme).unwrap_or(0);
+        themes.swap_remove(chosen)
+    }
+
+    /// Preferences of earlier versions in the four app themes: "nord" and
+    /// "system" become the dark theme; a saved theme in use, or the
+    /// built-in "dracula" that "Personalizado" starts from, becomes
+    /// "Personalizado". Saved themes not in use are dropped, unless
+    /// "Personalizado" would otherwise keep its default colors: then the
+    /// first one takes its place.
+    pub fn migrated(mut self) -> Self {
+        let legacy = std::mem::take(&mut self.legacy_app_themes);
+        if let Some(saved) = legacy.iter().find(|saved| saved.name == self.theme) {
+            self.custom_theme = saved.clone();
+            self.theme = theme::CUSTOM.into();
+        } else if self.theme == "dracula" {
+            self.custom_theme = theme::custom_default();
+            self.theme = theme::CUSTOM.into();
+        } else if let Some(first) = legacy.first() {
+            self.custom_theme = first.clone();
+        }
+        self.custom_theme.name = theme::CUSTOM.into();
+        if !self.app_themes().iter().any(|known| known.name == self.theme) {
+            self.theme = theme::DARK.into();
+        }
+        self
+    }
+
+    /// A name no theme has gives Trinect's own. `FOLLOW_APP` is the dark
+    /// one here; `terminal_theme_for` resolves it against the app theme.
+    pub fn terminal_theme(&self) -> TerminalTheme {
+        let mut themes = self.terminal_themes();
+        let chosen = themes.iter().position(|theme| theme.name == self.terminal_theme).unwrap_or(0);
+        themes.swap_remove(chosen)
+    }
+
+    /// The terminal theme with the app showing `app`: the chosen one, or
+    /// with `FOLLOW_APP` the one made from the colors of `app`.
+    pub fn terminal_theme_for(&self, app: &AppTheme) -> TerminalTheme {
+        if self.terminal_theme == FOLLOW_APP { TerminalTheme::from_app(app) } else { self.terminal_theme() }
+    }
+
+    pub fn known_hosts_path(&self) -> Option<PathBuf> {
+        self.known_hosts.clone().or_else(trinect_ssh::known_hosts::default_path)
+    }
+
+    pub fn ssh_keys_dir(&self) -> Option<PathBuf> {
+        self.ssh_keys_dir.clone().or_else(|| std::env::home_dir().map(|home| home.join(".ssh")))
+    }
+
+    /// A relative key file of a connection, found in the keys folder.
+    pub fn resolve_key(&self, key_file: &Path) -> PathBuf {
+        match self.ssh_keys_dir() {
+            Some(dir) if key_file.is_relative() => dir.join(key_file),
+            _ => key_file.to_path_buf(),
+        }
+    }
+
+    /// A missing or unreadable file gives the defaults and the reason.
+    pub fn load(path: &Path) -> (Self, Option<String>) {
+        match std::fs::read_to_string(path) {
+            Ok(text) => match toml::from_str::<Self>(&text) {
+                Ok(prefs) => {
+                    let mut prefs = prefs.migrated();
+                    // A key no longer offered, F8 among them, is written
+                    // back as the one in use, so the next save keeps it.
+                    prefs.release_key = prefs.release_key().name().to_string();
+                    (prefs, None)
+                }
+                Err(error) => (Self::default(), Some(format!("{}: {error}", path.display()))),
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Self::default(), None),
+            Err(error) => (Self::default(), Some(format!("{}: {error}", path.display()))),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        write_atomically(path, &toml::to_string_pretty(self).expect("preferences always serialize"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toml_round_trip_and_defaults() {
+        let prefs = Preferences {
+            language: Language::En,
+            theme: theme::DARK.into(),
+            terminal_theme: "Meu".into(),
+            release_key: "Pause".into(),
+            jpeg_quality: Some(6),
+            compress_level: Some(2),
+            auto_reconnect: false,
+            periodic_check: true,
+            thumbnail_quality: ThumbnailQuality::High,
+            known_hosts: Some("/tmp/kh".into()),
+            ssh_keys_dir: None,
+            terminal_font: Some("DejaVu Sans Mono".into()),
+            terminal_font_size: 12.5,
+            terminal_scrollback: 5000,
+            custom_theme: AppTheme { name: theme::CUSTOM.into(), ..AppTheme::builtin()[2].clone() },
+            legacy_app_themes: Vec::new(),
+            terminal_themes: vec![TerminalTheme {
+                name: "Meu".into(),
+                ..TerminalTheme::builtin()[1].clone()
+            }],
+            shortcuts: BTreeMap::from([("search".into(), "Ctrl+Shift+K".into())]),
+            layout: Layout { sftp_width: 300.0, ssh_width: 500.0, sftp_height: 250.0, ssh_height: 400.0 },
+            ui_scale: 110,
+            pinned_layouts: BTreeMap::from([(
+                "pdv301".into(),
+                PinnedLayout { minimized: [true, false, false], layout: Layout::default() },
+            )]),
+        };
+        let text = toml::to_string_pretty(&prefs).unwrap();
+        assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), prefs);
+        assert_eq!(prefs.release_key(), egui::Key::Pause);
+        assert_eq!(prefs.zoom(), 1.1);
+        assert_eq!(Preferences { ui_scale: 300, ..Preferences::default() }.zoom(), 1.0);
+        assert_eq!(prefs.app_theme().name, theme::DARK);
+        assert_eq!(prefs.terminal_theme(), prefs.terminal_themes[0]);
+
+        let defaults: Preferences = toml::from_str("theme = \"light\"").unwrap();
+        assert_eq!(defaults, Preferences { theme: theme::LIGHT.into(), ..Preferences::default() });
+        assert_eq!(Preferences::default().app_theme().name, theme::DARK);
+        let unknown =
+            Preferences { theme: "apagado".into(), terminal_theme: "apagado".into(), ..defaults.clone() };
+        assert_eq!(unknown.app_theme().name, theme::DARK);
+        assert_eq!(unknown.terminal_theme().name, theme::TRINECT_TERMINAL);
+        assert_eq!(defaults.release_key(), egui::Key::ControlRight);
+        assert_eq!(
+            Preferences { release_key: "A".into(), ..defaults.clone() }.release_key(),
+            egui::Key::ControlRight
+        );
+
+        let wild = Preferences { terminal_font_size: 400.0, terminal_scrollback: usize::MAX, ..defaults };
+        assert_eq!(wild.terminal().font_size, 32.0);
+        assert_eq!(wild.terminal().scrollback, 100_000);
+    }
+
+    #[test]
+    fn layout_reads_its_section_and_keeps_widths_in_range() {
+        assert_eq!(Layout::default().widths(), [280.0, 0.0, 420.0]);
+        assert_eq!(Layout::default().heights(), [340.0, 0.0, 320.0]);
+        let prefs: Preferences =
+            toml::from_str("[layout]\nsftp_width = 300.0\nssh_height = 500.0\n").unwrap();
+        assert_eq!(prefs.layout, Layout { sftp_width: 300.0, ssh_height: 500.0, ..Layout::default() });
+        let text = toml::to_string_pretty(&prefs).unwrap();
+        assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), prefs);
+        let wild = Layout { sftp_width: 10.0, ssh_width: 9000.0, sftp_height: 0.0, ssh_height: 9000.0 };
+        assert_eq!(wild.widths(), [260.0, 0.0, LAYOUT_WIDTH_MAX]);
+        assert_eq!(wild.heights(), [200.0, 0.0, 1200.0]);
+        let restored = Preferences { layout: wild, ..Preferences::default() }.restored();
+        assert_eq!(restored.layout, Layout::default());
+    }
+
+    #[test]
+    fn saved_f8_moves_to_right_ctrl() {
+        let dir = std::env::temp_dir().join(format!("trinect-prefs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("preferences.toml");
+        for (saved, kept) in [("F8", "ControlRight"), ("Pause", "Pause"), ("ControlRight", "ControlRight")] {
+            std::fs::write(&path, format!("release_key = \"{saved}\"\n")).unwrap();
+            let (prefs, error) = Preferences::load(&path);
+            assert_eq!(error, None);
+            assert_eq!(prefs.release_key, kept);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn thumbnails_default_to_strong_jpeg() {
+        let prefs = Preferences::default();
+        let low = prefs.thumbnail_quality.params();
+        assert!(low.jpeg_quality <= 2 && low.compress_level == 9);
+        // Every step is worse or better than the one before it.
+        for pair in ThumbnailQuality::ALL.windows(2) {
+            let (worse, better) = (pair[0].params(), pair[1].params());
+            assert!(worse.jpeg_quality < better.jpeg_quality && worse.max_width < better.max_width);
+            assert!(worse.compress_level >= better.compress_level);
+        }
+        let text = toml::to_string(&prefs).unwrap();
+        assert!(text.contains("thumbnail_quality = \"low\""));
+    }
+
+    #[test]
+    fn relative_keys_come_from_the_keys_folder() {
+        let prefs = Preferences { ssh_keys_dir: Some("/chaves".into()), ..Preferences::default() };
+        assert_eq!(prefs.resolve_key(Path::new("id_ed25519")), Path::new("/chaves/id_ed25519"));
+        let absolute = std::env::temp_dir().join("id");
+        assert_eq!(prefs.resolve_key(&absolute), absolute);
+    }
+
+    #[test]
+    fn restoring_keeps_only_the_custom_themes() {
+        let mut changed = Preferences {
+            theme: theme::DARK.into(),
+            jpeg_quality: Some(3),
+            custom_theme: AppTheme { name: theme::CUSTOM.into(), ..AppTheme::builtin()[1].clone() },
+            ..Preferences::default()
+        };
+        changed.shortcuts.insert("search".into(), "Ctrl+B".into());
+        let restored = changed.restored();
+        assert_eq!(restored.custom_theme, changed.custom_theme);
+        assert_eq!(Preferences { custom_theme: theme::custom_default(), ..restored }, Preferences::default());
+    }
+
+    #[test]
+    fn a_following_terminal_takes_the_colors_of_the_app_theme() {
+        let mut prefs = Preferences::default();
+        assert_eq!(prefs.terminal_theme, FOLLOW_APP);
+        prefs.custom_theme.accent = theme::Hex([0x12, 0x34, 0x56]);
+        for app in prefs.app_themes() {
+            let terminal = prefs.terminal_theme_for(&app);
+            assert_eq!(terminal.foreground, app.text, "{}", app.name);
+            assert_eq!(terminal.cursor, app.accent, "{}", app.name);
+            assert_eq!(terminal.selection, app.selection, "{}", app.name);
+            // Text and every color but black read on the background.
+            assert!(theme::contrast(terminal.foreground, terminal.background) >= 4.5, "{}", app.name);
+            for (index, color) in terminal.palette.iter().enumerate().skip(1) {
+                let ratio = theme::contrast(*color, terminal.background);
+                assert!(ratio >= 4.5, "{} color {index}: {ratio:.2}", app.name);
+            }
+        }
+        let light = prefs.terminal_theme_for(&AppTheme::builtin()[1]);
+        let dark = prefs.terminal_theme_for(&AppTheme::builtin()[0]);
+        assert_ne!(light.background, dark.background);
+        assert_eq!(dark.background, theme::Hex([0x0e, 0x11, 0x11]));
+        assert_eq!(light.palette[1], AppTheme::builtin()[1].danger);
+        let contrast = prefs.terminal_theme_for(&AppTheme::builtin()[2]);
+        assert_eq!((contrast.background, contrast.foreground), (theme::Hex([0; 3]), theme::Hex([0xff; 3])));
+        let custom = prefs.terminal_theme_for(&prefs.app_themes()[3]);
+        assert_eq!(custom.cursor, theme::Hex([0x12, 0x34, 0x56]));
+        let chosen = Preferences { terminal_theme: "gruvbox-dark".into(), ..Preferences::default() };
+        assert_eq!(chosen.terminal_theme_for(&AppTheme::builtin()[1]).name, "gruvbox-dark");
+    }
+
+    #[test]
+    fn themes_of_earlier_versions_open_in_the_four_themes() {
+        let load = |text: &str| -> Preferences { toml::from_str::<Preferences>(text).unwrap().migrated() };
+        for old in ["nord", "system", "apagado"] {
+            let prefs = load(&format!("theme = \"{old}\""));
+            assert_eq!(prefs.theme, theme::DARK, "{old}");
+            assert_eq!(prefs.custom_theme, theme::custom_default());
+        }
+        let dracula = load("theme = \"dracula\"");
+        assert_eq!(dracula.theme, theme::CUSTOM);
+        assert_eq!(dracula.app_theme().background, theme::custom_default().background);
+        assert_eq!(load("theme = \"high-contrast\"").theme, theme::HIGH_CONTRAST);
+
+        let saved = |name: &str, color: &str| {
+            format!(
+                "[[app_themes]]\nname = \"{name}\"\ndark = false\nbackground = \"{color}\"\nsurface = \"#ffffff\"\ntext = \"#202020\"\naccent = \"#006070\"\n"
+            )
+        };
+        let two = format!("{}{}", saved("Areia", "#f0e0c0"), saved("Mar", "#e0f0ff"));
+        let in_use = load(&format!("theme = \"Mar\"\n{two}"));
+        assert_eq!(in_use.theme, theme::CUSTOM);
+        assert_eq!(in_use.app_theme().background, theme::Hex([0xe0, 0xf0, 0xff]));
+        assert_eq!(in_use.custom_theme.name, theme::CUSTOM);
+        let not_in_use = load(&format!("theme = \"light\"\n{two}"));
+        assert_eq!(not_in_use.theme, theme::LIGHT);
+        assert_eq!(not_in_use.custom_theme.background, theme::Hex([0xf0, 0xe0, 0xc0]));
+        let rewritten = toml::to_string_pretty(&in_use).unwrap();
+        assert!(!rewritten.contains("app_themes"), "{rewritten}");
+        assert_eq!(load(&rewritten), in_use);
+    }
+}

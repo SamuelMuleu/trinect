@@ -1,10 +1,10 @@
 {
   "$description": "Textos do manual. scripts/gerar.py escreve cada um no lugar marcado em manual/index.html; o layout é o mesmo para toda marca. **negrito** vira <b>. Nome e versão ficam em tokens.json.",
-  "para": "Quem implementa e divulga o shellview",
+  "para": "Quem implementa e divulga o trinect",
   "data": "29.11.2026",
   "capa": {
     "titulo": "Manual de marca",
-    "descricao": "Como usar a marca shellview, cliente de acesso remoto que abre VNC, SSH e SFTP do mesmo host numa janela, em **app, repositório e site**: logo, cor, tipografia, componentes, movimento e tokens."
+    "descricao": "Como usar a marca trinect, cliente de acesso remoto que abre VNC, SSH e SFTP do mesmo host numa janela, em **app, repositório e site**: logo, cor, tipografia, componentes, movimento e tokens."
   },
   "secoes": {
     "regras": { "rotulo": "Regras", "titulo": "Três regras antes de tudo", "lead": "Cada seção deste manual aplica uma delas. Quando houver dúvida, a regra decide." },
@@ -18,7 +18,7 @@
     "tipografia": { "rotulo": "Tipografia", "titulo": "Inter para ler, JetBrains Mono para copiar", "lead": "Duas famílias de licença OFL, embutidas no binário. Tudo que o técnico copia (host, caminho, porta, comando) vem em mono." },
     "componentes": { "rotulo": "Componentes", "titulo": "Peças feitas só de tokens", "lead": "Botão, campo e aviso usam os papéis de cor, o raio de 4 px e o espaçamento. Nenhum valor é escrito à mão." },
     "movimento": { "rotulo": "Movimento", "titulo": "Seco, sem mola", "lead": "No app só se movem progresso e indicador de estado. O manual usa 120 a 240 ms, quase linear. Toque cada exemplo." },
-    "aplicacoes": { "rotulo": "Aplicações", "titulo": "A marca em uso", "lead": "Ícone de app, favicon e o catálogo do shellview montado só com os tokens deste manual." },
+    "aplicacoes": { "rotulo": "Aplicações", "titulo": "A marca em uso", "lead": "Ícone de app, favicon e o catálogo do trinect montado só com os tokens deste manual." },
     "tokens": { "rotulo": "Tokens", "titulo": "Copie e cole no sistema", "lead": "**tokens.css** traz claro, escuro e movimento reduzido. **tokens.json** segue o formato DTCG; o app lê os mesmos valores em theme.rs." },
     "arquivos": { "rotulo": "Arquivos", "titulo": "Tudo para baixar", "lead": "SVG em cor, preto e branco. Os arquivos saem dos mesmos desenhos e tokens deste manual." }
   },

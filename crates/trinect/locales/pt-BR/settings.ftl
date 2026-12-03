@@ -1,0 +1,311 @@
+# Tela de configurações, opções das preferências e nomes dos temas.
+
+settings-title = Configurações
+settings-language = Idioma
+language-system = Do sistema
+language-pt-br = Português (Brasil)
+language-en = English
+settings-release-key = Liberar o teclado capturado
+
+settings-appearance = Aparência
+settings-app-theme = Tema do app
+settings-terminal-theme = Tema do terminal
+settings-terminal-follow = Acompanhar o tema do app
+settings-theme-copy = Copiar
+settings-theme-delete = Excluir
+settings-theme-name = Nome
+settings-theme-name-taken = nome vazio ou já usado
+settings-theme-dark-base = Base escura
+settings-theme-background = Fundo
+settings-theme-surface = Janelas e menus
+settings-theme-text = Texto
+settings-theme-accent = Destaque
+settings-theme-normal-colors = Cores normais
+settings-theme-bright-colors = Cores brilhantes
+settings-theme-cursor = Cursor
+settings-theme-selection = Seleção
+settings-theme-hint = Os temas prontos não mudam: copie um para editar. As mudanças valem na hora, inclusive na sessão aberta.
+theme-light = Claro
+theme-custom = Personalizado
+theme-dark = Escuro
+theme-high-contrast = Alto contraste
+theme-trinect-dark = trinect escuro
+theme-trinect-light = trinect claro
+
+settings-jpeg-quality = Qualidade JPEG
+settings-lossless = sem perdas
+settings-jpeg-hint = 0 menor, 9 melhor
+settings-compression = Compressão
+settings-server-default = a do servidor
+settings-compression-hint = 0 rápida, 9 menor
+settings-auto-reconnect = Reconexão automática
+settings-auto-reconnect-hint = tentar de novo a tela VNC quando a rede cair
+
+settings-thumbnail-quality = Miniaturas da grade
+settings-thumbnail-params = JPEG { $jpeg }, compressão { $compression }, até { $width } px de largura; também muda na própria grade
+quality-minimal = Mínima
+quality-low = Baixa
+quality-medium = Média
+quality-high = Alta
+
+settings-known-hosts = Arquivo known_hosts
+settings-keys-dir = Pasta das chaves
+settings-keys-dir-hint = Chaves com caminho relativo nas conexões são procuradas na pasta das chaves.
+
+settings-terminal = Terminal
+settings-font = Fonte
+settings-default-font = Padrão (Hack)
+settings-reading-fonts = lendo as fontes instaladas
+settings-font-count = { $count ->
+    [1] 1 fonte monoespaçada
+   *[other] { $count } fontes monoespaçadas
+}
+settings-font-size = Tamanho
+settings-scrollback = Histórico
+settings-lines = linhas
+settings-terminal-hint = Fonte e histórico valem também para os terminais abertos.
+
+settings-host-keys = Chaves de host salvas
+settings-no-config-dir = Sem pasta de configuração: defina HOME ou APPDATA.
+settings-no-host-keys = Nenhuma chave salva ainda. A primeira conexão SSH, ou VNC com RSA-AES, a cada host pergunta e grava aqui.
+settings-host = Host
+settings-algorithm = Algoritmo
+settings-fingerprint = Impressão digital
+settings-remove = Remover
+settings-remove-hint = A próxima conexão volta a perguntar
+key-control-right = Ctrl direito
+
+shortcut-search = Buscar no catálogo ou conectar a um host
+shortcut-new = Nova conexão
+shortcut-open = Abrir conexão de qualquer aba
+shortcut-sidebar = Lateral: recolher no catálogo, mostrar ou esconder na sessão
+shortcut-undo = Desfazer o último mover, excluir ou importar
+shortcut-select-all = Selecionar todas as visíveis
+shortcut-edit = Editar a conexão ou renomear o grupo
+shortcut-cycle = Passar o foco para a próxima coluna (com Shift, a anterior)
+shortcut-group-general = Geral
+shortcut-group-catalog = Catálogo
+shortcut-group-sessions = Sessões
+settings-shortcuts = Atalhos
+settings-shortcut-record = Aperte as teclas… Esc cancela
+settings-shortcut-default = Padrão
+settings-shortcut-reset-all = Restaurar todos
+settings-shortcut-swap = Trocar
+settings-shortcut-conflict = { $combo } já é de "{ $action }".
+settings-shortcut-release = { $combo } libera o teclado capturado; escolha outra.
+settings-shortcut-fixed = { $combo } é fixa: serve para digitar, andar nas listas ou trocar de sessão.
+settings-shortcut-system = { $combo } é reservada pelo sistema: pode nunca chegar ao trinect.
+settings-shortcut-ctrl-alt = Com a tela VNC capturada, { $combo } vai para a máquina remota, não para o trinect.
+settings-shortcut-fixed-note = Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado: o app de caixa usa "F8 Cancelar".
+settings-theme-text-weak = Texto fraco
+settings-theme-panel = Painel
+settings-theme-contrast = Contraste
+settings-theme-contrast-ok = Todos os pares passam do mínimo.
+settings-theme-contrast-fail = { $pair }: { $ratio } (mínimo { $minimum })
+settings-theme-export = Exportar TOML
+settings-theme-exported = Tema salvo em { $path }.
+settings-theme-no-home = Sem pasta pessoal para salvar o tema.
+settings-theme-import = Importar tema
+settings-theme-import-hint = ~/tema.trinect-theme.toml
+settings-theme-import-button = Importar
+settings-theme-imported = Cores de { $name } carregadas. Salve para aplicar.
+settings-theme-import-contrast = Tema recusado: { $count ->
+    [one] um par fica
+   *[other] { $count } pares ficam
+} abaixo do mínimo de contraste ({ $pairs }).
+settings-pane-catalog = Catálogo
+settings-pane-session = Sessão
+settings-pane-keyboard = Teclado
+settings-pane-about = Sobre
+settings-privacy-note = Por conta própria, ele só acessa a rede para testar se as máquinas do catálogo respondem, abrindo e fechando uma conexão TCP, e não procura atualizações. O resto são as conexões que você abre e a sincronização do catálogo da equipe quando você manda. Senhas ficam no cofre do sistema, nunca no catálogo nem nas preferências.
+settings-diagnostics-note = O log vai para a saída de erro; RUST_LOG=debug mostra cada passo das conexões.
+settings-about-description = Cliente de acesso remoto que junta VNC, SSH e SFTP para o mesmo host numa janela.
+settings-about-version = Versão
+settings-about-license = Licença
+settings-about-repository = Repositório
+theme-editor-title = Tema personalizado
+theme-editor-base = Base
+theme-editor-base-dark = Escura
+theme-editor-base-light = Clara
+theme-editor-group-surfaces = Fundo e superfícies
+theme-editor-group-lines = Contornos
+theme-editor-group-text = Texto
+theme-editor-group-accent = Acento
+theme-editor-group-states = Estados
+theme-editor-editing = Editando
+theme-editor-save = Salvar
+theme-editor-saved = Tema { $name } salvo e aplicado.
+theme-editor-contrast-ok = Todos os { $count } pares passam do mínimo.
+theme-editor-contrast-fails = { $count ->
+    [one] 1 par abaixo do mínimo
+   *[other] { $count } pares abaixo do mínimo
+}
+theme-editor-confirm = { $count ->
+    [one] 1 par fica abaixo do mínimo de contraste. Salvar de novo grava assim mesmo.
+   *[other] { $count } pares ficam abaixo do mínimo de contraste. Salvar de novo grava assim mesmo.
+}
+theme-editor-preview-all = Todas
+theme-editor-preview-stores = Lojas
+theme-editor-preview-servers = Servidores
+theme-editor-preview-new = Nova conexão
+theme-editor-preview-search = Buscar
+theme-editor-preview-down = Fora do ar
+theme-editor-preview-ssh = Só SSH
+theme-editor-preview-accent = Acento
+settings-layout-title = Layout padrão
+settings-layout-sftp-width = Largura do SFTP
+settings-layout-ssh-width = Largura do SSH
+settings-layout-hint = A tela VNC fica com o resto da largura.
+settings-narrow-title = Janela estreita
+settings-layout-sftp-height = Altura do SFTP
+settings-layout-ssh-height = Altura do SSH
+settings-narrow-hint = Sem largura para as colunas lado a lado, elas ficam uma embaixo da outra.
+settings-layout-restore = Restaurar o layout padrão…
+settings-layout-restore-text = SFTP com { $sftp } px, SSH com { $ssh } px, as três colunas à vista e alturas de fábrica no modo empilhado.
+settings-restore-title = Restaurar
+settings-restore-button = Restaurar configurações padrão…
+settings-restore-reset = Voltam ao padrão: tema, idioma, atalhos, layout, terminal, miniaturas, VNC e SSH.
+settings-restore-kept = Ficam como estão: catálogo, senhas no cofre, chaves de host conhecidas, as cores do tema Personalizado e os temas de terminal que você criou.
+settings-restore-confirm = Restaurar
+settings-pane-commands = Comandos
+settings-commands-note = Aparecem no botão Comandos do terminal. Os de um grupo valem para as conexões dele e dos subgrupos.
+settings-commands-danger = Ao executar, comandos com sudo, rm, reboot, shutdown, mkfs, dd ou systemctl restart sempre pedem confirmação.
+settings-command-delete = Excluir o comando { $name }
+settings-command-run = Executar
+settings-command-paste = Só colar no prompt
+settings-command-mode = Ao escolher o comando
+settings-command-confirm = Pedir confirmação
+settings-command-confirm-hint = Pedir confirmação antes de rodar
+settings-command-confirm-paste = Colar não executa: você confere antes do Enter
+settings-command-confirm-always = Sempre pede: o comando tem { $words }
+settings-command-add = Comando
+settings-command-new = Novo comando
+settings-command-deleted = Comando { $name } excluído.
+team-file-missing = arquivo não encontrado
+team-git-missing = O git não está instalado: o catálogo da equipe vindo de repositório usa o git do sistema.
+team-drop-group = Grupos do seu catálogo não entram no catálogo da equipe { $team }. Mova as conexões, uma a uma ou selecionadas.
+team-drop-group-ro = Grupos do seu catálogo não entram no catálogo da equipe { $team }. Mova as conexões, uma a uma ou selecionadas, para um grupo seu.
+team-drop-ro = { $group } é somente leitura: vem do catálogo da equipe { $team }. Solte num grupo seu, ou peça a quem cuida desse catálogo para incluir a conexão.
+settings-team-note = Um arquivo TOML numa pasta compartilhada ou num repositório git. Aparece na lateral em seção própria. Senhas nunca vão nem vêm: cada pessoa guarda a sua no cofre do sistema. Só sincroniza quando você pede.
+team-none = Nenhum catálogo da equipe.
+team-kind-git = Repositório git
+team-kind-folder = Pasta compartilhada
+team-kind-git-long = Repositório git
+team-kind-folder-long = Arquivo TOML numa pasta compartilhada
+team-mode-ro = Somente leitura
+team-mode-rw = Pode editar
+team-syncing = Sincronizando…
+team-syncing-short = sincronizando…
+team-synced-at = Sincronizado às { $at }
+team-never-synced = Ainda não sincronizado
+team-state = { $state } · { $count ->
+    [0] 0 conexões
+    [one] 1 conexão
+   *[other] { $count } conexões
+}
+team-sync = Sincronizar
+team-sync-now = Sincronizar { $team } agora
+team-last-sync = Última sincronização
+team-head = Equipe: { $team }
+team-remove-hint = Remover { $team } (as conexões dele somem daqui; nada muda na origem)
+team-remove-text = As { $count } conexões deste catálogo somem do Trinect. Nada muda na origem; dá para adicionar de novo.
+team-remove = Remover
+team-add = Adicionar catálogo da equipe…
+team-add-legend = Adicionar catálogo da equipe
+team-name = Nome
+team-name-hint = Ex.: Suporte N1
+team-source = Fonte
+team-path = Caminho ou URL
+team-permission = Permissão
+team-add-sync = Adicionar e sincronizar
+team-sync-failed = { $team } não sincronizou: { $error }
+team-changed-during-sync = { $team } mudou aqui durante a sincronização; nada foi aplicado. Sincronize de novo.
+team-synced-none = { $team } sincronizado às { $at }: nenhuma mudança.
+team-synced = { $team } sincronizado às { $at }: { $received ->
+    [0] nada recebido
+    [one] 1 conexão recebida
+   *[other] { $received } conexões recebidas
+}{ $sent ->
+    [yes] , suas mudanças enviadas.
+   *[no] .
+}
+team-ro-left-out = { $count } da equipe (somente leitura) ficaram de fora.
+team-ro-connection = Somente leitura: copie para o seu catálogo para mudar.
+team-ro-group = Somente leitura: renomear, mover e excluir ficam com quem cuida do catálogo.
+team-copied-note = Copiada do catálogo da equipe { $team }.
+team-conflict-title = Conflito em { $name }
+team-conflict-text = Você mudou esta conexão e alguém da equipe { $team } também, desde a última sincronização.
+team-conflict-mine = Sua versão
+team-conflict-theirs = Da equipe
+team-conflict-deleted = excluída
+team-copy-to-mine = Copiar para o meu catálogo
+team-use-theirs = Usar a da equipe
+team-keep-mine = Manter a minha
+team-menu-head = { $team }, somente leitura
+team-copy-host = Copiar host
+team-copied-host = Copiado: { $host }
+team-view-data = Ver os dados…
+team-ro-menu-hint = Para mudar, copie para o seu catálogo.
+team-copied-to-mine = { $name } copiada para o seu catálogo, em Sem grupo.
+team-open-all = Abrir todas ({ $count })
+team-check-group = Verificar estado do grupo
+team-wall-group = Abrir mural do grupo
+team-ro-short = Somente leitura.
+team-rw-short = Pode editar.
+team-ro-group-hint = Renomear, mover e excluir ficam com quem cuida do catálogo
+team-rw-group-hint = As mudanças vão para a equipe na próxima sincronização
+team-group-ro-hint = Somente leitura: vem do catálogo da equipe
+team-group-rw-hint = Catálogo da equipe: mudanças vão para todos ao sincronizar
+team-form-title = Conexão da equipe
+team-form-ro = Somente leitura: vem do catálogo da equipe { $team }. Para mudar, copie para o seu catálogo.
+team-form-rw = Catálogo da equipe { $team }: o que você salvar vai para todos na próxima sincronização. A senha fica só no seu cofre.
+settings-pane-connection = Conexão
+settings-reconnect = Ao perder a conexão
+settings-check-title = Estado das máquinas
+settings-check-when = Quando
+settings-check-periodic = Verificar todas as conexões a cada { $minutes } min
+settings-check-manual-hint = Desligado, só verifica quando você pede: "Verificar tudo" no menu "…" do catálogo ou "Verificar estado" no menu do grupo.
+settings-check-what = O que é testado
+settings-check-what-text = Só abre e fecha uma conexão TCP na porta de cada serviço marcado (pelo salto, se houver). Nenhum dado é enviado.
+settings-check-cost = Custo
+settings-check-cost-text = { $count ->
+    [0] Nenhuma conexão no catálogo.
+    [one] 1 conexão: cerca de { $ports } testes de porta a cada verificação, até { $parallel } ao mesmo tempo.
+   *[other] { $count } conexões: cerca de { $ports } testes de porta a cada verificação, até { $parallel } ao mesmo tempo.
+}
+settings-data-note = Grupos, conexões, tags, observações e comandos. Senhas ficam no cofre do sistema, nunca neste arquivo.
+settings-open-folder = Abrir a pasta
+settings-export-toml = Exportar TOML…
+settings-import-toml = Importar TOML…
+settings-import-other = Importar de outro lugar
+settings-import-ssh = Importar do ~/.ssh/config…
+settings-import-program = Importar de outro programa…
+settings-import-note = Mostra uma prévia antes de importar. Senhas nunca vêm do arquivo.
+settings-restore-button-title = Restaurar configurações padrão
+settings-layout-restore-title = Restaurar o layout padrão
+settings-theme-import-toml = Importar tema TOML…
+settings-theme-custom-hint = Seu tema: clique para escolher e editar as cores
+theme-copy-name = { $name } (cópia)
+theme-copy-name-n = { $name } (cópia { $number })
+settings-ui-scale = Tamanho da interface
+settings-language-hint = A troca de idioma vale ao reabrir o trinect.
+settings-about-system = Sistema
+settings-privacy-title = Sem telemetria. O trinect não envia dados de uso.
+settings-shortcut-search = Buscar ação ou tecla
+settings-shortcut-none = Nenhuma ação com "{ $query }".
+settings-shortcut-back-to = Voltar a { $key }
+settings-release-only = Para liberar o teclado, use uma tecla sozinha entre { $keys }.
+settings-required = Preencha este campo.
+shortcut-settings = Configurações
+settings-pixels = px
+# The terminal preview, cut at | into the parts painted in their colors.
+settings-terminal-preview = admin@srv01|:|~|$ tail app.log  |WARN| |ERROR| |192.0.2.10
+theme-editor-hex = Hex
+theme-editor-preview-on = Ligado
+settings-catalog-file = Arquivo do catálogo
+settings-team-title = Catálogos da equipe
+settings-about-files = Configuração
+settings-about-releases = Versões no GitHub
+settings-about-copy = Copiar versão e sistema
+settings-about-copied = Copiado
+settings-diagnostics-title = Diagnóstico

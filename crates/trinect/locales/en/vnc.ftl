@@ -1,0 +1,80 @@
+# vnc
+vnc-retrying = Trying again…
+vnc-font-not-read = font { $path } not read: { $error }
+vnc-username-required = the server asks for a user name and password. Fill in the user under Edit > VNC
+vnc-proprietary-security = the server only accepts RealVNC's own authentication (types { $types }), which Trinect does not implement. Turn on "VNC password" in RealVNC Server's authentication or open it in RealVNC Viewer
+vnc-server-key-rejected = RSA key of VNC server { $host } turned down
+vnc-server-key-changed = the RSA key of VNC server { $host } changed since the last connection; connection refused
+vnc-server-key-untrusted = the RSA key of the VNC server changed during the session; connection closed
+# wall
+wall-batch = Open in the wall
+wall-batch-hint = Watch the screens live, up to { $max }
+wall-no-vnc = None of the picked ones has a screen (VNC).
+wall-already-in = Those screens are already on the wall.
+wall-down-at = down at { $at }
+wall-ask-title = Open in the wall
+wall-ask-add-title = Add to the wall
+wall-ask-note = Each checked screen opens a live VNC connection, view only. Everything disconnects when the wall closes. The wall shows up to { $max } screens.
+wall-ask-note-add = Each checked screen opens a live VNC connection, view only. Everything disconnects when the wall closes. { $room } more fit (limit { $max }).
+wall-ask-skipped = { $count } without a screen (SSH only) or already on the wall were left out.
+wall-ask-over = { $total } screens go past the limit of { $max }. Uncheck { $extra }.
+wall-ask-cost = { $total ->
+    [one] 1 connection open
+   *[other] { $total } connections open
+} at the same time, { $rate } frame/s each: about { $kb } KB/s of network.
+wall-ask-down = { $count ->
+    [one] 1 checked was down or did not connect: its screen may show "No response".
+   *[other] { $count } checked were down or did not connect: their screens may show "No response".
+}
+wall-ask-open-none = Open
+wall-ask-open = Open { $count ->
+    [one] 1 screen
+   *[other] { $count } screens
+}
+wall-ask-add = Add { $count ->
+    [one] 1 screen
+   *[other] { $count } screens
+}
+wall-half = 0.5
+wall-rate = { $rate } frame/s
+wall-rate-label = Rate
+wall-title = Wall
+wall-head-summary = { $summary } · limit { $max }
+wall-head-hint = Each screen is a VNC connection open only to watch
+wall-cost-short = about { $kb } KB/s
+wall-cost-hint = Estimate with an average JPEG of { $kb } KB per frame
+wall-add-screen = Screen
+wall-add-title = Add to the wall
+wall-all-in = Every screen is already on the wall.
+wall-full = The wall is at its limit of { $max } screens
+wall-close = Close the wall
+wall-close-hint = Disconnects the { $count } screens
+wall-closed = Wall closed: { $count ->
+    [one] 1 screen disconnected.
+   *[other] { $count } screens disconnected.
+}
+wall-screens = { $count ->
+    [one] 1 screen
+   *[other] { $count } screens
+}
+wall-live-count = { $count } live
+wall-connecting-count = { $count } connecting
+wall-no-reply-count = { $count } no response
+wall-tab = Wall · { $count }
+wall-tab-hint = Wall: { $summary }
+wall-tab-close = Close the wall and disconnect the { $count } screens
+wall-status = Wall: { $summary }
+wall-state-connecting = Connecting
+wall-state-live = Live · { $rate } f/s
+wall-state-no-reply = No response
+wall-connecting = Connecting…
+wall-no-reply = No response from { $address }
+wall-retry = Try again
+wall-cell-hint = { $name } · { $host } · double click opens the full session
+wall-focus = Enlarge in the wall
+wall-unfocus = Back to the wall
+wall-open = Open the full session of { $name } (double click)
+wall-remove = Take { $name } off the wall (disconnects this screen)
+wall-ssh-error = SSH: { $error }
+wall-closed-by-server = Connection closed by the server
+wall-error-with-vault = { $error } ({ $vault })

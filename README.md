@@ -1,4 +1,4 @@
-# ShellView
+# Trinect
 
 Cliente de acesso remoto que abre VNC, SSH e SFTP do mesmo host numa única janela, para Linux e Windows.
 
@@ -15,7 +15,7 @@ Em desenvolvimento: a versão atual conecta por VNC (RFB 3.3, 3.7 e 3.8; autenti
 cargo build --release
 ```
 
-O binário fica em `target/release/shellview`.
+O binário fica em `target/release/trinect`.
 
 ## Uso
 
@@ -29,18 +29,18 @@ Cada conexão marca os serviços que usa (SFTP, VNC e SSH), com porta, usuário 
 | `preferences.toml` | Idioma, tema, tecla que solta o teclado, qualidade do VNC, taxa e qualidade das miniaturas, reconexão, caminhos do SSH |
 | `known_hosts` | Chaves de host aceitas, separadas das do `ssh` do sistema |
 
-Os arquivos ficam em `~/.config/shellview` no Linux e em `%APPDATA%\shellview` no Windows. As senhas vão para o cofre do sistema (Secret Service no Linux, Credential Manager no Windows). "Arquivo > Exportar catálogo" grava o catálogo sem senhas em outro arquivo.
+Os arquivos ficam em `~/.config/trinect` no Linux e em `%APPDATA%\trinect` no Windows. As senhas vão para o cofre do sistema (Secret Service no Linux, Credential Manager no Windows). "Arquivo > Exportar catálogo" grava o catálogo sem senhas em outro arquivo.
 
 Conexão rápida, sem salvar nada:
 
 ```bash
-shellview 10.0.0.5:1
-shellview --ssh root 10.0.0.5
+trinect 10.0.0.5:1
+trinect --ssh root 10.0.0.5
 ```
 
 O endereço aceita `host` (display 0, porta 5900), `host:N` (display N, ou porta N quando N >= 100) e `host::PORTA`. Com `--ssh USUÁRIO` o VNC vai pelo túnel SSH; as senhas são pedidas na janela, nunca na linha de comando.
 
-Na tela remota, clique para enviar teclado e mouse; `F8` (configurável) devolve o teclado ao ShellView. Quando o servidor informa mais de um monitor (ExtendedDesktopSize), a barra da sessão ganha um seletor que mostra só o monitor escolhido, ampliado na coluna VNC.
+Na tela remota, clique para enviar teclado e mouse; `F8` (configurável) devolve o teclado ao Trinect. Quando o servidor informa mais de um monitor (ExtendedDesktopSize), a barra da sessão ganha um seletor que mostra só o monitor escolhido, ampliado na coluna VNC.
 
 "Grade" no catálogo abre miniaturas ao vivo das conexões VNC listadas (pasta e busca atuais), cada uma pelo túnel SSH quando a conexão o usa. Por padrão cada servidor envia no máximo 1 quadro/s, com JPEG 2 e a imagem reduzida a 360 px de largura no cliente; taxa (de 1 quadro a cada 5 s a 5 quadros/s) e qualidade (mínima a alta) mudam na própria grade ou nas configurações. Clicar numa miniatura abre a sessão. As conexões da grade são compartilhadas, não enviam teclado nem mouse e fecham ao sair dela.
 
@@ -49,16 +49,16 @@ Na coluna SFTP, a árvore abre na pasta de login e segue o `cd` do terminal quan
 Para testar um servidor sem abrir a janela:
 
 ```bash
-cargo run -p shellview-rfb --example probe -- 10.0.0.5:5901 SENHA
+cargo run -p trinect-rfb --example probe -- 10.0.0.5:5901 SENHA
 ```
 
 ## Estrutura
 
 | Crate | Conteúdo |
 |-------|----------|
-| `shellview-rfb` | Cliente RFB assíncrono (Tokio), sem dependência de interface |
-| `shellview-ssh` | Cliente SSH sobre `russh`: autenticação, `known_hosts` próprio, túnel, shell e SFTP com fila de transferências |
-| `shellview` | Aplicativo `egui` |
+| `trinect-rfb` | Cliente RFB assíncrono (Tokio), sem dependência de interface |
+| `trinect-ssh` | Cliente SSH sobre `russh`: autenticação, `known_hosts` próprio, túnel, shell e SFTP com fila de transferências |
+| `trinect` | Aplicativo `egui` |
 
 ## Limitações
 

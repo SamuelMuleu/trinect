@@ -4531,64 +4531,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "shellview"
-version = "0.1.0-dev"
-dependencies = [
- "alacritty_terminal",
- "chrono",
- "directories",
- "eframe",
- "fluent-bundle",
- "keyring",
- "png",
- "raw-window-handle",
- "rfd",
- "serde",
- "shellview-rfb",
- "shellview-ssh",
- "sys-locale",
- "tokio",
- "toml",
- "ttf-parser",
- "unic-langid",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "windows-sys 0.61.2",
- "x11-dl",
-]
-
-[[package]]
-name = "shellview-rfb"
-version = "0.1.0-dev"
-dependencies = [
- "aes",
- "des 0.8.1",
- "eax",
- "flate2",
- "rand",
- "rsa",
- "rustls",
- "sha1",
- "sha2",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
- "zune-jpeg",
-]
-
-[[package]]
-name = "shellview-ssh"
-version = "0.1.0-dev"
-dependencies = [
- "russh",
- "russh-sftp",
- "shellview-rfb",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5169,6 +5111,64 @@ dependencies = [
  "memchr",
  "nom",
  "petgraph",
+]
+
+[[package]]
+name = "trinect"
+version = "0.1.0-dev"
+dependencies = [
+ "alacritty_terminal",
+ "chrono",
+ "directories",
+ "eframe",
+ "fluent-bundle",
+ "keyring",
+ "png",
+ "raw-window-handle",
+ "rfd",
+ "serde",
+ "sys-locale",
+ "tokio",
+ "toml",
+ "trinect-rfb",
+ "trinect-ssh",
+ "ttf-parser",
+ "unic-langid",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "windows-sys 0.61.2",
+ "x11-dl",
+]
+
+[[package]]
+name = "trinect-rfb"
+version = "0.1.0-dev"
+dependencies = [
+ "aes",
+ "des 0.8.1",
+ "eax",
+ "flate2",
+ "rand",
+ "rsa",
+ "rustls",
+ "sha1",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "trinect-ssh"
+version = "0.1.0-dev"
+dependencies = [
+ "russh",
+ "russh-sftp",
+ "thiserror 2.0.21",
+ "tokio",
+ "trinect-rfb",
 ]
 
 [[package]]
