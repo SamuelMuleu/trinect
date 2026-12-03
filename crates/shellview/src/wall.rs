@@ -720,6 +720,7 @@ async fn run_tile(
             ctx.request_repaint();
         }
     };
+    let prefs_known_hosts = prefs.known_hosts_path();
     let loaded = tokio::task::spawn_blocking(move || {
         let (secrets, vault_error) = Secrets::load(&connection.id, &connection.inherited_vaults);
         Target::from_connection(&connection, &prefs, secrets, jump).map(|target| (target, vault_error))
@@ -732,7 +733,7 @@ async fn run_tile(
     };
     let link = match target.ssh.as_ref().filter(|_| target.tunnel) {
         Some(config) => {
-            let link = Arc::new(Link::new(config.clone(), prompt));
+            let link = Arc::new(Link::new(config.clone(), prompt.clone()));
             if let Err(error) = link.connection().await {
                 return fail(&state, t!("wall-ssh-error", error = error.to_string()));
             }
@@ -766,7 +767,10 @@ async fn run_tile(
         }
         events_ctx.request_repaint();
     };
-    match crate::open_vnc(&target, link, options, on_event).await {
+    // A changed key fails the tile with its reason; the dialog to remove
+    // the old key belongs to a session tab.
+    let trust = crate::VncTrust { known_hosts: prefs_known_hosts, prompt, on_changed: Box::new(|_| {}) };
+    match crate::open_vnc(&target, link, options, on_event, trust).await {
         Ok(session) => {
             if let Some(state) = state.upgrade() {
                 let mut state = state.lock().expect("tile lock poisoned");

@@ -20,7 +20,7 @@ use sha1::{Digest, Sha1};
 use sha2::Sha256;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-use crate::client::{BoxedTransport, Config, Error};
+use crate::client::{BoxedTransport, Config, Error, ServerKey};
 
 pub(crate) const RA2: u8 = 5;
 pub(crate) const RA2NE: u8 = 6;
@@ -59,6 +59,16 @@ pub(crate) async fn negotiate(
     let wide = matches!(kind, RA2_256 | RA2NE_256);
 
     let (server_key, server_key_blob) = read_public_key(&mut stream).await?;
+    if let Some(check) = &config.server_key_check {
+        let length = (server_key_blob.len() - 4) / 2;
+        let offered = ServerKey {
+            modulus: server_key_blob[4..4 + length].to_vec(),
+            exponent: server_key_blob[4 + length..].to_vec(),
+        };
+        if !(check.0)(&offered) {
+            return Err(Error::UntrustedServerKey(offered));
+        }
+    }
     // Pure Rust key generation takes long enough to stall the runtime.
     let client_key = tokio::task::spawn_blocking(|| PrivateKey::new(&mut rand::rng(), CLIENT_KEY_BITS))
         .await

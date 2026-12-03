@@ -3,6 +3,9 @@ vnc-retrying = Tentando de novo…
 vnc-font-not-read = fonte { $path } não lida: { $error }
 vnc-username-required = o servidor pede usuário e senha. Preencha o usuário em Editar > VNC
 vnc-proprietary-security = o servidor só aceita a autenticação própria da RealVNC (tipos { $types }), que o ShellView não implementa. Ative "VNC password" na autenticação do RealVNC Server ou abra pelo RealVNC Viewer
+vnc-server-key-rejected = chave RSA do servidor VNC { $host } recusada
+vnc-server-key-changed = a chave RSA do servidor VNC { $host } mudou desde a última conexão; conexão recusada
+vnc-server-key-untrusted = a chave RSA do servidor VNC mudou durante a sessão; conexão encerrada
 # wall
 wall-batch = Abrir no mural
 wall-batch-hint = Acompanhar as telas ao vivo, até { $max }

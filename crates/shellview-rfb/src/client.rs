@@ -51,6 +51,10 @@ pub enum Error {
     Timeout,
     #[error("protocol violation: {0}")]
     Protocol(String),
+    /// `Config::server_key_check` turned down the RSA-AES key; the
+    /// credentials were not sent.
+    #[error("the server's RSA key is not trusted")]
+    UntrustedServerKey(ServerKey),
 }
 
 impl Error {
@@ -77,6 +81,27 @@ impl Error {
     }
 }
 
+/// The RSA key an RSA-AES (RA2) server identifies itself with: modulus and
+/// public exponent, big-endian, as the server sent them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerKey {
+    pub modulus: Vec<u8>,
+    pub exponent: Vec<u8>,
+}
+
+/// Decides whether an RSA-AES server key belongs to the server; `false`
+/// ends the handshake before the credentials go out. Anyone between client
+/// and server can answer with their own key, so without this check the
+/// encryption does not prove who is on the other end.
+#[derive(Clone)]
+pub struct ServerKeyCheck(pub Arc<dyn Fn(&ServerKey) -> bool + Send + Sync>);
+
+impl std::fmt::Debug for ServerKeyCheck {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ServerKeyCheck")
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Config {
     pub password: Option<String>,
@@ -95,6 +120,9 @@ pub struct Config {
     /// hold a server to about one frame per interval.
     pub update_interval: Option<Duration>,
     pub tls: TlsConfig,
+    /// Checks the RSA-AES server key. `None` accepts any key, and the
+    /// session then does not count as encrypted.
+    pub server_key_check: Option<ServerKeyCheck>,
 }
 
 /// Link supervision and backoff. The wait before an attempt starts at
@@ -183,8 +211,10 @@ pub struct Session {
     pub name: String,
     /// Security type in use, e.g. "VNC" or "VeNCrypt X509Vnc".
     pub security: String,
-    /// Whether the security type encrypts the whole session (VeNCrypt,
-    /// RA2, RA2-256), so the link is private without an SSH tunnel.
+    /// Whether the security type encrypts the whole session with a checked
+    /// server identity (VeNCrypt, or RA2 and RA2-256 with
+    /// `Config::server_key_check`), so the link is private without an SSH
+    /// tunnel.
     pub encrypted: bool,
     pub framebuffer: Arc<Mutex<Framebuffer>>,
     /// Shape of the remote cursor; `None` until the server sends one.
@@ -538,7 +568,8 @@ async fn authenticate(
         RA2 | RA2NE | RA2_256 | RA2NE_256 => {
             let mut stream = ra2::negotiate(stream, security, config).await?;
             check_security_result(&mut stream, minor).await?;
-            Ok((stream, ra2::name(security).into(), matches!(security, RA2 | RA2_256)))
+            let encrypted = matches!(security, RA2 | RA2_256) && config.server_key_check.is_some();
+            Ok((stream, ra2::name(security).into(), encrypted))
         }
         other => Err(Error::NoSupportedSecurity(vec![u32::from(other)])),
     }

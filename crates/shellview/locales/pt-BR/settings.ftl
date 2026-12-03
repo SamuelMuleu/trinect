@@ -67,7 +67,7 @@ settings-terminal-hint = Fonte e histórico valem também para os terminais aber
 
 settings-host-keys = Chaves de host salvas
 settings-no-config-dir = Sem pasta de configuração: defina HOME ou APPDATA.
-settings-no-host-keys = Nenhuma chave salva ainda. A primeira conexão SSH a cada host pergunta e grava aqui.
+settings-no-host-keys = Nenhuma chave salva ainda. A primeira conexão SSH, ou VNC com RSA-AES, a cada host pergunta e grava aqui.
 settings-host = Host
 settings-algorithm = Algoritmo
 settings-fingerprint = Impressão digital

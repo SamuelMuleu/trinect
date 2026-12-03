@@ -52,7 +52,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use shellview_rfb::{Config, Event, ReconnectPolicy, Session, TlsConfig, Transport};
-use shellview_ssh::{HostKeyPrompt, Link, UnknownHostKey};
+use shellview_ssh::{HostKeyPrompt, Link, UnknownHostKey, known_hosts};
 use tokio::net::TcpStream;
 use tokio::runtime::Runtime;
 use tokio::sync::oneshot;
@@ -761,6 +761,7 @@ impl ShellView {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         let prompt = self.host_key_prompt(&ctx);
+        let known_hosts = self.prefs.known_hosts_path();
         let options = VncOptions {
             jpeg_quality: self.prefs.jpeg_quality,
             compress_level: self.prefs.compress_level,
@@ -800,7 +801,9 @@ impl ShellView {
                 };
                 let message = match loaded {
                     Ok((target, vault_error)) => {
-                        match open_session(tab, target, prompt, options, release_key, &tx, &ctx).await {
+                        match open_session(tab, target, prompt, known_hosts, options, release_key, &tx, &ctx)
+                            .await
+                        {
                             Ok(session) => Message::Connected(tab, Box::new(session)),
                             Err(error) => Message::Failed(
                                 tab,
@@ -2311,7 +2314,10 @@ impl ShellView {
             .catalog
             .connections
             .iter()
-            .find(|c| c.host == question.host && c.ssh.port == question.port)
+            .find(|c| {
+                let port = if question.protocol == "VNC" { c.vnc.port } else { c.ssh.port };
+                c.host == question.host && port == question.port
+            })
             .map(|c| format!("{} ", c.name));
         let modal = components::dialog(ctx, egui::Id::unique("host-key"), style::DIALOG_M, |ui| {
             components::dialog_header(ui, Icon::Key, &t!("app-host-key-title"), None, false);
@@ -2320,7 +2326,7 @@ impl ShellView {
                     ui.spacing_mut().item_spacing.y = 6.0;
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.label(t!("app-host-key-first"));
+                        ui.label(t!("app-host-key-first", protocol = question.protocol));
                         if let Some(name) = &name {
                             ui.label(name);
                         }
@@ -5036,17 +5042,21 @@ fn mono_strong(ui: &mut egui::Ui, text: &str) {
 
 /// Opens the SSH connection when the session has a login, then VNC when it
 /// is one of the services. A session without VNC only checks the login.
+#[allow(clippy::too_many_arguments)]
 async fn open_session(
     tab: TabId,
     target: Target,
     prompt: HostKeyPrompt,
+    known_hosts: Option<PathBuf>,
     options: VncOptions,
     release_key: egui::Key,
     tx: &mpsc::Sender<Message>,
     ctx: &egui::Context,
 ) -> Result<OpenSession, String> {
-    let mut ssh =
-        target.ssh.as_ref().map(|config| SshLink { link: Arc::new(Link::new(config.clone(), prompt)) });
+    let mut ssh = target
+        .ssh
+        .as_ref()
+        .map(|config| SshLink { link: Arc::new(Link::new(config.clone(), prompt.clone())) });
     let mut ssh_failed = None;
     // Outside the VNC timeout: it may wait for the user to accept the
     // host key.
@@ -5112,7 +5122,15 @@ async fn open_session(
             repaint.request_repaint();
         };
         let link = ssh.as_ref().filter(|_| target.tunnel).map(|ssh| Arc::clone(&ssh.link));
-        match open_vnc(&target, link, options, on_event).await {
+        let changed_tx = tx.clone();
+        let trust = VncTrust {
+            known_hosts,
+            prompt,
+            on_changed: Box::new(move |key| {
+                let _ = changed_tx.send(Message::HostKeyChanged(tab, Box::new(key)));
+            }),
+        };
+        match open_vnc(&target, link, options, on_event, trust).await {
             Ok(session) => Some((session, Box::new(VncView::new(release_key)))),
             // The login worked: the terminal and SFTP open without the
             // screen, which a server without VNC never had.
@@ -5166,12 +5184,83 @@ async fn open_session(
     })
 }
 
-/// Opens the RFB session, through the SSH tunnel when there is a link.
-async fn open_vnc(
+/// What decides whether an RSA-AES (RA2) server key is trusted: the key
+/// is recorded in ShellView's `known_hosts` under the VNC port, an unknown
+/// one is asked with the same question as an unknown SSH key, and a changed
+/// one goes to `on_changed`, which opens the dialog about it.
+pub(crate) struct VncTrust {
+    pub known_hosts: Option<PathBuf>,
+    pub prompt: HostKeyPrompt,
+    pub on_changed: Box<dyn FnOnce(host_key::ChangedKey) + Send>,
+}
+
+impl VncTrust {
+    /// The check the handshake runs: only a recorded key passes.
+    fn check(&self, host: &str, port: u16) -> Option<shellview_rfb::ServerKeyCheck> {
+        let path = self.known_hosts.clone()?;
+        let host = host.to_string();
+        Some(shellview_rfb::ServerKeyCheck(Arc::new(move |key| {
+            matches!(vnc_key_status(&path, &host, port, key), Ok(shellview_ssh::HostKeyStatus::Known))
+        })))
+    }
+
+    /// Asks about a key the check turned down; `Ok` once it is recorded.
+    async fn decide(self, host: &str, port: u16, offered: &shellview_rfb::ServerKey) -> Result<(), String> {
+        let Some(path) = self.known_hosts else {
+            return Err(t!("vnc-server-key-rejected", host = host));
+        };
+        let file_error = |error: shellview_ssh::Error| format!("{}: {error}", path.display());
+        let key = known_hosts::rsa_key(&offered.modulus, &offered.exponent).map_err(file_error)?;
+        let fingerprint = known_hosts::fingerprint(&key);
+        match known_hosts::check(&path, host, port, &key).map_err(file_error)? {
+            shellview_ssh::HostKeyStatus::Known => Ok(()),
+            shellview_ssh::HostKeyStatus::Unknown => {
+                let question = UnknownHostKey {
+                    protocol: "VNC",
+                    host: host.to_string(),
+                    port,
+                    algorithm: "RSA".into(),
+                    fingerprint,
+                };
+                if !(self.prompt)(question).await {
+                    return Err(t!("vnc-server-key-rejected", host = host));
+                }
+                known_hosts::learn(&path, host, port, &key).map_err(file_error)
+            }
+            shellview_ssh::HostKeyStatus::Changed { recorded } => {
+                (self.on_changed)(host_key::ChangedKey {
+                    host: host.to_string(),
+                    port,
+                    algorithm: "RSA".into(),
+                    offered: fingerprint,
+                    recorded,
+                    known_hosts: path.clone(),
+                });
+                Err(t!("vnc-server-key-changed", host = host))
+            }
+        }
+    }
+}
+
+fn vnc_key_status(
+    path: &Path,
+    host: &str,
+    port: u16,
+    offered: &shellview_rfb::ServerKey,
+) -> Result<shellview_ssh::HostKeyStatus, shellview_ssh::Error> {
+    let key = known_hosts::rsa_key(&offered.modulus, &offered.exponent)?;
+    known_hosts::check(path, host, port, &key)
+}
+
+/// Opens the RFB session, through the SSH tunnel when there is a link. An
+/// RSA-AES key not yet trusted is asked about outside the connect timeout,
+/// and the session is opened again once it is accepted.
+pub(crate) async fn open_vnc(
     target: &Target,
     link: Option<Arc<Link>>,
     options: VncOptions,
     on_event: impl Fn(Event) + Send + Sync + 'static,
+    trust: VncTrust,
 ) -> Result<Session, String> {
     let host = target.host.clone();
     let vnc_port = target.vnc_port;
@@ -5183,59 +5272,137 @@ async fn open_vnc(
         compress_level: options.compress_level,
         update_interval: options.update_interval,
         tls: TlsConfig { server_name: Some(host.clone()), ca_pem: None },
+        server_key_check: trust.check(&host, vnc_port),
         ..Config::default()
     };
     let described = match link {
         Some(_) => t!("app-via-tunnel", address = format!("{TUNNEL_HOST}:{vnc_port}"), host = host.as_str()),
         None => format!("{host}:{vnc_port}"),
     };
-    let dial = move || {
+    let dial = {
         let host = host.clone();
-        let link = link.clone();
-        async move {
-            let stream: Box<dyn Transport> = match link {
-                Some(link) => Box::new(
-                    link.tunnel(TUNNEL_HOST, vnc_port, TUNNEL_OPEN_TIMEOUT).await.map_err(|error| {
-                        // Tells the reconnect loop not to try again.
-                        let kind = match error.is_retryable() {
-                            true => std::io::ErrorKind::Other,
-                            false => std::io::ErrorKind::PermissionDenied,
-                        };
-                        std::io::Error::new(kind, error)
-                    })?,
-                ),
-                None => {
-                    let stream = TcpStream::connect((host.as_str(), vnc_port)).await?;
-                    stream.set_nodelay(true)?;
-                    Box::new(stream)
-                }
-            };
-            Ok(stream)
+        move || {
+            let host = host.clone();
+            let link = link.clone();
+            async move {
+                let stream: Box<dyn Transport> = match link {
+                    Some(link) => Box::new(
+                        link.tunnel(TUNNEL_HOST, vnc_port, TUNNEL_OPEN_TIMEOUT).await.map_err(|error| {
+                            // Tells the reconnect loop not to try again.
+                            let kind = match error.is_retryable() {
+                                true => std::io::ErrorKind::Other,
+                                false => std::io::ErrorKind::PermissionDenied,
+                            };
+                            std::io::Error::new(kind, error)
+                        })?,
+                    ),
+                    None => {
+                        let stream = TcpStream::connect((host.as_str(), vnc_port)).await?;
+                        stream.set_nodelay(true)?;
+                        Box::new(stream)
+                    }
+                };
+                Ok(stream)
+            }
         }
     };
-    let connecting = async move {
-        if options.reconnect {
-            let policy = ReconnectPolicy {
-                first_delay: RETRY_DELAY,
-                max_delay: RETRY_DELAY,
-                max_failures: RETRY_MAX,
-                ..ReconnectPolicy::default()
-            };
-            shellview_rfb::connect_with_reconnect(dial, config, policy, on_event).await
-        } else {
-            let stream = dial().await.map_err(shellview_rfb::Error::from)?;
-            shellview_rfb::connect(stream, config, on_event).await
+    let on_event = Arc::new(on_event);
+    let mut trust = Some(trust);
+    loop {
+        let (config, dial, on_event) = (config.clone(), dial.clone(), Arc::clone(&on_event));
+        let on_event = move |event| on_event(event);
+        let connecting = async move {
+            if options.reconnect {
+                let policy = ReconnectPolicy {
+                    first_delay: RETRY_DELAY,
+                    max_delay: RETRY_DELAY,
+                    max_failures: RETRY_MAX,
+                    ..ReconnectPolicy::default()
+                };
+                shellview_rfb::connect_with_reconnect(dial, config, policy, on_event).await
+            } else {
+                let stream = dial().await.map_err(shellview_rfb::Error::from)?;
+                shellview_rfb::connect(stream, config, on_event).await
+            }
+        };
+        let result = match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
+            Ok(result) => result,
+            Err(_) => return Err(t!("app-connect-timeout", address = described)),
+        };
+        match (result, trust.take()) {
+            (Err(shellview_rfb::Error::UntrustedServerKey(key)), Some(trust)) => {
+                trust
+                    .decide(&host, vnc_port, &key)
+                    .await
+                    .map_err(|reason| format!("{described}: {reason}"))?;
+            }
+            (result, _) => {
+                return result.map_err(|error| format!("{described}: {}", failure::vnc_error(&error)));
+            }
         }
-    };
-    match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
-        Ok(result) => result.map_err(|error| format!("{described}: {}", failure::vnc_error(&error))),
-        Err(_) => Err(t!("app-connect-timeout", address = described)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn vnc_key(fill: u8) -> shellview_rfb::ServerKey {
+        let mut modulus = vec![fill; 256];
+        modulus[255] |= 1;
+        shellview_rfb::ServerKey { modulus, exponent: vec![1, 0, 1] }
+    }
+
+    fn vnc_trust(
+        path: &Path,
+        answer: bool,
+        changed: Arc<std::sync::Mutex<Option<host_key::ChangedKey>>>,
+    ) -> VncTrust {
+        VncTrust {
+            known_hosts: Some(path.to_path_buf()),
+            prompt: Arc::new(move |question| {
+                assert_eq!((question.protocol, question.port), ("VNC", 5900));
+                Box::pin(async move { answer })
+            }),
+            on_changed: Box::new(move |key| *changed.lock().unwrap() = Some(key)),
+        }
+    }
+
+    #[test]
+    fn vnc_server_key_is_asked_once_then_checked_and_a_change_blocks() {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let dir = std::env::temp_dir().join(format!("shellview-vnc-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("known_hosts");
+        let changed = Arc::new(std::sync::Mutex::new(None));
+        let (first, second) = (vnc_key(0xc3), vnc_key(0xa5));
+
+        let check = vnc_trust(&path, true, Arc::clone(&changed)).check("srv", 5900).unwrap();
+        assert!(!(check.0)(&first), "an unknown key does not pass the handshake");
+
+        let refused =
+            runtime.block_on(vnc_trust(&path, false, Arc::clone(&changed)).decide("srv", 5900, &first));
+        assert!(refused.is_err());
+        assert!(!(check.0)(&first), "a turned down key is not recorded");
+
+        runtime.block_on(vnc_trust(&path, true, Arc::clone(&changed)).decide("srv", 5900, &first)).unwrap();
+        assert!((check.0)(&first));
+        assert!(!(check.0)(&second));
+
+        let blocked =
+            runtime.block_on(vnc_trust(&path, true, Arc::clone(&changed)).decide("srv", 5900, &second));
+        assert!(blocked.is_err(), "a changed key is never asked as a new one");
+        let key = changed.lock().unwrap().take().expect("the changed key is reported");
+        assert_eq!((key.host.as_str(), key.port, key.recorded.len()), ("srv", 5900, 1));
+        assert!(!(check.0)(&second));
+        // The SSH key of the same host on port 22 is a separate entry.
+        assert!(matches!(
+            vnc_key_status(&path, "srv", 22, &first),
+            Ok(shellview_ssh::HostKeyStatus::Unknown)
+        ));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_divider_not_moved_keeps_the_default_layout() {

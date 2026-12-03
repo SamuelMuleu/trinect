@@ -46,6 +46,7 @@ pub fn vnc_error(error: &shellview_rfb::Error) -> String {
             proprietary_security(offered)
         }
         shellview_rfb::Error::UsernameRequired => t!("vnc-username-required"),
+        shellview_rfb::Error::UntrustedServerKey(_) => t!("vnc-server-key-untrusted"),
         _ => error.to_string(),
     }
 }

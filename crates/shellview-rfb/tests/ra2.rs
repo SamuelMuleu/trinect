@@ -10,7 +10,9 @@ use rsa::traits::PublicKeyParts;
 use rsa::{BoxedUint, Pkcs1v15Encrypt, PrivateKey, PublicKey};
 use sha1::{Digest, Sha1};
 use sha2::Sha256;
-use shellview_rfb::{Config, Error, connect};
+use std::sync::{Arc, Mutex};
+
+use shellview_rfb::{Config, Error, ServerKey, ServerKeyCheck, connect};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
 
 struct Direction {
@@ -155,8 +157,15 @@ fn server_init(name: &str) -> Vec<u8> {
     init
 }
 
+/// Credentials and a check that trusts every key, as after the user
+/// accepted it.
 fn credentials() -> Config {
-    Config { username: Some("ana".into()), password: Some("segredo".into()), ..Config::default() }
+    Config {
+        username: Some("ana".into()),
+        password: Some("segredo".into()),
+        server_key_check: Some(ServerKeyCheck(Arc::new(|_| true))),
+        ..Config::default()
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -235,4 +244,59 @@ async fn ra2_asking_for_a_user_name_without_one_fails_clearly() {
     let result = connect(client_io, config, |_| {}).await;
     assert!(matches!(result, Err(Error::UsernameRequired)), "{:?}", result.err());
     drop(server_task);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn untrusted_server_key_stops_before_the_credentials() {
+    let (client_io, mut server) = duplex(1 << 16);
+    let server_task = tokio::spawn(async move {
+        server.write_all(b"RFB 003.008\n").await.unwrap();
+        assert_eq!(read_n(&mut server, 12).await, b"RFB 003.008\n");
+        server.write_all(&[1, 5]).await.unwrap();
+        assert_eq!(read_n(&mut server, 1).await, [5]);
+        let server_key = PrivateKey::new(&mut rand::rng(), 1024).unwrap();
+        server.write_all(&key_blob(server_key.as_ref())).await.unwrap();
+        // Nothing follows: no client key, random or credentials.
+        let mut rest = Vec::new();
+        server.read_to_end(&mut rest).await.unwrap();
+        assert!(rest.is_empty(), "client sent {} bytes", rest.len());
+        server_key
+    });
+    let seen = Arc::new(Mutex::new(None));
+    let config = Config {
+        server_key_check: Some(ServerKeyCheck(Arc::new({
+            let seen = Arc::clone(&seen);
+            move |key: &ServerKey| {
+                *seen.lock().unwrap() = Some(key.clone());
+                false
+            }
+        }))),
+        ..credentials()
+    };
+    let result = connect(client_io, config, |_| {}).await;
+    let Err(Error::UntrustedServerKey(refused)) = result else {
+        panic!("expected an untrusted key, got {:?}", result.err());
+    };
+    let server_key = server_task.await.unwrap();
+    assert_eq!(seen.lock().unwrap().as_ref(), Some(&refused));
+    let blob = key_blob(server_key.as_ref());
+    assert_eq!(refused.modulus, blob[4..4 + 128]);
+    assert_eq!(refused.exponent, blob[4 + 128..]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ra2_without_a_key_check_is_not_counted_as_encrypted() {
+    let (client_io, mut server) = duplex(1 << 16);
+    let server_task = tokio::spawn(async move {
+        let (_, mut to_client, mut from_client) = server_handshake(&mut server, &[5], 5, 1).await;
+        let mut plain = 0u32.to_be_bytes().to_vec();
+        plain.extend(server_init("caixa"));
+        server.write_all(&to_client.seal(&plain)).await.unwrap();
+        assert_eq!(from_client.open(&mut server).await, [0]);
+    });
+    let config = Config { server_key_check: None, ..credentials() };
+    let session = connect(client_io, config, |_| {}).await.unwrap();
+    assert_eq!(session.security, "RA2");
+    assert!(!session.encrypted, "a key nobody checked does not prove the server");
+    server_task.await.unwrap();
 }
