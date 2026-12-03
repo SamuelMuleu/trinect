@@ -19,6 +19,7 @@ mod import;
 mod import_view;
 mod keyboard;
 mod menu;
+mod migrate;
 mod multi_run;
 mod multi_view;
 mod notices;
@@ -103,9 +104,17 @@ fn main() -> eframe::Result {
             .with_min_inner_size([style::WINDOW_MIN_WIDTH, 480.0]),
         ..Default::default()
     };
+    // Before anything reads the folders: preferences, known_hosts, logs.
+    let migration = migrate::run();
+    for failed in &migration.failed {
+        eprintln!("{} -> {}: {}", failed.from.display(), failed.to.display(), failed.error);
+    }
+    // Without the copy the new folder would start empty and the next start
+    // would no longer copy the old one, so nothing is saved this time.
+    let config_dir = config_dir().filter(|dir| !migration.failed_into(dir));
     // Argument errors and the usage text come before the window, in the
     // language of the preferences.
-    if let Some(dir) = config_dir() {
+    if let Some(dir) = &config_dir {
         i18n::set_locale(i18n::Locale::of(Preferences::load(&dir.join(PREFERENCES_FILE)).0.language));
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -124,7 +133,8 @@ fn main() -> eframe::Result {
         "Trinect",
         options,
         Box::new(|cc| {
-            let mut app = Trinect::new(runtime, config_dir());
+            let mut app = Trinect::new(runtime, config_dir);
+            app.report_migration(&migration);
             style::apply(&cc.egui_ctx);
             app.sync_theme(&cc.egui_ctx);
             // The terminal family must exist before the first frame; the
@@ -523,6 +533,33 @@ impl Trinect {
             grab: None,
             fonts: None,
             installed_font: None,
+        }
+    }
+
+    /// Tells once that the folders of the former name were copied, or why
+    /// one was not.
+    fn report_migration(&mut self, report: &migrate::Report) {
+        let now = Instant::now();
+        if !report.copied.is_empty() {
+            let folders: Vec<String> =
+                report.copied.iter().map(|copied| copied.to.display().to_string()).collect();
+            let first = folders[0].clone();
+            let copy = notices::Action { label: t!("app-copy-path"), run: NoticeAction::Copy(first) };
+            self.notices.push(
+                NoticeKind::Info,
+                t!("app-migrated", folders = folders.join(", ")),
+                Some(copy),
+                now,
+            );
+        }
+        for failed in &report.failed {
+            let text = t!(
+                "app-migration-failed",
+                from = failed.from.display().to_string(),
+                to = failed.to.display().to_string(),
+                error = failed.error.to_string()
+            );
+            self.notices.error(text, now);
         }
     }
 

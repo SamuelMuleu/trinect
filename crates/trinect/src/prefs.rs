@@ -292,7 +292,8 @@ impl Preferences {
     /// built-in "dracula" that "Personalizado" starts from, becomes
     /// "Personalizado". Saved themes not in use are dropped, unless
     /// "Personalizado" would otherwise keep its default colors: then the
-    /// first one takes its place.
+    /// first one takes its place. Built-in terminal themes saved by the
+    /// former name of the app take the new one.
     pub fn migrated(mut self) -> Self {
         let legacy = std::mem::take(&mut self.legacy_app_themes);
         if let Some(saved) = legacy.iter().find(|saved| saved.name == self.theme) {
@@ -307,6 +308,9 @@ impl Preferences {
         self.custom_theme.name = theme::CUSTOM.into();
         if !self.app_themes().iter().any(|known| known.name == self.theme) {
             self.theme = theme::DARK.into();
+        }
+        if let Some(renamed) = crate::migrate::terminal_theme(&self.terminal_theme) {
+            self.terminal_theme = renamed.into();
         }
         self
     }

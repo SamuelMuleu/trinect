@@ -79,6 +79,10 @@ fn invalid(error: impl ToString) -> io::Error {
 
 /// Writes to a temporary file first, so a reader never sees half a picture.
 pub fn save(dir: &Path, id: &str, snapshot: &Snapshot) -> io::Result<()> {
+    save_keyed(dir, id, snapshot, TAKEN_KEY)
+}
+
+fn save_keyed(dir: &Path, id: &str, snapshot: &Snapshot, taken_key: &str) -> io::Result<()> {
     let path = path(dir, id).ok_or_else(|| invalid(t!("app-snapshot-bad-id")))?;
     fs::create_dir_all(dir)?;
     let partial = path.with_extension("png.part");
@@ -87,7 +91,7 @@ pub fn save(dir: &Path, id: &str, snapshot: &Snapshot) -> io::Result<()> {
         let mut encoder = png::Encoder::new(file, snapshot.width as u32, snapshot.height as u32);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        encoder.add_text_chunk(TAKEN_KEY.into(), snapshot.taken.to_string()).map_err(invalid)?;
+        encoder.add_text_chunk(taken_key.into(), snapshot.taken.to_string()).map_err(invalid)?;
         let mut writer = encoder.write_header().map_err(invalid)?;
         writer.write_image_data(&snapshot.rgba).map_err(invalid)?;
         writer.finish().map_err(invalid)?;
@@ -111,7 +115,7 @@ pub fn load(dir: &Path, id: &str) -> io::Result<Option<Snapshot>> {
         .info()
         .uncompressed_latin1_text
         .iter()
-        .find(|chunk| chunk.keyword == TAKEN_KEY)
+        .find(|chunk| chunk.keyword == TAKEN_KEY || chunk.keyword == crate::migrate::LEGACY_TAKEN_KEY)
         .and_then(|chunk| chunk.text.parse().ok())
         .ok_or_else(|| invalid(t!("app-snapshot-bad-file")))?;
     let mut rgba = vec![0; reader.output_buffer_size().ok_or_else(|| invalid(t!("app-snapshot-bad-file")))?];
@@ -208,6 +212,14 @@ mod tests {
         save(&dir, "abc-1", &picture()).unwrap();
         assert_eq!(load(&dir, "abc-1").unwrap(), Some(picture()));
         assert_eq!(load(&dir, "abc-2").unwrap(), None);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn picture_saved_before_the_rename_reads_back() {
+        let dir = temp_dir("legacy");
+        save_keyed(&dir, "abc-1", &picture(), crate::migrate::LEGACY_TAKEN_KEY).unwrap();
+        assert_eq!(load(&dir, "abc-1").unwrap(), Some(picture()));
         fs::remove_dir_all(dir).unwrap();
     }
 
