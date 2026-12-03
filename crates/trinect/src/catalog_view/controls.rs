@@ -311,10 +311,20 @@ pub struct MenuItem {
     key: Option<String>,
     count: Option<String>,
     danger: bool,
+    /// A chevron at the right end, for a row that opens a submenu.
+    submenu: bool,
 }
 
 pub fn menu_item(text: impl Into<String>) -> MenuItem {
-    MenuItem { mark: Mark::None, dot: None, text: text.into(), key: None, count: None, danger: false }
+    MenuItem {
+        mark: Mark::None,
+        dot: None,
+        text: text.into(),
+        key: None,
+        count: None,
+        danger: false,
+        submenu: false,
+    }
 }
 
 impl MenuItem {
@@ -348,6 +358,11 @@ impl MenuItem {
         self.danger = true;
         self
     }
+
+    pub fn submenu(mut self) -> Self {
+        self.submenu = true;
+        self
+    }
 }
 
 impl egui::Widget for MenuItem {
@@ -367,6 +382,7 @@ impl egui::Widget for MenuItem {
                 let font = style::monospace(style::TEXT_CAPTION);
                 style::SPACE_2 + ui.painter().layout_no_wrap(count.clone(), font, Color32::WHITE).size().x
             }
+            (None, None) if self.submenu => style::SPACE_2 + style::ICON_SIZE_SMALL,
             (None, None) => 0.0,
         };
         let width = 2.0 * style::SPACE_2 + mark_width + dot_width + galley.size().x + tail;
@@ -420,6 +436,12 @@ impl egui::Widget for MenuItem {
                 style::monospace(style::TEXT_CAPTION),
                 theme.text_weak.color32(),
             );
+        } else if self.submenu {
+            let arrow = Rect::from_min_size(
+                right - vec2(style::ICON_SIZE_SMALL, style::ICON_SIZE_SMALL / 2.0),
+                egui::Vec2::splat(style::ICON_SIZE_SMALL),
+            );
+            painter.add(egui::containers::menu::SubMenuButton::arrow_shape(arrow, theme.text_weak.color32()));
         }
         components::focus_ring(ui, &response, -style::STROKE_FOCUS);
         response

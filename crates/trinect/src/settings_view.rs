@@ -35,6 +35,8 @@ pub struct SettingsView {
     known_hosts_text: String,
     keys_dir_text: String,
     host_keys: Option<Result<Vec<known_hosts::Entry>, String>>,
+    /// What is typed in the filter of the saved host keys.
+    host_key_filter: String,
     error: Option<String>,
     /// Name field of the edited terminal theme: the theme it belongs to and
     /// the text typed, applied once it is a free name.
@@ -1608,11 +1610,10 @@ impl SettingsView {
     }
 
     fn host_keys_ui(&mut self, ui: &mut egui::Ui, prefs: &Preferences) {
-        let theme = theme::current(ui.ctx());
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            components::section_title(ui, &t!("settings-host-keys"));
             let Some(path) = prefs.known_hosts_path() else {
+                components::section_title(ui, &t!("settings-host-keys"));
                 components::note(ui, &t!("settings-no-config-dir"));
                 return;
             };
@@ -1622,65 +1623,23 @@ impl SettingsView {
             let entries = match entries {
                 Ok(entries) => entries.clone(),
                 Err(error) => {
+                    components::section_title(ui, &t!("settings-host-keys"));
                     components::field_error(ui, error);
                     return;
                 }
             };
             if entries.is_empty() {
+                components::section_title(ui, &t!("settings-host-keys"));
                 components::note(ui, &t!("settings-no-host-keys"));
                 return;
             }
-            let mut remove = None;
-            let line = egui::Stroke::new(style::STROKE_THIN, theme.border.color32());
-            egui::Frame::new().stroke(line).corner_radius(egui::CornerRadius::same(style::RADIUS_M)).show(
-                ui,
-                |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, 0.0);
-                    for (index, entry) in entries.iter().enumerate() {
-                        if index > 0 {
-                            ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top() + 0.5, line);
-                            ui.add_space(style::STROKE_THIN);
-                        }
-                        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.horizontal(|ui| {
-                                let remove_width = 80.0;
-                                ui.vertical(|ui| {
-                                    ui.set_width(ui.available_width() - remove_width);
-                                    ui.spacing_mut().item_spacing.y = 2.0;
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(format!(
-                                                "{}  ·  {}",
-                                                entry.hosts, entry.algorithm
-                                            ))
-                                            .font(style::monospace(style::TEXT_CAPTION))
-                                            .color(theme.text_strong.color32()),
-                                        )
-                                        .truncate(),
-                                    );
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(&entry.fingerprint)
-                                                .font(style::monospace(style::TEXT_CAPTION))
-                                                .color(theme.text_weak.color32()),
-                                        )
-                                        .truncate(),
-                                    );
-                                });
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    let button = components::button(t!("settings-remove")).small();
-                                    if ui.add(button).on_hover_text(t!("settings-remove-hint")).clicked() {
-                                        remove = Some(entry.clone());
-                                    }
-                                });
-                            });
-                        });
-                    }
-                },
-            );
-            if let Some(entry) = remove {
+            // Closed at first: a known_hosts used for years holds hundreds of keys.
+            let title = t!("settings-host-keys-count", count = entries.len());
+            let section = egui::CollapsingHeader::new(egui::RichText::new(title).strong())
+                .id_salt("settings-host-keys")
+                .default_open(false)
+                .show(ui, |ui| self.host_key_list(ui, &entries));
+            if let Some(entry) = section.body_returned.flatten() {
                 self.error = known_hosts::remove(&path, &entry).err().map(|error| error.to_string());
                 self.host_keys = None;
             }
@@ -1690,6 +1649,113 @@ impl SettingsView {
             }
         });
     }
+
+    /// The filter and the rows of the saved host keys, in a list that
+    /// scrolls past `HOST_KEYS_HEIGHT`. Returns the key whose Remove was
+    /// clicked.
+    fn host_key_list(
+        &mut self,
+        ui: &mut egui::Ui,
+        entries: &[known_hosts::Entry],
+    ) -> Option<known_hosts::Entry> {
+        let theme = theme::current(ui.ctx());
+        ui.spacing_mut().item_spacing.y = style::SPACE_2;
+        let edit =
+            egui::TextEdit::singleline(&mut self.host_key_filter).hint_text(t!("settings-host-keys-filter"));
+        components::small_field(ui, edit, HOST_KEYS_FILTER_WIDTH);
+        let shown: Vec<&known_hosts::Entry> =
+            entries.iter().filter(|entry| host_key_matches(&entry.hosts, &self.host_key_filter)).collect();
+        if shown.is_empty() {
+            components::note(ui, &t!("settings-host-keys-none"));
+            return None;
+        }
+        let mut remove = None;
+        let line = egui::Stroke::new(style::STROKE_THIN, theme.border.color32());
+        egui::Frame::new().stroke(line).corner_radius(egui::CornerRadius::same(style::RADIUS_M)).show(
+            ui,
+            |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(HOST_KEYS_HEIGHT)
+                    .min_scrolled_height(HOST_KEYS_HEIGHT)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing = egui::vec2(style::SPACE_2, 0.0);
+                        for (index, entry) in shown.iter().enumerate() {
+                            if index > 0 {
+                                ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top() + 0.5, line);
+                                ui.add_space(style::STROKE_THIN);
+                            }
+                            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    let remove_width = 80.0;
+                                    ui.vertical(|ui| {
+                                        ui.set_width(ui.available_width() - remove_width);
+                                        ui.spacing_mut().item_spacing.y = 2.0;
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(format!(
+                                                    "{}  ·  {}",
+                                                    entry.hosts, entry.algorithm
+                                                ))
+                                                .font(style::monospace(style::TEXT_CAPTION))
+                                                .color(theme.text_strong.color32()),
+                                            )
+                                            .truncate(),
+                                        );
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(short_fingerprint(&entry.fingerprint))
+                                                    .font(style::monospace(style::TEXT_CAPTION))
+                                                    .color(theme.text_weak.color32()),
+                                            )
+                                            .truncate(),
+                                        )
+                                        .on_hover_text(&entry.fingerprint);
+                                    });
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        let button = components::button(t!("settings-remove")).small();
+                                        if ui.add(button).on_hover_text(t!("settings-remove-hint")).clicked()
+                                        {
+                                            remove = Some((*entry).clone());
+                                        }
+                                    });
+                                });
+                            });
+                        }
+                    });
+            },
+        );
+        remove
+    }
+}
+
+/// Height of the list of saved host keys: about eight rows.
+const HOST_KEYS_HEIGHT: f32 = 320.0;
+const HOST_KEYS_FILTER_WIDTH: f32 = 240.0;
+
+/// Whether the host field of a known_hosts line, as `[192.0.2.10]:5900`
+/// or a comma list, holds every word of `filter`, ignoring case.
+fn host_key_matches(hosts: &str, filter: &str) -> bool {
+    let hosts = hosts.to_lowercase();
+    filter.split_whitespace().all(|word| hosts.contains(&word.to_lowercase()))
+}
+
+/// `SHA256:` and the first and last characters of the hash, enough to tell
+/// keys apart in a row; the whole fingerprint goes in the row's tooltip.
+fn short_fingerprint(fingerprint: &str) -> String {
+    const ENDS: usize = 8;
+    let (kind, hash) = match fingerprint.split_once(':') {
+        Some((kind, hash)) => (format!("{kind}:"), hash),
+        None => (String::new(), fingerprint),
+    };
+    let chars: Vec<char> = hash.chars().collect();
+    if chars.len() <= 2 * ENDS + 1 {
+        return fingerprint.to_string();
+    }
+    let head: String = chars[..ENDS].iter().collect();
+    let tail: String = chars[chars.len() - ENDS..].iter().collect();
+    format!("{kind}{head}…{tail}")
 }
 
 /// The key of a shortcut row: a `kbd` in a 120 px button, or the
@@ -1991,5 +2057,27 @@ impl Pane {
             Pane::Catalog => t!("settings-pane-catalog"),
             Pane::About => t!("settings-pane-about"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{host_key_matches, short_fingerprint};
+
+    #[test]
+    fn host_key_filter_finds_ssh_and_vnc_lines() {
+        assert!(host_key_matches("192.0.2.10", ""));
+        assert!(host_key_matches("192.0.2.10", "192.0.2.10"));
+        assert!(host_key_matches("[192.0.2.10]:5900", "192.0.2.10 5900"));
+        assert!(host_key_matches("pdv-01,192.0.2.11", "PDV"));
+        assert!(!host_key_matches("[192.0.2.10]:5900", "192.0.2.11"));
+    }
+
+    #[test]
+    fn fingerprint_keeps_its_kind_and_both_ends() {
+        let whole = "SHA256:abcdefgh0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0";
+        assert_eq!(short_fingerprint(whole), "SHA256:abcdefgh…TUVWXYZ0");
+        assert_eq!(short_fingerprint("SHA256:short"), "SHA256:short");
+        assert_eq!(short_fingerprint("MD5"), "MD5");
     }
 }

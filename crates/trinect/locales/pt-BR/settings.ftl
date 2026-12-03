@@ -29,8 +29,8 @@ theme-light = Claro
 theme-custom = Personalizado
 theme-dark = Escuro
 theme-high-contrast = Alto contraste
-theme-trinect-dark = trinect escuro
-theme-trinect-light = trinect claro
+theme-trinect-dark = { -app-name } escuro
+theme-trinect-light = { -app-name } claro
 
 settings-jpeg-quality = Qualidade JPEG
 settings-lossless = sem perdas
@@ -41,8 +41,8 @@ settings-compression-hint = 0 rápida, 9 menor
 settings-auto-reconnect = Reconexão automática
 settings-auto-reconnect-hint = tentar de novo a tela VNC quando a rede cair
 
-settings-thumbnail-quality = Miniaturas da grade
-settings-thumbnail-params = JPEG { $jpeg }, compressão { $compression }, até { $width } px de largura; também muda na própria grade
+settings-thumbnail-quality = Telas do mural
+settings-thumbnail-params = JPEG { $jpeg }, compressão { $compression }, até { $width } px de largura
 quality-minimal = Mínima
 quality-low = Baixa
 quality-medium = Média
@@ -66,6 +66,9 @@ settings-lines = linhas
 settings-terminal-hint = Fonte e histórico valem também para os terminais abertos.
 
 settings-host-keys = Chaves de host salvas
+settings-host-keys-count = Chaves de host salvas ({ $count })
+settings-host-keys-filter = Filtrar por host
+settings-host-keys-none = Nenhuma chave para esse host.
 settings-no-config-dir = Sem pasta de configuração: defina HOME ou APPDATA.
 settings-no-host-keys = Nenhuma chave salva ainda. A primeira conexão SSH, ou VNC com RSA-AES, a cada host pergunta e grava aqui.
 settings-host = Host
@@ -91,12 +94,12 @@ settings-shortcut-record = Aperte as teclas… Esc cancela
 settings-shortcut-default = Padrão
 settings-shortcut-reset-all = Restaurar todos
 settings-shortcut-swap = Trocar
-settings-shortcut-conflict = { $combo } já é de "{ $action }".
+settings-shortcut-conflict = { $combo } já é de “{ $action }”.
 settings-shortcut-release = { $combo } libera o teclado capturado; escolha outra.
 settings-shortcut-fixed = { $combo } é fixa: serve para digitar, andar nas listas ou trocar de sessão.
-settings-shortcut-system = { $combo } é reservada pelo sistema: pode nunca chegar ao trinect.
-settings-shortcut-ctrl-alt = Com a tela VNC capturada, { $combo } vai para a máquina remota, não para o trinect.
-settings-shortcut-fixed-note = Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado: o app de caixa usa "F8 Cancelar".
+settings-shortcut-system = { $combo } é reservada pelo sistema: pode nunca chegar ao { -app-name }.
+settings-shortcut-ctrl-alt = Com a tela VNC capturada, { $combo } vai para a máquina remota, não para o { -app-name }.
+settings-shortcut-fixed-note = Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos.
 settings-theme-text-weak = Texto fraco
 settings-theme-panel = Painel
 settings-theme-contrast = Contraste
@@ -106,7 +109,7 @@ settings-theme-export = Exportar TOML
 settings-theme-exported = Tema salvo em { $path }.
 settings-theme-no-home = Sem pasta pessoal para salvar o tema.
 settings-theme-import = Importar tema
-settings-theme-import-hint = ~/tema.trinect-theme.toml
+settings-theme-import-hint = ~/tema.{ -app-name }-theme.toml
 settings-theme-import-button = Importar
 settings-theme-imported = Cores de { $name } carregadas. Salve para aplicar.
 settings-theme-import-contrast = Tema recusado: { $count ->
@@ -117,7 +120,7 @@ settings-pane-catalog = Catálogo
 settings-pane-session = Sessão
 settings-pane-keyboard = Teclado
 settings-pane-about = Sobre
-settings-privacy-note = Por conta própria, ele só acessa a rede para testar se as máquinas do catálogo respondem, abrindo e fechando uma conexão TCP, e não procura atualizações. O resto são as conexões que você abre e a sincronização do catálogo da equipe quando você manda. Senhas ficam no cofre do sistema, nunca no catálogo nem nas preferências.
+settings-privacy-note = Sozinho, o app só acessa a rede para testar se as máquinas do catálogo respondem (abre e fecha uma conexão TCP) e não procura atualizações. Fora isso, abre as conexões que você pede e sincroniza o catálogo da equipe quando você manda. Senhas ficam no cofre do sistema, nunca no catálogo nem nas preferências.
 settings-diagnostics-note = O log vai para a saída de erro; RUST_LOG=debug mostra cada passo das conexões.
 settings-about-description = Cliente de acesso remoto que junta VNC, SSH e SFTP para o mesmo host numa janela.
 settings-about-version = Versão
@@ -208,7 +211,11 @@ team-sync-now = Sincronizar { $team } agora
 team-last-sync = Última sincronização
 team-head = Equipe: { $team }
 team-remove-hint = Remover { $team } (as conexões dele somem daqui; nada muda na origem)
-team-remove-text = As { $count } conexões deste catálogo somem do Trinect. Nada muda na origem; dá para adicionar de novo.
+team-remove-text = { $count ->
+    [0] O catálogo sai da lateral.
+    [one] O catálogo e a conexão dele saem da lateral.
+   *[other] O catálogo e as { $count } conexões dele saem da lateral.
+} Nada muda na origem; dá para adicionar de novo.
 team-remove = Remover
 team-add = Adicionar catálogo da equipe…
 team-add-legend = Adicionar catálogo da equipe
@@ -229,7 +236,10 @@ team-synced = { $team } sincronizado às { $at }: { $received ->
     [yes] , suas mudanças enviadas.
    *[no] .
 }
-team-ro-left-out = { $count } da equipe (somente leitura) ficaram de fora.
+team-ro-left-out = { $count ->
+    [one] 1 da equipe (somente leitura) ficou de fora.
+   *[other] { $count } da equipe (somente leitura) ficaram de fora.
+}
 team-ro-connection = Somente leitura: copie para o seu catálogo para mudar.
 team-ro-group = Somente leitura: renomear, mover e excluir ficam com quem cuida do catálogo.
 team-copied-note = Copiada do catálogo da equipe { $team }.
@@ -264,7 +274,7 @@ settings-reconnect = Ao perder a conexão
 settings-check-title = Estado das máquinas
 settings-check-when = Quando
 settings-check-periodic = Verificar todas as conexões a cada { $minutes } min
-settings-check-manual-hint = Desligado, só verifica quando você pede: "Verificar tudo" no menu "…" do catálogo ou "Verificar estado" no menu do grupo.
+settings-check-manual-hint = Desligado, só verifica quando você pede: “Verificar tudo” no menu “…” do catálogo ou “Verificar estado” no menu do grupo.
 settings-check-what = O que é testado
 settings-check-what-text = Só abre e fecha uma conexão TCP na porta de cada serviço marcado (pelo salto, se houver). Nenhum dado é enviado.
 settings-check-cost = Custo
@@ -288,11 +298,11 @@ settings-theme-custom-hint = Seu tema: clique para escolher e editar as cores
 theme-copy-name = { $name } (cópia)
 theme-copy-name-n = { $name } (cópia { $number })
 settings-ui-scale = Tamanho da interface
-settings-language-hint = A troca de idioma vale ao reabrir o trinect.
+settings-language-hint = A troca vale na hora.
 settings-about-system = Sistema
-settings-privacy-title = Sem telemetria. O trinect não envia dados de uso.
+settings-privacy-title = Sem telemetria. O { -app-name } não envia dados de uso.
 settings-shortcut-search = Buscar ação ou tecla
-settings-shortcut-none = Nenhuma ação com "{ $query }".
+settings-shortcut-none = Nenhuma ação com “{ $query }”.
 settings-shortcut-back-to = Voltar a { $key }
 settings-release-only = Para liberar o teclado, use uma tecla sozinha entre { $keys }.
 settings-required = Preencha este campo.

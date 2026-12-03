@@ -1,8 +1,8 @@
 # catalog
 
 ## Start screen (catalog_view.rs)
-catalog-search-hint = Search name, host or #tag, or connect to user@host
-catalog-search-tooltip = Space-separated terms must all match; #pdv looks only at tags. user@host, host or host:port offers to connect without saving.
+catalog-search-hint = Search or connect to user@host
+catalog-search-tooltip = Space-separated terms must all match; #linux looks only at tags. user@host, host or host:port offers to connect without saving.
 catalog-clear-search = Clear the search
 catalog-settings = Settings
 catalog-more = Import, export, check and where the catalog is kept
@@ -76,7 +76,7 @@ catalog-hint-search = Esc clears the search
 catalog-status-picked = { $count } selected
 catalog-status-found = { $shown } of { $total } with “{ $query }”
 catalog-status-one = { $name } · { $host } · last opened { $last }
-catalog-last-never = never opened
+catalog-last-never = never
 catalog-hint-many = Esc clears the selection · Delete deletes
 catalog-hint-quick = Enter connects without saving · Esc clears the search
 catalog-new-folder = New group
@@ -88,7 +88,7 @@ catalog-duplicate = Duplicate
 catalog-move-to-folder = Move to group
 catalog-delete = Delete…
 catalog-root = No group
-catalog-wordmark = trinect
+catalog-wordmark = { -app-name }
 
 ## Validation (catalog.rs)
 catalog-missing-host = enter a host
@@ -104,19 +104,19 @@ catalog-form-cancel = Cancel
 catalog-form-saved-hint = leave blank to keep the saved one
 catalog-form-name = Name
 catalog-form-host = Host
-catalog-form-host-hint = 192.0.2.10 or pos301.store
+catalog-form-host-hint = 192.0.2.10 or srv01.example.lan
 catalog-form-tags = Tags
 catalog-form-tags-hint = comma separated
 catalog-form-port = Port
 catalog-form-password = Password
-catalog-form-tunnel-disabled = Unavailable: the tunnel uses the SSH connection. Check SFTP or SSH in General. Without the tunnel the screen crosses the network unencrypted.
+catalog-form-tunnel-disabled = Unavailable: the tunnel uses the SSH connection; check SFTP or SSH in General. Without the tunnel, the screen is encrypted only if the VNC server uses VeNCrypt X509 or RSA-AES.
 catalog-form-user = User
 catalog-form-key-file = Private key
-catalog-form-key-file-hint = optional; the agent is tried first
-catalog-form-passphrase = Passphrase
+catalog-form-key-file-hint = optional; the SSH agent is tried first
+catalog-form-passphrase = Key passphrase
 
 ## Quick connect and command line (form.rs)
-form-usage = usage: trinect [--ssh USER] [--ssh-port PORT] [--ssh-key FILE] [ADDRESS]
+form-usage = usage: { -app-name } [--ssh USER] [--ssh-port PORT] [--ssh-key FILE] [ADDRESS]
 form-missing-value = { $option } needs a value
 form-unknown-option = unknown option: { $arg }
 form-extra-argument = extra argument: { $arg }
@@ -146,8 +146,8 @@ editor-services = Services of this machine
 editor-service-sftp = files
 editor-service-vnc = screen
 editor-service-ssh = terminal
-editor-detect-tunnel = With no direct answer the screen may still open through the SSH tunnel, which only shows on connecting; if it does not, the session goes on with the terminal and the files.
-editor-detect-no-ssh = Without SSH this machine has no SFTP nor terminal: only VNC should be checked for it.
+editor-detect-tunnel = The VNC port did not answer directly, but the screen may still open through the SSH tunnel; that only shows on connecting. If it does not open, the session goes on with the terminal and the files.
+editor-detect-no-ssh = Without SSH this machine has neither SFTP nor a terminal: check only VNC.
 editor-password-vault = It stays in the system vault. Left blank, the password is asked on connecting, with the choice to keep it or not.
 editor-services-note = Each checked service becomes a session column and a section on the left. SFTP and the terminal share one SSH connection. Passwords stay in the system vault, never in the catalog.
 editor-ssh-off = Check SSH or SFTP in General to use these fields.
@@ -158,7 +158,7 @@ editor-auth-agent = SSH agent
 editor-key-file = Key file
 editor-key-passphrase = Key passphrase
 editor-passphrase-hint = leave blank if the key has no passphrase
-editor-agent-note = Uses the keys loaded in the system SSH agent (SSH_AUTH_SOCK). No password or key is stored in trinect.
+editor-agent-note = Uses the keys loaded in the system SSH agent (SSH_AUTH_SOCK). No password or key is stored in { -app-name }.
 editor-tunnel = Tunnel
 editor-tunnel-check = Carry the screen over SSH (recommended)
 editor-tunnel-hint = The screen goes encrypted inside the SSH connection.
@@ -180,7 +180,7 @@ editor-test-timeout = no answer in { $seconds } s
 editor-test-silent = connected, but no greeting
 editor-test-no-host = host not found
 editor-test-not-service = answered, but it is not { $service }
-editor-test-no-security = answered, { $server }, but offers no authentication Trinect uses (types { $types })
+editor-test-no-security = answered, { $server }, but offers no authentication { -app-name } uses (types { $types })
 editor-test-refused = answered, { $server }, but refused: { $reason }
 editor-test-cut = answered, { $server }, but closed the connection during negotiation
 editor-key-file-hint = ~/.ssh/id_ed25519
@@ -195,8 +195,8 @@ editor-jump-other-hint = user@host:port
 editor-jump-hint-catalog = Jump login: the one of { $name }. SSH, SFTP and the VNC tunnel go through it; if it drops, the session drops too.
 editor-jump-hint-other = The jump logs in with the SSH agent or the keys in ~/.ssh.
 editor-tunnel-hint-jump = The screen travels encrypted in the SSH connection, through the jump.
-editor-ports-note = Forwards go through the SSH connection and the jump, if any. Those checked in "On connect" start by themselves; the others, from the Ports button of the session.
-editor-forwards-empty = None. E.g.: Local -L 15432 → 127.0.0.1:5432 to reach the register database from here.
+editor-ports-note = Forwards go through the SSH connection and the jump, if any. Those checked in “On connect” start by themselves; the others, from the Ports button of the session.
+editor-forwards-empty = None. E.g.: Local -L 15432 → 127.0.0.1:5432 to reach the server's PostgreSQL from here.
 editor-forwards-legend = Local -L: the listening port is on this computer and the target is seen from the server. Remote -R: the other way round.
 editor-forward-add = Forward
 editor-forward-type = Type
@@ -270,7 +270,7 @@ import-new-group = (new)
 import-exists = already there
 import-exists-hint = Already there: { $name } (same host and port)
 import-ignored = Ignored ({ $count })
-import-why-unsupported = { $protocol } is not supported: Trinect opens VNC, SSH and SFTP.
+import-why-unsupported = { $protocol } is not supported: { -app-name } opens VNC, SSH and SFTP.
 import-why-wildcard = Wildcard: applies to several hosts, not a machine.
 import-why-defaults = PuTTY default settings, not a machine.
 import-why-no-host = No address.
@@ -289,7 +289,7 @@ import-copy-name = { $name } (imported)
 import-notes = Imported from { $source }.
 import-read-failed = Could not read: { $error }
 import-nothing = No entry found in { $path }.
-import-mremoteng-encrypted = the file is fully encrypted; in mRemoteNG turn off "Encrypt complete connection file" and save again
+import-mremoteng-encrypted = the file is fully encrypted; in mRemoteNG turn off “Encrypt complete connection file” and save again
 import-undone = Import undone.
 import-applied = { $added ->
     [one] 1 connection imported
@@ -380,6 +380,8 @@ catalog-delete-folder-hint = { $count ->
 } to the group you choose
 catalog-move-to-group = Move to group
 catalog-move-many = Move { $count } to
+catalog-move-search = Search groups
+catalog-move-none = No group found
 catalog-key-enter = Enter
 catalog-key-delete = Delete
 catalog-check-cancel-menu = Cancel the check
@@ -394,7 +396,7 @@ catalog-term-hint = Name, host, group or tag
 catalog-term-drop = Take this term out
 catalog-groups-drop-hint = Drop here to take out of the group
 catalog-group-rename-hint = Double click or F2 renames
-catalog-group-no-direct = No connections right in it: check a subgroup.
+catalog-group-no-direct = This group only has subgroups: check one of them.
 catalog-group-name-hint = Group name
 catalog-group-name-slash = The group name cannot have a /.
 catalog-group-exists = The group { $name } already exists.
@@ -404,12 +406,18 @@ catalog-tile-last = last use { $when }
 catalog-batch-more = Tags and favorites
 catalog-check-picked-hint = Checks the whole group { $group }
 catalog-tags = Tags…
-catalog-tags-title = Tags of { $count } connections
+catalog-tags-title = { $count ->
+    [one] Tags of 1 connection
+   *[other] Tags of { $count } connections
+}
 catalog-tags-add = Add
 catalog-tags-remove = Take from all
 catalog-tags-count = { $with } of { $total }
 catalog-tags-apply = Apply
-catalog-tags-changed = Tags of { $count } connections updated.
+catalog-tags-changed = { $count ->
+    [one] Tags of 1 connection updated.
+   *[other] Tags of { $count } connections updated.
+}
 catalog-moved-one = { $name } moved to { $folder }.
 catalog-moved-out = { $name } is in no group now.
 catalog-color-changed = Color of { $group } changed.
@@ -440,9 +448,11 @@ catalog-down-title-many = { $count } were down
 catalog-down-port = port { $port }
 catalog-down-and = {" "}and{" "}
 catalog-down-one-before = In the check of { $time }, { $ports } of{" "}
-catalog-down-one-after = {" "}did not answer.
+catalog-down-one-after = { $count ->
+   *[other] {" "}did not answer.
+}
 catalog-down-many = In the last check these did not answer: { $names }.
-catalog-down-wait = {" "}The connection should wait { $seconds } s and fail.
+catalog-down-wait = {" "}Connecting now should take { $seconds } s and fail.
 catalog-down-checking = Checking { $count ->
     [one] 1 connection
    *[other] { $count } connections
@@ -496,7 +506,7 @@ sheet-fixed-find = Search the terminal history
 sheet-fixed-ip-key = Ctrl+click on an IP
 sheet-fixed-ip = Quick connection to that host, in the terminal
 sheet-group-services = Services symbol
-sheet-about = About trinect
+sheet-about = About { -app-name }
 sheet-change = Change the shortcuts…
 catalog-open-screen = Open only the screen
 catalog-open-terminal = Open only the terminal
@@ -523,13 +533,13 @@ catalog-inherit-credentials-done = { $count ->
 }
 group-credential-menu = Group default credentials…
 group-credential-title = Default credentials of { $group }
-group-credential-note = They apply to the connections of this group and of its subgroups that choose to inherit. Each connection can override them.
+group-credential-note = They apply to the connections that inherit, in this group and its subgroups. Each connection can override them.
 group-credential-count = { $count ->
-    [one] 1 connection inherits now.
-   *[other] { $count } connections inherit now.
+    [one] 1 connection inherits.
+   *[other] { $count } connections inherit.
 }
-group-credential-password-hint = kept in the system keyring
-group-credential-agent = Uses the keys loaded in the system SSH agent (ssh-agent).
+group-credential-password-hint = kept in the system vault
+group-credential-agent = Uses the keys loaded in the system SSH agent.
 group-credential-vnc-password = VNC password
 group-credential-vnc-note = Used by the connections that inherit and have no VNC password of their own. Blank keeps the saved one.
 group-credential-no-jump = None
@@ -541,12 +551,12 @@ group-credential-saved = Default credentials saved. { $count ->
 }
 group-credential-removed = Default credentials removed; the connections use their own.
 editor-inherit-from = Inherited from{" "}
-editor-inherit-own = Own credential. { $group } has a default one.
+editor-inherit-own = Own credential; { $group } has default credentials.
 editor-inherit-override = Override
 editor-inherit-back = Inherit again
-editor-inherit-password = keyring password
+editor-inherit-password = password in the vault
 editor-inherit-key = key { $path }
-editor-inherit-agent = ssh-agent
+editor-inherit-agent = SSH agent
 editor-inherit-via = via { $name }
 editor-vnc-inherit = Inherit the credentials of { $group }
 editor-vnc-user-hint = only if the server asks for one (RealVNC with system login)

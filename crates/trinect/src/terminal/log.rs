@@ -131,7 +131,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
             text,
-            "# Trinect: PDV 117/aba 1, início 2026-11-22 10:04:05 UTC\n\
+            "# trinect: PDV 117/aba 1, início 2026-11-22 10:04:05 UTC\n\
              root@pdv:~# ls\na.txt  bç.txt\n100%\nroot@pdv:~# exit\n"
         );
     }

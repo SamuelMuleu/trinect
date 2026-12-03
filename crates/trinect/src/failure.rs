@@ -57,6 +57,105 @@ pub fn proprietary_security(offered: &[u32]) -> String {
     t!("vnc-proprietary-security", types = types)
 }
 
+/// What kept a screen from opening, short enough for a cell of the wall.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// The VNC server took the connection and did not answer in time, or
+    /// did not take it.
+    VncNoReply,
+    /// The VNC server ended a session that was open.
+    Closed,
+    PasswordMissing,
+    PasswordRefused,
+    /// The VNC password inherited from a group credential was refused.
+    GroupPasswordRefused,
+    SshLogin,
+    /// SSH host key or RSA-AES server key refused or changed.
+    HostKey,
+    /// The host itself is out of reach: no route or no answer to SSH.
+    NoRoute,
+    Other,
+}
+
+impl Reason {
+    pub fn of_vnc(error: &trinect_rfb::Error) -> Self {
+        use trinect_rfb::Error;
+        match error {
+            Error::Io(error) => match error.kind() {
+                std::io::ErrorKind::HostUnreachable | std::io::ErrorKind::NetworkUnreachable => {
+                    Reason::NoRoute
+                }
+                // The tunnel says so when its SSH host key or login fails.
+                std::io::ErrorKind::PermissionDenied => Reason::Other,
+                _ => Reason::VncNoReply,
+            },
+            Error::Timeout => Reason::VncNoReply,
+            Error::PasswordRequired | Error::UsernameRequired => Reason::PasswordMissing,
+            Error::AuthFailed(_) => Reason::PasswordRefused,
+            Error::UntrustedServerKey(_) => Reason::HostKey,
+            _ => Reason::Other,
+        }
+    }
+
+    pub fn of_ssh(error: &trinect_ssh::Error) -> Self {
+        use trinect_ssh::Error;
+        match error {
+            Error::AuthFailed { .. } | Error::KeyNeedsPassphrase | Error::Key(_) => Reason::SshLogin,
+            Error::HostKeyChanged { .. } | Error::HostKeyRejected(_) | Error::HostCertificate => {
+                Reason::HostKey
+            }
+            Error::Timeout(_) => Reason::NoRoute,
+            Error::Io(error) => match error.kind() {
+                std::io::ErrorKind::HostUnreachable
+                | std::io::ErrorKind::NetworkUnreachable
+                | std::io::ErrorKind::TimedOut => Reason::NoRoute,
+                _ => Reason::Other,
+            },
+            Error::Jump { source, .. } => Self::of_ssh(source),
+            _ => Reason::Other,
+        }
+    }
+
+    /// The cell text, in the user's language.
+    pub fn text(self) -> String {
+        match self {
+            Reason::VncNoReply => t!("wall-reason-vnc-no-reply"),
+            Reason::Closed => t!("wall-reason-closed"),
+            Reason::PasswordMissing => t!("wall-reason-password-missing"),
+            Reason::PasswordRefused => t!("wall-reason-password-refused"),
+            Reason::GroupPasswordRefused => t!("wall-reason-group-password-refused"),
+            Reason::SshLogin => t!("wall-reason-ssh-login"),
+            Reason::HostKey => t!("wall-reason-host-key"),
+            Reason::NoRoute => t!("wall-reason-no-route"),
+            Reason::Other => t!("wall-reason-other"),
+        }
+    }
+
+    /// Trying again later may work without anyone changing anything.
+    pub fn may_pass(self) -> bool {
+        matches!(self, Reason::VncNoReply | Reason::Closed | Reason::NoRoute)
+    }
+}
+
+/// A connection that failed: its kind and the full message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failed {
+    pub reason: Reason,
+    pub message: String,
+}
+
+impl Failed {
+    pub fn new(reason: Reason, message: impl Into<String>) -> Self {
+        Self { reason, message: message.into() }
+    }
+}
+
+impl std::fmt::Display for Failed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
 /// The Fluent selector of `failure-guidance` for a library message.
 pub fn cause(reason: &str) -> &'static str {
     let reason = reason.to_lowercase();
@@ -111,6 +210,63 @@ mod tests {
         assert_eq!(cause("authentication refused for root"), "auth");
         assert_eq!(cause("failed to lookup address information"), "address");
         assert_eq!(cause("protocol error"), "other");
+    }
+
+    #[test]
+    fn vnc_errors_name_their_reason() {
+        use trinect_rfb::Error;
+        let io = |kind| Error::Io(std::io::Error::from(kind));
+        assert_eq!(Reason::of_vnc(&Error::Timeout), Reason::VncNoReply);
+        assert_eq!(Reason::of_vnc(&io(std::io::ErrorKind::ConnectionRefused)), Reason::VncNoReply);
+        assert_eq!(Reason::of_vnc(&io(std::io::ErrorKind::UnexpectedEof)), Reason::VncNoReply);
+        assert_eq!(Reason::of_vnc(&io(std::io::ErrorKind::HostUnreachable)), Reason::NoRoute);
+        assert_eq!(Reason::of_vnc(&io(std::io::ErrorKind::NetworkUnreachable)), Reason::NoRoute);
+        assert_eq!(Reason::of_vnc(&Error::PasswordRequired), Reason::PasswordMissing);
+        assert_eq!(Reason::of_vnc(&Error::UsernameRequired), Reason::PasswordMissing);
+        assert_eq!(
+            Reason::of_vnc(&Error::AuthFailed("authentication failed".into())),
+            Reason::PasswordRefused
+        );
+        let key = trinect_rfb::ServerKey { modulus: vec![1], exponent: vec![1] };
+        assert_eq!(Reason::of_vnc(&Error::UntrustedServerKey(key)), Reason::HostKey);
+        assert_eq!(Reason::of_vnc(&Error::Protocol("x".into())), Reason::Other);
+    }
+
+    #[test]
+    fn ssh_errors_name_their_reason() {
+        use trinect_ssh::Error;
+        let refused = Error::AuthFailed { user: "root".into(), tried: vec!["senha".into()] };
+        assert_eq!(Reason::of_ssh(&refused), Reason::SshLogin);
+        assert_eq!(Reason::of_ssh(&Error::KeyNeedsPassphrase), Reason::SshLogin);
+        assert_eq!(Reason::of_ssh(&Error::HostKeyRejected("192.0.2.1".into())), Reason::HostKey);
+        let changed = Error::HostKeyChanged {
+            host: "192.0.2.1".into(),
+            algorithm: "ssh-ed25519".into(),
+            offered: "SHA256:a".into(),
+            recorded: vec!["SHA256:b".into()],
+        };
+        assert_eq!(Reason::of_ssh(&changed), Reason::HostKey);
+        assert_eq!(Reason::of_ssh(&Error::Timeout("192.0.2.1:22".into())), Reason::NoRoute);
+        let unreachable = Error::Io(std::io::Error::from(std::io::ErrorKind::HostUnreachable));
+        assert_eq!(Reason::of_ssh(&unreachable), Reason::NoRoute);
+        let via = Error::Jump { via: "192.0.2.2".into(), source: Box::new(refused) };
+        assert_eq!(Reason::of_ssh(&via), Reason::SshLogin);
+        assert_eq!(Reason::of_ssh(&Error::Refused("canal".into())), Reason::Other);
+    }
+
+    #[test]
+    fn only_a_failure_that_may_pass_is_tried_again() {
+        assert!(Reason::VncNoReply.may_pass() && Reason::Closed.may_pass() && Reason::NoRoute.may_pass());
+        for reason in [
+            Reason::PasswordMissing,
+            Reason::PasswordRefused,
+            Reason::GroupPasswordRefused,
+            Reason::SshLogin,
+            Reason::HostKey,
+            Reason::Other,
+        ] {
+            assert!(!reason.may_pass(), "{reason:?}");
+        }
     }
 
     #[test]

@@ -13,7 +13,7 @@ terminal-opening = Opening the terminal…
 terminal-no-log-dir = no data folder for the log
 terminal-log-not-created = log not created in { $dir }: { $error }
 terminal-log-interrupted = log stopped: { $error }
-terminal-log-header = # Trinect: { $name }, started { $stamp } UTC
+terminal-log-header = # { -app-name }: { $name }, started { $stamp } UTC
 terminal-not-opened = Terminal not opened: { $error }
 terminal-connection-lost = Connection lost: { $error }
 terminal-shell-exited-code = Shell exited (code { $code })
@@ -49,6 +49,7 @@ multi-all-group = All in the group
 multi-none = None
 multi-no-ssh = No connection with SSH here.
 multi-picked = { $count ->
+    [0] No machine picked
     [one] 1 machine picked
    *[other] { $count } machines picked
 }

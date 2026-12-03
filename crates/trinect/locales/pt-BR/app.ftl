@@ -1,5 +1,8 @@
 # Janela principal: sessão, diálogos e linha de status.
 
+# Nome do app em todo texto; renomear é trocar só este valor.
+-app-name = trinect
+
 app-no-config-dir = sem pasta de configuração: o catálogo não será salvo
 app-font-missing = fonte { $font } não encontrada; o terminal usa a padrão
 app-catalog-not-saved = catálogo não salvo: { $error }
@@ -34,8 +37,8 @@ app-exported = { $count ->
 }
 app-export-failed = exportação falhou: { $error }
 app-imported = { $count ->
-    [1] 1 conexão importada de { $path }; a senha fica por cadastrar
-   *[other] { $count } conexões importadas de { $path }; as senhas ficam por cadastrar
+    [1] 1 conexão importada de { $path }; a senha é pedida ao conectar
+   *[other] { $count } conexões importadas de { $path }; as senhas são pedidas ao conectar
 }
 app-import-failed = importação falhou: { $path }: { $error }
 app-quick-connect = Conexão rápida
@@ -51,7 +54,7 @@ app-key-changed-blocked = {"Conexão bloqueada. "}
 app-key-changed-why = {" "}apresentou uma chave diferente da gravada. Pode ser o servidor reinstalado ou alguém se passando por ele para ler senhas e comandos.
 app-key-changed-recorded = Gravada
 app-key-changed-offered = Apresentada agora ({ $algorithm })
-app-key-changed-confirm = Confirme a chave nova com quem administra { $name }. Só depois de confirmar, remova a chave antiga; a nova será pedida para conferência.
+app-key-changed-confirm = Confirme a chave nova com quem administra { $name }. Só depois de confirmar, remova a chave antiga; a nova vai aparecer para conferência.
 app-key-changed-copy = Copiar detalhes
 app-key-changed-copied = Detalhes copiados: host, as impressões digitais e o arquivo known_hosts.
 app-key-changed-details =
@@ -136,27 +139,27 @@ failure-lost-title = A conexão com { $name } caiu
 failure-step = Conexão a { $name }
 failure-at = às { $time }
 failure-guidance = { $cause ->
-    [vendor] O protocolo de autenticação da RealVNC não é público, por isso o Trinect não o implementa.
+    [vendor] O protocolo de autenticação da RealVNC não é público, por isso o { -app-name } não o implementa.
     [timeout] O host não respondeu em { $seconds } s. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta { $port }.
     [refused] O host recusou a conexão. Confira a porta e se o serviço está no ar.
     [auth] O login foi recusado. Confira usuário, senha e chave no editor da conexão.
     [address] O endereço não foi encontrado. Confira o nome ou o IP no editor da conexão.
    *[other] Confira os dados da conexão e a rede, e tente de novo.
 }
-session-ssh-failed = { $name } abriu só com a tela, direto na porta do VNC: { $reason }. Clique em SFTP ou SSH no cabeçalho para configurar.
-session-vnc-failed = { $name } abriu sem a tela: { $reason }. Terminal e arquivos seguem disponíveis.
+session-ssh-failed = { $reason }. A tela de { $name } abriu direto na porta do VNC, sem túnel. Clique em SFTP ou SSH no cabeçalho para ver o motivo.
+session-vnc-failed = A tela de { $name } não abriu: { $reason }. Terminal e arquivos seguem disponíveis.
 failure-retry = Tentar de novo
 failure-edit = Editar conexão
 failure-copy = Copiar detalhes
 failure-copied = Detalhes copiados: o que falhou, a mensagem e o horário.
-failure-stopped = tentativas paradas
+failure-stopped = tentativas interrompidas
 failure-ssh-closed = a conexão SSH foi encerrada
 lost-head = Conexão perdida
 lost-reconnect = Reconectar agora
 lost-stop = Parar
 lost-next = Nova tentativa em { $seconds } s, tentativa { $attempt } de { $max }.
 lost-trying = Tentando agora, tentativa { $attempt } de { $max }.
-lost-gave-up = Parou após { $max } tentativas.
+lost-gave-up = Sem conexão após { $max } tentativas.
 lost-kept = O histórico do terminal e a fila de transferências foram mantidos.
 lost-reason = { $cause ->
     [vendor] autenticação própria da RealVNC
@@ -340,7 +343,7 @@ quick-auth-key = Chave
 quick-auth-agent = Agente SSH
 quick-password = Senha
 quick-key = Arquivo da chave
-quick-nothing-saved = Nada daqui é salvo. Para guardar, use "Salvar no catálogo" depois de entrar.
+quick-nothing-saved = Nada daqui é salvo. Para guardar, use “Salvar no catálogo” depois de entrar.
 quick-kind = Abrir
 quick-kind-hint = O que abrir nesta máquina
 quick-kind-shell = Terminal e arquivos

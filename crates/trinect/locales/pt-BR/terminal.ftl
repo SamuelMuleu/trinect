@@ -13,7 +13,7 @@ terminal-opening = Abrindo o terminal…
 terminal-no-log-dir = sem pasta de dados para o log
 terminal-log-not-created = log não criado em { $dir }: { $error }
 terminal-log-interrupted = log interrompido: { $error }
-terminal-log-header = # Trinect: { $name }, início { $stamp } UTC
+terminal-log-header = # { -app-name }: { $name }, início { $stamp } UTC
 terminal-not-opened = Terminal não aberto: { $error }
 terminal-connection-lost = Conexão perdida: { $error }
 terminal-shell-exited-code = Shell encerrado (código { $code })
@@ -49,6 +49,7 @@ multi-all-group = Todas do grupo
 multi-none = Nenhuma
 multi-no-ssh = Nenhuma conexão com SSH aqui.
 multi-picked = { $count ->
+    [0] Nenhuma máquina marcada
     [one] 1 máquina marcada
    *[other] { $count } máquinas marcadas
 }
@@ -103,7 +104,10 @@ multi-show-output = Ver a saída
 multi-hide-output = Esconder a saída
 multi-progress = Executando: { $done } de { $total } prontas.
 multi-summary = { $ok } ok, { $failed } com falha
-multi-summary-skipped = , { $count } não executadas
+multi-summary-skipped = { $count ->
+    [one] , 1 não executada
+   *[other] , { $count } não executadas
+}
 multi-retry = Repetir nas que falharam
 multi-copy-report = Copiar relatório
 multi-report-copied = Relatório copiado: uma linha por máquina com saída e tempo.
