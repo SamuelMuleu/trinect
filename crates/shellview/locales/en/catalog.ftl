@@ -511,6 +511,13 @@ ssh-import-done = { $count ->
     [1] 1 connection imported
    *[other] { $count } connections imported
 } to { $group }.
+catalog-inherit-credentials = Use the group credentials
+catalog-inherit-credentials-hint = The SSH login, and the SSH and VNC passwords they lack, come from the default credentials of their groups.
+catalog-inherit-credentials-done = { $count ->
+    [0] The picked connections already use the group credentials.
+    [one] 1 connection now uses the group credentials.
+   *[other] { $count } connections now use the group credentials.
+}
 group-credential-menu = Group default credentials…
 group-credential-title = Default credentials of { $group }
 group-credential-note = They apply to the connections of this group and of its subgroups that choose to inherit. Each connection can override them.
@@ -520,6 +527,8 @@ group-credential-count = { $count ->
 }
 group-credential-password-hint = kept in the system keyring
 group-credential-agent = Uses the keys loaded in the system SSH agent (ssh-agent).
+group-credential-vnc-password = VNC password
+group-credential-vnc-note = Used by the connections that inherit and have no VNC password of their own. Blank keeps the saved one.
 group-credential-no-jump = None
 group-credential-remove = Remove
 group-credential-saved = Default credentials saved. { $count ->
@@ -536,6 +545,9 @@ editor-inherit-password = keyring password
 editor-inherit-key = key { $path }
 editor-inherit-agent = ssh-agent
 editor-inherit-via = via { $name }
+editor-vnc-inherit = Inherit the credentials of { $group }
+editor-vnc-inherited = Blank uses the VNC password of { $group }, if it has one.
+editor-vnc-own = Does not inherit: { $group } has default credentials.
 editor-key-pick = Choose…
 editor-key-pick-none = No key with a .pub in ~/.ssh
 import-separator-semicolon = semicolon

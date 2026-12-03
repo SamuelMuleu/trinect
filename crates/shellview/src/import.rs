@@ -733,6 +733,9 @@ pub fn apply(
         connection.folder = target_group(catalog, destination, &row.group);
         connection.tags = row.tags.clone();
         connection.notes = labels.notes.to_string();
+        // Imported in bulk into a group, it follows the group credentials,
+        // as a connection made in the editor does.
+        connection.inherit = !connection.folder.is_empty();
         fill(&mut connection, row);
         if !outcome.groups.contains(&connection.folder) {
             outcome.groups.push(connection.folder.clone());
@@ -1046,6 +1049,7 @@ mod tests {
         assert_eq!(catalog.connections[1].folder, "Sala 204");
         assert!(catalog.connections[1].vnc.tunnel);
         assert_eq!(catalog.connections[2].folder, "Servidores");
+        assert!(catalog.connections[2].inherit, "imported into a group, it follows the group credentials");
 
         let mut catalog = existing();
         let outcome = apply(

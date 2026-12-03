@@ -67,11 +67,14 @@ impl SavedCommand {
     }
 }
 
-/// "Credenciais padrão do grupo": the login a connection that inherits
-/// gets a copy of. The password, if any, lives in the vault of each
-/// connection.
+/// "Credenciais padrão do grupo": the SSH login a connection that inherits
+/// gets a copy of. The SSH and VNC passwords live in the vault under
+/// `vault_id`, read when a connection opens.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupCredential {
+    /// Stable key of the vault entries, so renaming the group keeps them.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     #[serde(default)]
     pub user: String,
     #[serde(default)]
@@ -117,9 +120,15 @@ pub struct Connection {
     /// Free text shown in the editor, as "scale on ttyS1".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
-    /// The SSH login is a copy of the nearest group credential.
+    /// Follows the credentials of its groups: the SSH login is a copy of
+    /// the nearest one, and the passwords it lacks come from the vault of
+    /// the groups.
     #[serde(default, skip_serializing_if = "is_false")]
     pub inherit: bool,
+    /// Vault ids of the group credentials it inherits, nearest first; kept
+    /// by `Catalog::sync_inherited`, never saved.
+    #[serde(skip)]
+    pub inherited_vaults: Vec<String>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -226,6 +235,7 @@ impl Connection {
             last_used: None,
             notes: String::new(),
             inherit: false,
+            inherited_vaults: Vec::new(),
         }
     }
 
@@ -258,19 +268,46 @@ pub fn group_credential<'a>(
     credentials: &'a BTreeMap<String, GroupCredential>,
     folder: &str,
 ) -> Option<(&'a str, &'a GroupCredential)> {
-    let mut path = folder;
-    while !path.is_empty() {
-        if let Some((group, credential)) = credentials.get_key_value(path) {
-            return Some((group.as_str(), credential));
-        }
-        path = path.rsplit_once(FOLDER_SEPARATOR).map_or("", |(parent, _)| parent);
-    }
-    None
+    group_credentials(credentials, folder).into_iter().next()
+}
+
+/// The nearest credential of `folder` that gives an SSH login, the one an
+/// inheriting connection copies.
+pub fn inherited_login<'a>(
+    credentials: &'a BTreeMap<String, GroupCredential>,
+    folder: &str,
+) -> Option<(&'a str, &'a GroupCredential)> {
+    group_credentials(credentials, folder).into_iter().find(|(_, credential)| credential.has_login())
+}
+
+/// The credentials of `folder` and of its parents, nearest first.
+pub fn group_credentials<'a>(
+    credentials: &'a BTreeMap<String, GroupCredential>,
+    folder: &str,
+) -> Vec<(&'a str, &'a GroupCredential)> {
+    std::iter::successors(Some(folder), |path| path.rsplit_once(FOLDER_SEPARATOR).map(|(parent, _)| parent))
+        .filter_map(|path| credentials.get_key_value(path))
+        .map(|(group, credential)| (group.as_str(), credential))
+        .collect()
 }
 
 impl GroupCredential {
-    /// Writes the login into `connection`; a jump to itself is dropped.
+    /// Key of its passwords in the vault, apart from the connection ids.
+    pub fn vault_id(&self) -> String {
+        format!("group-{}", self.id)
+    }
+
+    /// The group gives an SSH login, not only a VNC password.
+    pub fn has_login(&self) -> bool {
+        !self.user.is_empty()
+    }
+
+    /// Writes the login into `connection`; a jump to itself is dropped. A
+    /// credential without user leaves the SSH login of the connection.
     pub fn apply(&self, connection: &mut Connection) {
+        if !self.has_login() {
+            return;
+        }
         connection.ssh.user = self.user.clone();
         connection.ssh.key_file = match self.auth {
             CredentialAuth::Key => self.key_file.clone(),
@@ -388,33 +425,63 @@ impl Catalog {
         self.sync_inherited();
     }
 
-    /// Sets or, with `None`, removes the credential of `group`; returns
-    /// the connections that inherit it now.
+    /// Sets or, with `None`, removes the credential of `group`, which keeps
+    /// the vault id it had; returns the connections that inherit it now.
     pub fn set_group_credential(&mut self, group: &str, credential: Option<GroupCredential>) -> Vec<String> {
         match credential {
-            Some(credential) => self.folder_credentials.insert(group.to_string(), credential),
+            Some(mut credential) => {
+                credential.id = match self.folder_credentials.get(group) {
+                    Some(saved) if !saved.id.is_empty() => saved.id.clone(),
+                    _ if credential.id.is_empty() => new_id(),
+                    _ => credential.id,
+                };
+                self.folder_credentials.insert(group.to_string(), credential)
+            }
             None => self.folder_credentials.remove(group),
         };
         self.sync_inherited();
         self.connections
             .iter()
-            .filter(|connection| connection.inherit && connection.in_folder(group))
+            .filter(|connection| !connection.inherited_vaults.is_empty() && connection.in_folder(group))
             .map(|connection| connection.id.clone())
             .collect()
     }
 
-    /// Copies each group credential into the connections that inherit it;
-    /// one whose groups have none keeps its login and stops inheriting.
+    /// Copies each group credential into the connections that inherit it
+    /// and lists the vaults they read. One whose groups have none keeps
+    /// its login and gets the credential its group receives later.
     pub fn sync_inherited(&mut self) {
         for connection in &mut self.connections {
+            connection.inherited_vaults.clear();
             if !connection.inherit {
                 continue;
             }
-            match group_credential(&self.folder_credentials, &connection.folder) {
-                Some((_, credential)) => credential.apply(connection),
-                None => connection.inherit = false,
+            let found: Vec<&GroupCredential> =
+                group_credentials(&self.folder_credentials, &connection.folder)
+                    .into_iter()
+                    .map(|(_, found)| found)
+                    .collect();
+            if let Some(nearest) = found.iter().find(|credential| credential.has_login()) {
+                nearest.apply(connection);
+            }
+            connection.inherited_vaults =
+                found.iter().filter(|credential| !credential.id.is_empty()).map(|c| c.vault_id()).collect();
+        }
+    }
+
+    /// Makes the connections follow the credentials of their groups, as
+    /// "Usar credenciais do grupo" of the selection; returns how many
+    /// changed.
+    pub fn inherit_group_credentials(&mut self, ids: &[String]) -> usize {
+        let mut changed = 0;
+        for connection in &mut self.connections {
+            if ids.contains(&connection.id) && !connection.inherit {
+                connection.inherit = true;
+                changed += 1;
             }
         }
+        self.sync_inherited();
+        changed
     }
 
     /// The team a group or connection folder belongs to.
@@ -749,16 +816,17 @@ mod tests {
         catalog.connections[0].inherit = true;
         catalog.connections[1].ssh.user = "own".into();
         catalog.normalize();
-        assert!(!catalog.connections[0].inherit, "no group has a credential yet");
+        assert!(catalog.connections[0].inherit, "it waits for a credential of its group");
+        assert!(catalog.connections[0].inherited_vaults.is_empty());
 
         let credential = GroupCredential {
+            id: "g1".into(),
             user: "pdv".into(),
             auth: CredentialAuth::Key,
             key_file: Some("~/.ssh/loja117".into()),
             jump: catalog.connections[0].id.clone(),
         };
         catalog.folder_credentials.insert("Lojas".into(), credential.clone());
-        catalog.connections[0].inherit = true;
         catalog.normalize();
         let (group, found) = group_credential(&catalog.folder_credentials, "Lojas/Loja 117").unwrap();
         assert_eq!((group, found), ("Lojas", &credential));
@@ -768,18 +836,49 @@ mod tests {
             ("pdv", Some(Path::new("~/.ssh/loja117")))
         );
         assert!(inherited.jump.is_empty(), "a connection is never its own jump");
+        assert_eq!(catalog.connections[0].inherited_vaults, ["group-g1"]);
         assert_eq!(catalog.connections[1].ssh.user, "own", "without inherit the login stays");
+        assert!(catalog.connections[1].inherited_vaults.is_empty());
 
         let text = catalog.to_toml();
         assert_eq!(Catalog::from_toml(&text).unwrap(), catalog);
         catalog.rename_folder("Lojas", "Filiais");
-        assert!(group_credential(&catalog.folder_credentials, "Filiais/Loja 117").is_some());
+        let (_, renamed) = group_credential(&catalog.folder_credentials, "Filiais/Loja 117").unwrap();
+        assert_eq!(renamed.vault_id(), "group-g1", "the passwords stay with the renamed group");
+        let edited = GroupCredential { id: String::new(), user: "caixa".into(), ..credential.clone() };
+        catalog.set_group_credential("Filiais", Some(edited));
+        assert_eq!(catalog.folder_credentials["Filiais"].id, "g1", "editing keeps the vault");
         assert!(catalog.set_group_credential("Filiais", None).is_empty());
-        assert!(!catalog.connections[0].inherit, "removing the credential ends the inheritance");
+        assert!(catalog.connections[0].inherit, "removing the credential keeps the switch");
+        assert_eq!(catalog.connections[0].ssh.user, "caixa", "and the last login");
+        assert!(catalog.connections[0].inherited_vaults.is_empty());
         catalog.set_group_credential("Filiais", Some(credential));
         catalog.connections.clear();
         catalog.delete_folder("Filiais", "");
         assert!(catalog.folder_credentials.is_empty());
+    }
+
+    #[test]
+    fn group_passwords_come_from_every_level_and_a_vnc_only_credential_keeps_the_login() {
+        let mut catalog = Catalog {
+            connections: vec![pdv("PDV 301", "Lojas/Loja 117/Caixas", &[]), pdv("PDV 302", "Lojas", &[])],
+            ..Catalog::default()
+        };
+        catalog.connections[0].ssh.user = "root".into();
+        catalog.normalize();
+        let vnc_only = GroupCredential { id: "caixas".into(), ..GroupCredential::default() };
+        let login = GroupCredential { id: "lojas".into(), user: "pdv".into(), ..GroupCredential::default() };
+        catalog.set_group_credential("Lojas/Loja 117/Caixas", Some(vnc_only));
+        catalog.set_group_credential("Lojas", Some(login));
+        assert!(catalog.connections[0].inherited_vaults.is_empty(), "off until asked");
+
+        let ids = vec![catalog.connections[0].id.clone(), catalog.connections[1].id.clone()];
+        assert_eq!(catalog.inherit_group_credentials(&ids), 2);
+        assert_eq!(catalog.inherit_group_credentials(&ids), 0, "already inheriting");
+        let caixa = &catalog.connections[0];
+        assert_eq!(caixa.inherited_vaults, ["group-caixas", "group-lojas"], "nearest first");
+        assert_eq!(caixa.ssh.user, "pdv", "the login comes from the nearest group that has one");
+        assert_eq!(catalog.connections[1].inherited_vaults, ["group-lojas"]);
     }
 
     #[test]

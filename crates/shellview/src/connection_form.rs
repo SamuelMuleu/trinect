@@ -15,7 +15,7 @@ use eframe::egui::{self, Color32, CornerRadius, Margin, Sense, Stroke, vec2};
 
 use crate::catalog::{
     Connection, CredentialAuth, Forward, GroupCredential, Services, clean_folder, group_credential,
-    parse_tags,
+    inherited_login, parse_tags,
 };
 use crate::components;
 use crate::detect::{Detect, Found};
@@ -210,7 +210,7 @@ impl Draft {
         if !self.connection.inherit {
             return;
         }
-        let Some((_, credential)) = group_credential(credentials, &self.connection.folder) else { return };
+        let Some((_, credential)) = inherited_login(credentials, &self.connection.folder) else { return };
         self.connection.ssh.user = credential.user.clone();
         self.auth = match credential.auth {
             CredentialAuth::Password => Auth::Password,
@@ -242,8 +242,10 @@ impl Draft {
         let mut errors = Vec::new();
         let mut connection = self.connection.clone();
         connection.folder = clean_folder(&connection.folder);
-        let inherited = group_credential(credentials, &connection.folder).map(|(_, credential)| credential);
-        connection.inherit &= inherited.is_some();
+        let inherited = inherited_login(credentials, &connection.folder).map(|(_, credential)| credential);
+        // Without a group login yet, a connection with no login of its own
+        // keeps following the group, for the login or VNC password it gets.
+        connection.inherit &= inherited.is_some() || connection.ssh.user.trim().is_empty();
         connection.host = connection.host.trim().to_string();
         connection.name = match connection.name.trim() {
             "" => connection.host.clone(),
@@ -263,7 +265,7 @@ impl Draft {
                 Some(port) => connection.ssh.port = port,
                 None => errors.push((Field::SshPort, t!("editor-invalid-port"))),
             }
-            if connection.ssh.user.is_empty() && !connection.inherit {
+            if connection.ssh.user.is_empty() && !(connection.inherit && inherited.is_some()) {
                 errors.push((Field::User, t!("catalog-missing-ssh-user")));
             }
             let key_file = self.key_file.trim();
@@ -544,11 +546,18 @@ impl ConnectionForm {
         &self.initial.connection.folder
     }
 
-    /// The group credential the draft's group gets, with that group.
+    /// The SSH login the draft's group gives, with that group.
     fn group_credential(&self) -> Option<(String, GroupCredential)> {
         let credentials = self.credentials.as_ref()?;
-        group_credential(credentials, &self.draft.connection.folder)
+        inherited_login(credentials, &self.draft.connection.folder)
             .map(|(group, credential)| (group.to_string(), credential.clone()))
+    }
+
+    /// The nearest group with default credentials, which may give only a
+    /// VNC password.
+    fn credential_group(&self) -> Option<String> {
+        let credentials = self.credentials.as_ref()?;
+        group_credential(credentials, &self.draft.connection.folder).map(|(group, _)| group.to_string())
     }
 
     /// The SSH fields show and keep the group credential while the
@@ -1162,6 +1171,25 @@ impl ConnectionForm {
                     .desired_width(FIELD_PORT)
             });
             secret_row(ui, &t!("catalog-form-password"), &mut self.secrets[0], &saved_hint);
+            if let Some(group) = self.credential_group() {
+                let label = group.replace('/', " / ");
+                if !uses_ssh {
+                    // Without the SSH pane, the switch to inherit lives here.
+                    ui.label("");
+                    components::checkbox(
+                        ui,
+                        &mut self.draft.connection.inherit,
+                        t!("editor-vnc-inherit", group = label.as_str()),
+                    );
+                    ui.end_row();
+                }
+                let hint = if self.draft.connection.inherit {
+                    t!("editor-vnc-inherited", group = label.as_str())
+                } else {
+                    t!("editor-vnc-own", group = label.as_str())
+                };
+                components::form_hint(ui, &hint);
+            }
             components::form_label(ui, &t!("editor-tunnel"));
             ui.add_enabled_ui(uses_ssh, |ui| {
                 components::checkbox(ui, &mut self.draft.connection.vnc.tunnel, t!("editor-tunnel-check"))
@@ -1427,11 +1455,12 @@ fn secret_row(ui: &mut egui::Ui, label: &str, field: &mut SecretField, hint: &st
 pub enum GroupCredentialResult {
     Open,
     Cancel,
-    /// `None` removes the group's credential; `password`, when typed, goes
-    /// to the vault of every connection that inherits it.
+    /// `None` removes the group's credential; a typed password goes to the
+    /// vault of the group, where the connections that inherit read it.
     Save {
         credential: Option<GroupCredential>,
-        password: Option<String>,
+        ssh_password: Option<String>,
+        vnc_password: Option<String>,
     },
 }
 
@@ -1444,6 +1473,7 @@ pub struct GroupCredentialForm {
     key_file: String,
     jump: String,
     password: String,
+    vnc_password: String,
     existed: bool,
     hops: Vec<Hop>,
     inheriting: usize,
@@ -1466,6 +1496,7 @@ impl GroupCredentialForm {
             key_file: credential.key_file.map(|path| path.display().to_string()).unwrap_or_default(),
             jump: credential.jump,
             password: String::new(),
+            vnc_password: String::new(),
             existed: saved.is_some(),
             hops: Hop::list(&catalog.connections, ""),
             inheriting: catalog.connections.iter().filter(|c| c.inherit && c.in_folder(group)).count(),
@@ -1568,6 +1599,17 @@ impl GroupCredentialForm {
                             }
                         });
                     ui.end_row();
+                    components::form_label(ui, &t!("group-credential-vnc-password"));
+                    components::form_field(
+                        ui,
+                        egui::TextEdit::singleline(&mut self.vnc_password)
+                            .password(true)
+                            .hint_text(t!("group-credential-password-hint"))
+                            .desired_width(f32::INFINITY),
+                        false,
+                    );
+                    ui.end_row();
+                    components::form_hint(ui, &t!("group-credential-vnc-note"));
                 });
             });
             let existed = self.existed;
@@ -1589,11 +1631,13 @@ impl GroupCredentialForm {
             );
             if remove {
                 chosen = None;
-                result = GroupCredentialResult::Save { credential: None, password: None };
+                result =
+                    GroupCredentialResult::Save { credential: None, ssh_password: None, vnc_password: None };
             }
             match chosen {
                 Some(true) => {
                     let credential = GroupCredential {
+                        id: String::new(),
                         user: self.user.trim().to_string(),
                         auth: match self.auth {
                             Auth::Password => CredentialAuth::Password,
@@ -1604,9 +1648,14 @@ impl GroupCredentialForm {
                             .then(|| PathBuf::from(self.key_file.trim())),
                         jump: self.jump.clone(),
                     };
-                    let password = (self.auth == Auth::Password && !self.password.is_empty())
+                    let ssh_password = (self.auth == Auth::Password && !self.password.is_empty())
                         .then(|| self.password.clone());
-                    result = GroupCredentialResult::Save { credential: Some(credential), password };
+                    let vnc_password = (!self.vnc_password.is_empty()).then(|| self.vnc_password.clone());
+                    result = GroupCredentialResult::Save {
+                        credential: Some(credential),
+                        ssh_password,
+                        vnc_password,
+                    };
                 }
                 Some(false) => result = GroupCredentialResult::Cancel,
                 None => {}
@@ -1918,6 +1967,7 @@ mod tests {
         let credentials = BTreeMap::from([(
             "Lojas".to_string(),
             GroupCredential {
+                id: "g1".into(),
                 user: "pdv".into(),
                 auth: CredentialAuth::Key,
                 key_file: Some("~/.ssh/loja117".into()),
@@ -1934,6 +1984,8 @@ mod tests {
         assert_eq!(connection.ssh.user, "pdv");
 
         form.draft.connection.inherit = false;
+        form.draft.connection.ssh.user.clear();
+        assert!(matches!(form.save(false), FormResult::Open), "an own login needs its user");
         form.draft.connection.ssh.user = "own".into();
         form.draft.auth = Auth::Password;
         let FormResult::Save { connection, .. } = form.save(false) else { panic!() };
@@ -1944,6 +1996,13 @@ mod tests {
         form.draft.connection.folder = "Servidores".into();
         let FormResult::Save { connection, .. } = form.save(false) else { panic!() };
         assert!(!connection.inherit, "a group without credential leaves the own login");
+
+        // A screen only connection has no login of its own: it keeps
+        // following the group, for the VNC password it may give later.
+        form.draft.connection.services = Services::default();
+        form.draft.connection.ssh.user.clear();
+        let FormResult::Save { connection, .. } = form.save(false) else { panic!("{:?}", form.errors) };
+        assert!(connection.inherit);
     }
 
     #[test]

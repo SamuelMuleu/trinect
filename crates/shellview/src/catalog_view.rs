@@ -50,6 +50,8 @@ pub enum CatalogAction {
     GroupColor(String, Option<[u8; 3]>),
     /// "Credenciais padrão do grupo…" of this group.
     GroupCredential(String),
+    /// "Usar credenciais do grupo" of the picked connections.
+    InheritCredentials(Vec<String>),
     Undo,
     Import,
     ImportFrom(crate::import::Source),
@@ -2215,6 +2217,7 @@ impl CatalogView {
             BatchAction::Move(folder) => CatalogAction::Move(ids, folder),
             BatchAction::Favorite(on) => CatalogAction::Favorite(ids, on),
             BatchAction::Delete => CatalogAction::Delete(ids),
+            BatchAction::Inherit => CatalogAction::InheritCredentials(ids),
         }
     }
 
@@ -2237,6 +2240,7 @@ impl CatalogView {
             .map(|first| first.folder.as_str())
             .filter(|folder| !folder.is_empty() && picked.iter().all(|c| c.folder == *folder));
         let all_favorite = picked.iter().all(|c| c.favorite);
+        let own_login = picked.iter().any(|c| !c.inherit && !c.folder.is_empty());
         let small = |text: String, icon: Icon| btn(text).small().icon(icon);
         let open = || small(t!("catalog-open-many", count = count), Icon::Open);
         let wall = || small(t!("wall-batch"), Icon::Wall);
@@ -2323,6 +2327,14 @@ impl CatalogView {
             let favorite = if all_favorite { t!("catalog-unfavorite") } else { t!("catalog-favorite") };
             if ui.add(menu_item(favorite).icon(Icon::Star)).clicked() {
                 chosen = Some(BatchAction::Favorite(!all_favorite));
+            }
+            if own_login
+                && ui
+                    .add(menu_item(t!("catalog-inherit-credentials")).icon(Icon::Key))
+                    .on_hover_text(t!("catalog-inherit-credentials-hint"))
+                    .clicked()
+            {
+                chosen = Some(BatchAction::Inherit);
             }
         });
         if ui.add(icon_btn(Icon::X, t!("catalog-clear-picked")).ghost().small()).clicked() {
@@ -2555,6 +2567,8 @@ enum BatchAction {
     Move(String),
     Favorite(bool),
     Delete,
+    /// The picked connections follow the credentials of their groups.
+    Inherit,
 }
 
 fn drop_allowed(catalog: &Catalog, payload: &Payload, folder: &str) -> bool {

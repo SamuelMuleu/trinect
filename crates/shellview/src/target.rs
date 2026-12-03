@@ -16,6 +16,8 @@ pub struct Jump {
     pub port: u16,
     pub user: String,
     pub key_file: Option<std::path::PathBuf>,
+    /// The group vaults the catalog jump inherits from.
+    pub inherited_vaults: Vec<String>,
 }
 
 impl Jump {
@@ -34,6 +36,7 @@ impl Jump {
                 port: via.ssh.port,
                 user: via.ssh.user.clone(),
                 key_file: via.ssh.key_file.clone(),
+                inherited_vaults: via.inherited_vaults.clone(),
             });
         }
         let (user, address) = spec.rsplit_once('@').map_or(("", spec), |(user, rest)| (user, rest));
@@ -48,13 +51,15 @@ impl Jump {
             port,
             user: user.to_string(),
             key_file: None,
+            inherited_vaults: Vec::new(),
         })
     }
 
     /// The login to the jump; reads the vault for a catalog jump, so call it
     /// off the UI thread.
     pub fn config(&self, prefs: &Preferences) -> Result<shellview_ssh::Config, String> {
-        let secrets = self.id.as_deref().map(|id| Secrets::load(id).0).unwrap_or_default();
+        let secrets =
+            self.id.as_deref().map(|id| Secrets::load(id, &self.inherited_vaults).0).unwrap_or_default();
         let base = shellview_ssh::Config::new(&self.host, &self.user).map_err(|error| error.to_string())?;
         let mut config = shellview_ssh::Config {
             port: self.port,
@@ -95,20 +100,37 @@ pub struct Secrets {
 impl Secrets {
     /// Reads them from the vault; a vault that cannot be reached gives no
     /// secrets and the reason, so the connection is still tried.
-    pub fn load(connection_id: &str) -> (Self, Option<String>) {
+    /// `inherited_vaults` are the group vaults of `Connection::inherited_vaults`.
+    pub fn load(connection_id: &str, inherited_vaults: &[String]) -> (Self, Option<String>) {
         let mut error = None;
-        let mut get = |secret| {
-            crate::vault::get(connection_id, secret).unwrap_or_else(|reason| {
+        let secrets = Self::resolve(connection_id, inherited_vaults, |vault, secret| {
+            crate::vault::get(vault, secret).unwrap_or_else(|reason| {
                 error.get_or_insert(reason);
                 None
             })
-        };
-        let secrets = Self {
-            vnc_password: get(Secret::VncPassword),
-            ssh_password: get(Secret::SshPassword),
-            ssh_key_passphrase: get(Secret::SshKeyPassphrase),
-        };
+        });
         (secrets, error)
+    }
+
+    /// The first vault that has each secret. The inherited SSH login comes
+    /// from the group, so the group's password goes before a copy the
+    /// connection may keep; a VNC password of the connection overrides the
+    /// group's.
+    fn resolve(
+        connection_id: &str,
+        inherited_vaults: &[String],
+        mut get: impl FnMut(&str, Secret) -> Option<String>,
+    ) -> Self {
+        let own_first: Vec<&str> =
+            std::iter::once(connection_id).chain(inherited_vaults.iter().map(String::as_str)).collect();
+        let groups_first: Vec<&str> =
+            inherited_vaults.iter().map(String::as_str).chain(std::iter::once(connection_id)).collect();
+        let mut first = |vaults: &[&str], secret| vaults.iter().find_map(|vault| get(vault, secret));
+        Self {
+            vnc_password: first(&own_first, Secret::VncPassword),
+            ssh_password: first(&groups_first, Secret::SshPassword),
+            ssh_key_passphrase: first(&[connection_id], Secret::SshKeyPassphrase),
+        }
     }
 }
 
@@ -198,6 +220,35 @@ mod tests {
         let vnc_only = Connection { services: Services::default(), ..connection };
         let target = Target::from_connection(&vnc_only, &prefs, Secrets::default(), None).unwrap();
         assert!(!target.tunnel && target.ssh.is_none());
+    }
+
+    #[test]
+    fn group_passwords_fill_what_the_connection_lacks() {
+        let vault = [
+            ("c1", Secret::SshPassword, "copia-antiga"),
+            ("c1", Secret::SshKeyPassphrase, "frase"),
+            ("c2", Secret::VncPassword, "propria"),
+            ("group-caixas", Secret::VncPassword, "vnc-caixas"),
+            ("group-lojas", Secret::VncPassword, "vnc-lojas"),
+            ("group-lojas", Secret::SshPassword, "ssh-lojas"),
+            ("group-lojas", Secret::SshKeyPassphrase, "nao-herda"),
+        ];
+        let get = |id: &str, secret| {
+            vault
+                .iter()
+                .find(|(at, kind, _)| *at == id && *kind == secret)
+                .map(|(.., password)| password.to_string())
+        };
+        let groups = ["group-caixas".to_string(), "group-lojas".to_string()];
+        let secrets = Secrets::resolve("c1", &groups, get);
+        assert_eq!(secrets.vnc_password.as_deref(), Some("vnc-caixas"), "the nearest group");
+        assert_eq!(secrets.ssh_password.as_deref(), Some("ssh-lojas"), "the group login over an old copy");
+        assert_eq!(secrets.ssh_key_passphrase.as_deref(), Some("frase"));
+        let secrets = Secrets::resolve("c2", &groups, get);
+        assert_eq!(secrets.vnc_password.as_deref(), Some("propria"), "its own VNC password wins");
+        assert_eq!(secrets.ssh_key_passphrase, None, "the passphrase is never inherited");
+        let secrets = Secrets::resolve("c1", &[], get);
+        assert_eq!((secrets.vnc_password, secrets.ssh_password.as_deref()), (None, Some("copia-antiga")));
     }
 
     #[test]
