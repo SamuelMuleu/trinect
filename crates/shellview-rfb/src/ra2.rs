@@ -78,7 +78,7 @@ pub(crate) async fn negotiate(
 
     let length = usize::from(stream.read_u16().await?);
     if length != client_key.size() {
-        return Err(Error::Protocol(format!("server random of {length} bytes")));
+        return Err(Error::Protocol(format!("encrypted server random of {length} bytes")));
     }
     let mut encrypted = vec![0u8; length];
     stream.read_exact(&mut encrypted).await?;
