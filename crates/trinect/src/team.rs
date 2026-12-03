@@ -65,12 +65,12 @@ impl Source {
     }
 }
 
-/// The team id of a group path as `@n2/CD Norte`.
+/// The team id of a group path as `@n2/Filial Norte`.
 pub fn team_id(folder: &str) -> Option<&str> {
     folder.strip_prefix('@').map(|rest| rest.split(FOLDER_SEPARATOR).next().unwrap_or(rest))
 }
 
-/// `@n2/CD Norte` as `CD Norte`, the path inside the team file.
+/// `@n2/Filial Norte` as `Filial Norte`, the path inside the team file.
 pub fn inner_folder(folder: &str) -> &str {
     match folder.strip_prefix('@') {
         Some(rest) => rest.split_once(FOLDER_SEPARATOR).map_or("", |(_, inner)| inner),
@@ -438,17 +438,20 @@ mod tests {
 
     #[test]
     fn attach_and_part_round_trip_under_the_team_prefix() {
-        let mut app = cat(vec![conn("p", "Lojas", 22)]);
-        let team = cat(vec![conn("t1", "CD Norte", 22), conn("t2", "", 22)]);
+        let mut app = cat(vec![conn("p", "Filiais", 22)]);
+        let team = cat(vec![conn("t1", "Filial Norte", 22), conn("t2", "", 22)]);
         attach(&mut app, "n2", &team);
-        assert_eq!(app.folders, ["@n2/CD Norte", "@n2/Geral", "Lojas"]);
-        assert_eq!(app.get("t1").unwrap().folder, "@n2/CD Norte");
+        assert_eq!(app.folders, ["@n2/Filial Norte", "@n2/Geral", "Filiais"]);
+        assert_eq!(app.get("t1").unwrap().folder, "@n2/Filial Norte");
         let back = part(&app, "n2");
         assert_eq!(back.get("t2").unwrap().folder, "Geral");
         assert_eq!(back.connections.len(), 2);
         detach(&mut app, "n2");
         assert_eq!((app.connections.len(), app.folders.len()), (1, 1));
-        assert_eq!((team_id("@n2/CD Norte"), inner_folder("@n2/CD Norte/A")), (Some("n2"), "CD Norte/A"));
+        assert_eq!(
+            (team_id("@n2/Filial Norte"), inner_folder("@n2/Filial Norte/A")),
+            (Some("n2"), "Filial Norte/A")
+        );
     }
 
     #[test]

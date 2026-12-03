@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn connection_becomes_a_target() {
         let connection = Connection {
-            name: "PDV 301".into(),
+            name: "Estação 301".into(),
             host: "192.0.2.10".into(),
             services: Services { sftp: false, vnc: true, ssh: true },
             ssh: SshSettings {
@@ -240,10 +240,10 @@ mod tests {
             ("c1", Secret::SshPassword, "copia-antiga"),
             ("c1", Secret::SshKeyPassphrase, "frase"),
             ("c2", Secret::VncPassword, "propria"),
-            ("group-caixas", Secret::VncPassword, "vnc-caixas"),
-            ("group-lojas", Secret::VncPassword, "vnc-lojas"),
-            ("group-lojas", Secret::SshPassword, "ssh-lojas"),
-            ("group-lojas", Secret::SshKeyPassphrase, "nao-herda"),
+            ("group-estacoes", Secret::VncPassword, "vnc-estacoes"),
+            ("group-filiais", Secret::VncPassword, "vnc-filiais"),
+            ("group-filiais", Secret::SshPassword, "ssh-filiais"),
+            ("group-filiais", Secret::SshKeyPassphrase, "nao-herda"),
         ];
         let get = |id: &str, secret| {
             vault
@@ -251,11 +251,11 @@ mod tests {
                 .find(|(at, kind, _)| *at == id && *kind == secret)
                 .map(|(.., password)| password.to_string())
         };
-        let groups = ["group-caixas".to_string(), "group-lojas".to_string()];
+        let groups = ["group-estacoes".to_string(), "group-filiais".to_string()];
         let secrets = Secrets::resolve("c1", &groups, get);
-        assert_eq!(secrets.vnc_password.as_deref(), Some("vnc-caixas"), "the nearest group");
+        assert_eq!(secrets.vnc_password.as_deref(), Some("vnc-estacoes"), "the nearest group");
         assert!(secrets.vnc_from_group);
-        assert_eq!(secrets.ssh_password.as_deref(), Some("ssh-lojas"), "the group login over an old copy");
+        assert_eq!(secrets.ssh_password.as_deref(), Some("ssh-filiais"), "the group login over an old copy");
         assert_eq!(secrets.ssh_key_passphrase.as_deref(), Some("frase"));
         let secrets = Secrets::resolve("c2", &groups, get);
         assert_eq!(secrets.vnc_password.as_deref(), Some("propria"), "its own VNC password wins");
@@ -270,14 +270,14 @@ mod tests {
         let via = Connection {
             id: "b1".into(),
             name: "Bastião".into(),
-            host: "10.0.0.1".into(),
+            host: "192.0.2.1".into(),
             ssh: SshSettings { port: 2200, user: "ops".into(), ..SshSettings::default() },
             ..Connection::new()
         };
         let jump = Jump::resolve("b1", std::slice::from_ref(&via)).unwrap();
         assert_eq!(
             (jump.label.as_str(), jump.host.as_str(), jump.port, jump.id.as_deref()),
-            ("10.0.0.1", "10.0.0.1", 2200, Some("b1"))
+            ("192.0.2.1", "192.0.2.1", 2200, Some("b1"))
         );
         let typed = Jump::resolve("root@salto.lan:2222", &[]).unwrap();
         assert_eq!(

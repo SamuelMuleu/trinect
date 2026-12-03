@@ -138,26 +138,26 @@ mod tests {
         let first = key("AAAAC3NzaC1lZDI1NTE5AAAAINSKVux3NS9PEytgY0RIxNQEDqCehF/hI81wELXhA8Fi");
         let second = key("AAAAC3NzaC1lZDI1NTE5AAAAIEv/GrGndQYvpGoTrAHibMGlVcMN4bDpgdpNsigoYbM9");
 
-        assert_eq!(check(&path, "pdv", 22, &first).unwrap(), HostKeyStatus::Unknown);
-        learn(&path, "pdv", 22, &first).unwrap();
-        assert_eq!(check(&path, "pdv", 22, &first).unwrap(), HostKeyStatus::Known);
+        assert_eq!(check(&path, "ops", 22, &first).unwrap(), HostKeyStatus::Unknown);
+        learn(&path, "ops", 22, &first).unwrap();
+        assert_eq!(check(&path, "ops", 22, &first).unwrap(), HostKeyStatus::Known);
         assert_eq!(
-            check(&path, "pdv", 22, &second).unwrap(),
+            check(&path, "ops", 22, &second).unwrap(),
             HostKeyStatus::Changed { recorded: vec![fingerprint(&first)] }
         );
         // Non-default ports are separate entries, as in OpenSSH.
-        assert_eq!(check(&path, "pdv", 2222, &second).unwrap(), HostKeyStatus::Unknown);
+        assert_eq!(check(&path, "ops", 2222, &second).unwrap(), HostKeyStatus::Unknown);
 
-        learn(&path, "pdv", 2222, &second).unwrap();
+        learn(&path, "ops", 2222, &second).unwrap();
         let entries = list(&path).unwrap();
         assert_eq!(
             entries.iter().map(|entry| entry.hosts.as_str()).collect::<Vec<_>>(),
-            ["pdv", "[pdv]:2222"]
+            ["ops", "[ops]:2222"]
         );
         assert_eq!(entries[1].fingerprint, fingerprint(&second));
         remove(&path, &entries[0]).unwrap();
-        assert_eq!(check(&path, "pdv", 22, &first).unwrap(), HostKeyStatus::Unknown);
-        assert_eq!(check(&path, "pdv", 2222, &second).unwrap(), HostKeyStatus::Known);
+        assert_eq!(check(&path, "ops", 22, &first).unwrap(), HostKeyStatus::Unknown);
+        assert_eq!(check(&path, "ops", 2222, &second).unwrap(), HostKeyStatus::Known);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

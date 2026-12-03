@@ -2254,18 +2254,18 @@ mod tests {
         for name in ["", "  ", "a/b", "/", ".", ".."] {
             assert!(!valid_name(name), "{name:?}");
         }
-        let rename = |name: &str| Dialog::Rename { path: "/home/pdv/a.txt".into(), name: name.into() };
+        let rename = |name: &str| Dialog::Rename { path: "/home/ops/a.txt".into(), name: name.into() };
         assert!(rename("b.txt").ready() && !rename("a.txt").ready() && !rename("x/y").ready());
     }
 
     #[test]
     fn the_tilde_is_the_home_folder() {
-        assert_eq!(expand_home("~", Some("/home/pdv")), "/home/pdv");
-        assert_eq!(expand_home("~/logs", Some("/home/pdv")), "/home/pdv/logs");
+        assert_eq!(expand_home("~", Some("/home/ops")), "/home/ops");
+        assert_eq!(expand_home("~/logs", Some("/home/ops")), "/home/ops/logs");
         assert_eq!(expand_home("~/logs", Some("/")), "/logs");
-        assert_eq!(expand_home("~pdv", Some("/home/pdv")), "~pdv");
+        assert_eq!(expand_home("~ops", Some("/home/ops")), "~ops");
         assert_eq!(expand_home("~/logs", None), "~/logs");
-        assert_eq!(expand_home("/etc", Some("/home/pdv")), "/etc");
+        assert_eq!(expand_home("/etc", Some("/home/ops")), "/etc");
     }
 
     #[test]

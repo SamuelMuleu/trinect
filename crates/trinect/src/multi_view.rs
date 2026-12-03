@@ -668,7 +668,7 @@ fn ended<'a>(sessions: &'a [OpenSession], id: &str) -> Option<&'a str> {
     reason
 }
 
-/// "root", or "root (2), pdv (1)" when the logins differ.
+/// "root", or "root (2), ops (1)" when the logins differ.
 fn users(targets: &[&Connection]) -> String {
     let mut by: Vec<(String, usize)> = Vec::new();
     for c in targets {
@@ -975,33 +975,33 @@ mod tests {
             )
         };
         let text = [
-            connection("loja", "Lojas", true),
-            connection("caixa", "Lojas/Loja 117", true),
-            connection("tela", "Lojas", false),
-            connection("outra", "Lojas2", true),
+            connection("arquivos", "Filiais", true),
+            connection("web", "Filiais/Filial 117", true),
+            connection("tela", "Filiais", false),
+            connection("outra", "Filiais2", true),
             connection("srv", "Servidores", true),
         ]
         .concat();
         let catalog: Catalog = toml::from_str(&text).unwrap();
         let sessions = [session("srv", None)];
-        let group = MultiWizard::new(Source::Group("Lojas".into()), None, &catalog, &sessions);
-        assert_eq!(group.picked, ["loja", "caixa"]);
+        let group = MultiWizard::new(Source::Group("Filiais".into()), None, &catalog, &sessions);
+        assert_eq!(group.picked, ["arquivos", "web"]);
         let open = MultiWizard::new(Source::Sessions, None, &catalog, &sessions);
         assert_eq!(open.picked, ["srv"]);
     }
 
     #[test]
     fn the_report_has_one_line_per_machine() {
-        let mut ok = MachineRun::new("1", "pdv301", "10.0.0.1");
+        let mut ok = MachineRun::new("1", "web301", "192.0.2.1");
         ok.state = RunState::Ok;
         ok.elapsed = std::time::Duration::from_millis(1240);
         ok.output = "a\n\nb\n".to_string();
-        let mut down = MachineRun::new("2", "pdv303", "10.0.0.3");
+        let mut down = MachineRun::new("2", "web303", "192.0.2.3");
         down.state = RunState::Failed(Failure::Connect);
         let text = report(&[ok, down], true);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 2);
-        assert!(lines[0].starts_with("pdv301\t10.0.0.1\t") && lines[0].ends_with("\t1,2 s\ta | b"));
-        assert!(lines[1].starts_with("pdv303\t10.0.0.3\t"));
+        assert!(lines[0].starts_with("web301\t192.0.2.1\t") && lines[0].ends_with("\t1,2 s\ta | b"));
+        assert!(lines[1].starts_with("web303\t192.0.2.3\t"));
     }
 }

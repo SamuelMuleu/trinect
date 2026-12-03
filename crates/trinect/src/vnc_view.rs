@@ -409,7 +409,7 @@ pub fn save_screen(
         (u32::from(fb.width()), u32::from(fb.height()), fb.rgba().to_vec())
     };
     std::fs::create_dir_all(dir)?;
-    // As "PDV 301 2026-11-29 08-14-22.png".
+    // As "Estação 301 2026-11-29 08-14-22.png".
     let now = chrono::Local::now();
     let stamp = format!("{} {}", now.format("%Y-%m-%d"), now.format("%H-%M-%S"));
     let safe: String = name.chars().map(|c| if c == '/' || c == '\\' { '-' } else { c }).collect();

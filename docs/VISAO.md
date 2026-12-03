@@ -4,7 +4,7 @@ Trinect é um cliente de acesso remoto em Rust que junta VNC, SSH e SFTP para o 
 
 ## Problema
 
-Quem dá suporte a muitas máquinas Linux (caixas de loja, quiosques, servidores com interface gráfica) alterna entre um visualizador VNC, um terminal SSH e um cliente SFTP, digitando o mesmo endereço e a mesma credencial três vezes. O VNC trafega sem criptografia na rede local e cai sem reconectar.
+Quem dá suporte a muitas máquinas Linux (estações de trabalho, quiosques, servidores com interface gráfica) alterna entre um visualizador VNC, um terminal SSH e um cliente SFTP, digitando o mesmo endereço e a mesma credencial três vezes. O VNC trafega sem criptografia na rede local e cai sem reconectar.
 
 ## Sessão
 
@@ -41,7 +41,7 @@ Quando a largura não comporta as colunas visíveis lado a lado com o mínimo ú
 | Integrações | SFTP segue o `cd` do terminal (OSC 7), arrastar arquivo para o terminal cola o caminho, editar arquivo remoto no editor local, área de transferência sincronizada |
 | Várias máquinas | Grade com a última imagem de cada tela, guardada ao fechar a sessão, sem abrir conexão; mural com várias telas ao vivo só quando o usuário escolhe, com taxa e qualidade ajustáveis |
 | Escala | Ajustar à coluna mantendo proporção; atalho para 1:1; seletor de monitor remoto |
-| Teclado | Captura total na tela VNC; tecla que libera configurável, Ctrl direito por padrão (F8 é "Cancelar" no app de caixa); todos os atalhos editáveis, com aviso de conflito e de tecla reservada |
+| Teclado | Captura total na tela VNC; tecla que libera configurável, Ctrl direito por padrão (F8 fica livre porque aplicativos em tela cheia costumam usá-lo); todos os atalhos editáveis, com aviso de conflito e de tecla reservada |
 | Catálogo | Pastas com cor RGB, tags e busca; arquivo TOML sem segredos; exportar e importar; cadastro em lote por faixa de IPs |
 | Credenciais | Cofre do sistema: Secret Service no Linux, Credential Manager no Windows |
 | Estado das máquinas | Automático: ao abrir e a cada 5 min (configurável ou desligável), até 8 testes ao mesmo tempo; cada teste só abre e fecha uma conexão TCP na porta de cada serviço, pelo salto quando houver; "Verificar tudo" e por grupo |
@@ -60,7 +60,7 @@ Quando a largura não comporta as colunas visíveis lado a lado com o mínimo ú
 ## Limitações conhecidas
 
 - VeNCrypt sem certificado (TLSNone, TLSVnc, TLSPlain) não é suportado; o cliente cai para None ou VNC auth, ou usa o túnel SSH.
-- SFTP seguir o terminal depende de o shell remoto emitir OSC 7; o bash dos PDVs Econect não emite.
+- SFTP seguir o terminal depende de o shell remoto emitir OSC 7; o bash sem configuração extra não emite.
 - Arrastar da árvore SFTP para o gerenciador de arquivos não é possível com o `winit`, que não inicia arrasto para fora da janela; soltar arquivos vindos do gerenciador funciona no X11, não no Wayland.
 - O terminal não repassa cliques do mouse a programas remotos; a roda vira setas na tela alternativa.
 - Instalador Windows sem certificado de assinatura de código gera alerta do SmartScreen.

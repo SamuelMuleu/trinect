@@ -89,7 +89,7 @@ mod tests {
 
     fn changed(path: PathBuf, port: u16) -> ChangedKey {
         ChangedKey {
-            host: "pdv401".into(),
+            host: "web401".into(),
             port,
             algorithm: "ssh-ed25519".into(),
             offered: fingerprint(OTHER),
@@ -108,42 +108,42 @@ mod tests {
 
     #[test]
     fn the_typed_host_must_match_in_full() {
-        assert!(typed_host_matches("pdv401", "pdv401"));
-        assert!(typed_host_matches("  pdv401 ", "pdv401"));
-        assert!(!typed_host_matches("", "pdv401"));
-        assert!(!typed_host_matches("pdv40", "pdv401"));
-        assert!(!typed_host_matches("PDV401", "pdv401"));
+        assert!(typed_host_matches("web401", "web401"));
+        assert!(typed_host_matches("  web401 ", "web401"));
+        assert!(!typed_host_matches("", "web401"));
+        assert!(!typed_host_matches("web40", "web401"));
+        assert!(!typed_host_matches("WEB401", "web401"));
     }
 
     #[test]
     fn picks_the_lines_of_the_host_with_a_recorded_key() {
         let text = format!(
-            "pdv401 ssh-ed25519 {ED25519}\n\
-             pdv402,pdv401 ssh-ed25519 {ED25519}\n\
-             pdv4011 ssh-ed25519 {ED25519}\n\
-             pdv401 ssh-ed25519 {OTHER}\n\
-             [pdv401]:2222 ssh-ed25519 {ED25519}\n\
+            "web401 ssh-ed25519 {ED25519}\n\
+             web402,web401 ssh-ed25519 {ED25519}\n\
+             web4011 ssh-ed25519 {ED25519}\n\
+             web401 ssh-ed25519 {OTHER}\n\
+             [web401]:2222 ssh-ed25519 {ED25519}\n\
              |1|c2FsdA==|aGFzaA== ssh-ed25519 {ED25519}\n"
         );
         let path = file("pick", &text);
         let entries = known_hosts::list(&path).unwrap();
         let on_22: Vec<String> =
             stale_entries(entries.clone(), &changed(path.clone(), 22)).into_iter().map(|e| e.hosts).collect();
-        assert_eq!(on_22, ["pdv401", "pdv402,pdv401"]);
+        assert_eq!(on_22, ["web401", "web402,web401"]);
         let on_2222: Vec<String> =
             stale_entries(entries, &changed(path, 2222)).into_iter().map(|e| e.hosts).collect();
-        assert_eq!(on_2222, ["[pdv401]:2222"]);
+        assert_eq!(on_2222, ["[web401]:2222"]);
     }
 
     #[test]
     fn forget_removes_every_stale_line_and_keeps_the_rest() {
         let text = format!(
-            "pdv401 ssh-ed25519 {ED25519}\n\
-             pdv402 ssh-ed25519 {ED25519}\n\
-             pdv402,pdv401 ssh-ed25519 {ED25519}\n"
+            "web401 ssh-ed25519 {ED25519}\n\
+             web402 ssh-ed25519 {ED25519}\n\
+             web402,web401 ssh-ed25519 {ED25519}\n"
         );
         let path = file("forget", &text);
         assert_eq!(changed(path.clone(), 22).forget(), Ok(2));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("pdv402 ssh-ed25519 {ED25519}\n"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("web402 ssh-ed25519 {ED25519}\n"));
     }
 }

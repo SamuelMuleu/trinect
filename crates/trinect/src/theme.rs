@@ -728,11 +728,11 @@ mod tests {
     #[test]
     fn a_custom_theme_goes_to_toml_and_back() {
         let builtin = AppTheme::builtin();
-        let theme = AppTheme { name: "Areia do PDV".into(), ..builtin[0].clone() };
+        let theme = AppTheme { name: "Areia clara".into(), ..builtin[0].clone() };
         let text = theme.to_toml();
         assert!(text.starts_with("# trinect theme"), "{text}");
         assert_eq!(AppTheme::from_toml(&text), Ok(theme.clone()));
-        assert_eq!(theme.file_name(), "areia-do-pdv.trinect-theme.toml");
+        assert_eq!(theme.file_name(), "areia-clara.trinect-theme.toml");
     }
 
     #[test]

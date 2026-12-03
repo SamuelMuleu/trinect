@@ -1865,7 +1865,7 @@ mod tests {
 
     fn ssh_form() -> ConnectionForm {
         let mut connection = Connection::new();
-        connection.name = "PDV 301".into();
+        connection.name = "Estação 301".into();
         connection.host = "192.0.2.10".into();
         connection.services = Services { sftp: false, vnc: false, ssh: true };
         connection.ssh.user = "root".into();
@@ -1875,16 +1875,16 @@ mod tests {
     #[test]
     fn finish_cleans_fields_and_reports_secret_changes() {
         let mut form = ssh_form();
-        form.draft.connection.name = " PDV 301 ".into();
-        form.draft.connection.folder = "Loja 117/".into();
-        form.draft.tags = "pdv, self".into();
+        form.draft.connection.name = " Estação 301 ".into();
+        form.draft.connection.folder = "Filial 117/".into();
+        form.draft.tags = "ops, desktop".into();
         form.draft.auth = Auth::Key;
         form.draft.key_file = "id_ed25519".into();
         form.secrets[0].typed = "vnc".into();
         let FormResult::Save { connection, changes, connect } = form.save(true) else { panic!() };
         assert!(connect);
-        assert_eq!((connection.name.as_str(), connection.folder.as_str()), ("PDV 301", "Loja 117"));
-        assert_eq!(connection.tags, ["pdv", "self"]);
+        assert_eq!((connection.name.as_str(), connection.folder.as_str()), ("Estação 301", "Filial 117"));
+        assert_eq!(connection.tags, ["ops", "desktop"]);
         assert_eq!(connection.ssh.key_file, Some(PathBuf::from("id_ed25519")));
         assert_eq!(
             changes,
@@ -1913,7 +1913,7 @@ mod tests {
         via.name = "Salto".into();
         via.host = "198.51.100.1".into();
         via.services.ssh = true;
-        via.ssh.user = "pdv".into();
+        via.ssh.user = "ops".into();
         let mut connection = ssh_form().draft.connection;
         connection.ssh.jump = via.id.clone();
         connection.ssh.forwards = vec![Forward {
@@ -2035,26 +2035,26 @@ mod tests {
     #[test]
     fn an_inheriting_connection_saves_the_group_login() {
         let mut connection = ssh_form().draft.connection;
-        connection.folder = "Lojas/Loja 117".into();
+        connection.folder = "Filiais/Filial 117".into();
         connection.ssh.user.clear();
         let credentials = BTreeMap::from([(
-            "Lojas".to_string(),
+            "Filiais".to_string(),
             GroupCredential {
                 id: "g1".into(),
-                user: "pdv".into(),
+                user: "ops".into(),
                 auth: CredentialAuth::Key,
-                key_file: Some("~/.ssh/loja117".into()),
+                key_file: Some("~/.ssh/filial117".into()),
                 jump: String::new(),
             },
         )]);
         let mut form = ConnectionForm::new(connection, true, &[]);
         form.set_credentials(&credentials);
         assert!(form.inheriting());
-        assert_eq!((form.draft.auth, form.draft.key_file.as_str()), (Auth::Key, "~/.ssh/loja117"));
+        assert_eq!((form.draft.auth, form.draft.key_file.as_str()), (Auth::Key, "~/.ssh/filial117"));
         assert!(!form.is_dirty(), "the inherited login is not a change");
         let FormResult::Save { connection, .. } = form.save(false) else { panic!("{:?}", form.errors) };
         assert!(connection.inherit);
-        assert_eq!(connection.ssh.user, "pdv");
+        assert_eq!(connection.ssh.user, "ops");
 
         form.draft.connection.inherit = false;
         form.draft.connection.ssh.user.clear();

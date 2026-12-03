@@ -148,9 +148,9 @@ mod tests {
     fn two_sessions_open_switch_and_close() {
         let mut tabs = Tabs::default();
         assert_eq!(tabs.active(), None);
-        let first = tabs.open(fake("loja-117"));
-        let second = tabs.open(fake("loja-118"));
-        assert_eq!(names(&tabs), ["loja-117", "loja-118"]);
+        let first = tabs.open(fake("filial-117"));
+        let second = tabs.open(fake("filial-118"));
+        assert_eq!(names(&tabs), ["filial-117", "filial-118"]);
         assert_eq!(tabs.active(), Some(second));
 
         assert!(tabs.activate_number(1));
@@ -164,7 +164,7 @@ mod tests {
         assert_eq!(tabs.active(), Some(second));
 
         // Closing the shown tab shows the previous one when it was the last.
-        assert_eq!(tabs.close(second).map(|session| session.name), Some("loja-118"));
+        assert_eq!(tabs.close(second).map(|session| session.name), Some("filial-118"));
         assert_eq!(tabs.active(), Some(first));
         assert_eq!(tabs.close(second), None);
         tabs.close(first);

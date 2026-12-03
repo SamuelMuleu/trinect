@@ -50,9 +50,9 @@ const PICTURE_WIDTH: usize = 960;
 /// one rate interval, up to this, share one repaint.
 const MAX_REPAINT_DELAY: Duration = Duration::from_secs(1);
 /// Waits before the automatic tries of a screen whose failure may pass;
-/// after the last one only Try again connects. The x11vnc 0.9.13 of the
-/// store checkouts stops greeting anyone once enough connections queue up,
-/// so a screen that does not answer is not dialed again every few seconds.
+/// after the last one only Try again connects. x11vnc 0.9.13 stops
+/// greeting anyone once enough connections queue up, so a screen that
+/// does not answer is not dialed again every few seconds.
 const RETRY_DELAYS: [Duration; 3] =
     [Duration::from_secs(20), Duration::from_secs(60), Duration::from_secs(180)];
 /// A screen live this long counts as working: losing it later starts the
@@ -1190,7 +1190,7 @@ mod tests {
     fn candidate(index: usize, down: bool) -> (String, String, String, Option<String>) {
         (
             format!("c{index}"),
-            format!("PDV {index}"),
+            format!("Estação {index}"),
             format!("10.0.0.{index}"),
             down.then(|| "fora do ar".into()),
         )

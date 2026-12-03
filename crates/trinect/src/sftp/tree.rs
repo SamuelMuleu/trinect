@@ -399,12 +399,12 @@ mod tests {
 
     #[test]
     fn the_tree_opens_each_folder_down_to_the_path() {
-        assert_eq!(chain("/", "/home/pdv"), vec!["/home".to_string(), "/home/pdv".to_string()]);
+        assert_eq!(chain("/", "/home/ops"), vec!["/home".to_string(), "/home/ops".to_string()]);
         assert_eq!(
-            chain("/home", "/home/pdv/logs"),
-            vec!["/home/pdv".to_string(), "/home/pdv/logs".to_string()]
+            chain("/home", "/home/ops/logs"),
+            vec!["/home/ops".to_string(), "/home/ops/logs".to_string()]
         );
-        assert!(chain("/home/pdv", "/etc").is_empty());
+        assert!(chain("/home/ops", "/etc").is_empty());
         assert!(chain("/", "/").is_empty());
     }
 

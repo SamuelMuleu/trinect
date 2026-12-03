@@ -2069,7 +2069,7 @@ mod tests {
         assert!(host_key_matches("192.0.2.10", ""));
         assert!(host_key_matches("192.0.2.10", "192.0.2.10"));
         assert!(host_key_matches("[192.0.2.10]:5900", "192.0.2.10 5900"));
-        assert!(host_key_matches("pdv-01,192.0.2.11", "PDV"));
+        assert!(host_key_matches("web-01,192.0.2.11", "WEB"));
         assert!(!host_key_matches("[192.0.2.10]:5900", "192.0.2.11"));
     }
 

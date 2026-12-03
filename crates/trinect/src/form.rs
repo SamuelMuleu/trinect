@@ -485,7 +485,7 @@ mod tests {
     fn both_gives_every_service_and_tunnels_the_screen() {
         let form = ConnectForm {
             kind: Kind::Both,
-            host: "pdv".into(),
+            host: "ops".into(),
             vnc_port: "5901".into(),
             ssh_user: " root ".into(),
             ssh_port: "2222".into(),
@@ -494,9 +494,9 @@ mod tests {
         let target = form.target().unwrap();
         assert_eq!(target.services, Services::ALL);
         assert!(target.tunnel);
-        assert_eq!((target.host.as_str(), target.vnc_port), ("pdv", 5901));
+        assert_eq!((target.host.as_str(), target.vnc_port), ("ops", 5901));
         let ssh = target.ssh.unwrap();
-        assert_eq!((ssh.host.as_str(), ssh.port, ssh.user.as_str()), ("pdv", 2222, "root"));
+        assert_eq!((ssh.host.as_str(), ssh.port, ssh.user.as_str()), ("ops", 2222, "root"));
         assert_eq!((ssh.password, ssh.key_file), (None, None));
         assert!(ssh.use_agent);
 
@@ -508,20 +508,20 @@ mod tests {
 
     #[test]
     fn connect_to_a_host_without_vnc_port_opens_ssh_only() {
-        let target = quick("10.0.0.5").target().unwrap();
+        let target = quick("192.0.2.5").target().unwrap();
         assert_eq!(target.services, Services { sftp: true, vnc: false, ssh: true });
         assert!(!target.tunnel);
         let ssh = target.ssh.unwrap();
-        assert_eq!((ssh.host.as_str(), ssh.port, ssh.user.as_str()), ("10.0.0.5", 22, "root"));
+        assert_eq!((ssh.host.as_str(), ssh.port, ssh.user.as_str()), ("192.0.2.5", 22, "root"));
 
-        let ssh = quick("pdv@caixa.local:2222").target().unwrap().ssh.unwrap();
-        assert_eq!((ssh.port, ssh.user.as_str()), (2222, "pdv"));
+        let ssh = quick("ops@web.local:2222").target().unwrap().ssh.unwrap();
+        assert_eq!((ssh.port, ssh.user.as_str()), (2222, "ops"));
 
-        let vnc = quick("caixa:5901");
+        let vnc = quick("web:5901");
         assert_eq!(vnc.kind, Kind::Screen);
         let target = vnc.target().unwrap();
         assert_eq!(target.services, Services { sftp: false, vnc: true, ssh: false });
-        assert_eq!((target.name.as_str(), target.vnc_port, target.ssh.is_none()), ("caixa:5901", 5901, true));
+        assert_eq!((target.name.as_str(), target.vnc_port, target.ssh.is_none()), ("web:5901", 5901, true));
     }
 
     #[test]
@@ -532,14 +532,14 @@ mod tests {
         assert_eq!(of(false, true), Some(Kind::Screen));
         assert_eq!(of(false, false), None);
         // A VNC port in the address is a choice; a bare host is not.
-        assert!(quick("caixa:5901").kind_picked);
-        assert!(!quick("caixa").kind_picked);
+        assert!(quick("web:5901").kind_picked);
+        assert!(!quick("web").kind_picked);
     }
 
     #[test]
     fn only_the_way_picked_goes_to_the_server() {
         let form = ConnectForm {
-            host: "pdv".into(),
+            host: "ops".into(),
             ssh_user: "root".into(),
             ssh_password: "s".into(),
             ssh_key: "id_ed25519".into(),
@@ -556,37 +556,37 @@ mod tests {
 
     #[test]
     fn a_refused_login_keeps_the_form_and_clears_the_secret() {
-        let mut form = quick("pdv@caixa");
+        let mut form = quick("ops@web");
         form.ssh_password = "errada".into();
         form.refuse();
-        assert!(form.refused.as_deref().is_some_and(|text| text.contains("caixa")));
+        assert!(form.refused.as_deref().is_some_and(|text| text.contains("web")));
         assert!(form.ssh_password.is_empty());
-        assert_eq!((form.host.as_str(), form.ssh_user.as_str()), ("caixa", "pdv"));
+        assert_eq!((form.host.as_str(), form.ssh_user.as_str()), ("web", "ops"));
     }
 
     #[test]
     fn a_session_that_lacks_a_service_opens_again_with_it() {
-        assert_eq!(quick("caixa:5901").adding(Kind::Shell).kind, Kind::Both);
-        assert_eq!(quick("caixa").adding(Kind::Screen).kind, Kind::Both);
-        assert_eq!(quick("caixa").adding(Kind::Shell).kind, Kind::Shell);
+        assert_eq!(quick("web:5901").adding(Kind::Shell).kind, Kind::Both);
+        assert_eq!(quick("web").adding(Kind::Screen).kind, Kind::Both);
+        assert_eq!(quick("web").adding(Kind::Shell).kind, Kind::Shell);
     }
 
     #[test]
     fn command_line_fills_the_form() {
-        let args = ["--ssh", "root", "--ssh-port", "2222", "pdv:1"].map(String::from);
+        let args = ["--ssh", "root", "--ssh-port", "2222", "ops:1"].map(String::from);
         let (form, connect_now) = ConnectForm::from_args(args).unwrap();
         assert!(connect_now);
         // The SSH login gives the terminal and SFTP beside the screen.
         assert_eq!(form.target().unwrap().services, Services::ALL);
         assert_eq!(
             (form.ssh_user.as_str(), form.ssh_port.as_str(), form.host.as_str(), form.vnc_port.as_str()),
-            ("root", "2222", "pdv", "5901")
+            ("root", "2222", "ops", "5901")
         );
-        let (screen, _) = ConnectForm::from_args(["pdv".to_string()]).unwrap();
+        let (screen, _) = ConnectForm::from_args(["ops".to_string()]).unwrap();
         assert_eq!(screen.target().unwrap().services, Services { sftp: false, vnc: true, ssh: false });
         assert!(!ConnectForm::from_args([]).unwrap().1);
         assert!(ConnectForm::from_args(["--ssh".to_string()]).is_err());
         assert!(ConnectForm::from_args(["--senha".to_string()]).is_err());
-        assert!(ConnectForm::from_args(["pdv:tela".to_string()]).is_err());
+        assert!(ConnectForm::from_args(["ops:tela".to_string()]).is_err());
     }
 }

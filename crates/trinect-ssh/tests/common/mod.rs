@@ -16,7 +16,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use trinect_ssh::{Config, Connection, HostKeyPrompt};
 
-pub const USER: &str = "pdv";
+pub const USER: &str = "ops";
 pub const PASSWORD: &str = "secret";
 pub const PASSPHRASE: &str = "frase de teste";
 

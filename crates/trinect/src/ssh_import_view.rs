@@ -386,11 +386,11 @@ fn jump_of(jump: &str, catalog: &Catalog, coming: &HashMap<&str, String>) -> Str
 mod tests {
     use super::*;
 
-    const CONFIG: &str = "Host *\n  ServerAliveInterval 30\n\nHost bastiao-loja117\n  HostName 192.0.2.5\n  User suporte\n  Port 2222\n  IdentityFile ~/.ssh/id_ed25519\n\nHost pdv305\n  HostName 192.0.2.35\n  User pdv\n  ProxyJump bastiao-loja117\n\nHost relatorios\n  HostName 198.51.100.60\n  ProxyJump admin@198.51.100.1:2200\n";
+    const CONFIG: &str = "Host *\n  ServerAliveInterval 30\n\nHost bastiao-filial117\n  HostName 192.0.2.5\n  User suporte\n  Port 2222\n  IdentityFile ~/.ssh/id_ed25519\n\nHost web305\n  HostName 192.0.2.35\n  User ops\n  ProxyJump bastiao-filial117\n\nHost relatorios\n  HostName 198.51.100.60\n  ProxyJump admin@198.51.100.1:2200\n";
 
     fn catalog() -> Catalog {
         let mut bastion =
-            Connection { name: "Bastião loja 117".into(), host: "192.0.2.5".into(), ..Connection::new() };
+            Connection { name: "Bastião filial 117".into(), host: "192.0.2.5".into(), ..Connection::new() };
         bastion.services = SSH_AND_SFTP;
         bastion.ssh.port = 2222;
         Catalog { connections: vec![bastion], ..Catalog::default() }
@@ -406,12 +406,12 @@ mod tests {
             state,
             [
                 ("*", false, true),
-                ("bastiao-loja117", false, true),
-                ("pdv305", true, false),
+                ("bastiao-filial117", false, true),
+                ("web305", true, false),
                 ("relatorios", true, false)
             ]
         );
-        assert_eq!(rows[2].jump, "bastiao-loja117");
+        assert_eq!(rows[2].jump, "bastiao-filial117");
         assert_eq!(rows[3].jump, "admin@198.51.100.1:2200");
         let window = SshImport { rows, group: String::new(), problem: None, focus_group: false };
         let SshImportAction::Import(connections, _) = window.import(&catalog) else {
@@ -434,7 +434,7 @@ mod tests {
         };
         assert_eq!(group, "Importadas do SSH");
         let names: Vec<&str> = connections.iter().map(|c| c.name.as_str()).collect();
-        assert_eq!(names, ["bastiao-loja117", "pdv305", "relatorios"]);
+        assert_eq!(names, ["bastiao-filial117", "web305", "relatorios"]);
         let bastion = &connections[0];
         assert_eq!(
             (bastion.host.as_str(), bastion.ssh.port, bastion.ssh.user.as_str()),

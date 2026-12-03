@@ -653,7 +653,7 @@ fn preview(ui: &mut egui::Ui, draft: &AppTheme, terminal: &theme::TerminalTheme)
     painter.rect(side, style::RADIUS_M, c(draft.panel), stroke(draft.border), egui::StrokeKind::Inside);
     let rows = [
         (t!("theme-editor-preview-all"), draft.text_strong, Some(draft.selection)),
-        (t!("theme-editor-preview-stores"), draft.text, None),
+        (t!("theme-editor-preview-branches"), draft.text, None),
         (t!("theme-editor-preview-servers"), draft.text_weak, None),
     ];
     for (index, (label, color, fill)) in rows.into_iter().enumerate() {

@@ -34,7 +34,7 @@ async fn rfb38_none_security_receives_raw_and_copyrect() {
         assert_eq!(read_n(&mut server, 1).await, [1]);
         server.write_all(&0u32.to_be_bytes()).await.unwrap();
         assert_eq!(read_n(&mut server, 1).await, [1], "shared flag");
-        server_init(&mut server, 2, 2, "pdv-test").await;
+        server_init(&mut server, 2, 2, "vnc-test").await;
 
         // SetPixelFormat (20), SetEncodings header (4) and its list.
         let setup = read_n(&mut server, 24).await;
@@ -64,7 +64,7 @@ async fn rfb38_none_security_receives_raw_and_copyrect() {
     })
     .await
     .unwrap();
-    assert_eq!(session.name, "pdv-test");
+    assert_eq!(session.name, "vnc-test");
 
     let event = tokio::time::timeout(Duration::from_secs(2), events.recv()).await.unwrap();
     assert!(matches!(event, Some(Event::FramebufferUpdated)));

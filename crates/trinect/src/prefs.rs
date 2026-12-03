@@ -215,7 +215,8 @@ impl ThumbnailQuality {
 }
 
 /// Keys offered for releasing the keyboard: ones remote desktops rarely
-/// need. F8 is out: the store checkout app answers it with "Cancel".
+/// need. F8 is out: full-screen applications often bind
+/// it to an action of their own, such as "Cancel".
 pub const RELEASE_KEYS: [egui::Key; 6] = [
     egui::Key::ControlRight,
     egui::Key::F9,
@@ -399,7 +400,7 @@ mod tests {
             layout: Layout { sftp_width: 300.0, ssh_width: 500.0, sftp_height: 250.0, ssh_height: 400.0 },
             ui_scale: 110,
             pinned_layouts: BTreeMap::from([(
-                "pdv301".into(),
+                "web301".into(),
                 PinnedLayout { minimized: [true, false, false], layout: Layout::default() },
             )]),
         };

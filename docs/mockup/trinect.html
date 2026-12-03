@@ -575,23 +575,23 @@ button.chip:hover { background: var(--hover); color: var(--text-strong); }
 
 /* Telas remotas simuladas (o que o servidor VNC mostraria): cores do servidor, fora dos tokens. */
 .screen { width: 800px; height: 600px; font-family: Arial, Helvetica, sans-serif; overflow: hidden; }
-.pos { background: #e9edf2; color: #1d2630; display: grid; grid-template-rows: 54px 1fr 92px; }
-.pos .ph { background: #1f4e79; color: #fff; display: flex; align-items: center; padding: 0 18px; gap: 18px; font-size: 18px; }
-.pos .ph b { font-size: 22px; }
-.pos .ph .sp { flex: 1; }
-.pos .body { display: grid; grid-template-columns: 1fr 260px; gap: 12px; padding: 12px; }
-.pos table { width: 100%; border-collapse: collapse; background: #fff; font-size: 15px; }
-.pos td, .pos th { padding: 7px 10px; border-bottom: 1px solid #dde3ea; text-align: left; }
-.pos th { background: #f3f6f9; font-size: 13px; color: #55606c; }
-.pos td.n { text-align: right; font-variant-numeric: tabular-nums; }
-.pos .side { display: flex; flex-direction: column; gap: 10px; }
-.pos .box { background: #fff; border: 1px solid #d3dae2; padding: 12px; }
-.pos .box small { color: #55606c; display: block; font-size: 13px; }
-.pos .box big { font-size: 30px; font-weight: 700; }
-.pos .pf { background: #163a5c; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; }
-.pos .pf big { font-size: 40px; font-weight: 700; }
-.pos .keys { display: flex; gap: 8px; }
-.pos .keys span { background: #2b6aa6; padding: 8px 12px; font-size: 14px; }
+.dash { background: #e9edf2; color: #1d2630; display: grid; grid-template-rows: 54px 1fr 92px; }
+.dash .ph { background: #1f4e79; color: #fff; display: flex; align-items: center; padding: 0 18px; gap: 18px; font-size: 18px; }
+.dash .ph b { font-size: 22px; }
+.dash .ph .sp { flex: 1; }
+.dash .body { display: grid; grid-template-columns: 1fr 260px; gap: 12px; padding: 12px; }
+.dash table { width: 100%; border-collapse: collapse; background: #fff; font-size: 15px; }
+.dash td, .dash th { padding: 7px 10px; border-bottom: 1px solid #dde3ea; text-align: left; }
+.dash th { background: #f3f6f9; font-size: 13px; color: #55606c; }
+.dash td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.dash .side { display: flex; flex-direction: column; gap: 10px; }
+.dash .box { background: #fff; border: 1px solid #d3dae2; padding: 12px; }
+.dash .box small { color: #55606c; display: block; font-size: 13px; }
+.dash .box big { font-size: 30px; font-weight: 700; }
+.dash .pf { background: #163a5c; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; }
+.dash .pf big { font-size: 40px; font-weight: 700; }
+.dash .keys { display: flex; gap: 8px; }
+.dash .keys span { background: #2b6aa6; padding: 8px 12px; font-size: 14px; }
 .kiosk { background: #0d6e4f; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; }
 .kiosk .big { font-size: 46px; font-weight: 700; }
 .kiosk .scan { width: 360px; height: 140px; border: 4px dashed rgba(255,255,255,.6); display: grid; place-items: center; font-size: 22px; }
@@ -941,64 +941,64 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const FOLDER_COLORS = ['indigo', 'cyan', 'emerald', 'amber', 'rose', 'violet'];
 const COLOR_NAMES = { indigo: 'Índigo', cyan: 'Ciano', emerald: 'Esmeralda', amber: 'Âmbar', rose: 'Rosa', violet: 'Violeta' };
 let folders = {
-  'Lojas': { color: 'indigo', open: true },
-  'Lojas/Loja 117': { color: 'indigo', open: true, cred: { user: 'pdv', auth: 'key', keyPath: '~/.ssh/loja117_ed25519', jump: '' } },
-  'Lojas/Loja 204': { color: 'cyan', open: true },
-  'Lojas/Loja 216': { color: 'amber', open: false },
+  'Filiais': { color: 'indigo', open: true },
+  'Filiais/Filial 117': { color: 'indigo', open: true, cred: { user: 'ops', auth: 'key', keyPath: '~/.ssh/filial117_ed25519', jump: '' } },
+  'Filiais/Filial 204': { color: 'cyan', open: true },
+  'Filiais/Filial 216': { color: 'amber', open: false },
   'Quiosques': { color: 'emerald', open: true },
   'Servidores': { color: 'violet', open: true },
 };
 /* O relógio do mockup fica parado em 29/11/2026 08:20, a hora das telas simuladas. */
 const H = 3600e3, D = 24 * H, NOW = new Date(2026, 10, 29, 8, 20).getTime();
 let connections = [
-  c('pdv301', 'PDV 301', '192.0.2.31', 'Lojas/Loja 117', ['pdv', 'self'], 'sv', true, NOW - 0.3 * H),
-  c('pdv302', 'PDV 302', '192.0.2.32', 'Lojas/Loja 117', ['pdv'], 'sv', false, NOW - 26 * H),
-  c('pdv303', 'PDV 303', '192.0.2.33', 'Lojas/Loja 117', ['pdv'], 'sv', false, null),
-  c('l117srv', 'Servidor da loja 117', '192.0.2.10', 'Lojas/Loja 117', ['servidor'], 's', false, NOW - 3 * D),
-  c('pdv401', 'PDV 401', '192.0.2.141', 'Lojas/Loja 204', ['pdv'], 'sv', true, NOW - 2 * H),
-  c('pdv402', 'PDV 402', '192.0.2.142', 'Lojas/Loja 204', ['pdv', 'self'], 'sv', false, NOW - 5 * D),
-  c('pdv501', 'PDV 501', '192.0.2.201', 'Lojas/Loja 216', ['pdv'], 'sv', false, null),
-  c('pdv502', 'PDV 502', '192.0.2.202', 'Lojas/Loja 216', ['pdv'], 'sv', false, NOW - 12 * D),
+  c('est301', 'Estação 301', '192.0.2.31', 'Filiais/Filial 117', ['estacao', 'touch'], 'sv', true, NOW - 0.3 * H),
+  c('est302', 'Estação 302', '192.0.2.32', 'Filiais/Filial 117', ['estacao'], 'sv', false, NOW - 26 * H),
+  c('est303', 'Estação 303', '192.0.2.33', 'Filiais/Filial 117', ['estacao'], 'sv', false, null),
+  c('l117srv', 'Servidor da filial 117', '192.0.2.10', 'Filiais/Filial 117', ['servidor'], 's', false, NOW - 3 * D),
+  c('est401', 'Estação 401', '192.0.2.141', 'Filiais/Filial 204', ['estacao'], 'sv', true, NOW - 2 * H),
+  c('est402', 'Estação 402', '192.0.2.142', 'Filiais/Filial 204', ['estacao', 'touch'], 'sv', false, NOW - 5 * D),
+  c('est501', 'Estação 501', '192.0.2.201', 'Filiais/Filial 216', ['estacao'], 'sv', false, null),
+  c('est502', 'Estação 502', '192.0.2.202', 'Filiais/Filial 216', ['estacao'], 'sv', false, NOW - 12 * D),
   c('q117', 'Consulta de preço 117', '192.0.2.61', 'Quiosques', ['quiosque'], 'v', false, NOW - 8 * D),
   c('q204', 'Consulta de preço 204', '192.0.2.62', 'Quiosques', ['quiosque'], 'v', false, null),
   c('fs01', 'Servidor de arquivos', '198.51.100.20', 'Servidores', ['linux'], 's', true, NOW - 1 * H),
   c('mon01', 'Monitoramento', '198.51.100.30', 'Servidores', ['linux', 'grafico'], 'sv', false, NOW - 4 * D),
   c('nas01', 'NAS do escritório', '198.51.100.40', '', ['nas'], 's', false, NOW - 6 * D),
-  c('bast117', 'Bastião loja 117', '192.0.2.5', 'Lojas/Loja 117', ['bastiao'], 's', false, NOW - 2 * D),
+  c('bast117', 'Bastião filial 117', '192.0.2.5', 'Filiais/Filial 117', ['bastiao'], 's', false, NOW - 2 * D),
 ];
-Object.assign(connections.find(x => x.id === 'bast117'), { hostname: 'bastiao-loja117', sshPort: 2222, auth: 'key', keyPath: '~/.ssh/id_ed25519', notes: 'Única porta aberta da loja 117 para fora. Os PDVs só respondem por ele.' });
-connections.find(x => x.id === 'pdv303').jump = 'bast117';
+Object.assign(connections.find(x => x.id === 'bast117'), { hostname: 'bastiao-filial117', sshPort: 2222, auth: 'key', keyPath: '~/.ssh/id_ed25519', notes: 'Única porta aberta da filial 117 para fora. As estações só respondem por ele.' });
+connections.find(x => x.id === 'est303').jump = 'bast117';
 connections.find(x => x.id === 'l117srv').jump = 'bast117';
-['pdv301', 'pdv302', 'pdv303'].forEach(id => Object.assign(connections.find(x => x.id === id), { inherit: true, auth: 'key', keyPath: '~/.ssh/loja117_ed25519' }));
-connections.find(x => x.id === 'pdv301').forwards = [
-  { type: 'L', listen: 15432, host: '127.0.0.1', port: 5432, auto: true, note: 'banco do caixa' },
+['est301', 'est302', 'est303'].forEach(id => Object.assign(connections.find(x => x.id === id), { inherit: true, auth: 'key', keyPath: '~/.ssh/filial117_ed25519' }));
+connections.find(x => x.id === 'est301').forwards = [
+  { type: 'L', listen: 15432, host: '127.0.0.1', port: 5432, auto: true, note: 'banco local' },
   { type: 'R', listen: 8081, host: '127.0.0.1', port: 3000, auto: false, note: '' },
 ];
 connections.find(x => x.id === 'l117srv').forwards = [{ type: 'L', listen: 8080, host: '127.0.0.1', port: 80, auto: false, note: 'painel da carga' }];
-connections.find(x => x.id === 'pdv301').notes = 'Balança na ttyS1. Reiniciar o caixa só fora do horário de pico.';
+connections.find(x => x.id === 'est301').notes = 'Console serial na ttyS1. Reiniciar o app só fora do horário comercial.';
 connections.find(x => x.id === 'fs01').notes = 'Backup diário às 02:00 em /srv/backup.';
 /* Uma verificação antiga, para mostrar como o resultado envelhece. */
-['pdv401', 'pdv402'].forEach((id, i) => { connections.find(x => x.id === id).check = { state: i ? 'ssh' : 'up', at: NOW - 25 * 60e3, ports: i ? { 22: true, 5900: false } : { 22: true, 5900: true } }; });
+['est401', 'est402'].forEach((id, i) => { connections.find(x => x.id === id).check = { state: i ? 'ssh' : 'up', at: NOW - 25 * 60e3, ports: i ? { 22: true, 5900: false } : { 22: true, 5900: true } }; });
 /* Catálogos da equipe: grupos com prefixo @id ficam numa seção própria da lateral. Senhas nunca vêm junto. */
 const teams = [
-  { id: 'n2', name: 'Suporte N2', kind: 'git', src: 'https://git.example.org/suporte/catalogo-lojas.git', mode: 'ro', synced: NOW - 40 * 60e3 },
+  { id: 'n2', name: 'Suporte N2', kind: 'git', src: 'https://git.example.org/suporte/catalogo-filiais.git', mode: 'ro', synced: NOW - 40 * 60e3 },
   { id: 'infra', name: 'Infra', kind: 'folder', src: '/mnt/rede/infra/trinect/catalogo.toml', mode: 'rw', synced: NOW - 5 * 60e3 },
 ];
-Object.assign(folders, { '@n2/CD Norte': { color: 'rose', open: true }, '@infra/Rede': { color: 'cyan', open: true } });
+Object.assign(folders, { '@n2/Filial Norte': { color: 'rose', open: true }, '@infra/Rede': { color: 'cyan', open: true } });
 connections.push(
-  Object.assign(c('cdwms', 'WMS do CD Norte', '198.51.100.110', '@n2/CD Norte', ['cd', 'linux'], 's', false, NOW - 3 * D), { team: 'n2', vaultOk: false }),
-  Object.assign(c('cdcol', 'Coletor da doca 1', '198.51.100.111', '@n2/CD Norte', ['cd', 'coletor'], 'v', false, null), { team: 'n2', vaultOk: true }),
+  Object.assign(c('nortedb', 'Banco de dados da Filial Norte', '198.51.100.110', '@n2/Filial Norte', ['norte', 'linux'], 's', false, NOW - 3 * D), { team: 'n2', vaultOk: false }),
+  Object.assign(c('nortepnl', 'Painel da recepção', '198.51.100.111', '@n2/Filial Norte', ['norte', 'painel'], 'v', false, null), { team: 'n2', vaultOk: true }),
   Object.assign(c('gw01', 'Gateway do escritório', '198.51.100.1', '@infra/Rede', ['rede'], 's', false, NOW - 9 * D), { team: 'infra', auth: 'agent', vaultOk: true, user: 'admin' }),
   Object.assign(c('fw01', 'Firewall', '198.51.100.2', '@infra/Rede', ['rede'], 's', false, null), { team: 'infra', vaultOk: false, user: 'admin' }),
 );
 function c(id, name, host, folder, tags, svc, fav, last) {
   const ssh = svc.includes('s'), vnc = svc.includes('v');
-  return { id, name, host, hostname: id, folder, tags, fav, last, snap: vnc ? last : null, user: ssh ? (tags.includes('pdv') ? 'pdv' : 'suporte') : '', pwSaved: true,
+  return { id, name, host, hostname: id, folder, tags, fav, last, snap: vnc ? last : null, user: ssh ? (tags.includes('estacao') ? 'ops' : 'suporte') : '', pwSaved: true,
     services: { sftp: ssh, vnc, ssh }, vncPort: 5900, sshPort: 22, tunnel: ssh && vnc, auth: 'password', keyPath: '', notes: '', jump: '' };
 }
 function screenKind(conn) {
   if (conn.tags.includes('quiosque')) return 'kiosk';
-  if (conn.tags.includes('pdv')) return 'pos';
+  if (conn.tags.includes('estacao')) return 'dash';
   return 'desk';
 }
 
@@ -1021,7 +1021,7 @@ const PREF_DEFAULTS = { theme: 'dark', termTheme: 'follow', uiScale: 100, lang: 
   keys: {}, autoUpdate: true, updateEvery: 'daily', channel: 'stable', skipVersion: '', logLevel: 'normal' };
 const prefs = Object.assign(structuredClone(PREF_DEFAULTS), loadPrefs());
 if (prefs.theme === 'system') Object.assign(prefs, { theme: 'dark', followSystem: true });
-/* F8 era o padrão antigo e é "F8 Cancelar" no app de caixa: quem não trocou passa para o Ctrl direito, como no Remmina e no VirtualBox. */
+/* F8 era o padrão antigo e aplicativos em tela cheia costumam usá-lo para uma ação própria: quem não trocou passa para o Ctrl direito, como no Remmina e no VirtualBox. */
 if (prefs.releaseKey === 'F8') prefs.releaseKey = 'ControlRight';
 /* A tecla é guardada pelo código físico (KeyboardEvent.code); o nome mostrado é em português. */
 const KEY_NAMES = { ControlRight: 'Ctrl direito', ControlLeft: 'Ctrl esquerdo', AltRight: 'Alt direito', AltLeft: 'Alt esquerdo', ShiftRight: 'Shift direito', ShiftLeft: 'Shift esquerdo', MetaRight: 'Super direito', MetaLeft: 'Super esquerdo', ScrollLock: 'Scroll Lock', Pause: 'Pause' };
@@ -1099,7 +1099,7 @@ function inFolder(conn, path) { return conn.folder === path || conn.folder.start
 function teamOf(pathOrConn) { const p = typeof pathOrConn === 'string' ? pathOrConn : pathOrConn.folder; return p.startsWith('@') ? teams.find(t => t.id === p.slice(1).split('/')[0]) : null; }
 function readOnly(conn) { return teamOf(conn)?.mode === 'ro'; }
 function ownFolders() { return Object.keys(folders).filter(p => !p.startsWith('@')).sort(); }
-/* "@n2/CD Norte" aparece como "Suporte N2 / CD Norte"; "Lojas/Loja 117", como "Lojas / Loja 117". */
+/* "@n2/Filial Norte" aparece como "Suporte N2 / Filial Norte"; "Filiais/Filial 117", como "Filiais / Filial 117". */
 function folderLabel(path) {
   if (!path) return path === '' ? 'Sem grupo' : '';
   const t = teamOf(path), parts = path.split('/');
@@ -1170,7 +1170,7 @@ function ago(t) {
    Cada teste só abre e fecha uma conexão TCP na porta de cada serviço (pelo salto, se houver); nenhum dado é enviado. */
 const CHECK_STATE = { up: ['ok', 'Ligado'], ssh: ['warn', 'Só SSH responde'], down: ['err', 'Fora do ar'], checking: ['warn pulse', 'Verificando'], none: ['off', 'Não verificado'] };
 const STATE_SHORT = { all: 'todos', up: 'ligado', ssh: 'só SSH', down: 'fora do ar', none: 'não verificado' };
-const CHECK_SIM = { pdv303: 'down', pdv501: 'down', pdv402: 'ssh', q204: 'down' };
+const CHECK_SIM = { est303: 'down', est501: 'down', est402: 'ssh', q204: 'down' };
 function directConns(path) { return connections.filter(x => x.folder === path); }
 function checkPorts(conn) { return [usesSsh(conn) ? conn.sshPort : null, conn.services.vnc && !conn.tunnel ? conn.vncPort : null].filter(Boolean); }
 function hm(t) { return new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
@@ -1583,7 +1583,7 @@ function renderCatalog() {
   view.innerHTML = `
     ${whatsNewHtml()}
     <div class="toolbar">
-      <div class="search">${icon('search')}<input class="field" id="q" aria-label="Buscar ou conectar" aria-controls="catalog-body" placeholder="Buscar nome, host ou #tag, ou conectar a usuario@host" title="Termos separados por espaço precisam bater todos; #pdv filtra pela tag. usuario@host, host ou host:porta oferece conectar sem salvar." value="${esc(ui.query)}" spellcheck="false" autocomplete="off" oninput="searchInput(this.value)" onkeydown="searchKey(event)">
+      <div class="search">${icon('search')}<input class="field" id="q" aria-label="Buscar ou conectar" aria-controls="catalog-body" placeholder="Buscar nome, host ou #tag, ou conectar a usuario@host" title="Termos separados por espaço precisam bater todos; #estacao filtra pela tag. usuario@host, host ou host:porta oferece conectar sem salvar." value="${esc(ui.query)}" spellcheck="false" autocomplete="off" oninput="searchInput(this.value)" onkeydown="searchKey(event)">
         <button class="clear" id="q-clear" data-new title="Limpar a busca (Esc)" ${ui.query ? '' : 'hidden'} onclick="clearSearch();document.getElementById('q').focus()">${icon('x', 's')}</button><kbd>${kbl('search')}</kbd></div>
       ${stateFilterBtn()}
       <button class="btn" id="check-all" data-new data-compact title="Testa as portas de todas as conexões, até ${prefs.checkMax} por vez" aria-label="Verificar tudo" ${ui.checking ? 'disabled' : ''} onclick="checkAll()">${icon('refresh', 's')}<span class="lbl">Verificar tudo</span></button>
@@ -2164,7 +2164,7 @@ function floatResize(e, sid) { floatDrag(e, sid, (f, s0, dx, dy) => { f.w = Math
 
 /* Mural: cada tela é uma conexão VNC só de leitura a poucos quadros por segundo. Fechar o mural desconecta tudo. */
 const WALL_MAX = 9, WALL_RATES = [0.5, 1, 2, 5], FRAME_KB = 25;
-const WALL_DOWN = new Set(['pdv303', 'pdv501']);
+const WALL_DOWN = new Set(['est303', 'est501']);
 function askWall(ids) {
   closeMenu();
   const vnc = ids.map(id => connections.find(x => x.id === id)).filter(x => x && x.services.vnc && !ui.wall?.ids.includes(x.id));
@@ -2292,7 +2292,7 @@ function wallAddMenu(e) {
 /* Telas remotas simuladas */
 function screenHtml(conn) {
   const kind = screenKind(conn);
-  if (kind === 'kiosk') return `<div class="screen kiosk"><div class="big">Consulte o preço</div><div class="scan">Passe o código de barras</div><div style="font-size:18px;opacity:.8">${esc(conn.name)}</div></div>`;
+  if (kind === 'kiosk') return `<div class="screen kiosk"><div class="big">Toque para começar</div><div class="scan">Painel de informações</div><div style="font-size:18px;opacity:.8">${esc(conn.name)}</div></div>`;
   if (kind === 'desk') return `<div class="screen desk">
       <div class="win" style="left:40px;top:40px;width:470px;height:300px"><div class="wt">suporte@${esc(promptHost(conn))}: ~</div><pre>$ systemctl status nginx
 ● nginx.service - A high performance web server
@@ -2305,24 +2305,24 @@ Mem   ▇▇▇▇▇▅▅▅▅▅  5,2/16 GiB
 Rede  ▂▃▂▂▅▇▃▂▂▂  1,4 MB/s</pre></div>
       <div class="panel"><b>Aplicativos</b><span style="flex:1"></span><span>08:14</span></div></div>`;
   const num = conn.name.replace(/\D/g, '');
-  return `<div class="screen pos">
-    <div class="ph"><b>Caixa ${num}</b><span>Operador: Maria S.</span><span class="sp"></span><span>29/11/2026 08:14</span></div>
+  return `<div class="screen dash">
+    <div class="ph"><b>Estação ${num}</b><span>Painel de serviços</span><span class="sp"></span><span>29/11/2026 08:14</span></div>
     <div class="body">
-      <table><tr><th>#</th><th>Item</th><th class="n">Qtd</th><th class="n">Total</th></tr>
-        <tr><td>1</td><td>Arroz tipo 1 5 kg</td><td class="n">1</td><td class="n">27,90</td></tr>
-        <tr><td>2</td><td>Feijão carioca 1 kg</td><td class="n">2</td><td class="n">15,98</td></tr>
-        <tr><td>3</td><td>Café torrado 500 g</td><td class="n">1</td><td class="n">18,49</td></tr>
-        <tr><td>4</td><td>Leite integral 1 L</td><td class="n">6</td><td class="n">32,94</td></tr>
-        <tr><td>5</td><td>Banana prata kg</td><td class="n">1,235</td><td class="n">8,63</td></tr>
-        <tr><td>6</td><td>Detergente 500 ml</td><td class="n">3</td><td class="n">7,47</td></tr>
+      <table><tr><th>#</th><th>Serviço</th><th class="n">CPU</th><th class="n">Memória</th></tr>
+        <tr><td>1</td><td>nginx</td><td class="n">2,1%</td><td class="n">84 MB</td></tr>
+        <tr><td>2</td><td>postgresql</td><td class="n">4,8%</td><td class="n">612 MB</td></tr>
+        <tr><td>3</td><td>cups</td><td class="n">0,1%</td><td class="n">12 MB</td></tr>
+        <tr><td>4</td><td>rsync-estacoes</td><td class="n">0,4%</td><td class="n">28 MB</td></tr>
+        <tr><td>5</td><td>sshd</td><td class="n">0,0%</td><td class="n">6 MB</td></tr>
+        <tr><td>6</td><td>x11vnc</td><td class="n">3,2%</td><td class="n">41 MB</td></tr>
       </table>
       <div class="side">
-        <div class="box"><small>Último item</small><b style="font-size:18px">Detergente 500 ml</b><br><small>3 × 2,49</small></div>
-        <div class="box"><small>Itens</small><big>14</big></div>
-        <div class="box"><small>Cliente</small>CPF não informado</div>
+        <div class="box"><small>Último evento</small><b style="font-size:18px">Impressora reconectada</b><br><small>08:14:05</small></div>
+        <div class="box"><small>Serviços ativos</small><big>14</big></div>
+        <div class="box"><small>Disco /</small>38% em uso</div>
       </div>
     </div>
-    <div class="pf"><div class="keys"><span>F2 Cliente</span><span>F4 Desconto</span><span>F8 Cancelar</span><span>F10 Pagamento</span></div><div><small>TOTAL R$</small> <big>111,41</big></div></div>
+    <div class="pf"><div class="keys"><span>F1 Ajuda</span><span>F5 Atualizar</span><span>F8 Pausar</span><span>F10 Menu</span></div><div><small>CARGA</small> <big>0,12</big></div></div>
   </div>`;
 }
 
@@ -2443,7 +2443,7 @@ function startSession(conn, only) {
   return s;
 }
 /* Simulado: estas não respondem no destino e mostram a tela de falha. Sucesso não gera aviso: a aba já mostra. */
-const OPEN_FAIL = new Set(['pdv303', 'pdv501']);
+const OPEN_FAIL = new Set(['est303', 'est501']);
 function runConnect(s) {
   const conn = s.conn;
   s.state = 'connecting';
@@ -2482,7 +2482,7 @@ function failHtml(s) {
     `<div><span class="okc">${icon('check', 's')}</span><span>Chave de host do salto conferida</span><span class="weak">conhecida</span></div>`] : [];
   rows.push(`<div class="failed"><span class="bad">${icon('x', 's')}</span><span>Destino <span class="mono">${esc(conn.host)}:${port}</span>${j ? ' pelo salto' : ''}</span><span>tempo esgotado em ${prefs.timeout} s</span></div>`);
   const raw = `ssh: connect to ${conn.host} port ${port}${j ? ` via ${j.label}` : ''}: Connection timed out`;
-  const why = j ? `O salto respondeu e o destino não. Confira se a máquina está ligada e se a porta ${port} está aberta na rede da loja.`
+  const why = j ? `O salto respondeu e o destino não. Confira se a máquina está ligada e se a porta ${port} está aberta na rede do local.`
     : `O host não respondeu em ${prefs.timeout} s. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta ${port}.`;
   return `<div class="failscreen" data-new><div class="box" role="alert">
     <h2>${icon('alert')}Não foi possível conectar a ${esc(conn.name)}</h2>
@@ -2919,33 +2919,33 @@ function ovSelect(i, value) { const el = ovItems[i]; el.value = value; el.dispat
 const FS = {
   '/': ['etc/', 'home/', 'opt/', 'var/'],
   '/etc': ['hosts', 'hostname', 'os-release'],
-  '/home': ['pdv/', 'suporte/'],
-  '/home/pdv': ['.bashrc', '.profile', 'caixa/', 'logs/', 'backup_2026-11-28.tar.gz'],
-  '/home/pdv/caixa': ['caixa.ini', 'perifericos.ini', 'versao.txt'],
-  '/home/pdv/logs': ['app.log', 'app.log.1', 'tef.log', 'relatorio-fechamento-caixa-301-2026-11-28-turno-noite.csv'],
+  '/home': ['ops/', 'suporte/'],
+  '/home/ops': ['.bashrc', '.profile', 'app/', 'logs/', 'backup_2026-11-28.tar.gz'],
+  '/home/ops/app': ['app.conf', 'dispositivos.conf', 'versao.txt'],
+  '/home/ops/logs': ['app.log', 'app.log.1', 'sync.log', 'relatorio-mensal-uso-de-disco-estacao-301-2026-11-28.csv'],
   '/home/suporte': ['.bashrc', 'scripts/'],
   '/home/suporte/scripts': ['coleta.sh'],
-  '/opt': ['caixa/'],
-  '/opt/caixa': ['bin/', 'lib/'],
-  '/opt/caixa/bin': [], '/opt/caixa/lib': [],
+  '/opt': ['app/'],
+  '/opt/app': ['bin/', 'lib/'],
+  '/opt/app/bin': [], '/opt/app/lib': [],
   '/var': ['log/', 'tmp/'],
-  '/var/log': ['syslog', 'auth.log', 'Xorg.0.log', 'caixa/'],
-  '/var/log/caixa': ['app.log', 'fiscal.log'], '/var/tmp': [],
+  '/var/log': ['syslog', 'auth.log', 'Xorg.0.log', 'app/'],
+  '/var/log/app': ['app.log', 'audit.log'], '/var/tmp': [],
   '/root': [],
 };
-const SIZES = { 'caixa.ini': '2 KB', 'perifericos.ini': '4 KB', 'versao.txt': '1 KB', 'coleta.sh': '3 KB', 'certificado-nfce.pfx': '6 KB', 'atualizacao-caixa-4.2.1.tar.gz': '86 MB',
-  'relatorio-fechamento-caixa-301-2026-11-28-turno-noite.csv': '212 KB', 'app.log': '2,4 MB', 'app.log.1': '10 MB', 'tef.log': '640 KB', 'backup_2026-11-28.tar.gz': '1,2 GB', 'syslog': '18 MB', 'auth.log': '96 KB', 'Xorg.0.log': '41 KB', 'fiscal.log': '3,1 MB' };
+const SIZES = { 'app.conf': '2 KB', 'dispositivos.conf': '4 KB', 'versao.txt': '1 KB', 'coleta.sh': '3 KB', 'certificado-servidor.pfx': '6 KB', 'atualizacao-app-4.2.1.tar.gz': '86 MB',
+  'relatorio-mensal-uso-de-disco-estacao-301-2026-11-28.csv': '212 KB', 'app.log': '2,4 MB', 'app.log.1': '10 MB', 'sync.log': '640 KB', 'backup_2026-11-28.tar.gz': '1,2 GB', 'syslog': '18 MB', 'auth.log': '96 KB', 'Xorg.0.log': '41 KB', 'audit.log': '3,1 MB' };
 const PERMS = {};
 let nextJob = 1;
 function sampleJobs() {
   return [
     { id: nextJob++, dir: 'down', name: 'backup_2026-11-28.tar.gz', dest: '~/Downloads', total: 1229, done: 512, from: 340, state: 'run' },
-    { id: nextJob++, dir: 'up', name: 'perifericos.ini', dest: '/home/pdv/caixa', total: 0.004, done: 0.004, state: 'done' },
-    { id: nextJob++, dir: 'down', name: 'tef.log', dest: '~/Downloads', total: 0.64, done: 0.2, state: 'fail', err: 'permissão negada em /home/pdv/logs/tef.log' },
+    { id: nextJob++, dir: 'up', name: 'dispositivos.conf', dest: '/home/ops/app', total: 0.004, done: 0.004, state: 'done' },
+    { id: nextJob++, dir: 'down', name: 'sync.log', dest: '~/Downloads', total: 0.64, done: 0.2, state: 'fail', err: 'permissão negada em /home/ops/logs/sync.log' },
   ];
 }
 const parentOf = path => path.split('/').slice(0, -1).join('/') || '/';
-/* '/home/pdv' vira ['/', '/home', '/home/pdv']: as pastas a abrir para mostrar o caminho. */
+/* '/home/ops' vira ['/', '/home', '/home/ops']: as pastas a abrir para mostrar o caminho. */
 function chainOf(path) { const out = ['/']; let p = ''; for (const part of path.split('/').filter(Boolean)) { p += '/' + part; out.push(p); } return out; }
 /* Caminho e árvore andam juntos: a pasta atual fica aberta, marcada e à vista. */
 function syncTree(s) {
@@ -2971,7 +2971,7 @@ function fsMeta(full, isDir) {
   const h = [...full].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 1e6, 7);
   const t = NOW - (h % (20 * 24 * 60)) * 60e3, d = new Date(t);
   const p = PERMS[full];
-  const owner = p?.owner || (full.startsWith('/home/pdv') ? 'pdv' : full.startsWith('/home/suporte') ? 'suporte' : 'root');
+  const owner = p?.owner || (full.startsWith('/home/ops') ? 'ops' : full.startsWith('/home/suporte') ? 'suporte' : 'root');
   const mode = p?.mode ?? (isDir ? 0o755 : /\.sh$/.test(full) ? 0o755 : full.startsWith('/var/log') ? 0o640 : 0o644);
   return { t, owner, mode, mb: isDir ? -1 : sizeMB(baseOf(full)),
     size: isDir ? '' : SIZES[baseOf(full)] || '1 KB', perms: symbolic(mode, isDir),
@@ -3288,7 +3288,7 @@ function savePerms(f, paths) {
 }
 
 /* Envio: no app abre o seletor de arquivos do sistema; aqui, uma amostra de ~/Downloads. */
-const LOCAL_FILES = ['caixa.ini', 'atualizacao-caixa-4.2.1.tar.gz', 'coleta.sh', 'certificado-nfce.pfx'].map(n => [n, sizeMB(n)]);
+const LOCAL_FILES = ['app.conf', 'atualizacao-app-4.2.1.tar.gz', 'coleta.sh', 'certificado-servidor.pfx'].map(n => [n, sizeMB(n)]);
 function uploadDialog(dir) {
   modal(`<form class="dialog" onsubmit="event.preventDefault();uploadPicked(this,'${esc(dir)}')">
     <div class="dh">${icon('upload')} Enviar para ${esc(dir)}<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
@@ -3481,28 +3481,28 @@ function promptHost(conn) { return conn.hostname || conn.host; }
 function promptOf(conn) { return `<span class="p">${esc(conn.user || 'root')}@${esc(promptHost(conn))}</span>:<span class="d">~</span>$ `; }
 /* Recebe texto já escapado; transforma IPv4 em link de Ctrl+clique. */
 function linkIps(html) { return html.replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, a => `<span class="lnk" title="Ctrl+clique: conexão rápida a ${a}">${a}</span>`); }
-/* O histórico inicial combina com a máquina: caixa mostra o log do caixa, servidor o dele. */
+/* O histórico inicial combina com a máquina: estação mostra o log do app, servidor o dele. */
 function initialTerm(conn) {
   const p = promptOf(conn);
   const head = [linkIps(`Last login: Sun Nov 29 08:12:03 2026 from 192.0.2.50`)];
   if (conn.quick) return head;
-  if (conn.tags.includes('pdv')) return [...head,
+  if (conn.tags.includes('estacao')) return [...head,
     `${p}uptime`,
     ` 08:14:22 up 3 days,  2:41,  1 user,  load average: 0.12, 0.09, 0.05`,
-    `${p}tail -n 4 /var/log/caixa/app.log`,
-    `2026-11-29 08:13:58 INFO  venda 48213 finalizada`,
-    `2026-11-29 08:14:01 <span class="w">WARN</span>  balança sem resposta em /dev/ttyS1`,
-    `2026-11-29 08:14:05 INFO  balança reconectada`,
-    `2026-11-29 08:14:09 <span class="e">ERROR</span> servidor ${linkIps('192.0.2.10')} recusou a carga, tentando de novo`];
+    `${p}journalctl -u app -n 4 --no-pager`,
+    `2026-11-29 08:13:58 INFO  sessão 48213 encerrada`,
+    `2026-11-29 08:14:01 <span class="w">WARN</span>  impressora sem resposta em /dev/usb/lp0`,
+    `2026-11-29 08:14:05 INFO  impressora reconectada`,
+    `2026-11-29 08:14:09 <span class="e">ERROR</span> servidor ${linkIps('192.0.2.10')} recusou a sincronização, tentando de novo`];
   if (conn.tags.includes('bastiao')) return [...head,
     `${p}who`,
     `suporte  pts/0        2026-11-29 08:12 (${linkIps('192.0.2.50')})`,
     `${p}ss -tn state established | wc -l`, `3`];
   if (conn.tags.includes('servidor')) return [...head,
-    `${p}systemctl is-active carga-pdv`, `<span class="p">active</span>`,
-    `${p}tail -n 2 /var/log/carga-pdv.log`,
-    `2026-11-29 08:14:09 <span class="w">WARN</span>  carga do PDV 301 recusada: arquivo em uso`,
-    `2026-11-29 08:14:40 INFO  carga do PDV 301 aceita na segunda tentativa`];
+    `${p}systemctl is-active rsync-estacoes`, `<span class="p">active</span>`,
+    `${p}journalctl -u rsync-estacoes -n 2 --no-pager`,
+    `2026-11-29 08:14:09 <span class="w">WARN</span>  sincronização da Estação 301 recusada: arquivo em uso`,
+    `2026-11-29 08:14:40 INFO  sincronização da Estação 301 aceita na segunda tentativa`];
   if (conn.tags.includes('nas')) return [...head,
     `${p}df -h /volume1`, `Filesystem  Size  Used Avail Use% Mounted on`, `/dev/md2    7,3T  4,9T  2,4T  68% /volume1`];
   if (conn.id === 'fs01') return [...head,
@@ -3519,11 +3519,11 @@ function initialTerm(conn) {
 const OUTPUTS = {
   'df -h': () => 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        58G   21G   35G  38% /',
   'free -m': () => '               total        used        free      shared  buff/cache   available\nMem:            3843        1211         902          88        1729        2339',
-  'ls': () => '<span class="d">caixa</span>  <span class="d">logs</span>  backup_2026-11-28.tar.gz',
+  'ls': () => '<span class="d">app</span>  <span class="d">logs</span>  backup_2026-11-28.tar.gz',
   'whoami': s => esc(s.conn.user || 'root'),
-  'sudo systemctl restart caixa': () => '',
+  'sudo systemctl restart nginx': () => '',
   'systemctl status nginx': () => '● nginx.service - A high performance web server\n   Active: <span class="p">active (running)</span> since sáb 2026-11-28',
-  'tail -n 50 /var/log/caixa/app.log': () => '2026-11-29 08:14:05 INFO  balança reconectada\n2026-11-29 08:14:09 <span class="e">ERROR</span> servidor 192.0.2.10 recusou a carga, tentando de novo',
+  'tail -n 50 /var/log/syslog': () => '2026-11-29 08:14:05 INFO  impressora reconectada\n2026-11-29 08:14:09 <span class="e">ERROR</span> servidor 192.0.2.10 recusou a sincronização, tentando de novo',
 };
 function activeTermTab(s) { return s.term.tabs.find(x => x.n === s.term.active) || s.term.tabs[0]; }
 function runIn(s, cmd) {
@@ -3632,7 +3632,7 @@ function termClick(e) {
   if (!getSelection().toString()) e.currentTarget.querySelector('input')?.focus();
 }
 /* Simula a área de transferência do sistema: duas linhas, para mostrar a confirmação. */
-const MOCK_CLIP = 'systemctl status caixa\njournalctl -u caixa -n 20';
+const MOCK_CLIP = 'systemctl status nginx\njournalctl -u nginx -n 20';
 function termMenu(e) {
   if (e.target.closest('.lnk')) return ipMenu(e, e.target.closest('.lnk').textContent);
   const t = activeTermTab(current()), picked = getSelection().toString();
@@ -3800,7 +3800,7 @@ function multiStep3() {
         <span></span><div class="hint">Respondida em cada máquina só quando o sudo pedir, como ${multiUsers(conns)}. Nunca é guardada.</div></div></fieldset>` : ''}`;
 }
 /* Simulado: máquinas sem SSH no ar respondem com falha de conexão. */
-const MULTI_DOWN = new Set(['pdv501', 'pdv303']);
+const MULTI_DOWN = new Set(['est501', 'est303']);
 function runMulti() {
   const m = multi, conns = sshConns([...m.picked]);
   m.step = 4;
@@ -4368,10 +4368,10 @@ function openEditor(id, prefill, sessionId = 0, isCopy = false) {
       <section data-pane="geral">
         <div class="form">
           <label for="e-name">Nome</label><input class="field" id="e-name" name="name" data-new placeholder="Se ficar vazio, usa o host" value="${esc(conn.name)}" autofocus>
-          <label for="e-host">Host</label><input class="field mono" id="e-host" name="host" placeholder="192.0.2.10 ou pdv301.loja" value="${esc(conn.host)}">
+          <label for="e-host">Host</label><input class="field mono" id="e-host" name="host" placeholder="192.0.2.10 ou web01.example" value="${esc(conn.host)}">
           <label for="e-folder">Grupo</label><select class="field" id="e-folder" name="folder">${folderOpts}</select>
           <label for="e-tags">Tags</label><input class="field" id="e-tags" name="tags" placeholder="separadas por vírgula" value="${esc(conn.tags.join(', '))}">
-          <label for="e-notes">Observações</label><textarea class="field" id="e-notes" name="notes" data-new rows="2" placeholder="Ex.: balança na ttyS1; reiniciar só fora do pico">${esc(conn.notes)}</textarea>
+          <label for="e-notes">Observações</label><textarea class="field" id="e-notes" name="notes" data-new rows="2" placeholder="Ex.: console serial na ttyS1; reiniciar só fora do horário comercial">${esc(conn.notes)}</textarea>
         </div>
         <div><h4>Serviços desta máquina</h4>
           <div class="svc-pick" role="group" aria-label="Serviços">${['sftp', 'vnc', 'ssh'].map(k => `<label><input type="checkbox" name="${k}" ${conn.services[k] ? 'checked' : ''}>${k.toUpperCase()} <span class="weak">${desc[k]}</span></label>`).join('')}</div>
@@ -4447,7 +4447,7 @@ function renderFwRows() {
       <label class="check"><input type="checkbox" ${x.auto ? 'checked' : ''} onchange="editFw[${i}].auto=this.checked"> Iniciar</label>
       <button type="button" class="btn ghost sm icon" title="Tirar o encaminhamento ${i + 1}" onclick="editFw.splice(${i},1);renderFwRows()">${icon('trash', 's')}</button>`).join('')}</div>
     <div class="pane-note" style="margin-top:6px">Local -L: a porta de escuta fica neste computador e o destino é visto do servidor. Remoto -R: o contrário.</div>`
-    : '<div class="note-box">Nenhum. Ex.: Local -L 15432 → 127.0.0.1:5432 para abrir o banco do caixa daqui.</div>';
+    : '<div class="note-box">Nenhum. Ex.: Local -L 15432 → 127.0.0.1:5432 para abrir daqui o banco da máquina remota.</div>';
 }
 
 /* Serviço desmarcado tira a seção dele da navegação; o túnel do VNC precisa da conexão SSH. */
@@ -4577,19 +4577,19 @@ const IMPORT_SOURCES = {
   remmina: { name: 'Remmina', what: 'arquivos .remmina', path: '~/.local/share/remmina/', pw: 'keyring',
     pwNote: 'O Remmina guarda as senhas no chaveiro do sistema; o trinect lê de lá e grava no cofre.',
     entries: [
-      { name: 'Loja 117 - PDV 304', host: '192.0.2.34', port: 5900, proto: 'VNC', group: 'Loja 117', pw: true },
-      { name: 'Loja 117 - PDV 304', host: '192.0.2.34', port: 22, proto: 'SSH', user: 'pdv', group: 'Loja 117', pw: true },
-      { name: 'Loja 117 - PDV 305', host: '192.0.2.35', port: 22, proto: 'SSH', user: 'pdv', group: 'Loja 117' },
-      { name: 'Servidor 117', host: '192.0.2.10', port: 22, proto: 'SSH', user: 'suporte', group: 'Loja 117' },
+      { name: 'Filial 117 - Estação 304', host: '192.0.2.34', port: 5900, proto: 'VNC', group: 'Filial 117', pw: true },
+      { name: 'Filial 117 - Estação 304', host: '192.0.2.34', port: 22, proto: 'SSH', user: 'ops', group: 'Filial 117', pw: true },
+      { name: 'Filial 117 - Estação 305', host: '192.0.2.35', port: 22, proto: 'SSH', user: 'ops', group: 'Filial 117' },
+      { name: 'Servidor 117', host: '192.0.2.10', port: 22, proto: 'SSH', user: 'suporte', group: 'Filial 117' },
       { name: 'Câmeras do depósito', host: '198.51.100.80', port: 5900, proto: 'VNC', group: 'Segurança', pw: true },
       { name: 'Financeiro', host: '198.51.100.70', port: 3389, proto: 'RDP', group: 'Escritório' },
     ] },
   mremoteng: { name: 'mRemoteNG', what: 'confCons.xml', path: '%APPDATA%\\mRemoteNG\\confCons.xml', pw: 'master',
     pwNote: 'O mRemoteNG cifra as senhas com uma senha mestra própria. Sem ela, as conexões entram sem senha e ela é pedida ao conectar.',
     entries: [
-      { name: 'PDV 403', host: '192.0.2.143', port: 22, proto: 'SSH', user: 'pdv', group: 'Lojas/Loja 204', pw: true },
-      { name: 'PDV 403', host: '192.0.2.143', port: 5900, proto: 'VNC', group: 'Lojas/Loja 204', pw: true },
-      { name: 'PDV 401', host: '192.0.2.141', port: 22, proto: 'SSH', user: 'pdv', group: 'Lojas/Loja 204', pw: true },
+      { name: 'Estação 403', host: '192.0.2.143', port: 22, proto: 'SSH', user: 'ops', group: 'Filiais/Filial 204', pw: true },
+      { name: 'Estação 403', host: '192.0.2.143', port: 5900, proto: 'VNC', group: 'Filiais/Filial 204', pw: true },
+      { name: 'Estação 401', host: '192.0.2.141', port: 22, proto: 'SSH', user: 'ops', group: 'Filiais/Filial 204', pw: true },
       { name: 'Backup', host: '198.51.100.50', port: 22, proto: 'SSH', user: 'backup', group: 'Servidores', pw: true },
       { name: 'Switch do CPD', host: '198.51.100.3', port: 23, proto: 'Telnet', group: 'Rede' },
       { name: 'Terminal fiscal', host: '198.51.100.71', port: 3389, proto: 'RDP', group: 'Escritório' },
@@ -4598,31 +4598,31 @@ const IMPORT_SOURCES = {
     pwNote: 'O PuTTY não guarda senhas: elas são pedidas ao conectar.',
     entries: [
       { name: 'Default Settings', proto: 'Padrão' },
-      { name: 'pdv401', host: '192.0.2.141', port: 22, proto: 'SSH', user: 'pdv' },
-      { name: 'roteador-loja216', host: '192.0.2.193', port: 22, proto: 'SSH', user: 'admin' },
+      { name: 'est401', host: '192.0.2.141', port: 22, proto: 'SSH', user: 'ops' },
+      { name: 'roteador-filial216', host: '192.0.2.193', port: 22, proto: 'SSH', user: 'admin' },
       { name: 'nas-backup', host: '198.51.100.41', port: 2222, proto: 'SSH', user: 'admin' },
-      { name: 'balanca-serial', host: 'COM3', proto: 'Serial' },
+      { name: 'console-serial', host: 'COM3', proto: 'Serial' },
       { name: 'relogio-ponto', host: '198.51.100.90', port: 23, proto: 'Telnet' },
     ] },
   mobaxterm: { name: 'MobaXterm', what: 'MobaXterm.ini ou .mxtsessions', path: '%APPDATA%\\MobaXterm\\MobaXterm.ini', pw: 'master',
     pwNote: 'O MobaXterm cifra as senhas com a senha mestra dele. Sem ela, as conexões entram sem senha e ela é pedida ao conectar.',
     entries: [
-      { name: 'PDV 503', host: '192.0.2.203', port: 22, proto: 'SSH', user: 'pdv', group: 'Lojas/Loja 216', pw: true },
-      { name: 'PDV 503', host: '192.0.2.203', port: 5900, proto: 'VNC', group: 'Lojas/Loja 216' },
-      { name: 'PDV 504', host: '192.0.2.204', port: 22, proto: 'SSH', user: 'pdv', group: 'Lojas/Loja 216' },
+      { name: 'Estação 503', host: '192.0.2.203', port: 22, proto: 'SSH', user: 'ops', group: 'Filiais/Filial 216', pw: true },
+      { name: 'Estação 503', host: '192.0.2.203', port: 5900, proto: 'VNC', group: 'Filiais/Filial 216' },
+      { name: 'Estação 504', host: '192.0.2.204', port: 22, proto: 'SSH', user: 'ops', group: 'Filiais/Filial 216' },
       { name: 'Firewall', host: '198.51.100.2', port: 22, proto: 'SSH', user: 'admin', group: 'Infra', pw: true },
       { name: 'Área de trabalho do financeiro', host: '198.51.100.72', port: 3389, proto: 'RDP', group: 'Infra' },
       { name: 'WSL Debian', proto: 'Local' },
     ] },
-  csv: { name: 'Planilha CSV', what: 'uma linha por máquina', path: '~/Documentos/maquinas-loja-301.csv', pw: 'none',
+  csv: { name: 'Planilha CSV', what: 'uma linha por máquina', path: '~/Documentos/maquinas-filial-301.csv', pw: 'none',
     pwNote: 'Planilha nunca traz senha: as senhas são pedidas ao conectar.',
-    head: ['Descrição', 'IP', 'Porta SSH', 'Login', 'Loja', 'Etiquetas', 'Acesso'],
+    head: ['Descrição', 'IP', 'Porta SSH', 'Login', 'Unidade', 'Etiquetas', 'Acesso'],
     rows: [
-      ['PDV 601', '192.0.2.221', '22', 'pdv', 'Loja 301', 'pdv, self', 'SSH+VNC'],
-      ['PDV 602', '192.0.2.222', '22', 'pdv', 'Loja 301', 'pdv', 'SSH+VNC'],
-      ['Consulta de preço 301', '192.0.2.229', '', '', 'Loja 301', 'quiosque', 'VNC'],
-      ['Servidor da loja 301', '192.0.2.220', '2222', 'suporte', 'Loja 301', 'servidor', 'SSH'],
-      ['PDV 301', '192.0.2.31', '22', 'pdv', 'Loja 117', 'pdv', 'SSH+VNC'],
+      ['Estação 601', '192.0.2.221', '22', 'ops', 'Filial 301', 'estacao, touch', 'SSH+VNC'],
+      ['Estação 602', '192.0.2.222', '22', 'ops', 'Filial 301', 'estacao', 'SSH+VNC'],
+      ['Quiosque 301', '192.0.2.229', '', '', 'Filial 301', 'quiosque', 'VNC'],
+      ['Servidor da filial 301', '192.0.2.220', '2222', 'suporte', 'Filial 301', 'servidor', 'SSH'],
+      ['Estação 301', '192.0.2.31', '22', 'ops', 'Filial 117', 'estacao', 'SSH+VNC'],
     ] },
 };
 const CSV_FIELDS = [['', '(ignorar)'], ['name', 'Nome'], ['host', 'Host'], ['port', 'Porta'], ['user', 'Usuário'], ['group', 'Grupo'], ['tags', 'Tags'], ['services', 'Serviços']];
@@ -4761,16 +4761,16 @@ function undoImport() { const e = imp.result.entry; closeModal(); undo(e); toast
 /* Várias conexões de uma vez: faixa de IPs, nome por padrão com {n}, grupo, serviços e a credencial do grupo. Prévia antes de criar. */
 function openBulk() {
   closeMenu();
-  const g = SPECIAL[ui.filter] || teamOf(ui.filter) ? 'Lojas/Loja 216' : ui.filter;
+  const g = SPECIAL[ui.filter] || teamOf(ui.filter) ? 'Filiais/Filial 216' : ui.filter;
   modal(`<form class="dialog l" data-new aria-label="Várias conexões" onsubmit="event.preventDefault();createBulk(this)" oninput="bulkPreview(this)" onchange="bulkPreview(this)">
     <div class="dh">${icon('many')} Várias conexões<button type="button" class="btn ghost sm icon" title="Fechar (Esc)" onclick="closeModal()">${icon('x', 's')}</button></div>
     <div class="db"><div class="form">
       <label for="bk-from">Faixa de IPs</label><span class="inline"><input class="field mono" id="bk-from" name="from" value="192.0.2.201" style="width:150px" aria-label="Primeiro IP"><span class="weak">até</span><input class="field mono" name="to" value="192.0.2.220" style="width:150px" aria-label="Último IP"></span>
-      <label for="bk-name">Nome</label><span class="inline"><input class="field" id="bk-name" name="pattern" value="PDV {n}" style="width:180px"><span class="weak">{n} começa em</span><input class="field mono" name="start" value="501" style="width:72px" aria-label="Primeiro número"></span>
+      <label for="bk-name">Nome</label><span class="inline"><input class="field" id="bk-name" name="pattern" value="Estação {n}" style="width:180px"><span class="weak">{n} começa em</span><input class="field mono" name="start" value="501" style="width:72px" aria-label="Primeiro número"></span>
       <label for="bk-group">Grupo</label><select class="field" id="bk-group" name="folder">${ownFolders().map(f => `<option value="${esc(f)}" ${f === g ? 'selected' : ''}>${esc(folderLabel(f))}</option>`).join('')}</select>
       <label>Serviços</label><div class="svc-pick" role="group" aria-label="Serviços">${['sftp', 'vnc', 'ssh'].map(k => `<label><input type="checkbox" name="${k}" checked>${k.toUpperCase()}</label>`).join('')}</div>
       <label>Credencial</label><div id="bk-cred"></div>
-      <label for="bk-tags">Tags</label><input class="field" id="bk-tags" name="tags" value="pdv" placeholder="separadas por vírgula">
+      <label for="bk-tags">Tags</label><input class="field" id="bk-tags" name="tags" value="estacao" placeholder="separadas por vírgula">
     </div>
     <div class="pane-note" id="bk-sum" role="status"></div>
     <div class="imp-list" id="bk-list"></div></div>
@@ -4789,7 +4789,7 @@ function bulkHosts(f) {
 function bulkPreview(f) {
   const g = groupCred(f.folder.value), r = bulkHosts(f), go = document.getElementById('bk-go');
   document.getElementById('bk-cred').innerHTML = g ? `<div class="inh-row"><span>Herdado de <b class="strong">${esc(folderLabel(g.path))}</b>: <span class="mono">${esc(credText(g))}</span></span></div>`
-    : `<span class="inline"><input class="field" name="user" value="${esc(f.user?.value || 'pdv')}" style="width:160px" aria-label="Usuário"><span class="weak">senha pedida ao conectar</span></span>`;
+    : `<span class="inline"><input class="field" name="user" value="${esc(f.user?.value || 'ops')}" style="width:160px" aria-label="Usuário"><span class="weak">senha pedida ao conectar</span></span>`;
   if (r.err) { document.getElementById('bk-sum').innerHTML = `<span class="err-text">${r.err}</span>`; document.getElementById('bk-list').innerHTML = ''; go.disabled = true; go.textContent = 'Criar'; return; }
   const n = r.list.filter(x => !x.dup).length, d = r.list.length - n;
   document.getElementById('bk-sum').textContent = `${pl(r.list.length, 'endereço', 'endereços')}: ${pl(n, 'conexão nova', 'conexões novas')}${d ? `, ${d} já no catálogo ${d === 1 ? 'fica' : 'ficam'} de fora` : ''}.`;
@@ -4815,10 +4815,10 @@ function createBulk(f) {
 /* Importar do ~/.ssh/config: prévia, uma caixa por entrada, nada de senha. */
 const SSH_CONFIG = [
   { alias: '*', note: 'ServerAliveInterval 30' },
-  { alias: 'bastiao-loja117', hostname: '192.0.2.5', user: 'suporte', port: 2222, identity: '~/.ssh/id_ed25519' },
+  { alias: 'bastiao-filial117', hostname: '192.0.2.5', user: 'suporte', port: 2222, identity: '~/.ssh/id_ed25519' },
   { alias: 'backup-01', hostname: '198.51.100.50', user: 'backup', port: 22, identity: '~/.ssh/backup_ed25519' },
   { alias: 'gw-escritorio', hostname: '198.51.100.1', user: 'admin', port: 2200 },
-  { alias: 'pdv305', hostname: '192.0.2.35', user: 'pdv', port: 22, jump: 'bastiao-loja117' },
+  { alias: 'est305', hostname: '192.0.2.35', user: 'ops', port: 22, jump: 'bastiao-filial117' },
   { alias: 'relatorios', hostname: '198.51.100.60', user: 'suporte', port: 22, identity: '~/.ssh/id_ed25519', jump: 'admin@198.51.100.1:2200' },
 ];
 function sshEntryStatus(e) {
@@ -5102,7 +5102,7 @@ function openSettings(pane) {
         <div class="inline" data-new style="margin-top:8px"><button class="btn" onclick="newThemeDialog()">${icon('plus', 's')}Criar tema…</button><button class="btn" onclick="importTheme()">${icon('import', 's')}Importar tema TOML…</button></div>
         <div style="margin-top:8px" data-new>${chk('followSystem', 'Acompanhar o tema do sistema: claro de dia, escuro à noite')}</div></div>
       <div class="form"><label for="p-termTheme">Tema do terminal</label>${sel('termTheme', [['follow', 'Acompanhar o tema do app'], ['dark', 'trinect escuro'], ['light', 'trinect claro'], ['solarized', 'Solarized Dark'], ['gruvbox', 'Gruvbox Dark']])}
-      <span></span><div class="term-preview"><span class="p">pdv@pdv301</span>:<span class="d">~</span>$ tail app.log  <span class="w">WARN</span> <span class="e">ERROR</span> <span class="lnk">192.0.2.10</span></div>
+      <span></span><div class="term-preview"><span class="p">ops@est301</span>:<span class="d">~</span>$ tail app.log  <span class="w">WARN</span> <span class="e">ERROR</span> <span class="lnk">192.0.2.10</span></div>
       <label for="p-uiScale">Tamanho da interface</label><span data-new>${sel('uiScale', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%']], '120px')}</span>
       <label for="p-lang">Idioma</label>${sel('lang', [['pt-BR', 'Português (Brasil)'], ['en', 'English']], '220px')}
       <span></span><div class="hint" style="margin:0" ${prefs.lang !== 'pt-BR' ? 'title="Este mockup só tem textos em pt-BR"' : ''}>A troca de idioma vale ao reabrir o trinect.</div></div>`,
@@ -5123,7 +5123,7 @@ function openSettings(pane) {
     teclado: `<div class="form"><label for="p-capture">Captura na tela VNC</label>${sel('capture', [['total', 'Captura total'], ['partial', 'Sem atalhos do sistema']], '220px')}</div>
       <div data-new><h4>Atalhos</h4><div class="inline"><input class="field" id="kb-q" style="flex:1" placeholder="Buscar ação ou tecla" aria-label="Buscar ação ou tecla" value="${esc(ui.kbQ || '')}" oninput="ui.kbQ=this.value;document.getElementById('kb-table').innerHTML=kbTable()"><button class="btn" onclick="resetAllKeys()">Restaurar todos</button></div>
         <div id="kb-table" style="margin-top:8px">${kbTable()}</div>
-        <p class="pane-note" style="margin-top:8px" title="${esc(FIXED_KEYS.map(k => k[0]).join(', '))}">Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado: o app de caixa usa "F8 Cancelar".</p></div>`,
+        <p class="pane-note" style="margin-top:8px" title="${esc(FIXED_KEYS.map(k => k[0]).join(', '))}">Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado: aplicativos em tela cheia costumam usar F8 para uma ação própria.</p></div>`,
     comandos: commandsPane(),
     atualizacoes: `<div data-new class="form"><label>Verificação</label>${chk('autoUpdate', 'Verificar atualizações automaticamente')}
         <span></span><div class="hint">Consulta o GitHub Releases; o pedido só leva o endereço da página, nada sobre você ou o catálogo.</div>
@@ -5397,10 +5397,10 @@ function themeFailsHtml(fails) {
 /* Miniatura do catálogo e da sessão desenhada só com os tokens do tema em edição. */
 function themePreview(tk) {
   return `<div class="te-pv" style="background:${tk.bg};border-color:${tk.border}" aria-label="Prévia do tema">
-    <div class="te-pv-side" style="background:${tk.panel};border-color:${tk.border}"><span style="background:${tk.selection};color:${tk['text-strong']}">Todas</span><span style="color:${tk.text}">Lojas</span><span style="color:${tk['text-weak']}">Servidores</span></div>
+    <div class="te-pv-side" style="background:${tk.panel};border-color:${tk.border}"><span style="background:${tk.selection};color:${tk['text-strong']}">Todas</span><span style="color:${tk.text}">Filiais</span><span style="color:${tk['text-weak']}">Servidores</span></div>
     <div class="te-pv-main"><div style="display:flex;gap:6px;align-items:center"><span class="te-pv-btn" style="background:${tk['accent-fill']};color:${tk['on-accent']}">Nova conexão</span><span class="te-pv-field" style="border-color:${tk['border-strong']};color:${tk['text-weak']}">Buscar</span></div>
-      <div class="te-pv-card" style="background:${tk.surface};border-color:${tk.border}"><b style="color:${tk['text-strong']}">PDV 301</b><span style="color:${tk.text}">192.0.2.31 <span style="color:${tk.ok}">●</span> Ligado</span></div>
-      <div class="te-pv-term" style="background:${tk['term-bg']};color:${tk['term-fg']}"><span style="color:${tk.ansi2}">pdv@pdv301</span>:<span style="color:${tk.ansi4}">~</span>$ tail app.log <span style="color:${tk.ansi3}">WARN</span> <span style="color:${tk.ansi1}">ERROR</span></div>
+      <div class="te-pv-card" style="background:${tk.surface};border-color:${tk.border}"><b style="color:${tk['text-strong']}">Estação 301</b><span style="color:${tk.text}">192.0.2.31 <span style="color:${tk.ok}">●</span> Ligado</span></div>
+      <div class="te-pv-term" style="background:${tk['term-bg']};color:${tk['term-fg']}"><span style="color:${tk.ansi2}">ops@est301</span>:<span style="color:${tk.ansi4}">~</span>$ tail app.log <span style="color:${tk.ansi3}">WARN</span> <span style="color:${tk.ansi1}">ERROR</span></div>
       <div style="display:flex;gap:6px"><span style="color:${tk.danger}">Fora do ar</span><span style="color:${tk.warn}">Só SSH</span><span style="color:${tk.accent}">Acento</span></div></div></div>`;
 }
 function saveTheme(force) {
@@ -5446,10 +5446,10 @@ function importTheme() {
 let commands = [
   { id: 1, name: 'Espaço em disco', cmd: 'df -h', scope: '' },
   { id: 2, name: 'Memória', cmd: 'free -m', scope: '' },
-  { id: 3, name: 'Reiniciar o serviço do caixa', cmd: 'sudo systemctl restart caixa', scope: 'Lojas', confirm: true },
-  { id: 4, name: 'Últimas linhas do log do caixa', cmd: 'tail -n 50 /var/log/caixa/app.log', scope: 'Lojas' },
+  { id: 3, name: 'Reiniciar o nginx', cmd: 'sudo systemctl restart nginx', scope: 'Filiais', confirm: true },
+  { id: 4, name: 'Últimas linhas do syslog', cmd: 'tail -n 50 /var/log/syslog', scope: 'Filiais' },
   { id: 5, name: 'Status do nginx', cmd: 'systemctl status nginx', scope: 'Servidores' },
-  { id: 6, name: 'Reiniciar a balança (confira a porta antes)', cmd: 'sudo systemctl restart balanca@ttyS1', scope: 'Lojas', mode: 'paste' },
+  { id: 6, name: 'Reiniciar a impressão (confira a fila antes)', cmd: 'sudo systemctl restart cups', scope: 'Filiais', mode: 'paste' },
 ];
 let nextCommand = 7;
 function commandsFor(conn) { return commands.filter(x => !x.scope || inFolder(conn, x.scope)); }
@@ -5717,11 +5717,11 @@ new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nod
 
 applyPrefs();
 /* Começa com três sessões abertas: uma conectada, uma que caiu e uma que não conectou. */
-for (const id of ['pdv301', 'fs01', 'pdv303']) {
-  const s = makeSession(connections.find(x => x.id === id), id === 'pdv303' ? 'failed' : 'connected');
-  if (id === 'pdv301') {
+for (const id of ['est301', 'fs01', 'est303']) {
+  const s = makeSession(connections.find(x => x.id === id), id === 'est303' ? 'failed' : 'connected');
+  if (id === 'est301') {
     s.jobs = sampleJobs();
-    s.term.tabs.push({ n: 2, lines: [`${promptOf(s.conn)}tail -f /var/log/caixa/app.log`, '2026-11-29 08:14:05 INFO  balança reconectada'], log: null, proc: 'tail -f /var/log/caixa/app.log', hist: ['tail -f /var/log/caixa/app.log'] });
+    s.term.tabs.push({ n: 2, lines: [`${promptOf(s.conn)}tail -f /var/log/syslog`, '2026-11-29 08:14:05 INFO  impressora reconectada'], log: null, proc: 'tail -f /var/log/syslog', hist: ['tail -f /var/log/syslog'] });
     s.term.next = 3;
   }
   if (id === 'fs01') s.lost = { attempt: 2, wait: 5, reason: 'conexão recusada' };

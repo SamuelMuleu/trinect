@@ -66,7 +66,7 @@ impl Sort {
     }
 }
 
-/// Text order as people read it: case ignored and "PDV 9" before "PDV 10".
+/// Text order as people read it: case ignored and "Estação 9" before "Estação 10".
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
     loop {
@@ -338,14 +338,20 @@ mod tests {
     fn catalog() -> Catalog {
         let mut catalog = Catalog {
             connections: vec![
-                Connection { last_used: Some(30), ..connection("PDV 10", "10.0.0.10", "Lojas/Loja 117") },
+                Connection {
+                    last_used: Some(30),
+                    ..connection("Estação 10", "203.0.113.10", "Filiais/Filial 117")
+                },
                 Connection {
                     favorite: true,
                     last_used: Some(50),
-                    ..connection("PDV 9", "10.0.0.9", "Lojas/Loja 117")
+                    ..connection("Estação 9", "203.0.113.109", "Filiais/Filial 117")
                 },
                 connection("Servidor", "srv.local", ""),
-                Connection { last_used: Some(40), ..connection("Balança", "10.0.1.2", "Lojas/Loja 2280") },
+                Connection {
+                    last_used: Some(40),
+                    ..connection("Impressora", "198.51.100.2", "Filiais/Filial 2280")
+                },
             ],
             ..Catalog::default()
         };
@@ -361,10 +367,14 @@ mod tests {
     fn sections_by_group_keep_the_order_of_the_catalog() {
         let catalog = catalog();
         let list = visible(&catalog, &Filter::All, "", None, |_| 0);
-        assert_eq!(names(&list), ["PDV 10", "PDV 9", "Balança", "Servidor"]);
+        assert_eq!(names(&list), ["Estação 10", "Estação 9", "Impressora", "Servidor"]);
         let by_name = Sort::clicked(None, SortKey::Name);
         let list = visible(&catalog, &Filter::All, "", Some(by_name), |_| 0);
-        assert_eq!(names(&list), ["PDV 9", "PDV 10", "Balança", "Servidor"], "natural order of the names");
+        assert_eq!(
+            names(&list),
+            ["Estação 9", "Estação 10", "Impressora", "Servidor"],
+            "natural order of the names"
+        );
     }
 
     #[test]
@@ -374,31 +384,31 @@ mod tests {
         assert!(sort.ascending);
         let descending = Sort::clicked(Some(sort), SortKey::Name);
         let list = visible(&catalog, &Filter::All, "", Some(descending), |_| 0);
-        assert_eq!(names(&list), ["PDV 10", "PDV 9", "Balança", "Servidor"]);
+        assert_eq!(names(&list), ["Estação 10", "Estação 9", "Impressora", "Servidor"]);
         let last = Sort::clicked(Some(sort), SortKey::LastUsed);
         assert!(!last.ascending);
-        let state = |connection: &Connection| u8::from(connection.name != "PDV 10");
+        let state = |connection: &Connection| u8::from(connection.name != "Estação 10");
         let list =
             visible(&catalog, &Filter::All, "", Some(Sort { key: SortKey::State, ascending: true }), state);
-        assert_eq!(names(&list)[..2], ["PDV 10", "PDV 9"]);
+        assert_eq!(names(&list)[..2], ["Estação 10", "Estação 9"]);
     }
 
     #[test]
     fn filters_by_group_favorites_recent_and_ungrouped() {
         let catalog = catalog();
         let shown = |filter: Filter, query: &str| names(&visible(&catalog, &filter, query, None, |_| 0));
-        assert_eq!(shown(Filter::Group("Lojas".into()), ""), ["PDV 10", "PDV 9", "Balança"]);
-        assert_eq!(shown(Filter::Group("Lojas/Loja 117".into()), "10"), ["PDV 10", "PDV 9"]);
-        assert_eq!(shown(Filter::Group("Lojas/Loja 117".into()), "pdv 9"), ["PDV 9"]);
-        assert_eq!(shown(Filter::Favorites, ""), ["PDV 9"]);
-        assert_eq!(shown(Filter::Recent, ""), ["PDV 9", "Balança", "PDV 10"]);
+        assert_eq!(shown(Filter::Group("Filiais".into()), ""), ["Estação 10", "Estação 9", "Impressora"]);
+        assert_eq!(shown(Filter::Group("Filiais/Filial 117".into()), "10"), ["Estação 10", "Estação 9"]);
+        assert_eq!(shown(Filter::Group("Filiais/Filial 117".into()), "estação 9"), ["Estação 9"]);
+        assert_eq!(shown(Filter::Favorites, ""), ["Estação 9"]);
+        assert_eq!(shown(Filter::Recent, ""), ["Estação 9", "Impressora", "Estação 10"]);
         assert_eq!(shown(Filter::Ungrouped, ""), ["Servidor"]);
     }
 
     #[test]
     fn natural_order_reads_numbers_as_numbers() {
-        assert_eq!(natural_cmp("PDV 9", "pdv 10"), Ordering::Less);
-        assert_eq!(natural_cmp("Loja 117", "Loja 0117"), Ordering::Equal);
+        assert_eq!(natural_cmp("Estação 9", "ops 10"), Ordering::Less);
+        assert_eq!(natural_cmp("Filial 117", "Filial 0117"), Ordering::Equal);
         assert_eq!(natural_cmp("a", "B"), Ordering::Less);
     }
 
@@ -407,17 +417,17 @@ mod tests {
         let catalog = catalog();
         let target = |query: &str, shown: usize| quick_target(query, &catalog, shown);
         assert_eq!(
-            target("pdv@10.9.9.9:2222", 0),
-            Some(QuickTarget { user: "pdv".into(), host: "10.9.9.9".into(), port: Some(2222) })
+            target("ops@203.0.113.9:2222", 0),
+            Some(QuickTarget { user: "ops".into(), host: "203.0.113.9".into(), port: Some(2222) })
         );
         assert!(target("novo.host", 3).is_some());
-        assert!(target("caixa1", 0).is_some());
-        assert!(target("caixa1", 2).is_none(), "a loose name that finds connections shows only them");
+        assert!(target("web1", 0).is_some());
+        assert!(target("web1", 2).is_none(), "a loose name that finds connections shows only them");
         assert!(target("srv.local", 1).is_none(), "a host in the catalog shows only the connection");
         assert!(target("root@SRV.LOCAL", 1).is_none());
         assert!(target("root@SRV.LOCAL", 0).is_some(), "another login to a known host, nothing else to show");
-        assert!(target("loja 117", 0).is_none());
-        assert!(target("#pdv", 0).is_none());
+        assert!(target("filial 117", 0).is_none());
+        assert!(target("#ops", 0).is_none());
         assert!(target("host:porta", 0).is_none());
         assert!(target("@host", 0).is_none());
         assert!(QuickTarget::parse("h:5901").unwrap().is_vnc_port());
@@ -436,14 +446,14 @@ mod tests {
             synced: None,
         }];
         let team = Catalog {
-            connections: vec![connection("Coletor", "198.51.100.111", "CD Norte/Docas")],
+            connections: vec![connection("Sensor 01", "198.51.100.111", "Filial Norte/Docas")],
             ..Catalog::default()
         };
         crate::team::attach(&mut catalog, "n2", &team);
-        assert_eq!(catalog.folder_label("@n2/CD Norte/Docas"), "Suporte N2 / CD Norte / Docas");
-        assert_eq!(catalog.folder_label("Lojas/Caixas"), "Lojas / Caixas");
+        assert_eq!(catalog.folder_label("@n2/Filial Norte/Docas"), "Suporte N2 / Filial Norte / Docas");
+        assert_eq!(catalog.folder_label("Filiais/Estações"), "Filiais / Estações");
         let shown = visible(&catalog, &Filter::All, "", None, |_| 0);
-        assert_eq!(shown.last().map(|c| c.folder.as_str()), Some("@n2/CD Norte/Docas"));
+        assert_eq!(shown.last().map(|c| c.folder.as_str()), Some("@n2/Filial Norte/Docas"));
         assert!(shown.iter().rev().skip(1).all(|c| crate::team::team_id(&c.folder).is_none()));
     }
 
@@ -461,47 +471,49 @@ mod tests {
             })
             .to_vec();
         let team = |folder: &str| Catalog {
-            connections: vec![connection("Coletor", "198.51.100.111", folder)],
+            connections: vec![connection("Sensor 01", "198.51.100.111", folder)],
             ..Catalog::default()
         };
-        crate::team::attach(&mut catalog, "n2", &team("CD Norte"));
+        crate::team::attach(&mut catalog, "n2", &team("Filial Norte"));
         crate::team::attach(&mut catalog, "infra", &team("Rede"));
         let mine = catalog.connections[0].id.clone();
         let id_in =
             |folder: &str| catalog.connections.iter().find(|c| c.folder == folder).unwrap().id.clone();
-        let (ro, rw) = (id_in("@n2/CD Norte"), id_in("@infra/Rede"));
-        assert!(!can_drop_connections(&catalog, std::slice::from_ref(&mine), "@n2/CD Norte"));
-        assert!(!can_drop_connections(&catalog, std::slice::from_ref(&ro), "Lojas"), "read-only stays put");
+        let (ro, rw) = (id_in("@n2/Filial Norte"), id_in("@infra/Rede"));
+        assert!(!can_drop_connections(&catalog, std::slice::from_ref(&mine), "@n2/Filial Norte"));
+        assert!(!can_drop_connections(&catalog, std::slice::from_ref(&ro), "Filiais"), "read-only stays put");
         assert!(can_drop_connections(&catalog, std::slice::from_ref(&mine), "@infra/Rede"));
-        assert!(can_drop_connections(&catalog, std::slice::from_ref(&rw), "Lojas"));
-        assert!(!can_drop_group(&catalog, "Lojas", "@infra/Rede"));
-        assert!(!can_drop_group(&catalog, "@n2/CD Norte", ""));
-        assert!(drop_denied(&catalog, false, "@n2/CD Norte").is_some_and(|why| why.contains("CD Norte")));
+        assert!(can_drop_connections(&catalog, std::slice::from_ref(&rw), "Filiais"));
+        assert!(!can_drop_group(&catalog, "Filiais", "@infra/Rede"));
+        assert!(!can_drop_group(&catalog, "@n2/Filial Norte", ""));
+        assert!(
+            drop_denied(&catalog, false, "@n2/Filial Norte").is_some_and(|why| why.contains("Filial Norte"))
+        );
         assert!(drop_denied(&catalog, false, "@infra/Rede").is_none());
         assert!(drop_denied(&catalog, true, "@infra/Rede").is_some());
-        assert!(drop_denied(&catalog, false, "Lojas").is_none());
+        assert!(drop_denied(&catalog, false, "Filiais").is_none());
     }
 
     #[test]
     fn drop_rules() {
         let mut catalog = catalog();
-        catalog.folders.push("Loja 117".into());
+        catalog.folders.push("Filial 117".into());
         catalog.normalize();
-        assert!(!can_drop_group(&catalog, "Lojas", "Lojas"), "on itself");
-        assert!(!can_drop_group(&catalog, "Lojas", "Lojas/Loja 117"), "on a subgroup");
-        assert!(!can_drop_group(&catalog, "Lojas/Loja 117", "Lojas"), "on its own parent");
-        assert!(!can_drop_group(&catalog, "Lojas/Loja 117", ""), "over a group of the same name");
-        assert!(can_drop_group(&catalog, "Lojas/Loja 2280", ""));
-        assert!(can_drop_group(&catalog, "Loja 117", "Lojas/Loja 2280"));
-        assert_eq!(moved_path("Lojas/Loja 2280", ""), "Loja 2280");
+        assert!(!can_drop_group(&catalog, "Filiais", "Filiais"), "on itself");
+        assert!(!can_drop_group(&catalog, "Filiais", "Filiais/Filial 117"), "on a subgroup");
+        assert!(!can_drop_group(&catalog, "Filiais/Filial 117", "Filiais"), "on its own parent");
+        assert!(!can_drop_group(&catalog, "Filiais/Filial 117", ""), "over a group of the same name");
+        assert!(can_drop_group(&catalog, "Filiais/Filial 2280", ""));
+        assert!(can_drop_group(&catalog, "Filial 117", "Filiais/Filial 2280"));
+        assert_eq!(moved_path("Filiais/Filial 2280", ""), "Filial 2280");
         let ids = |names: &[&str]| -> Vec<String> {
             names
                 .iter()
                 .map(|name| catalog.connections.iter().find(|c| c.name == *name).unwrap().id.clone())
                 .collect()
         };
-        assert!(!can_drop_connections(&catalog, &ids(&["PDV 9", "PDV 10"]), "Lojas/Loja 117"));
-        assert!(can_drop_connections(&catalog, &ids(&["PDV 9", "Servidor"]), "Lojas/Loja 117"));
+        assert!(!can_drop_connections(&catalog, &ids(&["Estação 9", "Estação 10"]), "Filiais/Filial 117"));
+        assert!(can_drop_connections(&catalog, &ids(&["Estação 9", "Servidor"]), "Filiais/Filial 117"));
     }
 
     #[test]
@@ -510,7 +522,7 @@ mod tests {
         let mut stack = UndoStack::default();
         let original = catalog.clone();
         stack.remember(catalog.clone(), Vec::new());
-        catalog.rename_folder("Lojas", "Filiais");
+        catalog.rename_folder("Filiais", "Empresa");
         let id = catalog.connections[2].id.clone();
         stack.remember(catalog.clone(), vec![id.clone()]);
         catalog.remove(&id);
@@ -532,10 +544,10 @@ mod tests {
     fn group_colors_inherit_and_fall_back_to_the_theme() {
         let mut catalog = catalog();
         let palette = [[1, 1, 1], [2, 2, 2], [3, 3, 3], [4, 4, 4], [5, 5, 5], [6, 6, 6]];
-        let fallback = group_color(&catalog, "Lojas/Loja 117", &palette);
-        assert_eq!(fallback, group_color(&catalog, "Lojas", &palette));
-        catalog.folder_colors.insert("Lojas".into(), to_hex([0x3b, 0x82, 0xf6]));
-        assert_eq!(group_color(&catalog, "Lojas/Loja 117", &palette), [0x3b, 0x82, 0xf6]);
+        let fallback = group_color(&catalog, "Filiais/Filial 117", &palette);
+        assert_eq!(fallback, group_color(&catalog, "Filiais", &palette));
+        catalog.folder_colors.insert("Filiais".into(), to_hex([0x3b, 0x82, 0xf6]));
+        assert_eq!(group_color(&catalog, "Filiais/Filial 117", &palette), [0x3b, 0x82, 0xf6]);
         assert_eq!(parse_hex("#3B82F6"), Some([0x3b, 0x82, 0xf6]));
         assert_eq!(parse_hex("3b82f6"), None);
     }
