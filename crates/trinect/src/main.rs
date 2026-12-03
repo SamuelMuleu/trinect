@@ -102,6 +102,10 @@ fn main() -> eframe::Result {
             )
         };
     }
+    if args.len() == 1 && args[0] == "--version" {
+        println!("trinect {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let runtime = Runtime::new().expect("failed to start the Tokio runtime");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
