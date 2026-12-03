@@ -720,9 +720,8 @@ async fn run_tile(
             ctx.request_repaint();
         }
     };
-    let id = connection.id.clone();
     let loaded = tokio::task::spawn_blocking(move || {
-        let (secrets, vault_error) = Secrets::load(&id);
+        let (secrets, vault_error) = Secrets::load(&connection.id, &connection.inherited_vaults);
         Target::from_connection(&connection, &prefs, secrets, jump).map(|target| (target, vault_error))
     })
     .await

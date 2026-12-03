@@ -261,9 +261,9 @@ impl MultiWizard {
             let (command, prefs, prompt, sudo) =
                 (command.clone(), prefs.clone(), prompt.clone(), sudo.clone());
             async move {
-                let id = connection.id.clone();
                 let target = tokio::task::spawn_blocking(move || {
-                    Target::from_connection(&connection, &prefs, Secrets::load(&id).0, jump)
+                    let secrets = Secrets::load(&connection.id, &connection.inherited_vaults).0;
+                    Target::from_connection(&connection, &prefs, secrets, jump)
                 })
                 .await
                 .map_err(|error| error.to_string())??;

@@ -58,7 +58,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use crate::catalog::{Catalog, Connection, SavedCommand, Services};
+use crate::catalog::{Catalog, Connection, GroupCredential, SavedCommand, Services};
 use crate::catalog_list::UndoStack;
 use crate::catalog_view::{CatalogAction, CatalogView, RowState, controls};
 use crate::connection_form::{ConnectionForm, FormResult};
@@ -782,7 +782,8 @@ impl ShellView {
                     // password then explains a refused login.
                     PendingTarget::FromVault(connection, jump, only) => {
                         tokio::task::spawn_blocking(move || {
-                            let (mut secrets, vault_error) = Secrets::load(&connection.id);
+                            let (mut secrets, vault_error) =
+                                Secrets::load(&connection.id, &connection.inherited_vaults);
                             if typed_password.is_some() {
                                 secrets.ssh_password = typed_password;
                             }
@@ -1369,6 +1370,21 @@ impl ShellView {
                 self.save_catalog();
                 self.notify_undo(t!("app-group-renamed", name = renamed));
             }
+            CatalogAction::InheritCredentials(ids) => {
+                self.remember(ctx, Vec::new());
+                let ids: Vec<String> = ids
+                    .into_iter()
+                    .filter(|id| self.catalog.get(id).is_some_and(|c| !self.catalog.read_only(&c.folder)))
+                    .collect();
+                let count = self.catalog.inherit_group_credentials(&ids);
+                self.save_catalog();
+                self.notices.push(
+                    NoticeKind::Info,
+                    t!("catalog-inherit-credentials-done", count = count),
+                    None,
+                    Instant::now(),
+                );
+            }
             CatalogAction::Favorite(ids, on) => {
                 for connection in &mut self.catalog.connections {
                     if ids.contains(&connection.id) {
@@ -1420,7 +1436,18 @@ impl ShellView {
                 self.save_catalog();
             }
             CatalogAction::DeleteFolder(folder, destination) => {
-                self.remember(ctx, Vec::new());
+                // The group passwords leave the vault once the undo expires,
+                // as those of a deleted connection.
+                let vaults = self
+                    .catalog
+                    .folder_credentials
+                    .iter()
+                    .filter(|(group, credential)| {
+                        catalog::is_within(group, &folder) && !credential.id.is_empty()
+                    })
+                    .map(|(_, credential)| credential.vault_id())
+                    .collect();
+                self.remember(ctx, vaults);
                 let name = folder.rsplit(catalog::FOLDER_SEPARATOR).next().unwrap_or(&folder).to_string();
                 let target = if destination.is_empty() {
                     t!("catalog-ungrouped")
@@ -1806,10 +1833,11 @@ impl ShellView {
             match form.show(ctx) {
                 connection_form::GroupCredentialResult::Open => {}
                 connection_form::GroupCredentialResult::Cancel => self.group_credential = None,
-                connection_form::GroupCredentialResult::Save { credential, password } => {
+                connection_form::GroupCredentialResult::Save { credential, ssh_password, vnc_password } => {
                     let group = form.group().to_string();
                     self.group_credential = None;
                     let removed = credential.is_none();
+                    let before = self.catalog.folder_credentials.get(&group).map(GroupCredential::vault_id);
                     let ids = self.catalog.set_group_credential(&group, credential);
                     self.save_catalog();
                     let text = if removed {
@@ -1817,10 +1845,23 @@ impl ShellView {
                     } else {
                         t!("group-credential-saved", count = ids.len())
                     };
-                    if let Some(password) = password {
-                        let change = Change::Set(password);
+                    let changes: Vec<(Secret, Change)> = if removed {
+                        vec![(Secret::SshPassword, Change::Delete), (Secret::VncPassword, Change::Delete)]
+                    } else {
+                        [(Secret::SshPassword, ssh_password), (Secret::VncPassword, vnc_password)]
+                            .into_iter()
+                            .filter_map(|(secret, typed)| {
+                                typed.map(|password| (secret, Change::Set(password)))
+                            })
+                            .collect()
+                    };
+                    let vault_id =
+                        self.catalog.folder_credentials.get(&group).map(GroupCredential::vault_id).or(before);
+                    if let Some(vault_id) = vault_id.filter(|_| !changes.is_empty()) {
                         self.vault_task(ctx, move || {
-                            ids.iter().try_for_each(|id| vault::apply(id, Secret::SshPassword, &change))
+                            changes
+                                .iter()
+                                .try_for_each(|(secret, change)| vault::apply(&vault_id, *secret, change))
                         });
                     }
                     self.notices.push(NoticeKind::Info, text, None, Instant::now());

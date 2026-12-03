@@ -529,6 +529,13 @@ ssh-import-done = { $count ->
     [1] 1 conexão importada
    *[other] { $count } conexões importadas
 } para { $group }.
+catalog-inherit-credentials = Usar credenciais do grupo
+catalog-inherit-credentials-hint = O login SSH e as senhas SSH e VNC que faltarem vêm das credenciais padrão dos seus grupos.
+catalog-inherit-credentials-done = { $count ->
+    [0] As conexões escolhidas já usam as credenciais do grupo.
+    [one] 1 conexão passa a usar as credenciais do grupo.
+   *[other] { $count } conexões passam a usar as credenciais do grupo.
+}
 group-credential-menu = Credenciais padrão do grupo…
 group-credential-title = Credenciais padrão de { $group }
 group-credential-note = Valem para as conexões deste grupo e dos subgrupos que marcarem "herdar". Cada conexão pode sobrescrever.
@@ -538,6 +545,8 @@ group-credential-count = Hoje { $count ->
 }
 group-credential-password-hint = fica no cofre do sistema
 group-credential-agent = Usa as chaves carregadas no agente SSH do sistema (ssh-agent).
+group-credential-vnc-password = Senha VNC
+group-credential-vnc-note = Vale para as conexões que herdam e não têm senha VNC própria. Em branco mantém a do cofre.
 group-credential-no-jump = Nenhum
 group-credential-remove = Remover
 group-credential-saved = Credenciais padrão salvas. { $count ->
@@ -554,6 +563,9 @@ editor-inherit-password = senha do cofre
 editor-inherit-key = chave { $path }
 editor-inherit-agent = ssh-agent
 editor-inherit-via = via { $name }
+editor-vnc-inherit = Herdar as credenciais de { $group }
+editor-vnc-inherited = Sem senha própria, usa a senha VNC de { $group }, se houver.
+editor-vnc-own = Não herda: { $group } tem credenciais padrão.
 editor-key-pick = Escolher…
 editor-key-pick-none = Nenhuma chave com .pub em ~/.ssh
 import-separator-semicolon = ponto e vírgula
