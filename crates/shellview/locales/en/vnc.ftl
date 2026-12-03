@@ -1,6 +1,7 @@
 # vnc
 vnc-retrying = Trying again…
 vnc-font-not-read = font { $path } not read: { $error }
+vnc-proprietary-security = the server only accepts RealVNC's own authentication (types { $types }), which ShellView does not implement. Turn on "VNC password" in RealVNC Server's authentication or open it in RealVNC Viewer
 # wall
 wall-batch = Open in the wall
 wall-batch-hint = Watch the screens live, up to { $max }

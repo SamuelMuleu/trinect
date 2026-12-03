@@ -1093,7 +1093,7 @@ impl ShellView {
     fn session_event(&mut self, ctx: &egui::Context, id: TabId, event: Event) {
         if let Event::Disconnected(error) = event {
             let reason = match error {
-                Some(error) => t!("app-disconnected", error = error.to_string()),
+                Some(error) => t!("app-disconnected", error = failure::vnc_error(&error)),
                 None => t!("app-disconnected-by-server"),
             };
             return self.fail(id, failure::Stage::Lost, reason);
@@ -1104,11 +1104,11 @@ impl ShellView {
             Event::CutText(text) => view.remote_clipboard(ctx, text),
             Event::CursorChanged => view.cursor_changed(),
             Event::Reconnecting { attempt, error, delay } => {
-                view.status = Some(lost_reason(&error.to_string()));
+                view.status = Some(lost_reason(&failure::vnc_error(&error)));
                 view.retry = Some((attempt, Instant::now() + delay));
             }
             Event::GaveUp { error, .. } => {
-                view.status = Some(lost_reason(&error.to_string()));
+                view.status = Some(lost_reason(&failure::vnc_error(&error)));
                 view.retry = None;
                 view.gave_up = true;
             }
@@ -5220,7 +5220,7 @@ async fn open_vnc(
         }
     };
     match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
-        Ok(result) => result.map_err(|error| format!("{described}: {error}")),
+        Ok(result) => result.map_err(|error| format!("{described}: {}", failure::vnc_error(&error))),
         Err(_) => Err(t!("app-connect-timeout", address = described)),
     }
 }
