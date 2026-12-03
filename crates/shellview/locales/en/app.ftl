@@ -1,5 +1,8 @@
 # Main window: session, dialogs and status line.
 
+# App name in every text; renaming changes only this value.
+-app-name = shellview
+
 app-no-config-dir = no configuration folder: the catalog will not be saved
 app-font-missing = font { $font } not found; the terminal uses the default
 app-catalog-not-saved = catalog not saved: { $error }
@@ -32,8 +35,8 @@ app-exported = { $count ->
 }
 app-export-failed = export failed: { $error }
 app-imported = { $count ->
-    [one] 1 connection imported from { $path }; its password still has to be entered
-   *[other] { $count } connections imported from { $path }; passwords still have to be entered
+    [one] 1 connection imported from { $path }; the password is asked on connecting
+   *[other] { $count } connections imported from { $path }; passwords are asked on connecting
 }
 app-import-failed = import failed: { $path }: { $error }
 app-quick-connect = Quick connection
@@ -134,27 +137,27 @@ failure-lost-title = The connection to { $name } dropped
 failure-step = Connection to { $name }
 failure-at = at { $time }
 failure-guidance = { $cause ->
-    [vendor] RealVNC's authentication protocol is not published, so ShellView does not implement it.
+    [vendor] RealVNC's authentication protocol is not published, so { -app-name } does not implement it.
     [timeout] The host did not answer in { $seconds } s. Check that the machine is on, the address, and that the network lets port { $port } through.
     [refused] The host refused the connection. Check the port and that the service is running.
     [auth] The login was refused. Check user, password and key in the connection editor.
     [address] The address was not found. Check the name or IP in the connection editor.
    *[other] Check the connection details and the network, and try again.
 }
-session-ssh-failed = { $name } opened with the screen alone, straight on the VNC port: { $reason }. Click SFTP or SSH in the header to set it up.
-session-vnc-failed = { $name } opened without the screen: { $reason }. The terminal and the files are still available.
+session-ssh-failed = { $reason }. The screen of { $name } opened straight on the VNC port, without the tunnel. Click SFTP or SSH in the header to see why.
+session-vnc-failed = The screen of { $name } did not open: { $reason }. The terminal and the files are still available.
 failure-retry = Try again
 failure-edit = Edit connection
 failure-copy = Copy details
 failure-copied = Details copied: what failed, the message and the time.
-failure-stopped = tries stopped
+failure-stopped = attempts stopped
 failure-ssh-closed = the SSH connection was closed
 lost-head = Connection lost
 lost-reconnect = Reconnect now
 lost-stop = Stop
 lost-next = Next attempt in { $seconds } s, attempt { $attempt } of { $max }.
 lost-trying = Trying now, attempt { $attempt } of { $max }.
-lost-gave-up = Stopped after { $max } attempts.
+lost-gave-up = No connection after { $max } attempts.
 lost-kept = The terminal history and the transfer queue were kept.
 lost-reason = { $cause ->
     [vendor] RealVNC's own authentication
@@ -335,7 +338,7 @@ quick-auth-key = Key
 quick-auth-agent = SSH agent
 quick-password = Password
 quick-key = Key file
-quick-nothing-saved = Nothing here is saved. To keep it, use "Save to the catalog" after you log in.
+quick-nothing-saved = Nothing here is saved. To keep it, use “Save to the catalog” after you log in.
 quick-kind = Open
 quick-kind-hint = What to open on this machine
 quick-kind-shell = Terminal and files
