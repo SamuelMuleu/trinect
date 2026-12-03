@@ -10,7 +10,7 @@ Ordem: primeiro o que está errado ou enganoso, depois erros e confirmações qu
 |---|---|---|---|---|---|
 | 1 | `settings-language-hint` | A troca de idioma vale ao reabrir o shellview. | A troca vale na hora. | The change applies right away. | `sync_language` (`main.rs`) aplica o idioma no quadro seguinte; o texto manda reabrir sem precisar. |
 | 2 | `catalog-form-tunnel-disabled` | Indisponível: o túnel usa a conexão SSH. Marque SFTP ou SSH em Geral. Sem o túnel a tela trafega sem cifra. | Indisponível: o túnel usa a conexão SSH; marque SFTP ou SSH em Geral. Sem o túnel, a tela só vai cifrada se o servidor VNC usar VeNCrypt X509 ou RSA-AES. | Unavailable: the tunnel uses the SSH connection; check SFTP or SSH in General. Without the tunnel, the screen is encrypted only if the VNC server uses VeNCrypt X509 or RSA-AES. | Com RSA-AES e VeNCrypt X509 o VNC direto é cifrado (`session-vnc-encrypted`). |
-| 3 | `settings-shortcut-fixed-note` | Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado: o app de caixa usa "F8 Cancelar". | Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. | Arrows, Enter, Esc, Delete and Ctrl+1 to 9 are fixed. | F8 nem está entre as teclas oferecidas (`RELEASE_KEYS` em `prefs.rs`), e o app de caixa é do caso de origem, não do produto. |
+| 3 | `settings-shortcut-fixed-note` | Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. Evite F8 para liberar o teclado, com o motivo tirado do caso de origem. | Setas, Enter, Esc, Delete e Ctrl+1 a 9 são fixos. | Arrows, Enter, Esc, Delete and Ctrl+1 to 9 are fixed. | F8 nem está entre as teclas oferecidas (`RELEASE_KEYS` em `prefs.rs`), e o motivo vinha do caso de origem, não do produto. |
 | 4 | `settings-thumbnail-quality` | Miniaturas da grade | Telas do mural | Wall screens | A qualidade é usada só pelo mural (`wall.rs:258`); a Grade mostra imagens guardadas. |
 | 5 | `settings-thumbnail-params` | JPEG { $jpeg }, compressão { $compression }, até { $width } px de largura; também muda na própria grade | JPEG { $jpeg }, compressão { $compression }, até { $width } px de largura | JPEG { $jpeg }, compression { $compression }, up to { $width } px wide | O mural troca a taxa, não a qualidade; a grade não troca nenhuma. |
 | 6 | `session-ssh-failed` | { $name } abriu só com a tela, direto na porta do VNC: { $reason }. Clique em SFTP ou SSH no cabeçalho para configurar. | { $reason }. A tela de { $name } abriu direto na porta do VNC, sem túnel. Clique em SFTP ou SSH no cabeçalho para ver o motivo. | { $reason }. The screen of { $name } opened straight on the VNC port, without the tunnel. Click SFTP or SSH in the header to see why. | A causa vinha depois de "direto na porta do VNC" e parecia explicar a tela. O clique abre a ajuda da coluna, não uma configuração. `$reason` já começa com "SSH:" (ver 28a). |
@@ -69,14 +69,14 @@ Em pt-BR a categoria `[one]` também pega o zero. As mensagens abaixo mostram "1
 
 ## 5. Exemplos do caso de origem
 
-O produto é genérico; os exemplos não devem depender de caixa de supermercado.
+O produto é genérico; os exemplos não devem depender do caso de origem.
 
 | # | Chave | Atual | Proposto |
 |---|---|---|---|
-| 37 | `editor-forwards-empty` | … para abrir o banco do caixa daqui. | … para abrir daqui o PostgreSQL do servidor. |
-| 38 | `catalog-form-host-hint` | 192.0.2.10 ou pdv301.loja | 192.0.2.10 ou srv01.exemplo.lan |
-| 39 | `catalog-search-tooltip` | #pdv olha só as tags | #linux olha só as tags |
-| 40 | `README.md` | "117 301" acha o PDV 301 da Loja 117 | "norte 02" acha a caixa-02 do grupo Filial Norte |
+| 37 | `editor-forwards-empty` | … com o banco da máquina do caso de origem. | … para abrir daqui o PostgreSQL do servidor. |
+| 38 | `catalog-form-host-hint` | 192.0.2.10 e um host do caso de origem | 192.0.2.10 ou srv01.exemplo.lan |
+| 39 | `catalog-search-tooltip` | tag do caso de origem | #linux olha só as tags |
+| 40 | `README.md` | exemplo com máquina e grupo do caso de origem | "norte 02" acha a estacao-02 do grupo Filial Norte |
 
 ## 6. Formatação
 
