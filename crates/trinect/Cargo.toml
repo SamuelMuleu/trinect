@@ -42,7 +42,29 @@ x11-dl = "2.21"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_System_Console",
     "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[build-dependencies]
+winresource = "0.1"
+
+# `cargo deb -p trinect`. winit loads Wayland, X11 and OpenGL at run time,
+# so dpkg-shlibdeps ($auto) does not see them.
+[package.metadata.deb]
+maintainer = "Lucas Motta <lucaswotta@users.noreply.github.com>"
+section = "net"
+priority = "optional"
+depends = "$auto, libxkbcommon0, libwayland-client0, libwayland-egl1, libegl1, libgl1, libx11-6, libxcursor1, libxi6, libxrandr2"
+recommends = "xdg-utils"
+extended-description = "Opens VNC, SSH and SFTP for the same host in one window, with a catalog of connections, a wall of live screens and commands run on several machines."
+assets = [
+    ["target/release/trinect", "usr/bin/", "755"],
+    ["assets/linux/io.github.lucaswotta.Trinect.desktop", "usr/share/applications/", "644"],
+    ["assets/icon/io.github.lucaswotta.Trinect.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["assets/icon/io.github.lucaswotta.Trinect.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+    ["../../README.md", "usr/share/doc/trinect/", "644"],
+]

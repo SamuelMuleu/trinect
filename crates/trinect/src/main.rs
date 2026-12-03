@@ -1,3 +1,6 @@
+// A release build on Windows opens no console window next to the app.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod address;
 mod bar;
 mod catalog;
@@ -88,6 +91,21 @@ const PREFERENCES_FILE: &str = "preferences.toml";
 const EXPORT_FILE: &str = "trinect-catalogo.toml";
 
 fn main() -> eframe::Result {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(all(windows, not(debug_assertions)))]
+    if !args.is_empty() {
+        // Without a console of its own the app writes the version and the
+        // argument errors to the console it was started from.
+        unsafe {
+            windows_sys::Win32::System::Console::AttachConsole(
+                windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
+            )
+        };
+    }
+    if args.len() == 1 && args[0] == "--version" {
+        println!("trinect {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let runtime = Runtime::new().expect("failed to start the Tokio runtime");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -117,7 +135,6 @@ fn main() -> eframe::Result {
     if let Some(dir) = &config_dir {
         i18n::set_locale(i18n::Locale::of(Preferences::load(&dir.join(PREFERENCES_FILE)).0.language));
     }
-    let args: Vec<String> = std::env::args().skip(1).collect();
     let quick = if args.is_empty() {
         None
     } else {

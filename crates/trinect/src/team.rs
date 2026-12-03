@@ -338,6 +338,12 @@ fn pull(url: &str, repo: &Path) -> Result<(), String> {
 /// Runs the system `git`, never waiting for a password on the terminal.
 fn git(repo: Option<&Path>, args: &[&str]) -> Result<String, String> {
     let mut command = Command::new("git");
+    // The app has no console on Windows: git would open one of its own.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(
+        &mut command,
+        windows_sys::Win32::System::Threading::CREATE_NO_WINDOW,
+    );
     if let Some(repo) = repo {
         command.arg("-C").arg(repo);
     }
