@@ -220,6 +220,8 @@ pub struct CatalogView {
     pub selected: Option<String>,
     /// The rows picked; one click picks one, `Ctrl` and `Shift` add.
     picked: BTreeSet<String>,
+    /// What is typed in the search of the open "Move to group" list.
+    move_query: String,
     anchor: Option<String>,
     /// The "Connect to …" row has the cursor.
     quick_selected: bool,
@@ -2113,15 +2115,26 @@ impl CatalogView {
         {
             *action = Some(CatalogAction::Open(id.clone()));
         }
-        if response.secondary_clicked() && !picked {
-            self.picked = BTreeSet::from([id.clone()]);
-            self.selected = Some(id.clone());
+        if response.secondary_clicked() {
+            self.move_query.clear();
+            if !picked {
+                self.picked = BTreeSet::from([id.clone()]);
+                self.selected = Some(id.clone());
+            }
         }
-        response.context_menu(|ui| {
+        // The search of the move list takes clicks, so only a click outside
+        // closes the multiple selection's menu, which is that list alone.
+        let close = if self.picked.len() > 1 {
+            egui::PopupCloseBehavior::CloseOnClickOutside
+        } else {
+            egui::PopupCloseBehavior::CloseOnClick
+        };
+        egui::Popup::context_menu(response).close_behavior(close).show(|ui| {
             // As `rowMenu`: on a multiple selection, the menu that moves it.
             if self.picked.len() > 1 {
-                if let Some(folder) = move_menu(ui, catalog, self.picked.len()) {
+                if let Some(folder) = move_menu(ui, catalog, self.picked.len(), &mut self.move_query) {
                     *action = Some(self.batch_action(BatchAction::Move(folder)));
+                    ui.close();
                 }
             } else {
                 self.connection_menu(ui, catalog, connection, action);
@@ -2143,7 +2156,6 @@ impl CatalogView {
             return;
         }
         let keys = shortcuts::current(ui.ctx());
-        let color_of = group_colors(ui, catalog);
         menu_start(ui);
         if ui.add(menu_item(t!("catalog-open")).icon(Icon::Open).key(t!("catalog-key-enter"))).clicked() {
             *action = Some(CatalogAction::Open(id.clone()));
@@ -2186,21 +2198,17 @@ impl CatalogView {
             *action = Some(CatalogAction::Favorite(vec![id.clone()], !connection.favorite));
         }
         menu_separator(ui);
-        menu_head(ui, None, &t!("catalog-move-to-group"));
-        for folder in catalog.folders.iter().filter(|folder| **folder != connection.folder) {
-            if catalog.team_of(folder).is_some() {
-                continue;
+        // A submenu, so that Delete stays in reach with dozens of groups.
+        let moving = ui.add(menu_item(t!("catalog-move-to-group")).icon(Icon::Folder).submenu());
+        let config = egui::containers::menu::MenuConfig::new()
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        egui::containers::menu::SubMenu::new().config(config).show(ui, &moving, |ui| {
+            menu_start(ui);
+            if let Some(folder) = group_picker(ui, catalog, &connection.folder, &mut self.move_query) {
+                *action = Some(CatalogAction::Move(vec![id.clone()], folder));
+                ui.close();
             }
-            let item = menu_item(catalog.folder_label(folder)).mark(Mark::Swatch(color_of(folder)));
-            if ui.add(item).clicked() {
-                *action = Some(CatalogAction::Move(vec![id.clone()], folder.clone()));
-            }
-        }
-        if !connection.folder.is_empty()
-            && ui.add(menu_item(t!("catalog-ungrouped")).mark(Mark::NoGroup)).clicked()
-        {
-            *action = Some(CatalogAction::Move(vec![id.clone()], String::new()));
-        }
+        });
         menu_separator(ui);
         let delete = menu_item(t!("catalog-delete")).icon(Icon::Trash).danger().key(t!("catalog-key-delete"));
         if ui.add(delete).clicked() {
@@ -2310,9 +2318,13 @@ impl CatalogView {
             }
         }
         let moved = ui.add(moving());
-        egui::Popup::menu(&moved).show(|ui| {
-            if let Some(folder) = move_menu(ui, catalog, count) {
+        if moved.clicked() {
+            self.move_query.clear();
+        }
+        egui::Popup::menu(&moved).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            if let Some(folder) = move_menu(ui, catalog, count, &mut self.move_query) {
                 chosen = Some(BatchAction::Move(folder));
+                ui.close();
             }
         });
         if ui.add(delete()).clicked() {
@@ -2669,22 +2681,67 @@ fn team_group_menu(
 
 /// `batchMoveMenu`: the user's groups with their colors and, after a line,
 /// "Sem grupo". Returns the group picked.
-fn move_menu(ui: &mut egui::Ui, catalog: &Catalog, count: usize) -> Option<String> {
-    let color_of = group_colors(ui, catalog);
-    let mut chosen = None;
+fn move_menu(ui: &mut egui::Ui, catalog: &Catalog, count: usize, query: &mut String) -> Option<String> {
     menu_start(ui);
     menu_head(ui, None, &t!("catalog-move-many", count = count));
-    for folder in catalog.folders.iter().filter(|folder| catalog.team_of(folder).is_none()) {
-        let item = menu_item(catalog.folder_label(folder)).mark(Mark::Swatch(color_of(folder)));
-        if ui.add(item).clicked() {
-            chosen = Some(folder.clone());
-        }
+    group_picker(ui, catalog, "", query)
+}
+
+/// Height of the list of groups to move to: about ten rows, so the menu
+/// fits a laptop screen with any number of groups.
+const MOVE_LIST_HEIGHT: f32 = 10.0 * style::ROW_HEIGHT;
+
+/// The groups to move to, except `current` and team groups: a search that
+/// filters them by label and a list that scrolls past ten rows. Enter picks
+/// the first one found. Returns the group picked, `""` for no group.
+fn group_picker(ui: &mut egui::Ui, catalog: &Catalog, current: &str, query: &mut String) -> Option<String> {
+    let color_of = group_colors(ui, catalog);
+    let mut found: Vec<(String, String)> = catalog
+        .folders
+        .iter()
+        .filter(|folder| *folder != current && catalog.team_of(folder).is_none())
+        .map(|folder| (folder.clone(), catalog.folder_label(folder)))
+        .filter(|(_, label)| label_matches(label, query))
+        .collect();
+    if !current.is_empty() && label_matches(&t!("catalog-ungrouped"), query) {
+        found.push((String::new(), t!("catalog-ungrouped")));
     }
-    menu_separator(ui);
-    if ui.add(menu_item(t!("catalog-ungrouped")).mark(Mark::NoGroup)).clicked() {
-        chosen = Some(String::new());
+    let mut chosen = None;
+    egui::Frame::NONE.inner_margin(egui::Margin::same(style::SPACE_1 as i8)).show(ui, |ui| {
+        let edit = egui::TextEdit::singleline(query).hint_text(t!("catalog-move-search"));
+        let enter = ui.input(|input| input.key_pressed(Key::Enter));
+        let field = components::small_field(ui, edit, MENU_SEARCH_WIDTH);
+        if enter && (field.has_focus() || field.lost_focus()) {
+            chosen = found.first().map(|(folder, _)| folder.clone());
+        } else if ui.memory(|memory| memory.focused().is_none()) {
+            field.request_focus();
+        }
+    });
+    if found.is_empty() {
+        menu_hint(ui, &t!("catalog-move-none"));
+        return chosen;
+    }
+    egui::ScrollArea::vertical().max_height(MOVE_LIST_HEIGHT).show(ui, |ui| {
+        for (folder, label) in &found {
+            let mark = if folder.is_empty() { Mark::NoGroup } else { Mark::Swatch(color_of(folder)) };
+            if ui.add(menu_item(label.as_str()).mark(mark)).clicked() {
+                chosen = Some(folder.clone());
+            }
+        }
+    });
+    if chosen.is_some() {
+        query.clear();
     }
     chosen
+}
+
+/// Width of the search field atop the move list, the menu less its margins.
+const MENU_SEARCH_WIDTH: f32 = controls::MENU_WIDTH - 2.0 * style::SPACE_1;
+
+/// Whether `label` holds every word of `query`, ignoring case.
+fn label_matches(label: &str, query: &str) -> bool {
+    let label = label.to_lowercase();
+    query.split_whitespace().all(|word| label.contains(&word.to_lowercase()))
 }
 
 /// Space between two columns of the List and at the ends of a row, as
@@ -3263,6 +3320,17 @@ fn group_colors<'a>(ui: &egui::Ui, catalog: &'a Catalog) -> impl Fn(&str) -> Col
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn move_search_matches_every_word_in_any_case() {
+        use super::label_matches;
+        assert!(label_matches("Lojas / Loja 117", ""));
+        assert!(label_matches("Lojas / Loja 117", "117"));
+        assert!(label_matches("Lojas / Loja 117", "loja 117"));
+        assert!(label_matches("Lojas / Loja 117", "117 LOJAS"));
+        assert!(!label_matches("Lojas / Loja 117", "118"));
+        assert!(!label_matches("Servidores", "loja"));
+    }
+
     #[test]
     fn arrow_keys_walk_and_fold_the_sidebar_tree() {
         use super::{Key, TreeMove, tree_move};

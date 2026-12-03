@@ -5136,13 +5136,13 @@ async fn open_session(
             // screen, which a server without VNC never had.
             Err(error) if ssh.is_some() && services.uses_ssh_login() => {
                 services.vnc = false;
-                vnc_failed = Some(error);
+                vnc_failed = Some(error.message);
                 None
             }
             // Nothing opened: the tab fails with both causes, and a
             // refused login is asked again.
             Err(error) => {
-                let Some(failed) = ssh_failed else { return Err(error) };
+                let Some(failed) = ssh_failed else { return Err(error.message) };
                 if failed.refused {
                     let _ = tx.send(Message::LoginRefused(tab, failed.password_tried));
                 }
@@ -5261,7 +5261,7 @@ pub(crate) async fn open_vnc(
     options: VncOptions,
     on_event: impl Fn(Event) + Send + Sync + 'static,
     trust: VncTrust,
-) -> Result<Session, String> {
+) -> Result<Session, failure::Failed> {
     let host = target.host.clone();
     let vnc_port = target.vnc_port;
     let config = Config {
@@ -5327,17 +5327,26 @@ pub(crate) async fn open_vnc(
         };
         let result = match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
             Ok(result) => result,
-            Err(_) => return Err(t!("app-connect-timeout", address = described)),
+            Err(_) => {
+                return Err(failure::Failed::new(
+                    failure::Reason::VncNoReply,
+                    t!("app-connect-timeout", address = described),
+                ));
+            }
         };
         match (result, trust.take()) {
             (Err(shellview_rfb::Error::UntrustedServerKey(key)), Some(trust)) => {
-                trust
-                    .decide(&host, vnc_port, &key)
-                    .await
-                    .map_err(|reason| format!("{described}: {reason}"))?;
+                trust.decide(&host, vnc_port, &key).await.map_err(|reason| {
+                    failure::Failed::new(failure::Reason::HostKey, format!("{described}: {reason}"))
+                })?;
             }
             (result, _) => {
-                return result.map_err(|error| format!("{described}: {}", failure::vnc_error(&error)));
+                return result.map_err(|error| {
+                    failure::Failed::new(
+                        failure::Reason::of_vnc(&error),
+                        format!("{described}: {}", failure::vnc_error(&error)),
+                    )
+                });
             }
         }
     }
