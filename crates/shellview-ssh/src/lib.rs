@@ -508,7 +508,12 @@ impl Link {
                     return Err(Error::Timeout(format!("{host}:{port}")));
                 }
                 self.forget(&connection).await;
-                self.connection().await?.tunnel(host, port).await
+                let fresh = self.connection().await?;
+                // A target that never answers hangs the channel on the new
+                // connection too.
+                tokio::time::timeout(channel_timeout, fresh.tunnel(host, port))
+                    .await
+                    .unwrap_or_else(|_| Err(Error::Timeout(format!("{host}:{port}"))))
             }
         }
     }

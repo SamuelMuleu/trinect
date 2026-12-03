@@ -150,6 +150,22 @@ async fn link_keeps_a_responsive_connection_when_the_target_hangs() {
 }
 
 #[tokio::test]
+async fn replaced_connection_still_times_out_a_hanging_target() {
+    let port = start_server("host_a", ALL_METHODS).await;
+    let dir = TempDir::new("link-hang-replaced");
+    let config = Config { password: Some(PASSWORD.into()), ..config(port, &dir) };
+    let link = Link::new(config, accept_all());
+
+    let first = link.connection().await.unwrap();
+    // No keepalive is answered in no time, so the link always replaces the
+    // connection and opens the channel again.
+    let tunnel = link.tunnel("127.0.0.1", HANGING_PORT, Duration::ZERO);
+    let error = tokio::time::timeout(Duration::from_secs(10), tunnel).await.unwrap().err().unwrap();
+    assert!(matches!(error, Error::Timeout(_)), "{error}");
+    assert!(!link.connection().await.unwrap().same_as(&first));
+}
+
+#[tokio::test]
 async fn silent_server_times_out() {
     // Accepts TCP and never sends the SSH banner, like a frozen host.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
