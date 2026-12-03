@@ -28,6 +28,10 @@ fluent-bundle = "0.16"
 unic-langid = "0.9"
 sys-locale = "0.3"
 
+[dev-dependencies]
+# Paused time in the port_check tests.
+tokio = { workspace = true, features = ["test-util"] }
+
 # Keyboard capture uses the crates winit already links: no new code is built.
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-backend = { version = "0.3", features = ["client_system"] }

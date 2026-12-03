@@ -4,13 +4,14 @@
 mod common;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use common::*;
 use russh::MethodKind;
 use shellview_ssh::{Config, Connection, Direction, Error, Link};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 
 #[tokio::test]
@@ -147,6 +148,58 @@ async fn link_keeps_a_responsive_connection_when_the_target_hangs() {
     let mut tunnel = link.tunnel("127.0.0.1", echo, Duration::from_secs(1)).await.unwrap();
     tunnel.write_all(b"x").await.unwrap();
     tunnel.read_exact(&mut [0u8; 1]).await.unwrap();
+}
+
+/// Forwards to `target`. Once `frozen` is set, the first connection stops
+/// passing bytes, like a link that died silently; later ones still pass.
+async fn freezing_proxy(target: u16) -> (u16, Arc<AtomicBool>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let frozen = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&frozen);
+    tokio::spawn(async move {
+        let mut first = true;
+        loop {
+            let (client, _) = listener.accept().await.unwrap();
+            let server = TcpStream::connect(("127.0.0.1", target)).await.unwrap();
+            let freezes = first.then(|| Arc::clone(&flag));
+            first = false;
+            let (client_read, client_write) = client.into_split();
+            let (server_read, server_write) = server.into_split();
+            tokio::spawn(pipe(client_read, server_write, freezes.clone()));
+            tokio::spawn(pipe(server_read, client_write, freezes));
+        }
+    });
+    (port, frozen)
+}
+
+async fn pipe(mut from: OwnedReadHalf, mut to: OwnedWriteHalf, frozen: Option<Arc<AtomicBool>>) {
+    let mut buffer = [0u8; 4096];
+    while let Ok(read @ 1..) = from.read(&mut buffer).await {
+        if frozen.as_ref().is_some_and(|frozen| frozen.load(Ordering::SeqCst)) {
+            std::future::pending::<()>().await;
+        }
+        if to.write_all(&buffer[..read]).await.is_err() {
+            break;
+        }
+    }
+}
+
+#[tokio::test]
+async fn replaced_connection_still_times_out_a_hanging_target() {
+    let (port, frozen) = freezing_proxy(start_server("host_a", ALL_METHODS).await).await;
+    let dir = TempDir::new("link-hang-replaced");
+    let config = Config { password: Some(PASSWORD.into()), ..config(port, &dir) };
+    let link = Link::new(config, accept_all());
+
+    let first = link.connection().await.unwrap();
+    // The keepalive goes unanswered, so the link replaces the connection
+    // and asks the hanging target again.
+    frozen.store(true, Ordering::SeqCst);
+    let tunnel = link.tunnel("127.0.0.1", HANGING_PORT, Duration::from_millis(300));
+    let error = tokio::time::timeout(Duration::from_secs(10), tunnel).await.unwrap().err().unwrap();
+    assert!(matches!(error, Error::Timeout(_)), "{error}");
+    assert!(!link.connection().await.unwrap().same_as(&first));
 }
 
 #[tokio::test]
