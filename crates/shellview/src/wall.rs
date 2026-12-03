@@ -6,17 +6,20 @@
 //! texture. Taking a screen off or closing the wall drops its session, so
 //! nothing keeps talking to the servers once it is gone.
 
+use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ColorImage, Rect, Sense, TextureHandle, TextureOptions, pos2, vec2};
 use shellview_rfb::{Changes, Event, Session};
 use shellview_ssh::{HostKeyPrompt, Link};
 use tokio::runtime::Handle;
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::catalog::Connection;
 use crate::components;
+use crate::failure::{Failed, Reason};
 use crate::i18n::t;
 use crate::icons::{self, Icon};
 use crate::prefs::Preferences;
@@ -46,6 +49,16 @@ const PICTURE_WIDTH: usize = 960;
 /// Longest an update waits for its repaint. Updates of every server within
 /// one rate interval, up to this, share one repaint.
 const MAX_REPAINT_DELAY: Duration = Duration::from_secs(1);
+/// Waits before the automatic tries of a screen whose failure may pass;
+/// after the last one only Try again connects. The x11vnc 0.9.13 of the
+/// store checkouts stops greeting anyone once enough connections queue up,
+/// so a screen that does not answer is not dialed again every few seconds.
+const RETRY_DELAYS: [Duration; 3] =
+    [Duration::from_secs(20), Duration::from_secs(60), Duration::from_secs(180)];
+/// A screen live this long counts as working: losing it later starts the
+/// tries over. A server that drops every session soon after opening it
+/// uses up the tries like one that never answers.
+const STEADY: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WallRate {
@@ -152,16 +165,17 @@ pub fn side_cells(count: usize, side: egui::Vec2, narrow: bool) -> (Vec<Rect>, f
 pub enum CellState {
     Connecting,
     Live,
-    NoReply,
+    Failed,
 }
 
-/// What a screen's session task and its event callback share with the UI.
+/// What a screen's session task shares with the UI.
 #[derive(Default)]
 struct TileState {
     session: Option<Session>,
-    reconnecting: bool,
-    /// Why it stopped; the screen shows "No response" and Try again.
-    failed: Option<String>,
+    /// Why it stopped; the screen shows the reason and Try again.
+    failed: Option<Failed>,
+    /// The automatic try after `failed`: when it starts and its number.
+    next_try: Option<(Instant, usize)>,
 }
 
 struct Tile {
@@ -182,9 +196,9 @@ impl Tile {
     fn cell_state(&self) -> CellState {
         let state = self.state.lock().expect("tile lock poisoned");
         match (&state.failed, &state.session) {
-            (Some(_), _) => CellState::NoReply,
-            (None, Some(_)) if !state.reconnecting => CellState::Live,
-            _ => CellState::Connecting,
+            (Some(_), _) => CellState::Failed,
+            (None, Some(_)) => CellState::Live,
+            (None, None) => CellState::Connecting,
         }
     }
 }
@@ -259,7 +273,8 @@ impl WallView {
         let options = crate::VncOptions {
             jpeg_quality: Some(params.jpeg_quality),
             compress_level: Some(params.compress_level),
-            reconnect: prefs.auto_reconnect,
+            // The tile tries again itself, at the pace of `RETRY_DELAYS`.
+            reconnect: false,
             update_interval: Some(self.rate.interval()),
         };
         self.runtime.spawn(run_tile(
@@ -317,9 +332,9 @@ impl WallView {
         if connecting > 0 {
             parts.push(t!("wall-connecting-count", count = connecting));
         }
-        let failed = count(CellState::NoReply);
+        let failed = count(CellState::Failed);
         if failed > 0 {
-            parts.push(t!("wall-no-reply-count", count = failed));
+            parts.push(t!("wall-failed-count", count = failed));
         }
         parts.join(" · ")
     }
@@ -486,22 +501,22 @@ impl WallView {
         let theme = theme::current(ui.ctx());
         let tile = &mut self.tiles[index];
         let cell_state = tile.cell_state();
-        let failure = {
+        let (failure, next_try) = {
             let state = tile.state.lock().expect("tile lock poisoned");
             if let Some(session) = &state.session {
                 sync_picture(ui.ctx(), &mut tile.texture, session);
             }
-            state.failed.clone()
+            (state.failed.clone(), state.next_try)
         };
         let connection = &tile.connection;
         let mut click = None;
         let id = egui::Id::unique(("wall-cell", &connection.id));
         let view = Rect::from_min_max(pos2(rect.min.x, rect.min.y + CELL_HEAD), rect.max);
-        let response = ui.interact(view, id, Sense::click()).on_hover_text(t!(
-            "wall-cell-hint",
-            name = connection.name.as_str(),
-            host = connection.host.as_str()
-        ));
+        let mut hint = t!("wall-cell-hint", name = connection.name.as_str(), host = connection.host.as_str());
+        if let Some(failure) = failure.as_ref().filter(|failure| !failure.message.is_empty()) {
+            hint = format!("{}\n{hint}", failure.message);
+        }
+        let response = ui.interact(view, id, Sense::click()).on_hover_text(hint);
         let hovered = ui.rect_contains_pointer(rect);
         if response.double_clicked() {
             click = Some(CellClick::Open);
@@ -535,7 +550,7 @@ impl WallView {
         let (dot, word) = match cell_state {
             CellState::Connecting => (theme.warn, t!("wall-state-connecting")),
             CellState::Live => (theme.ok, t!("wall-state-live", rate = self.rate.number())),
-            CellState::NoReply => (theme.danger, t!("wall-state-no-reply")),
+            CellState::Failed => (theme.danger, t!("wall-state-failed")),
         };
         let mut x = head.min.x + style::SPACE_2;
         painter.circle_filled(pos2(x + 4.0, head.center().y), 4.0, dot.color32());
@@ -612,9 +627,20 @@ impl WallView {
                     message(&painter, inner, None, &t!("wall-connecting"));
                 }
             }
-            (CellState::NoReply, _) => {
-                let text =
-                    t!("wall-no-reply", address = format!("{}:{}", connection.host, vnc_port(connection)));
+            (CellState::Failed, _) => {
+                let failure = failure.unwrap_or_else(|| Failed::new(Reason::Other, String::new()));
+                let mut text = failure_text(&failure, connection);
+                if let Some((at, attempt)) = next_try {
+                    let seconds = at.saturating_duration_since(Instant::now()).as_secs_f32().ceil() as u64;
+                    text.push('\n');
+                    text.push_str(&t!(
+                        "wall-retry-in",
+                        seconds = seconds,
+                        attempt = attempt,
+                        max = RETRY_DELAYS.len()
+                    ));
+                    ui.ctx().request_repaint_after(Duration::from_secs(1));
+                }
                 let top = message(&painter, inner, Some(Icon::Alert), &text);
                 let retry = Rect::from_center_size(
                     pos2(inner.center().x, top + 30.0),
@@ -626,8 +652,8 @@ impl WallView {
                         .layout(egui::Layout::top_down(egui::Align::Center)),
                 );
                 let button = child.add(components::button(t!("wall-retry")).icon(Icon::Refresh).small());
-                if let Some(failure) = failure {
-                    button.clone().on_hover_text(failure);
+                if !failure.message.is_empty() {
+                    button.clone().on_hover_text(&failure.message);
                 }
                 if button.clicked() {
                     click = Some(CellClick::Retry);
@@ -655,19 +681,35 @@ enum CellClick {
     Retry,
 }
 
-fn vnc_port(connection: &Connection) -> u16 {
-    connection.vnc.port
+/// The cell text of a failure: the reason and where, or the message
+/// itself when the reason has no name of its own.
+fn failure_text(failure: &Failed, connection: &Connection) -> String {
+    let place = match failure.reason {
+        Reason::SshLogin | Reason::HostKey | Reason::NoRoute => connection.host.clone(),
+        Reason::Other => shorten(&failure.message, 140),
+        _ => format!("{}:{}", connection.host, connection.vnc.port),
+    };
+    if place.is_empty() { failure.reason.text() } else { format!("{}\n{place}", failure.reason.text()) }
+}
+
+fn shorten(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_string(),
+    }
 }
 
 /// The `.msg` of a cell: optional icon over centered text; returns the
 /// bottom of the text.
 fn message(painter: &egui::Painter, area: Rect, icon: Option<Icon>, text: &str) -> f32 {
-    let galley = painter.layout(
+    let mut job = egui::text::LayoutJob::simple(
         text.to_string(),
         style::proportional(style::TEXT_CAPTION),
         style::OVERLAY_TEXT,
         area.width() - 2.0 * style::SPACE_2,
     );
+    job.halign = egui::Align::Center;
+    let galley = painter.layout_job(job);
     let icon_room = if icon.is_some() { style::ICON_SIZE + style::SPACE_2 } else { 0.0 };
     let top = area.center().y - (galley.size().y + icon_room) / 2.0;
     if let Some(icon) = icon {
@@ -677,7 +719,8 @@ fn message(painter: &egui::Painter, area: Rect, icon: Option<Icon>, text: &str) 
         );
         icons::paint(painter, rect, icon, style::OVERLAY_TEXT);
     }
-    let at = pos2(area.center().x - galley.size().x / 2.0, top + icon_room);
+    // Centered lines are laid out around x = 0.
+    let at = pos2(area.center().x, top + icon_room);
     let bottom = at.y + galley.size().y;
     painter.galley(at, galley, style::OVERLAY_TEXT);
     bottom
@@ -703,8 +746,8 @@ fn sync_picture(ctx: &egui::Context, texture: &mut Option<TextureHandle>, sessio
     }
 }
 
-/// Connects one screen, through the connection's SSH tunnel when it has
-/// one, and hands the session to the tile.
+/// Keeps one screen connected: opens it, and after a failure that may pass
+/// tries again on `RETRY_DELAYS`.
 async fn run_tile(
     connection: Connection,
     jump: Option<Jump>,
@@ -714,78 +757,139 @@ async fn run_tile(
     state: Weak<Mutex<TileState>>,
     ctx: egui::Context,
 ) {
-    let fail = |state: &Weak<Mutex<TileState>>, text: String| {
-        if let Some(state) = state.upgrade() {
-            state.lock().expect("tile lock poisoned").failed = Some(text);
-            ctx.request_repaint();
+    let attempt = || open_tile(&connection, jump.clone(), &prefs, &prompt, options, &state, &ctx);
+    keep_trying(&state, &ctx, &RETRY_DELAYS, attempt).await;
+}
+
+/// Runs `attempt` until it fails for a reason that will not pass by itself
+/// or the `delays` run out, waiting each delay in turn before trying again.
+/// An attempt gives the channel its session reports the loss on.
+async fn keep_trying<F, Fut>(
+    state: &Weak<Mutex<TileState>>,
+    ctx: &egui::Context,
+    delays: &[Duration],
+    mut attempt: F,
+) where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<mpsc::UnboundedReceiver<Failed>, Failed>>,
+{
+    let mut tries = 0;
+    loop {
+        let failed = match attempt().await {
+            Ok(mut lost) => {
+                let live_since = Instant::now();
+                // Closed without a word: the session was dropped.
+                let Some(failed) = lost.recv().await else { return };
+                if live_since.elapsed() >= STEADY {
+                    tries = 0;
+                }
+                failed
+            }
+            Err(failed) => failed,
+        };
+        let delay = delays.get(tries).copied().filter(|_| failed.reason.may_pass());
+        {
+            let Some(state) = state.upgrade() else { return };
+            let mut state = state.lock().expect("tile lock poisoned");
+            state.session = None;
+            state.failed = Some(failed);
+            state.next_try = delay.map(|delay| (Instant::now() + delay, tries + 1));
         }
+        ctx.request_repaint();
+        let Some(delay) = delay else { return };
+        tokio::time::sleep(delay).await;
+        tries += 1;
+        {
+            let Some(state) = state.upgrade() else { return };
+            let mut state = state.lock().expect("tile lock poisoned");
+            state.failed = None;
+            state.next_try = None;
+        }
+        ctx.request_repaint();
+    }
+}
+
+/// Connects one screen, through the connection's SSH tunnel when it has
+/// one, and hands the session to the tile.
+async fn open_tile(
+    connection: &Connection,
+    jump: Option<Jump>,
+    prefs: &Preferences,
+    prompt: &HostKeyPrompt,
+    options: crate::VncOptions,
+    state: &Weak<Mutex<TileState>>,
+    ctx: &egui::Context,
+) -> Result<mpsc::UnboundedReceiver<Failed>, Failed> {
+    let loaded = {
+        let (connection, prefs) = (connection.clone(), prefs.clone());
+        tokio::task::spawn_blocking(move || {
+            let (secrets, vault_error) = Secrets::load(&connection.id, &connection.inherited_vaults);
+            let from_group = secrets.vnc_from_group;
+            Target::from_connection(&connection, &prefs, secrets, jump)
+                .map(|target| (target, vault_error, from_group))
+        })
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()))
     };
-    let prefs_known_hosts = prefs.known_hosts_path();
-    let loaded = tokio::task::spawn_blocking(move || {
-        let (secrets, vault_error) = Secrets::load(&connection.id, &connection.inherited_vaults);
-        Target::from_connection(&connection, &prefs, secrets, jump).map(|target| (target, vault_error))
-    })
-    .await
-    .unwrap_or_else(|error| Err(error.to_string()));
-    let (target, vault_error) = match loaded {
-        Ok(loaded) => loaded,
-        Err(error) => return fail(&state, error),
-    };
+    let (target, vault_error, from_group) = loaded.map_err(|error| Failed::new(Reason::Other, error))?;
     let link = match target.ssh.as_ref().filter(|_| target.tunnel) {
         Some(config) => {
             let link = Arc::new(Link::new(config.clone(), prompt.clone()));
             if let Err(error) = link.connection().await {
-                return fail(&state, t!("wall-ssh-error", error = error.to_string()));
+                let message = t!("wall-ssh-error", error = error.to_string());
+                return Err(Failed::new(Reason::of_ssh(&error), with_vault(message, &vault_error)));
             }
             Some(link)
         }
         None => None,
     };
     let repaint_delay = options.update_interval.unwrap_or_default().min(MAX_REPAINT_DELAY);
-    let events_state = state.clone();
     let events_ctx = ctx.clone();
-    // A weak reference: the session holds this callback, and the tile
-    // holds the session.
-    let on_event = move |event| {
-        let Some(state) = events_state.upgrade() else { return };
-        let mut state = state.lock().expect("tile lock poisoned");
-        match event {
-            Event::FramebufferUpdated => {
-                events_ctx.request_repaint_after(repaint_delay);
-                return;
-            }
-            Event::Reconnecting { .. } => state.reconnecting = true,
-            Event::Reconnected => state.reconnecting = false,
-            Event::GaveUp { error, .. } => state.failed = Some(crate::failure::vnc_error(&error)),
-            Event::Disconnected(error) => {
-                state.failed = Some(match error {
-                    Some(error) => crate::failure::vnc_error(&error),
-                    None => t!("wall-closed-by-server"),
-                })
-            }
-            Event::CursorChanged | Event::Bell | Event::CutText(_) => return,
+    let (lost_tx, lost_rx) = mpsc::unbounded_channel();
+    let on_event = move |event| match event {
+        Event::FramebufferUpdated => events_ctx.request_repaint_after(repaint_delay),
+        Event::Disconnected(error) => {
+            let failed = match error {
+                Some(error) => Failed::new(Reason::of_vnc(&error), crate::failure::vnc_error(&error)),
+                None => Failed::new(Reason::Closed, t!("wall-closed-by-server")),
+            };
+            let _ = lost_tx.send(failed);
         }
-        events_ctx.request_repaint();
+        // Without `reconnect` the session never tries again by itself.
+        Event::Reconnecting { .. } | Event::Reconnected | Event::GaveUp { .. } => {}
+        Event::CursorChanged | Event::Bell | Event::CutText(_) => {}
     };
     // A changed key fails the tile with its reason; the dialog to remove
     // the old key belongs to a session tab.
-    let trust = crate::VncTrust { known_hosts: prefs_known_hosts, prompt, on_changed: Box::new(|_| {}) };
-    match crate::open_vnc(&target, link, options, on_event, trust).await {
-        Ok(session) => {
-            if let Some(state) = state.upgrade() {
-                let mut state = state.lock().expect("tile lock poisoned");
-                state.session = Some(session);
-                state.failed = None;
-            }
-            ctx.request_repaint();
-        }
-        Err(error) => fail(
-            &state,
-            match vault_error {
-                Some(vault) => t!("wall-error-with-vault", error = error, vault = vault),
-                None => error,
-            },
-        ),
+    let trust = crate::VncTrust {
+        known_hosts: prefs.known_hosts_path(),
+        prompt: prompt.clone(),
+        on_changed: Box::new(|_| {}),
+    };
+    let session = crate::open_vnc(&target, link, options, on_event, trust).await.map_err(|failed| {
+        // Points at the group credential, the one place to fix it for
+        // every screen of the group.
+        let reason = match failed.reason {
+            Reason::PasswordRefused if from_group => Reason::GroupPasswordRefused,
+            reason => reason,
+        };
+        Failed::new(reason, with_vault(failed.message, &vault_error))
+    })?;
+    if let Some(state) = state.upgrade() {
+        let mut state = state.lock().expect("tile lock poisoned");
+        state.session = Some(session);
+        state.failed = None;
+    }
+    ctx.request_repaint();
+    Ok(lost_rx)
+}
+
+/// A missing password may be why the login failed: the vault error goes
+/// with the message.
+fn with_vault(message: String, vault_error: &Option<String>) -> String {
+    match vault_error {
+        Some(vault) => t!("wall-error-with-vault", error = message, vault = vault.as_str()),
+        None => message,
     }
 }
 
@@ -1150,6 +1254,88 @@ mod tests {
         assert_eq!(wall.len(), 2);
         drop(wall);
         assert!(peers.iter_mut().all(closed));
+    }
+
+    const SHORT: [Duration; 3] =
+        [Duration::from_millis(5), Duration::from_millis(10), Duration::from_millis(20)];
+
+    /// Runs `keep_trying` with `attempt` and returns how many attempts it
+    /// made and the state it left.
+    fn tries<Fut>(attempt: impl Fn() -> Fut) -> (usize, Option<Failed>, Option<(Instant, usize)>)
+    where
+        Fut: Future<Output = Result<mpsc::UnboundedReceiver<Failed>, Failed>>,
+    {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let state = Arc::new(Mutex::new(TileState::default()));
+        let count = std::sync::atomic::AtomicUsize::new(0);
+        let ctx = egui::Context::default();
+        runtime.block_on(keep_trying(&Arc::downgrade(&state), &ctx, &SHORT, || {
+            count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            attempt()
+        }));
+        let state = state.lock().unwrap();
+        (count.into_inner(), state.failed.clone(), state.next_try)
+    }
+
+    #[test]
+    fn a_screen_that_does_not_answer_is_tried_a_few_times_then_waits_for_the_button() {
+        let (count, failed, next_try) =
+            tries(|| async { Err(Failed::new(Reason::VncNoReply, "tempo esgotado em localhost:5900")) });
+        assert_eq!(count, 1 + SHORT.len(), "the first attempt and one per delay");
+        assert_eq!(failed.map(|failed| failed.reason), Some(Reason::VncNoReply));
+        assert_eq!(next_try, None, "no automatic try left");
+    }
+
+    #[test]
+    fn a_refused_login_is_not_tried_again_by_itself() {
+        for reason in [
+            Reason::PasswordMissing,
+            Reason::PasswordRefused,
+            Reason::GroupPasswordRefused,
+            Reason::SshLogin,
+            Reason::HostKey,
+        ] {
+            let (count, failed, next_try) = tries(|| async move { Err(Failed::new(reason, "")) });
+            assert_eq!((count, next_try), (1, None), "{reason:?}");
+            assert_eq!(failed.map(|failed| failed.reason), Some(reason));
+        }
+    }
+
+    #[test]
+    fn a_server_that_drops_every_session_uses_up_the_tries() {
+        let (count, failed, _) = tries(|| async {
+            let (lost, receiver) = mpsc::unbounded_channel();
+            lost.send(Failed::new(Reason::Closed, "")).unwrap();
+            Ok(receiver)
+        });
+        assert_eq!(count, 1 + SHORT.len());
+        assert_eq!(failed.map(|failed| failed.reason), Some(Reason::Closed));
+    }
+
+    #[test]
+    fn the_cell_names_the_reason_and_where() {
+        let mut connection = vnc_connection("a");
+        connection.host = "192.0.2.10".into();
+        connection.vnc.port = 5900;
+        let text = |reason, message: &str| failure_text(&Failed::new(reason, message), &connection);
+        assert!(text(Reason::VncNoReply, "x").ends_with("\n192.0.2.10:5900"));
+        assert!(text(Reason::SshLogin, "x").ends_with("\n192.0.2.10"));
+        let other = text(Reason::Other, &"protocol violation ".repeat(20));
+        assert!(other.lines().nth(1).is_some_and(|line| line.chars().count() == 141 && line.ends_with('…')));
+        let reasons = [
+            Reason::VncNoReply,
+            Reason::Closed,
+            Reason::PasswordMissing,
+            Reason::PasswordRefused,
+            Reason::GroupPasswordRefused,
+            Reason::SshLogin,
+            Reason::HostKey,
+            Reason::NoRoute,
+            Reason::Other,
+        ];
+        let first_lines: std::collections::HashSet<_> =
+            reasons.iter().map(|&reason| text(reason, "x").lines().next().unwrap().to_string()).collect();
+        assert_eq!(first_lines.len(), reasons.len(), "each reason has its own words");
     }
 
     #[test]
