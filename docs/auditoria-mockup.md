@@ -846,7 +846,7 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - Tela: SFTP, qualquer ação que abre janela
 - Elemento: `Dialog::*` em `dialog_ui`
 - Mockup: nova pasta e renomear são edição na própria linha da árvore (campo de 24 px, `fsEditRow`); "Excluir do servidor" (420 px, cabeçalho de 44 px com lixeira, "Excluir `caminho` e tudo o que está dentro (3 itens)?", nota "O servidor não tem lixeira: não dá para desfazer.", Cancelar com foco e "Excluir" contornado em vermelho à direita); "Permissões e dono" (480x393: caminho em caixa mono, grade Ler/Gravar/Executar x Dono/Grupo/Outros, Octal "755" com "drwxr-xr-x" ao lado, Dono e Grupo com nome + número, "Aplicar às subpastas e arquivos", Cancelar | Aplicar à direita); enviar abre o seletor de arquivos do sistema
-- App: caixas de ~430 px sem cabeçalho de 44 px, sem ícone, sem X, margem de 4 px, título solto em 16 px; botão primário primeiro e à esquerda ("Aplicar | Cancelar", "Excluir | Cancelar" com Excluir verde-água primário); "Nova pasta" e "Renomear" em janela; excluir diz "Excluir a pasta /home/pdv/caixa e tudo o que há nela? Não há como desfazer."; permissões com rótulos minúsculos ("ler", "gravar", "dono"), octal "2755" de 4 dígitos, sem o texto `drwxr-xr-x`, só `uid`/`gid` numéricos, sem "Aplicar às subpastas e arquivos"; "Enviar" pede o caminho digitado em vez do seletor do sistema
+- App: caixas de ~430 px sem cabeçalho de 44 px, sem ícone, sem X, margem de 4 px, título solto em 16 px; botão primário primeiro e à esquerda ("Aplicar | Cancelar", "Excluir | Cancelar" com Excluir verde-água primário); "Nova pasta" e "Renomear" em janela; excluir diz "Excluir a pasta /home/ops/app e tudo o que há nela? Não há como desfazer."; permissões com rótulos minúsculos ("ler", "gravar", "dono"), octal "2755" de 4 dígitos, sem o texto `drwxr-xr-x`, só `uid`/`gid` numéricos, sem "Aplicar às subpastas e arquivos"; "Enviar" pede o caminho digitado em vez do seletor do sistema
 - Severidade: visível
 - Código: `sftp/mod.rs:960-1030` (`dialog_ui`), `sftp/mod.rs:1115` (`permissions_grid`)
 - Captura: [ses-08-sftp-permissoes.png](auditoria-mockup/ses-08-sftp-permissoes.png)
@@ -854,7 +854,7 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 #### SES-26: Transferências sem barra de título e com "Baixar em" a mais
 - Tela: coluna SFTP, parte de baixo
 - Elemento: `.transfers` (`transfersHtml`, l. 3376)
-- Mockup: barra de 32 px igual à das colunas: "Transferências" 12px/600 + resumo fraco ("1 em andamento, 1 com erro, 1 concluída" ou "nenhuma") + "Limpar" fantasma só quando há concluída; cada item: ícone baixar/enviar, nome em mono, botão fantasma "Cancelar"/"Repetir"/"Abrir pasta", barra de progresso fina e linha "Concluído, 4 KB para /home/pdv/caixa"
+- Mockup: barra de 32 px igual à das colunas: "Transferências" 12px/600 + resumo fraco ("1 em andamento, 1 com erro, 1 concluída" ou "nenhuma") + "Limpar" fantasma só quando há concluída; cada item: ícone baixar/enviar, nome em mono, botão fantasma "Cancelar"/"Repetir"/"Abrir pasta", barra de progresso fina e linha "Concluído, 4 KB para /home/ops/app"
 - App: "Transferências" em 13 px sem barra nem resumo, botão "limpar" minúsculo com borda sempre visível; linha extra "Baixar em [abrir] [campo de caminho]"; item = "↑ hostname" e uma barra larga com o texto "concluído, 19 B" dentro dela, sem destino e sem botão
 - Severidade: visível
 - Código: `sftp/mod.rs:826-905` (`transfers_ui`)
@@ -1086,7 +1086,7 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 #### EDI-05: não existe "Credenciais padrão do grupo" nem herança no editor
 - Tela: menu do grupo; Editor, SSH e SFTP; Várias conexões
 - Elemento: `groupCredDialog`, faixa "Herdado de …" com Sobrescrever/Voltar a herdar
-- Mockup: item "Credenciais padrão do grupo…" abre janela de 480 px (Usuário, Autenticação, Senha/Arquivo da chave, Salto, Remover/Cancelar/Salvar; linha 4227). No editor, faixa `.inh-row` "Herdado de Filiais / Filial 117: pdv · chave ~/.ssh/filial117_ed25519" com botão "Sobrescrever" (554,250; botão 95x24) e campos travados com borda tracejada (linha 4381)
+- Mockup: item "Credenciais padrão do grupo…" abre janela de 480 px (Usuário, Autenticação, Senha/Arquivo da chave, Salto, Remover/Cancelar/Salvar; linha 4227). No editor, faixa `.inh-row` "Herdado de Filiais / Filial 117: ops · chave ~/.ssh/filial117_ed25519" com botão "Sobrescrever" (554,250; botão 95x24) e campos travados com borda tracejada (linha 4381)
 - App: nenhum dos dois existe; não há ocorrência de herança no código (`grep inherit` vazio). Não consta em ROADMAP/HANDOFF
 - Severidade: bloqueia
 - Código: `crates/shellview/src/catalog_view.rs:960-990` (menu do grupo), `connection_form.rs:630`
