@@ -66,6 +66,9 @@ settings-lines = lines
 settings-terminal-hint = Font and scrollback also apply to open terminals.
 
 settings-host-keys = Saved host keys
+settings-host-keys-count = Saved host keys ({ $count })
+settings-host-keys-filter = Filter by host
+settings-host-keys-none = No key for that host.
 settings-no-config-dir = No configuration folder: set HOME or APPDATA.
 settings-no-host-keys = No saved keys yet. The first SSH connection, or VNC with RSA-AES, to each host asks and saves here.
 settings-host = Host
