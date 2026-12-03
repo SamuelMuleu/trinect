@@ -66,6 +66,9 @@ settings-lines = linhas
 settings-terminal-hint = Fonte e histórico valem também para os terminais abertos.
 
 settings-host-keys = Chaves de host salvas
+settings-host-keys-count = Chaves de host salvas ({ $count })
+settings-host-keys-filter = Filtrar por host
+settings-host-keys-none = Nenhuma chave para esse host.
 settings-no-config-dir = Sem pasta de configuração: defina HOME ou APPDATA.
 settings-no-host-keys = Nenhuma chave salva ainda. A primeira conexão SSH, ou VNC com RSA-AES, a cada host pergunta e grava aqui.
 settings-host = Host
