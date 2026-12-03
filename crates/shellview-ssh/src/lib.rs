@@ -156,6 +156,8 @@ impl Config {
 /// A host key seen for the first time, for the user to accept or refuse.
 #[derive(Debug, Clone)]
 pub struct UnknownHostKey {
+    /// The protocol the key secures: "SSH", or "VNC" for an RSA-AES server.
+    pub protocol: &'static str,
     pub host: String,
     pub port: u16,
     pub algorithm: String,
@@ -193,6 +195,7 @@ impl client::Handler for ClientHandler {
             }),
             HostKeyStatus::Unknown => {
                 let question = UnknownHostKey {
+                    protocol: "SSH",
                     host: self.host.clone(),
                     port: self.port,
                     algorithm: key.algorithm().to_string(),

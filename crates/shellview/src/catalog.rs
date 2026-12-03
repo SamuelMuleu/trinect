@@ -167,11 +167,15 @@ pub struct VncSettings {
     pub port: u16,
     /// Only applies when the connection has an SSH login.
     pub tunnel: bool,
+    /// Login for servers that ask for one, such as RealVNC with system
+    /// authentication over RSA-AES; empty sends only the password.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub user: String,
 }
 
 impl Default for VncSettings {
     fn default() -> Self {
-        Self { port: DEFAULT_VNC_PORT, tunnel: true }
+        Self { port: DEFAULT_VNC_PORT, tunnel: true, user: String::new() }
     }
 }
 

@@ -45,6 +45,8 @@ pub fn vnc_error(error: &shellview_rfb::Error) -> String {
         shellview_rfb::Error::NoSupportedSecurity(offered) if error.is_proprietary_security() => {
             proprietary_security(offered)
         }
+        shellview_rfb::Error::UsernameRequired => t!("vnc-username-required"),
+        shellview_rfb::Error::UntrustedServerKey(_) => t!("vnc-server-key-untrusted"),
         _ => error.to_string(),
     }
 }
@@ -113,10 +115,10 @@ mod tests {
 
     #[test]
     fn a_realvnc_only_server_is_named_with_its_types() {
-        let error = shellview_rfb::Error::NoSupportedSecurity(vec![5, 129]);
+        let error = shellview_rfb::Error::NoSupportedSecurity(vec![13, 128]);
         let text = vnc_error(&error);
         assert!(
-            text.contains("RealVNC") && text.contains("5, 129") && text.contains("VNC password"),
+            text.contains("RealVNC") && text.contains("13, 128") && text.contains("VNC password"),
             "{text}"
         );
         assert_eq!(cause(&text), "vendor");

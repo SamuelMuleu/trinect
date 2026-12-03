@@ -19,6 +19,7 @@ use crate::encoding::tight::{Tight, TightRect};
 use crate::encoding::zrle::Zrle;
 use crate::encoding::{self as enc, Encoding};
 use crate::framebuffer::{Framebuffer, Rect, Screen};
+use crate::ra2::{self, RA2, RA2_256, RA2NE, RA2NE_256};
 use crate::vencrypt::{self, TlsConfig};
 
 const SECURITY_NONE: u8 = 1;
@@ -40,6 +41,8 @@ pub enum Error {
     NoSupportedSecurity(Vec<u32>),
     #[error("server requires a password")]
     PasswordRequired,
+    #[error("server requires a user name")]
+    UsernameRequired,
     #[error("authentication failed: {0}")]
     AuthFailed(String),
     #[error("TLS: {0}")]
@@ -48,6 +51,10 @@ pub enum Error {
     Timeout,
     #[error("protocol violation: {0}")]
     Protocol(String),
+    /// `Config::server_key_check` turned down the RSA-AES key; the
+    /// credentials were not sent.
+    #[error("the server's RSA key is not trusted")]
+    UntrustedServerKey(ServerKey),
 }
 
 impl Error {
@@ -74,10 +81,31 @@ impl Error {
     }
 }
 
+/// The RSA key an RSA-AES (RA2) server identifies itself with: modulus and
+/// public exponent, big-endian, as the server sent them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerKey {
+    pub modulus: Vec<u8>,
+    pub exponent: Vec<u8>,
+}
+
+/// Decides whether an RSA-AES server key belongs to the server; `false`
+/// ends the handshake before the credentials go out. Anyone between client
+/// and server can answer with their own key, so without this check the
+/// encryption does not prove who is on the other end.
+#[derive(Clone)]
+pub struct ServerKeyCheck(pub Arc<dyn Fn(&ServerKey) -> bool + Send + Sync>);
+
+impl std::fmt::Debug for ServerKeyCheck {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ServerKeyCheck")
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Config {
     pub password: Option<String>,
-    /// User name for the VeNCrypt Plain subtypes.
+    /// User name for the VeNCrypt Plain subtypes and RSA-AES (RA2).
     pub username: Option<String>,
     /// Keep other viewers connected instead of asking the server to drop them.
     pub shared: bool,
@@ -92,6 +120,9 @@ pub struct Config {
     /// hold a server to about one frame per interval.
     pub update_interval: Option<Duration>,
     pub tls: TlsConfig,
+    /// Checks the RSA-AES server key. `None` accepts any key, and the
+    /// session then does not count as encrypted.
+    pub server_key_check: Option<ServerKeyCheck>,
 }
 
 /// Link supervision and backoff. The wait before an attempt starts at
@@ -171,7 +202,7 @@ pub enum Event {
 pub trait Transport: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Transport for T {}
 
-type BoxedTransport = Box<dyn Transport>;
+pub(crate) type BoxedTransport = Box<dyn Transport>;
 type Dialer =
     Box<dyn Fn() -> Pin<Box<dyn Future<Output = std::io::Result<BoxedTransport>> + Send>> + Send + Sync>;
 type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -180,6 +211,11 @@ pub struct Session {
     pub name: String,
     /// Security type in use, e.g. "VNC" or "VeNCrypt X509Vnc".
     pub security: String,
+    /// Whether the security type encrypts the whole session with a checked
+    /// server identity (VeNCrypt, or RA2 and RA2-256 with
+    /// `Config::server_key_check`), so the link is private without an SSH
+    /// tunnel.
+    pub encrypted: bool,
     pub framebuffer: Arc<Mutex<Framebuffer>>,
     /// Shape of the remote cursor; `None` until the server sends one.
     pub cursor: Arc<Mutex<Option<Cursor>>>,
@@ -223,6 +259,7 @@ struct Handshake {
     height: u16,
     name: String,
     security: String,
+    encrypted: bool,
 }
 
 /// Performs the RFB handshake over `stream` and spawns the session task on
@@ -278,6 +315,7 @@ fn start(
     let session = Session {
         name: handshake.name.clone(),
         security: handshake.security.clone(),
+        encrypted: handshake.encrypted,
         framebuffer: Arc::clone(&shared.framebuffer),
         cursor: Arc::clone(&shared.cursor),
         rect_counts: Arc::clone(&shared.rect_counts),
@@ -413,7 +451,7 @@ async fn supervise(
 
 async fn handshake(mut stream: BoxedTransport, config: &Config) -> Result<Handshake, Error> {
     let minor = negotiate_version(&mut stream).await?;
-    let (mut stream, security) = authenticate(stream, minor, config).await?;
+    let (mut stream, security, encrypted) = authenticate(stream, minor, config).await?;
 
     stream.write_u8(u8::from(config.shared)).await?;
     stream.flush().await?;
@@ -422,7 +460,7 @@ async fn handshake(mut stream: BoxedTransport, config: &Config) -> Result<Handsh
     let mut server_format = [0u8; 16];
     stream.read_exact(&mut server_format).await?;
     let name = read_string(&mut stream).await?;
-    Ok(Handshake { transport: stream, width, height, name, security })
+    Ok(Handshake { transport: stream, width, height, name, security, encrypted })
 }
 
 async fn negotiate_version<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S) -> Result<u8, Error> {
@@ -459,21 +497,24 @@ pub fn accepted_minor(greeting: &[u8]) -> Option<u8> {
 
 /// Whether the client can authenticate with this security type.
 pub fn is_supported_security(kind: u32) -> bool {
-    [SECURITY_NONE, SECURITY_VNC, SECURITY_VENCRYPT].into_iter().any(|known| u32::from(known) == kind)
+    [SECURITY_NONE, SECURITY_VNC, SECURITY_VENCRYPT, RA2, RA2NE, RA2_256, RA2NE_256]
+        .into_iter()
+        .any(|known| u32::from(known) == kind)
 }
 
-/// RealVNC's own types: RA2 and RA2ne (5, 6) and the range it reserves
-/// (128 to 255). Their protocol is not published, so a server that offers
-/// only these cannot be reached by a third party viewer.
+/// RealVNC's types whose protocol is not published: the two-step RSA-AES
+/// variants (13, 133) and the rest of the range it reserves (128 to 255).
+/// A server that offers only these cannot be reached by a third party
+/// viewer.
 pub fn is_proprietary_security(kind: u32) -> bool {
-    matches!(kind, 5 | 6 | 128..=255)
+    matches!(kind, 13 | 128 | 131..=255)
 }
 
 async fn authenticate(
     mut stream: BoxedTransport,
     minor: u8,
     config: &Config,
-) -> Result<(BoxedTransport, String), Error> {
+) -> Result<(BoxedTransport, String, bool), Error> {
     let security = if minor == 3 {
         let chosen = stream.read_u32().await?;
         if chosen == 0 {
@@ -491,10 +532,12 @@ async fn authenticate(
         // TLS subtypes are possible, and TigerVNC and x11vnc run those with
         // anonymous Diffie-Hellman, which rustls does not implement. Their
         // default "TLSVnc,VncAuth" must still connect, through VncAuth.
+        // RSA-AES encrypts without a CA, so it goes before VncAuth, the
+        // AES-256 types first.
         let preference = if config.tls.ca_pem.is_some() {
-            [SECURITY_VENCRYPT, SECURITY_NONE, SECURITY_VNC]
+            [SECURITY_VENCRYPT, SECURITY_NONE, RA2_256, RA2, RA2NE_256, RA2NE, SECURITY_VNC]
         } else {
-            [SECURITY_NONE, SECURITY_VNC, SECURITY_VENCRYPT]
+            [SECURITY_NONE, RA2_256, RA2, RA2NE_256, RA2NE, SECURITY_VNC, SECURITY_VENCRYPT]
         };
         let Some(chosen) = preference.into_iter().find(|kind| offered.contains(kind)) else {
             return Err(Error::NoSupportedSecurity(offered.into_iter().map(u32::from).collect()));
@@ -509,18 +552,24 @@ async fn authenticate(
             if minor == 8 {
                 check_security_result(&mut stream, minor).await?;
             }
-            Ok((stream, "None".into()))
+            Ok((stream, "None".into(), false))
         }
         SECURITY_VNC => {
             vnc_auth(&mut stream, config.password.as_deref()).await?;
             check_security_result(&mut stream, minor).await?;
-            Ok((stream, "VNC".into()))
+            Ok((stream, "VNC".into(), false))
         }
         SECURITY_VENCRYPT => {
             let (stream, subtype) = vencrypt::negotiate(stream, config).await?;
             let mut stream = stream;
             check_security_result(&mut stream, minor).await?;
-            Ok((stream, format!("VeNCrypt {subtype}")))
+            Ok((stream, format!("VeNCrypt {subtype}"), true))
+        }
+        RA2 | RA2NE | RA2_256 | RA2NE_256 => {
+            let mut stream = ra2::negotiate(stream, security, config).await?;
+            check_security_result(&mut stream, minor).await?;
+            let encrypted = matches!(security, RA2 | RA2_256) && config.server_key_check.is_some();
+            Ok((stream, ra2::name(security).into(), encrypted))
         }
         other => Err(Error::NoSupportedSecurity(vec![u32::from(other)])),
     }

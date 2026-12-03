@@ -2,7 +2,7 @@
 
 Cliente de acesso remoto que abre VNC, SSH e SFTP do mesmo host numa única janela, para Linux e Windows.
 
-Em desenvolvimento: a versão atual conecta por VNC (RFB 3.3, 3.7 e 3.8; autenticação None, VNC e VeNCrypt com certificado; codificações Raw, CopyRect, Hextile, ZRLE e Tight), direto ou pelo túnel SSH, com reconexão automática e área de transferência, e guarda as conexões num catálogo com pastas, tags e busca. O escopo completo da v0.1 está em [docs/VISAO.md](docs/VISAO.md) e as fases em [docs/ROADMAP.md](docs/ROADMAP.md).
+Em desenvolvimento: a versão atual conecta por VNC (RFB 3.3, 3.7 e 3.8; autenticação None, VNC, VeNCrypt com certificado e RSA-AES do RealVNC; codificações Raw, CopyRect, Hextile, ZRLE e Tight), direto ou pelo túnel SSH, com reconexão automática e área de transferência, e guarda as conexões num catálogo com pastas, tags e busca. O escopo completo da v0.1 está em [docs/VISAO.md](docs/VISAO.md) e as fases em [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requisitos
 
@@ -69,10 +69,11 @@ cargo run -p shellview-rfb --example probe -- 10.0.0.5:5901 SENHA
 - Um arquivo aberto no editor local deixa de ser reenviado quando a sessão fecha; a cópia local é apagada junto.
 - Sem Secret Service na sessão, as senhas não são guardadas e a conexão é tentada sem elas.
 - VeNCrypt sem certificado (TLSNone, TLSVnc, TLSPlain) não é suportado.
+- RSA-AES em duas etapas do RealVNC (tipos 13 e 133) não é suportado: a especificação não descreve o formato.
 - No GNOME Wayland, capturar Alt+Tab e Super pede permissão na primeira vez.
 - Duas conexões novas da grade com chave de host desconhecida ao mesmo tempo: só a última pergunta fica na tela, e a outra é recusada até a grade ser aberta de novo.
 - A miniatura guarda a tela inteira em memória antes de reduzi-la: 20 telas de 1024x768 somam cerca de 60 MB.
-- Sem o túnel SSH, o tráfego VNC só é criptografado com VeNCrypt X509.
+- Sem o túnel SSH, o tráfego VNC só é criptografado com VeNCrypt X509 ou RSA-AES (tipos 5 e 129).
 
 ## Licença
 

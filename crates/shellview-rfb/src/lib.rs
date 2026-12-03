@@ -7,11 +7,12 @@ mod client;
 mod encoding;
 mod framebuffer;
 pub mod keysym;
+mod ra2;
 mod vencrypt;
 
 pub use client::{
-    Config, Error, Event, Input, ReconnectPolicy, Session, Transport, accepted_minor, connect,
-    connect_with_reconnect, is_proprietary_security, is_supported_security,
+    Config, Error, Event, Input, ReconnectPolicy, ServerKey, ServerKeyCheck, Session, Transport,
+    accepted_minor, connect, connect_with_reconnect, is_proprietary_security, is_supported_security,
 };
 pub use encoding::cursor::Cursor;
 pub use encoding::{Encoding, encoding_name};

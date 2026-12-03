@@ -108,6 +108,16 @@ pub fn remove(path: &Path, entry: &Entry) -> Result<(), Error> {
     Ok(())
 }
 
+/// An RSA key given as modulus and exponent, such as a VNC server's in
+/// RSA-AES, as the `ssh-rsa` key this file records it as.
+pub fn rsa_key(modulus: &[u8], exponent: &[u8]) -> Result<PublicKey, Error> {
+    use russh::keys::ssh_key::Mpint;
+    use russh::keys::ssh_key::public::{KeyData, RsaPublicKey};
+    let key = RsaPublicKey::new(Mpint::from_positive_bytes(exponent), Mpint::from_positive_bytes(modulus))
+        .map_err(russh::keys::Error::from)?;
+    Ok(PublicKey::from(KeyData::Rsa(key)))
+}
+
 pub fn fingerprint(key: &PublicKey) -> String {
     key.fingerprint(HashAlg::Sha256).to_string()
 }

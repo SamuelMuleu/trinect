@@ -67,7 +67,7 @@ settings-terminal-hint = Font and scrollback also apply to open terminals.
 
 settings-host-keys = Saved host keys
 settings-no-config-dir = No configuration folder: set HOME or APPDATA.
-settings-no-host-keys = No saved keys yet. The first SSH connection to each host asks and saves here.
+settings-no-host-keys = No saved keys yet. The first SSH connection, or VNC with RSA-AES, to each host asks and saves here.
 settings-host = Host
 settings-algorithm = Algorithm
 settings-fingerprint = Fingerprint
