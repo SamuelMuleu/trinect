@@ -19,6 +19,7 @@ use crate::encoding::tight::{Tight, TightRect};
 use crate::encoding::zrle::Zrle;
 use crate::encoding::{self as enc, Encoding};
 use crate::framebuffer::{Framebuffer, Rect, Screen};
+use crate::ra2::{self, RA2, RA2_256, RA2NE, RA2NE_256};
 use crate::vencrypt::{self, TlsConfig};
 
 const SECURITY_NONE: u8 = 1;
@@ -40,6 +41,8 @@ pub enum Error {
     NoSupportedSecurity(Vec<u32>),
     #[error("server requires a password")]
     PasswordRequired,
+    #[error("server requires a user name")]
+    UsernameRequired,
     #[error("authentication failed: {0}")]
     AuthFailed(String),
     #[error("TLS: {0}")]
@@ -77,7 +80,7 @@ impl Error {
 #[derive(Debug, Clone, Default)]
 pub struct Config {
     pub password: Option<String>,
-    /// User name for the VeNCrypt Plain subtypes.
+    /// User name for the VeNCrypt Plain subtypes and RSA-AES (RA2).
     pub username: Option<String>,
     /// Keep other viewers connected instead of asking the server to drop them.
     pub shared: bool,
@@ -171,7 +174,7 @@ pub enum Event {
 pub trait Transport: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Transport for T {}
 
-type BoxedTransport = Box<dyn Transport>;
+pub(crate) type BoxedTransport = Box<dyn Transport>;
 type Dialer =
     Box<dyn Fn() -> Pin<Box<dyn Future<Output = std::io::Result<BoxedTransport>> + Send>> + Send + Sync>;
 type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -459,14 +462,17 @@ pub fn accepted_minor(greeting: &[u8]) -> Option<u8> {
 
 /// Whether the client can authenticate with this security type.
 pub fn is_supported_security(kind: u32) -> bool {
-    [SECURITY_NONE, SECURITY_VNC, SECURITY_VENCRYPT].into_iter().any(|known| u32::from(known) == kind)
+    [SECURITY_NONE, SECURITY_VNC, SECURITY_VENCRYPT, RA2, RA2NE, RA2_256, RA2NE_256]
+        .into_iter()
+        .any(|known| u32::from(known) == kind)
 }
 
-/// RealVNC's own types: RA2 and RA2ne (5, 6) and the range it reserves
-/// (128 to 255). Their protocol is not published, so a server that offers
-/// only these cannot be reached by a third party viewer.
+/// RealVNC's types whose protocol is not published: the two-step RSA-AES
+/// variants (13, 133) and the rest of the range it reserves (128 to 255).
+/// A server that offers only these cannot be reached by a third party
+/// viewer.
 pub fn is_proprietary_security(kind: u32) -> bool {
-    matches!(kind, 5 | 6 | 128..=255)
+    matches!(kind, 13 | 128 | 131..=255)
 }
 
 async fn authenticate(
@@ -491,10 +497,12 @@ async fn authenticate(
         // TLS subtypes are possible, and TigerVNC and x11vnc run those with
         // anonymous Diffie-Hellman, which rustls does not implement. Their
         // default "TLSVnc,VncAuth" must still connect, through VncAuth.
+        // RSA-AES encrypts without a CA, so it goes before VncAuth, the
+        // AES-256 types first.
         let preference = if config.tls.ca_pem.is_some() {
-            [SECURITY_VENCRYPT, SECURITY_NONE, SECURITY_VNC]
+            [SECURITY_VENCRYPT, SECURITY_NONE, RA2_256, RA2, RA2NE_256, RA2NE, SECURITY_VNC]
         } else {
-            [SECURITY_NONE, SECURITY_VNC, SECURITY_VENCRYPT]
+            [SECURITY_NONE, RA2_256, RA2, RA2NE_256, RA2NE, SECURITY_VNC, SECURITY_VENCRYPT]
         };
         let Some(chosen) = preference.into_iter().find(|kind| offered.contains(kind)) else {
             return Err(Error::NoSupportedSecurity(offered.into_iter().map(u32::from).collect()));
@@ -521,6 +529,11 @@ async fn authenticate(
             let mut stream = stream;
             check_security_result(&mut stream, minor).await?;
             Ok((stream, format!("VeNCrypt {subtype}")))
+        }
+        RA2 | RA2NE | RA2_256 | RA2NE_256 => {
+            let mut stream = ra2::negotiate(stream, security, config).await?;
+            check_security_result(&mut stream, minor).await?;
+            Ok((stream, ra2::name(security).into()))
         }
         other => Err(Error::NoSupportedSecurity(vec![u32::from(other)])),
     }

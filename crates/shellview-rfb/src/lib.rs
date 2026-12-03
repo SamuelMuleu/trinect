@@ -7,6 +7,7 @@ mod client;
 mod encoding;
 mod framebuffer;
 pub mod keysym;
+mod ra2;
 mod vencrypt;
 
 pub use client::{

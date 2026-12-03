@@ -133,10 +133,10 @@ async fn realvnc_proprietary_security_only_is_named() {
     tokio::spawn(async move {
         server.write_all(b"RFB 004.001\n").await.unwrap();
         read_n(&mut server, 12).await;
-        server.write_all(&[2, 5, 129]).await.unwrap();
+        server.write_all(&[2, 13, 128]).await.unwrap();
     });
     let error = connect(client_io, Config::default(), |_| {}).await.err().unwrap();
-    assert!(matches!(&error, Error::NoSupportedSecurity(offered) if offered == &[5, 129]));
+    assert!(matches!(&error, Error::NoSupportedSecurity(offered) if offered == &[13, 128]));
     assert!(error.is_proprietary_security());
 }
 
@@ -158,8 +158,9 @@ fn version_answers_follow_rfc_6143() {
 
 #[test]
 fn only_realvnc_types_count_as_proprietary() {
-    assert!(Error::NoSupportedSecurity(vec![6, 128, 255]).is_proprietary_security());
-    assert!(!Error::NoSupportedSecurity(vec![5, 16]).is_proprietary_security());
+    assert!(Error::NoSupportedSecurity(vec![13, 128, 133, 255]).is_proprietary_security());
+    assert!(!Error::NoSupportedSecurity(vec![5, 128]).is_proprietary_security());
+    assert!(!Error::NoSupportedSecurity(vec![129, 16]).is_proprietary_security());
     assert!(!Error::NoSupportedSecurity(vec![]).is_proprietary_security());
     assert_eq!(
         Error::NotRfb(b"HTTP/1.1 400".to_vec()).to_string(),
