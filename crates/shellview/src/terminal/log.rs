@@ -131,7 +131,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
             text,
-            "# ShellView: Estação 117/aba 1, início 2026-11-22 10:04:05 UTC\n\
+            "# shellview: Estação 117/aba 1, início 2026-11-22 10:04:05 UTC\n\
              root@ops:~# ls\na.txt  bç.txt\n100%\nroot@ops:~# exit\n"
         );
     }

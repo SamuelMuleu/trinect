@@ -1,8 +1,8 @@
 # catalog
 
 ## Tela inicial (catalog_view.rs)
-catalog-search-hint = Buscar nome, host ou #tag, ou conectar a usuario@host
-catalog-search-tooltip = Termos separados por espaço precisam bater todos; #linux olha só as tags. usuario@host, host ou host:porta oferece conectar sem salvar.
+catalog-search-hint = Buscar ou conectar a usuário@host
+catalog-search-tooltip = Termos separados por espaço precisam bater todos; #linux olha só as tags. usuário@host, host ou host:porta oferece conectar sem salvar.
 catalog-clear-search = Limpar a busca
 catalog-settings = Configurações
 catalog-more = Importar, exportar, verificar e onde fica o catálogo
@@ -65,7 +65,10 @@ catalog-last-days = { $count ->
     [one] ontem
    *[other] há { $count } dias
 }
-catalog-picked = { $count } selecionadas
+catalog-picked = { $count ->
+    [one] 1 selecionada
+   *[other] { $count } selecionadas
+}
 catalog-open-many = Abrir { $count }
 catalog-clear-picked = Limpar a seleção (Esc)
 catalog-favorite = Favoritar
@@ -73,10 +76,13 @@ catalog-unfavorite = Tirar das favoritas
 catalog-rename = Renomear
 catalog-group-color = Cor…
 catalog-hint-search = Esc limpa a busca
-catalog-status-picked = { $count } selecionadas
+catalog-status-picked = { $count ->
+    [one] 1 selecionada
+   *[other] { $count } selecionadas
+}
 catalog-status-found = { $shown } de { $total } com “{ $query }”
 catalog-status-one = { $name } · { $host } · último acesso { $last }
-catalog-last-never = nunca aberta
+catalog-last-never = nunca
 catalog-hint-many = Esc limpa a seleção · Delete exclui
 catalog-hint-quick = Enter conecta sem salvar · Esc limpa a busca
 catalog-new-folder = Novo grupo
@@ -88,7 +94,7 @@ catalog-duplicate = Duplicar
 catalog-move-to-folder = Mover para grupo
 catalog-delete = Excluir…
 catalog-root = Sem grupo
-catalog-wordmark = shellview
+catalog-wordmark = { -app-name }
 
 ## Validação (catalog.rs)
 catalog-missing-host = informe o host
@@ -104,19 +110,19 @@ catalog-form-cancel = Cancelar
 catalog-form-saved-hint = em branco mantém a do cofre
 catalog-form-name = Nome
 catalog-form-host = Host
-catalog-form-host-hint = 192.0.2.10 ou web01.example
+catalog-form-host-hint = 192.0.2.10 ou srv01.exemplo.lan
 catalog-form-tags = Tags
 catalog-form-tags-hint = separadas por vírgula
 catalog-form-port = Porta
 catalog-form-password = Senha
-catalog-form-tunnel-disabled = Indisponível: o túnel usa a conexão SSH. Marque SFTP ou SSH em Geral. Sem o túnel a tela trafega sem cifra.
+catalog-form-tunnel-disabled = Indisponível: o túnel usa a conexão SSH; marque SFTP ou SSH em Geral. Sem o túnel, a tela só vai cifrada se o servidor VNC usar VeNCrypt X509 ou RSA-AES.
 catalog-form-user = Usuário
 catalog-form-key-file = Chave privada
-catalog-form-key-file-hint = opcional; o agent é tentado antes
-catalog-form-passphrase = Frase-senha
+catalog-form-key-file-hint = opcional; o agente SSH é tentado antes
+catalog-form-passphrase = Senha da chave
 
 ## Conexão rápida e linha de comando (form.rs)
-form-usage = uso: shellview [--ssh USUÁRIO] [--ssh-port PORTA] [--ssh-key ARQUIVO] [ENDEREÇO]
+form-usage = uso: { -app-name } [--ssh USUÁRIO] [--ssh-port PORTA] [--ssh-key ARQUIVO] [ENDEREÇO]
 form-missing-value = { $option } pede um valor
 form-unknown-option = opção desconhecida: { $arg }
 form-extra-argument = argumento a mais: { $arg }
@@ -146,8 +152,8 @@ editor-services = Serviços desta máquina
 editor-service-sftp = arquivos
 editor-service-vnc = tela
 editor-service-ssh = terminal
-editor-detect-tunnel = Sem resposta direta a tela ainda pode abrir pelo túnel SSH, o que só se vê ao conectar; se não abrir, a sessão segue com terminal e arquivos.
-editor-detect-no-ssh = Sem SSH esta máquina não tem SFTP nem terminal: para ela vale só VNC marcado.
+editor-detect-tunnel = A porta VNC não respondeu direto, mas a tela ainda pode abrir pelo túnel SSH; só dá para saber ao conectar. Se não abrir, a sessão segue com terminal e arquivos.
+editor-detect-no-ssh = Sem SSH, esta máquina não tem SFTP nem terminal: marque só VNC.
 editor-password-vault = Fica no cofre do sistema. Em branco, a senha é pedida ao conectar, com a opção de guardar ou não.
 editor-services-note = Cada serviço marcado vira uma coluna da sessão e uma seção à esquerda. SFTP e terminal usam a mesma conexão SSH. As senhas ficam no cofre do sistema, nunca no catálogo.
 editor-ssh-off = Marque SSH ou SFTP em Geral para usar estes campos.
@@ -158,7 +164,7 @@ editor-auth-agent = Agente SSH
 editor-key-file = Arquivo da chave
 editor-key-passphrase = Senha da chave
 editor-passphrase-hint = em branco se a chave não tiver senha
-editor-agent-note = Usa as chaves carregadas no agente SSH do sistema (SSH_AUTH_SOCK). Nenhuma senha ou chave fica guardada no shellview.
+editor-agent-note = Usa as chaves carregadas no agente SSH do sistema (SSH_AUTH_SOCK). Nenhuma senha ou chave fica guardada no { -app-name }.
 editor-tunnel = Túnel
 editor-tunnel-check = Passar a tela pelo SSH (recomendado)
 editor-tunnel-hint = A tela passa cifrada dentro da conexão SSH.
@@ -180,7 +186,7 @@ editor-test-timeout = sem resposta em { $seconds } s
 editor-test-silent = conectou, mas não respondeu
 editor-test-no-host = host não encontrado
 editor-test-not-service = respondeu, mas não é { $service }
-editor-test-no-security = respondeu, { $server }, mas não oferece autenticação que o ShellView use (tipos { $types })
+editor-test-no-security = respondeu, { $server }, mas não oferece autenticação que o { -app-name } use (tipos { $types })
 editor-test-refused = respondeu, { $server }, mas recusou: { $reason }
 editor-test-cut = respondeu, { $server }, mas fechou a conexão na negociação
 editor-key-file-hint = ~/.ssh/id_ed25519
@@ -189,14 +195,14 @@ catalog-via-tile = Passa pelo salto { $label }
 editor-pane-ports = Portas
 editor-jump = Salto (jump host)
 editor-jump-direct = Nenhum: conexão direta
-editor-jump-other = Outro: usuario@host:porta
-editor-jump-invalid = Use usuario@host:porta.
-editor-jump-other-hint = usuario@host:porta
+editor-jump-other = Outro: usuário@host:porta
+editor-jump-invalid = Use usuário@host:porta.
+editor-jump-other-hint = usuário@host:porta
 editor-jump-hint-catalog = Credencial do salto: a de { $name }. SSH, SFTP e o túnel do VNC passam por ele; se ele cair, a sessão cai junto.
 editor-jump-hint-other = O salto entra pelo agente SSH ou pelas chaves de ~/.ssh.
 editor-tunnel-hint-jump = A tela passa cifrada dentro da conexão SSH, pelo salto.
-editor-ports-note = Encaminhamentos passam pela conexão SSH e pelo salto, se houver. Os marcados em "Ao conectar" iniciam sozinhos; os outros, pelo botão Portas da sessão.
-editor-forwards-empty = Nenhum. Ex.: Local -L 15432 → 127.0.0.1:5432 para abrir daqui o banco da máquina remota.
+editor-ports-note = Encaminhamentos passam pela conexão SSH e pelo salto, se houver. Os marcados em “Ao conectar” iniciam sozinhos; os outros, pelo botão Portas da sessão.
+editor-forwards-empty = Nenhum. Ex.: Local -L 15432 → 127.0.0.1:5432 para abrir daqui o PostgreSQL do servidor.
 editor-forwards-legend = Local -L: a porta de escuta fica neste computador e o destino é visto do servidor. Remoto -R: o contrário.
 editor-forward-add = Encaminhamento
 editor-forward-type = Tipo
@@ -276,7 +282,7 @@ import-new-group = (novo)
 import-exists = já existe
 import-exists-hint = Já existe: { $name } (mesmo host e porta)
 import-ignored = Ignoradas ({ $count })
-import-why-unsupported = { $protocol } não é suportado: o ShellView abre VNC, SSH e SFTP.
+import-why-unsupported = { $protocol } não é suportado: o { -app-name } abre VNC, SSH e SFTP.
 import-why-wildcard = Curinga: vale para vários hosts, não é uma máquina.
 import-why-defaults = Configuração padrão do PuTTY, não é uma máquina.
 import-why-no-host = Sem endereço.
@@ -304,7 +310,7 @@ import-copy-name = { $name } (importada)
 import-notes = Importada do { $source }.
 import-read-failed = Não foi possível ler: { $error }
 import-nothing = Nenhuma entrada encontrada em { $path }.
-import-mremoteng-encrypted = o arquivo está cifrado por inteiro; no mRemoteNG desligue "Encrypt complete connection file" e salve de novo
+import-mremoteng-encrypted = o arquivo está cifrado por inteiro; no mRemoteNG desligue “Encrypt complete connection file” e salve de novo
 import-undone = Importação desfeita.
 import-applied = { $added ->
     [1] 1 conexão importada
@@ -347,7 +353,7 @@ bulk-created = { $count ->
    *[other] { $count } conexões criadas
 } em { $group }.
 catalog-state-checking = Verificando
-catalog-state-up = Ligado
+catalog-state-up = No ar
 catalog-state-ssh-only = Só SSH responde
 catalog-state-down = Fora do ar
 catalog-state-unchecked = Não verificado
@@ -356,7 +362,7 @@ catalog-state-filter-hint = Filtrar por estado: { $state }
 catalog-state-show = Mostrar
 catalog-state-all = Todos os estados
 catalog-state-all-short = todos
-catalog-state-up-short = ligado
+catalog-state-up-short = no ar
 catalog-state-ssh-short = só SSH
 catalog-state-down-short = fora do ar
 catalog-state-unchecked-short = não verificado
@@ -368,10 +374,7 @@ catalog-check-progress = Verificando { $done } de { $total }, até { $max } por 
 catalog-check-cancel = Cancelar
 catalog-checked-at = Verificado às { $time }, de novo a cada { $minutes } min
 catalog-checked-at-manual = Verificado às { $time }
-catalog-sum-up = { $count ->
-    [one] { $count } ligada
-   *[other] { $count } ligadas
-}
+catalog-sum-up = { $count } no ar
 catalog-sum-ssh = { $count } só com SSH
 catalog-sum-down = { $count } fora do ar
 ## Catálogo como o mockup
@@ -414,7 +417,7 @@ catalog-term-hint = Nome, host, grupo ou tag
 catalog-term-drop = Tirar este termo
 catalog-groups-drop-hint = Solte aqui para tirar do grupo
 catalog-group-rename-hint = Duplo clique ou F2 renomeia
-catalog-group-no-direct = Sem conexões diretas: verifique um subgrupo.
+catalog-group-no-direct = Este grupo só tem subgrupos: verifique um deles.
 catalog-group-name-hint = Nome do grupo
 catalog-group-name-slash = O nome do grupo não pode ter /.
 catalog-group-exists = Já existe o grupo { $name }.
@@ -424,12 +427,18 @@ catalog-tile-last = último acesso { $when }
 catalog-batch-more = Tags e favoritas
 catalog-check-picked-hint = Verifica o grupo { $group } inteiro
 catalog-tags = Tags…
-catalog-tags-title = Tags de { $count } conexões
+catalog-tags-title = { $count ->
+    [one] Tags de 1 conexão
+   *[other] Tags de { $count } conexões
+}
 catalog-tags-add = Acrescentar
 catalog-tags-remove = Tirar de todas
 catalog-tags-count = { $with } de { $total }
 catalog-tags-apply = Aplicar
-catalog-tags-changed = Tags de { $count } conexões atualizadas.
+catalog-tags-changed = { $count ->
+    [one] Tags de 1 conexão atualizadas.
+   *[other] Tags de { $count } conexões atualizadas.
+}
 catalog-moved-one = { $name } movida para { $folder }.
 catalog-moved-out = { $name } ficou sem grupo.
 catalog-color-changed = Cor de { $group } trocada.
@@ -460,9 +469,12 @@ catalog-down-title-many = { $count } estavam fora do ar
 catalog-down-port = a porta { $port }
 catalog-down-and = {" "}e{" "}
 catalog-down-one-before = Na verificação das { $time }, { $ports } de{" "}
-catalog-down-one-after = {" "}não respondeu.
+catalog-down-one-after = { $count ->
+    [one] {" "}não respondeu.
+   *[other] {" "}não responderam.
+}
 catalog-down-many = Na última verificação não responderam: { $names }.
-catalog-down-wait = {" "}A conexão deve esperar { $seconds } s e falhar.
+catalog-down-wait = {" "}Conectar agora deve levar { $seconds } s e falhar.
 catalog-down-checking = Verificando { $count ->
     [one] 1 conexão
    *[other] { $count } conexões
@@ -516,7 +528,7 @@ sheet-fixed-find = Buscar no histórico do terminal
 sheet-fixed-ip-key = Ctrl+clique num IP
 sheet-fixed-ip = Conexão rápida àquele host, no terminal
 sheet-group-services = Símbolo de serviços
-sheet-about = Sobre o shellview
+sheet-about = Sobre o { -app-name }
 sheet-change = Mudar os atalhos…
 catalog-open-screen = Abrir só a tela
 catalog-open-terminal = Abrir só o terminal
@@ -543,13 +555,13 @@ catalog-inherit-credentials-done = { $count ->
 }
 group-credential-menu = Credenciais padrão do grupo…
 group-credential-title = Credenciais padrão de { $group }
-group-credential-note = Valem para as conexões deste grupo e dos subgrupos que marcarem "herdar". Cada conexão pode sobrescrever.
-group-credential-count = Hoje { $count ->
+group-credential-note = Valem para as conexões que herdam, neste grupo e nos subgrupos. Cada conexão pode sobrescrever.
+group-credential-count = { $count ->
     [one] 1 conexão herda.
    *[other] { $count } conexões herdam.
 }
 group-credential-password-hint = fica no cofre do sistema
-group-credential-agent = Usa as chaves carregadas no agente SSH do sistema (ssh-agent).
+group-credential-agent = Usa as chaves carregadas no agente SSH do sistema.
 group-credential-vnc-password = Senha VNC
 group-credential-vnc-note = Vale para as conexões que herdam e não têm senha VNC própria. Em branco mantém a do cofre.
 group-credential-no-jump = Nenhum
@@ -561,12 +573,12 @@ group-credential-saved = Credenciais padrão salvas. { $count ->
 }
 group-credential-removed = Credenciais padrão removidas; as conexões passam a usar as próprias.
 editor-inherit-from = Herdado de{" "}
-editor-inherit-own = Credencial própria. { $group } tem uma padrão.
+editor-inherit-own = Credencial própria; { $group } tem credenciais padrão.
 editor-inherit-override = Sobrescrever
 editor-inherit-back = Voltar a herdar
 editor-inherit-password = senha do cofre
 editor-inherit-key = chave { $path }
-editor-inherit-agent = ssh-agent
+editor-inherit-agent = agente SSH
 editor-inherit-via = via { $name }
 editor-vnc-inherit = Herdar as credenciais de { $group }
 editor-vnc-user-hint = só se o servidor pedir (RealVNC com login do sistema)

@@ -106,7 +106,10 @@ sftp-create = Criar
 sftp-rename-apply = Renomear
 sftp-busy-download = download de { $name }
 sftp-busy-upload = envio de { $name }
-sftp-selected = { $count } selecionados
+sftp-selected = { $count ->
+    [one] 1 selecionado
+   *[other] { $count } selecionados
+}
 sftp-selection-clear = Limpar a seleção
 sftp-download = Baixar
 sftp-menu-copy-paths = Copiar caminhos
@@ -121,7 +124,7 @@ sftp-job-rate = { $progress } · { $speed }/s · faltam { $left }
 sftp-error-missing = não existe no servidor
 sftp-error-denied = sem permissão
 sftp-error-unsupported = o servidor não oferece essa operação
-sftp-error-failure = o servidor recusou sem dizer o motivo (o nome já existe ou a pasta não está vazia?)
+sftp-error-failure = o servidor recusou sem dar o motivo; causas comuns: o nome já existe ou a pasta não está vazia
 sftp-menu-upload-folder = Enviar uma pasta…
 sftp-menu-download-to = Baixar para…
 sftp-download-to-title = Baixar para
