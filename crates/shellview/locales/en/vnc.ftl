@@ -2,7 +2,7 @@
 vnc-retrying = Trying again…
 vnc-font-not-read = font { $path } not read: { $error }
 vnc-username-required = the server asks for a user name and password. Fill in the user under Edit > VNC
-vnc-proprietary-security = the server only accepts RealVNC's own authentication (types { $types }), which ShellView does not implement. Turn on "VNC password" in RealVNC Server's authentication or open it in RealVNC Viewer
+vnc-proprietary-security = the server only accepts RealVNC's own authentication (types { $types }), which { -app-name } does not implement. Turn on “VNC password” in RealVNC Server's authentication or open it in RealVNC Viewer
 vnc-server-key-rejected = RSA key of VNC server { $host } turned down
 vnc-server-key-changed = the RSA key of VNC server { $host } changed since the last connection; connection refused
 vnc-server-key-untrusted = the RSA key of the VNC server changed during the session; connection closed
@@ -16,15 +16,18 @@ wall-ask-title = Open in the wall
 wall-ask-add-title = Add to the wall
 wall-ask-note = Each checked screen opens a live VNC connection, view only. Everything disconnects when the wall closes. The wall shows up to { $max } screens.
 wall-ask-note-add = Each checked screen opens a live VNC connection, view only. Everything disconnects when the wall closes. { $room } more fit (limit { $max }).
-wall-ask-skipped = { $count } without a screen (SSH only) or already on the wall were left out.
+wall-ask-skipped = { $count ->
+    [one] 1 without a screen (SSH only) or already on the wall was left out.
+   *[other] { $count } without a screen (SSH only) or already on the wall were left out.
+}
 wall-ask-over = { $total } screens go past the limit of { $max }. Uncheck { $extra }.
 wall-ask-cost = { $total ->
     [one] 1 connection open
    *[other] { $total } connections open
 } at the same time, { $rate } frame/s each: about { $kb } KB/s of network.
 wall-ask-down = { $count ->
-    [one] 1 checked was down or did not connect: its screen may show "No response".
-   *[other] { $count } checked were down or did not connect: their screens may show "No response".
+    [one] 1 checked was down or did not connect: its screen may show “No response”.
+   *[other] { $count } checked were down or did not connect: their screens may show “No response”.
 }
 wall-ask-open-none = Open
 wall-ask-open = Open { $count ->
@@ -48,7 +51,10 @@ wall-add-title = Add to the wall
 wall-all-in = Every screen is already on the wall.
 wall-full = The wall is at its limit of { $max } screens
 wall-close = Close the wall
-wall-close-hint = Disconnects the { $count } screens
+wall-close-hint = { $count ->
+    [one] Disconnects the screen
+   *[other] Disconnects the { $count } screens
+}
 wall-closed = Wall closed: { $count ->
     [one] 1 screen disconnected.
    *[other] { $count } screens disconnected.
@@ -62,7 +68,10 @@ wall-connecting-count = { $count } connecting
 wall-no-reply-count = { $count } no response
 wall-tab = Wall · { $count }
 wall-tab-hint = Wall: { $summary }
-wall-tab-close = Close the wall and disconnect the { $count } screens
+wall-tab-close = { $count ->
+    [one] Close the wall and disconnect the screen
+   *[other] Close the wall and disconnect the { $count } screens
+}
 wall-status = Wall: { $summary }
 wall-state-connecting = Connecting
 wall-state-live = Live · { $rate } f/s

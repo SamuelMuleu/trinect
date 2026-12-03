@@ -29,8 +29,8 @@ theme-light = Light
 theme-custom = Custom
 theme-dark = Dark
 theme-high-contrast = High contrast
-theme-shellview-dark = shellview dark
-theme-shellview-light = shellview light
+theme-shellview-dark = { -app-name } dark
+theme-shellview-light = { -app-name } light
 
 settings-jpeg-quality = JPEG quality
 settings-lossless = lossless
@@ -41,8 +41,8 @@ settings-compression-hint = 0 fastest, 9 smallest
 settings-auto-reconnect = Automatic reconnection
 settings-auto-reconnect-hint = retry the VNC screen when the network drops
 
-settings-thumbnail-quality = Grid thumbnails
-settings-thumbnail-params = JPEG { $jpeg }, compression { $compression }, up to { $width } px wide; also changes in the grid itself
+settings-thumbnail-quality = Wall screens
+settings-thumbnail-params = JPEG { $jpeg }, compression { $compression }, up to { $width } px wide
 quality-minimal = Minimal
 quality-low = Low
 quality-medium = Medium
@@ -91,12 +91,12 @@ settings-shortcut-record = Press the keys… Esc cancels
 settings-shortcut-default = Default
 settings-shortcut-reset-all = Restore all
 settings-shortcut-swap = Swap
-settings-shortcut-conflict = { $combo } already belongs to "{ $action }".
+settings-shortcut-conflict = { $combo } already belongs to “{ $action }”.
 settings-shortcut-release = { $combo } releases the captured keyboard; pick another.
 settings-shortcut-fixed = { $combo } is fixed: it types, moves through lists or switches sessions.
-settings-shortcut-system = { $combo } is reserved by the system: it may never reach shellview.
-settings-shortcut-ctrl-alt = With the VNC screen captured, { $combo } goes to the remote machine, not to shellview.
-settings-shortcut-fixed-note = Arrows, Enter, Esc, Delete and Ctrl+1 to 9 are fixed. Avoid F8 to release the keyboard: the checkout app uses "F8 Cancel".
+settings-shortcut-system = { $combo } is reserved by the system: it may never reach { -app-name }.
+settings-shortcut-ctrl-alt = With the VNC screen captured, { $combo } goes to the remote machine, not to { -app-name }.
+settings-shortcut-fixed-note = Arrows, Enter, Esc, Delete and Ctrl+1 to 9 are fixed.
 settings-theme-text-weak = Weak text
 settings-theme-panel = Panel
 settings-theme-contrast = Contrast
@@ -106,7 +106,7 @@ settings-theme-export = Export TOML
 settings-theme-exported = Theme saved to { $path }.
 settings-theme-no-home = No home folder to save the theme in.
 settings-theme-import = Import theme
-settings-theme-import-hint = ~/theme.shellview-theme.toml
+settings-theme-import-hint = ~/theme.{ -app-name }-theme.toml
 settings-theme-import-button = Import
 settings-theme-imported = Colors of { $name } loaded. Save to apply them.
 settings-theme-import-contrast = Theme refused: { $count ->
@@ -117,7 +117,7 @@ settings-pane-catalog = Catalog
 settings-pane-session = Session
 settings-pane-keyboard = Keyboard
 settings-pane-about = About
-settings-privacy-note = On its own it only reaches the network to test whether the catalog machines answer, opening and closing a TCP connection, and it does not look for updates. Everything else is the connections you open and the team catalog sync when you ask for it. Passwords stay in the system keyring, never in the catalog or the preferences.
+settings-privacy-note = On its own, the app only reaches the network to test whether the catalog machines answer (it opens and closes a TCP connection) and does not look for updates. Beyond that, it opens the connections you ask for and syncs the team catalog when you tell it to. Passwords stay in the system vault, never in the catalog or the preferences.
 settings-diagnostics-note = The log goes to standard error; RUST_LOG=debug shows every step of the connections.
 settings-about-description = Remote access client that brings VNC, SSH and SFTP to the same host in one window.
 settings-about-version = Version
@@ -208,7 +208,11 @@ team-sync-now = Sync { $team } now
 team-last-sync = Last sync
 team-head = Team: { $team }
 team-remove-hint = Remove { $team } (its connections leave this app; nothing changes at the source)
-team-remove-text = The { $count } connections of this catalog leave ShellView. Nothing changes at the source; you can add it again.
+team-remove-text = { $count ->
+    [0] The catalog leaves the sidebar.
+    [one] The catalog and its connection leave the sidebar.
+   *[other] The catalog and its { $count } connections leave the sidebar.
+} Nothing changes at the source; you can add it again.
 team-remove = Remove
 team-add = Add team catalog…
 team-add-legend = Add team catalog
@@ -229,7 +233,10 @@ team-synced = { $team } synced at { $at }: { $received ->
     [yes] , your changes sent.
    *[no] .
 }
-team-ro-left-out = { $count } from the team (read-only) were left out.
+team-ro-left-out = { $count ->
+    [one] 1 from the team (read-only) was left out.
+   *[other] { $count } from the team (read-only) were left out.
+}
 team-ro-connection = Read-only: copy it to your catalog to change it.
 team-ro-group = Read-only: renaming, moving and deleting are up to who keeps the catalog.
 team-copied-note = Copied from the team catalog { $team }.
@@ -264,7 +271,7 @@ settings-reconnect = When the connection drops
 settings-check-title = Machine state
 settings-check-when = When
 settings-check-periodic = Check every connection every { $minutes } min
-settings-check-manual-hint = Off, it checks only when you ask: "Check all" in the "…" menu of the catalog or "Check state" in the group menu.
+settings-check-manual-hint = Off, it checks only when you ask: “Check all” in the “…” menu of the catalog or “Check state” in the group menu.
 settings-check-what = What is tested
 settings-check-what-text = It only opens and closes a TCP connection on the port of each checked service (through the jump host, if any). No data is sent.
 settings-check-cost = Cost
@@ -273,7 +280,7 @@ settings-check-cost-text = { $count ->
     [one] 1 connection: about { $ports } port tests each check, up to { $parallel } at once.
    *[other] { $count } connections: about { $ports } port tests each check, up to { $parallel } at once.
 }
-settings-data-note = Groups, connections, tags, notes and commands. Passwords stay in the system keyring, never in this file.
+settings-data-note = Groups, connections, tags, notes and commands. Passwords stay in the system vault, never in this file.
 settings-open-folder = Open the folder
 settings-export-toml = Export TOML…
 settings-import-toml = Import TOML…
@@ -288,11 +295,11 @@ settings-theme-custom-hint = Your theme: click to pick it and edit its colors
 theme-copy-name = { $name } (copy)
 theme-copy-name-n = { $name } (copy { $number })
 settings-ui-scale = Interface size
-settings-language-hint = The new language applies when shellview opens again.
+settings-language-hint = The change applies right away.
 settings-about-system = System
-settings-privacy-title = No telemetry. shellview sends no usage data.
+settings-privacy-title = No telemetry. { -app-name } sends no usage data.
 settings-shortcut-search = Search action or key
-settings-shortcut-none = No action with "{ $query }".
+settings-shortcut-none = No action with “{ $query }”.
 settings-shortcut-back-to = Back to { $key }
 settings-release-only = To release the keyboard, use one key alone among { $keys }.
 settings-required = Fill in this field.

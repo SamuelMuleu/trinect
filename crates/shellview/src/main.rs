@@ -5089,11 +5089,8 @@ async fn open_session(
             error,
             shellview_ssh::Error::HostKeyChanged { .. } | shellview_ssh::Error::HostKeyRejected(_)
         );
-        let failed = SshFailed {
-            reason: format!("SSH {}: {error}", target.host),
-            refused,
-            password_tried: config.password.is_some(),
-        };
+        let failed =
+            SshFailed { reason: format!("SSH: {error}"), refused, password_tried: config.password.is_some() };
         if !target.services.vnc || distrusted {
             if refused {
                 let _ = tx.send(Message::LoginRefused(tab, failed.password_tried));
@@ -5146,7 +5143,7 @@ async fn open_session(
                 if failed.refused {
                     let _ = tx.send(Message::LoginRefused(tab, failed.password_tried));
                 }
-                return Err(format!("{}. VNC {error}", failed.reason));
+                return Err(format!("{}. VNC: {error}", failed.reason));
             }
         }
     } else {

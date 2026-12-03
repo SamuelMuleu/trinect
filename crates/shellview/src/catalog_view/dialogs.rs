@@ -164,7 +164,8 @@ impl CatalogView {
                 let plain =
                     egui::TextFormat::simple(style::proportional(style::TEXT_BODY), theme.text.color32());
                 if downs.len() == 1 {
-                    let ports = checked_ports(first)
+                    let checked = checked_ports(first);
+                    let ports = checked
                         .iter()
                         .map(|port| t!("catalog-down-port", port = *port))
                         .collect::<Vec<_>>()
@@ -183,7 +184,7 @@ impl CatalogView {
                             theme.text_strong.color32(),
                         ),
                     );
-                    job.append(&t!("catalog-down-one-after"), 0.0, plain.clone());
+                    job.append(&t!("catalog-down-one-after", count = checked.len()), 0.0, plain.clone());
                 } else {
                     let names = downs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
                     job.append(&t!("catalog-down-many", names = names), 0.0, plain.clone());
