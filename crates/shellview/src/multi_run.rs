@@ -388,7 +388,7 @@ mod tests {
     /// cargo test -p shellview multi_run -- --ignored
     /// ```
     #[tokio::test]
-    #[ignore]
+    #[ignore = "needs three shellview-sshd containers"]
     async fn three_machines_one_down() {
         let keys = std::env::temp_dir().join(format!("shellview-multi-{}", std::process::id()));
         std::fs::create_dir_all(&keys).unwrap();
