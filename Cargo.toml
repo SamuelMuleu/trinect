@@ -14,3 +14,8 @@ trinect-rfb = { path = "crates/trinect-rfb" }
 trinect-ssh = { path = "crates/trinect-ssh" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
 thiserror = "2.0"
+
+# The tarball and the AppImage ship the binary without symbols, as
+# cargo-deb does for the .deb.
+[profile.release]
+strip = true
