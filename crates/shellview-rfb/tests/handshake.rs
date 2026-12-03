@@ -109,6 +109,64 @@ async fn rfb33_server_without_password_configured_needs_none() {
     assert!(matches!(result, Err(Error::PasswordRequired)));
 }
 
+/// RealVNC Server greets with 4.1; RFC 6143 has the client answer with the
+/// highest version it supports, 3.8.
+#[tokio::test]
+async fn rfb41_server_is_answered_with_38() {
+    let (client_io, mut server) = duplex(4096);
+    let server_task = tokio::spawn(async move {
+        server.write_all(b"RFB 004.001\n").await.unwrap();
+        assert_eq!(read_n(&mut server, 12).await, b"RFB 003.008\n");
+        server.write_all(&[1, 2]).await.unwrap();
+        assert_eq!(read_n(&mut server, 1).await, [2]);
+    });
+    let result = connect(client_io, Config::default(), |_| {}).await;
+    assert!(matches!(result, Err(Error::PasswordRequired)));
+    server_task.await.unwrap();
+}
+
+/// A RealVNC server set to its own authentication offers only RA2 (5) and
+/// type 129; the error says so instead of looking like a broken server.
+#[tokio::test]
+async fn realvnc_proprietary_security_only_is_named() {
+    let (client_io, mut server) = duplex(4096);
+    tokio::spawn(async move {
+        server.write_all(b"RFB 004.001\n").await.unwrap();
+        read_n(&mut server, 12).await;
+        server.write_all(&[2, 5, 129]).await.unwrap();
+    });
+    let error = connect(client_io, Config::default(), |_| {}).await.err().unwrap();
+    assert!(matches!(&error, Error::NoSupportedSecurity(offered) if offered == &[5, 129]));
+    assert!(error.is_proprietary_security());
+}
+
+#[test]
+fn version_answers_follow_rfc_6143() {
+    for (greeting, minor) in [
+        (&b"RFB 003.003\n"[..], Some(3)),
+        (b"RFB 003.006\n", Some(3)),
+        (b"RFB 003.007\n", Some(7)),
+        (b"RFB 003.889\n", Some(8)),
+        (b"RFB 004.001\n", Some(8)),
+        (b"RFB 005.000\n", Some(8)),
+        (b"RFB 002.000\n", None),
+        (b"SSH-2.0-x\r\n\0\0", None),
+    ] {
+        assert_eq!(shellview_rfb::accepted_minor(greeting), minor, "{}", greeting.escape_ascii());
+    }
+}
+
+#[test]
+fn only_realvnc_types_count_as_proprietary() {
+    assert!(Error::NoSupportedSecurity(vec![6, 128, 255]).is_proprietary_security());
+    assert!(!Error::NoSupportedSecurity(vec![5, 16]).is_proprietary_security());
+    assert!(!Error::NoSupportedSecurity(vec![]).is_proprietary_security());
+    assert_eq!(
+        Error::NotRfb(b"HTTP/1.1 400".to_vec()).to_string(),
+        "not an RFB server (greeting \"HTTP/1.1 400\")"
+    );
+}
+
 /// A server that answers every request at once still gets at most one
 /// request per `update_interval`.
 #[tokio::test]

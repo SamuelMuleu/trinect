@@ -10,7 +10,8 @@ pub mod keysym;
 mod vencrypt;
 
 pub use client::{
-    Config, Error, Event, Input, ReconnectPolicy, Session, Transport, connect, connect_with_reconnect,
+    Config, Error, Event, Input, ReconnectPolicy, Session, Transport, accepted_minor, connect,
+    connect_with_reconnect, is_proprietary_security, is_supported_security,
 };
 pub use encoding::cursor::Cursor;
 pub use encoding::{Encoding, encoding_name};
