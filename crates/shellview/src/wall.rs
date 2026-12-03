@@ -755,10 +755,10 @@ async fn run_tile(
             }
             Event::Reconnecting { .. } => state.reconnecting = true,
             Event::Reconnected => state.reconnecting = false,
-            Event::GaveUp { error, .. } => state.failed = Some(error.to_string()),
+            Event::GaveUp { error, .. } => state.failed = Some(crate::failure::vnc_error(&error)),
             Event::Disconnected(error) => {
                 state.failed = Some(match error {
-                    Some(error) => error.to_string(),
+                    Some(error) => crate::failure::vnc_error(&error),
                     None => t!("wall-closed-by-server"),
                 })
             }

@@ -134,6 +134,7 @@ failure-lost-title = A conexão com { $name } caiu
 failure-step = Conexão a { $name }
 failure-at = às { $time }
 failure-guidance = { $cause ->
+    [vendor] O protocolo de autenticação da RealVNC não é público, por isso o ShellView não o implementa.
     [timeout] O host não respondeu em { $seconds } s. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta { $port }.
     [refused] O host recusou a conexão. Confira a porta e se o serviço está no ar.
     [auth] O login foi recusado. Confira usuário, senha e chave no editor da conexão.
@@ -156,6 +157,7 @@ lost-trying = Tentando agora, tentativa { $attempt } de { $max }.
 lost-gave-up = Parou após { $max } tentativas.
 lost-kept = O histórico do terminal e a fila de transferências foram mantidos.
 lost-reason = { $cause ->
+    [vendor] autenticação própria da RealVNC
     [timeout] tempo esgotado
     [refused] conexão recusada
     [auth] login recusado

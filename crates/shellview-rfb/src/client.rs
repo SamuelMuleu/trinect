@@ -32,7 +32,7 @@ const PIXEL_FORMAT: [u8; 16] = [32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 
 pub enum Error {
     #[error("connection error: {0}")]
     Io(#[from] std::io::Error),
-    #[error("not an RFB server (greeting {0:?})")]
+    #[error("not an RFB server (greeting \"{}\")", .0.escape_ascii())]
     NotRfb(Vec<u8>),
     #[error("server refused the connection: {0}")]
     Refused(String),
@@ -51,6 +51,16 @@ pub enum Error {
 }
 
 impl Error {
+    /// The server offered security types, all of them RealVNC's own.
+    pub fn is_proprietary_security(&self) -> bool {
+        match self {
+            Error::NoSupportedSecurity(offered) => {
+                !offered.is_empty() && offered.iter().all(|&kind| is_proprietary_security(kind))
+            }
+            _ => false,
+        }
+    }
+
     /// Network failures are worth retrying; a wrong password or a protocol
     /// mismatch will fail the same way on every attempt. A dial error of kind
     /// `PermissionDenied` is how the dialer says the same, for example when
@@ -418,23 +428,45 @@ async fn handshake(mut stream: BoxedTransport, config: &Config) -> Result<Handsh
 async fn negotiate_version<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S) -> Result<u8, Error> {
     let mut greeting = [0u8; 12];
     stream.read_exact(&mut greeting).await?;
-    let parsed = std::str::from_utf8(&greeting)
-        .ok()
-        .and_then(|text| text.strip_prefix("RFB 003."))
-        .and_then(|rest| rest.strip_suffix('\n'))
-        .and_then(|minor| minor.parse::<u16>().ok());
-    let Some(server_minor) = parsed else {
+    let Some(minor) = accepted_minor(&greeting) else {
         return Err(Error::NotRfb(greeting.to_vec()));
-    };
-    // Apple advertises 3.889 and UltraVNC 3.4/3.6; anything between the
-    // published versions is answered with the closest lower one.
-    let minor: u8 = match server_minor {
-        8.. => 8,
-        7 => 7,
-        _ => 3,
     };
     stream.write_all(format!("RFB 003.00{minor}\n").as_bytes()).await?;
     Ok(minor)
+}
+
+/// The 3.x minor version the client answers a ProtocolVersion greeting
+/// with, or `None` when the 12 bytes are not one.
+///
+/// Apple advertises 3.889 and UltraVNC 3.4/3.6; anything between the
+/// published versions is answered with the closest lower one. RealVNC 4.x
+/// and later greet with 4.1 or 5.0 and, as RFC 6143 asks of a server
+/// newer than the client, accept 3.8.
+pub fn accepted_minor(greeting: &[u8]) -> Option<u8> {
+    let text = std::str::from_utf8(greeting).ok()?.strip_prefix("RFB ")?.strip_suffix('\n')?;
+    let (major, minor) = text.split_once('.')?;
+    if major.len() != 3 || minor.len() != 3 {
+        return None;
+    }
+    let (major, minor) = (major.parse::<u16>().ok()?, minor.parse::<u16>().ok()?);
+    match (major, minor) {
+        (4.., _) | (3, 8..) => Some(8),
+        (3, 7) => Some(7),
+        (3, _) => Some(3),
+        _ => None,
+    }
+}
+
+/// Whether the client can authenticate with this security type.
+pub fn is_supported_security(kind: u32) -> bool {
+    [SECURITY_NONE, SECURITY_VNC, SECURITY_VENCRYPT].into_iter().any(|known| u32::from(known) == kind)
+}
+
+/// RealVNC's own types: RA2 and RA2ne (5, 6) and the range it reserves
+/// (128 to 255). Their protocol is not published, so a server that offers
+/// only these cannot be reached by a third party viewer.
+pub fn is_proprietary_security(kind: u32) -> bool {
+    matches!(kind, 5 | 6 | 128..=255)
 }
 
 async fn authenticate(

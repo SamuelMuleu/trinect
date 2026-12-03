@@ -38,12 +38,33 @@ impl Failure {
     }
 }
 
+/// The VNC library's message, translated where its English would send the
+/// user after the wrong fix.
+pub fn vnc_error(error: &shellview_rfb::Error) -> String {
+    match error {
+        shellview_rfb::Error::NoSupportedSecurity(offered) if error.is_proprietary_security() => {
+            proprietary_security(offered)
+        }
+        _ => error.to_string(),
+    }
+}
+
+/// A server that offers only RealVNC's own authentication.
+pub fn proprietary_security(offered: &[u32]) -> String {
+    let types = offered.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+    t!("vnc-proprietary-security", types = types)
+}
+
 /// The Fluent selector of `failure-guidance` for a library message.
 pub fn cause(reason: &str) -> &'static str {
     let reason = reason.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|word| reason.contains(word));
-    // A refused login also says "refused": the login is looked for first.
-    if has(&["timed", "timeout", "esgotado"]) {
+    // `vnc-proprietary-security` names RealVNC in every language and also
+    // says "password". A refused login also says "refused": the login is
+    // looked for first.
+    if has(&["realvnc"]) {
+        "vendor"
+    } else if has(&["timed", "timeout", "esgotado"]) {
         "timeout"
     } else if has(&["auth", "autentica", "password", "senha", "denied", "key"]) {
         "auth"
@@ -88,6 +109,19 @@ mod tests {
         assert_eq!(cause("authentication refused for root"), "auth");
         assert_eq!(cause("failed to lookup address information"), "address");
         assert_eq!(cause("protocol error"), "other");
+    }
+
+    #[test]
+    fn a_realvnc_only_server_is_named_with_its_types() {
+        let error = shellview_rfb::Error::NoSupportedSecurity(vec![5, 129]);
+        let text = vnc_error(&error);
+        assert!(
+            text.contains("RealVNC") && text.contains("5, 129") && text.contains("VNC password"),
+            "{text}"
+        );
+        assert_eq!(cause(&text), "vendor");
+        let other = shellview_rfb::Error::NoSupportedSecurity(vec![16]);
+        assert_eq!(vnc_error(&other), other.to_string());
     }
 
     #[test]

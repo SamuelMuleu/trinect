@@ -5,7 +5,7 @@
 //! saving anything.
 
 use std::collections::BTreeMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -1724,7 +1724,12 @@ impl ConnectionTest {
             let host = host.to_string();
             std::thread::spawn(move || {
                 let state = match probe(&host, port, PROBE_TIMEOUT) {
-                    Ok(banner) => describe_banner(service, &banner),
+                    Ok((mut stream, banner)) => match describe_banner(service, &banner) {
+                        ProbeState::Answered(_) if service == Service::Vnc => {
+                            vnc_security(&mut stream, &banner)
+                        }
+                        state => state,
+                    },
                     Err(error) => ProbeState::Failed(error),
                 };
                 if let Ok(mut probes) = shared.lock() {
@@ -1741,8 +1746,8 @@ impl ConnectionTest {
 }
 
 /// Connects and reads the first line the server sends: SSH and VNC both
-/// greet first.
-fn probe(host: &str, port: u16, timeout: Duration) -> Result<String, String> {
+/// greet first. The stream stays open for the VNC security step.
+fn probe(host: &str, port: u16, timeout: Duration) -> Result<(TcpStream, String), String> {
     let address = (host, port)
         .to_socket_addrs()
         .map_err(|_| t!("editor-test-no-host"))?
@@ -1753,14 +1758,84 @@ fn probe(host: &str, port: u16, timeout: Duration) -> Result<String, String> {
         _ => t!("editor-test-closed"),
     })?;
     stream.set_read_timeout(Some(timeout)).map_err(|error| error.to_string())?;
+    stream.set_write_timeout(Some(timeout)).map_err(|error| error.to_string())?;
     let mut buffer = [0u8; 256];
     let read = stream.read(&mut buffer).map_err(|_| t!("editor-test-silent"))?;
     let text = String::from_utf8_lossy(&buffer[..read]);
-    Ok(text.lines().next().unwrap_or_default().trim().to_string())
+    let banner = text.lines().next().unwrap_or_default().trim().to_string();
+    Ok((stream, banner))
+}
+
+/// "RFB 004.001" as "RFB 4.1" and the 3.x minor the client answers with,
+/// by the same rule as the connection.
+fn rfb_version(banner: &str) -> Option<(String, u8)> {
+    let minor = shellview_rfb::accepted_minor(format!("{banner}\n").as_bytes())?;
+    let (major, server_minor) = banner.strip_prefix("RFB ")?.split_once('.')?;
+    let shown = format!("RFB {}.{}", major.parse::<u32>().ok()?, server_minor.parse::<u32>().ok()?);
+    Some((shown, minor))
+}
+
+/// Goes one step past the greeting: answers the version and reads the
+/// security types, then hangs up before authenticating. A server whose
+/// only types are RealVNC's own greets like any other but never opens.
+fn vnc_security<S: Read + Write>(stream: &mut S, banner: &str) -> ProbeState {
+    let Some((server, minor)) = rfb_version(banner) else {
+        return ProbeState::Failed(t!("editor-test-not-service", service = "VNC"));
+    };
+    let server = server.as_str();
+    let offered = match read_security_types(stream, minor) {
+        Ok(Ok(offered)) => offered,
+        Ok(Err(reason)) => {
+            return ProbeState::Failed(t!("editor-test-refused", server = server, reason = reason));
+        }
+        Err(_) => return ProbeState::Failed(t!("editor-test-cut", server = server)),
+    };
+    if offered.iter().any(|&kind| shellview_rfb::is_supported_security(kind)) {
+        ProbeState::Answered(t!("editor-test-answered", server = server))
+    } else if !offered.is_empty() && offered.iter().all(|&kind| shellview_rfb::is_proprietary_security(kind))
+    {
+        ProbeState::Failed(crate::failure::proprietary_security(&offered))
+    } else {
+        let types = offered.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+        ProbeState::Failed(t!("editor-test-no-security", server = server, types = types))
+    }
+}
+
+/// The security types of RFB 3.7 and 3.8, or the one 3.3 picks; the inner
+/// `Err` is the server's reason for refusing the connection.
+fn read_security_types<S: Read + Write>(
+    stream: &mut S,
+    minor: u8,
+) -> std::io::Result<Result<Vec<u32>, String>> {
+    stream.write_all(format!("RFB 003.00{minor}\n").as_bytes())?;
+    stream.flush()?;
+    let offered = if minor == 3 {
+        let mut chosen = [0u8; 4];
+        stream.read_exact(&mut chosen)?;
+        match u32::from_be_bytes(chosen) {
+            0 => Vec::new(),
+            chosen => vec![chosen],
+        }
+    } else {
+        let mut count = [0u8; 1];
+        stream.read_exact(&mut count)?;
+        let mut offered = vec![0u8; usize::from(count[0])];
+        stream.read_exact(&mut offered)?;
+        offered.into_iter().map(u32::from).collect()
+    };
+    if !offered.is_empty() {
+        return Ok(Ok(offered));
+    }
+    let mut length = [0u8; 4];
+    stream.read_exact(&mut length)?;
+    let mut reason = vec![0u8; u32::from_be_bytes(length).min(1024) as usize];
+    stream.read_exact(&mut reason)?;
+    Ok(Err(String::from_utf8_lossy(&reason).into_owned()))
 }
 
 /// "SSH-2.0-OpenSSH_9.2p1 Debian" answers as "OpenSSH_9.2p1", "RFB
-/// 003.008" as "RFB 3.8"; anything else is the wrong service on the port.
+/// 003.008" as "RFB 3.8"; anything else, an RFB version the client would
+/// not answer included, is the wrong service on the port.
 fn describe_banner(service: Service, banner: &str) -> ProbeState {
     match service {
         Service::Ssh => match banner.strip_prefix("SSH-2.0-").or_else(|| banner.strip_prefix("SSH-1.99-")) {
@@ -1770,16 +1845,10 @@ fn describe_banner(service: Service, banner: &str) -> ProbeState {
             )),
             None => ProbeState::Failed(t!("editor-test-not-service", service = "SSH")),
         },
-        Service::Vnc | Service::VncTunnel => {
-            let version = banner.strip_prefix("RFB ").and_then(|version| {
-                let (major, minor) = version.split_once('.')?;
-                Some(format!("RFB {}.{}", major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?))
-            });
-            match version {
-                Some(version) => ProbeState::Answered(t!("editor-test-answered", server = version.as_str())),
-                None => ProbeState::Failed(t!("editor-test-not-service", service = "VNC")),
-            }
-        }
+        Service::Vnc | Service::VncTunnel => match rfb_version(banner) {
+            Some((version, _)) => ProbeState::Answered(t!("editor-test-answered", server = version.as_str())),
+            None => ProbeState::Failed(t!("editor-test-not-service", service = "VNC")),
+        },
     }
 }
 
@@ -2027,8 +2096,64 @@ mod tests {
             let (mut stream, _) = listener.accept().unwrap();
             stream.write_all(b"SSH-2.0-OpenSSH_9.6\r\n").unwrap();
         });
-        assert_eq!(probe("127.0.0.1", port, Duration::from_secs(2)).unwrap(), "SSH-2.0-OpenSSH_9.6");
+        assert_eq!(probe("127.0.0.1", port, Duration::from_secs(2)).unwrap().1, "SSH-2.0-OpenSSH_9.6");
         server.join().unwrap();
-        assert_eq!(probe("127.0.0.1", port, Duration::from_secs(2)), Err(t!("editor-test-closed")));
+        assert_eq!(probe("127.0.0.1", port, Duration::from_secs(2)).err(), Some(t!("editor-test-closed")));
+    }
+
+    /// A scripted server: what it sends, then what the client wrote to it.
+    struct Script {
+        incoming: std::io::Cursor<Vec<u8>>,
+        written: Vec<u8>,
+    }
+
+    impl Read for Script {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.incoming.read(buffer)
+        }
+    }
+
+    impl Write for Script {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.written.write(bytes)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn vnc_test(banner: &str, sends: &[u8]) -> (ProbeState, Vec<u8>) {
+        let mut script = Script { incoming: std::io::Cursor::new(sends.to_vec()), written: Vec::new() };
+        let state = vnc_security(&mut script, banner);
+        (state, script.written)
+    }
+
+    #[test]
+    fn vnc_test_follows_the_connection_rules() {
+        assert_eq!(
+            describe_banner(Service::Vnc, "RFB 004.001"),
+            ProbeState::Answered(t!("editor-test-answered", server = "RFB 4.1"))
+        );
+        assert!(matches!(describe_banner(Service::Vnc, "RFB 002.000"), ProbeState::Failed(_)));
+
+        let (state, written) = vnc_test("RFB 004.001", &[2, 2, 16]);
+        assert_eq!(state, ProbeState::Answered(t!("editor-test-answered", server = "RFB 4.1")));
+        assert_eq!(written, b"RFB 003.008\n");
+
+        let (state, _) = vnc_test("RFB 004.001", &[2, 5, 129]);
+        assert_eq!(state, ProbeState::Failed(crate::failure::proprietary_security(&[5, 129])));
+
+        let (state, _) = vnc_test("RFB 003.008", &[1, 16]);
+        assert_eq!(
+            state,
+            ProbeState::Failed(t!("editor-test-no-security", server = "RFB 3.8", types = "16"))
+        );
+
+        let (state, written) = vnc_test("RFB 003.003", &[0, 0, 0, 0, 0, 0, 0, 4, b'b', b'u', b's', b'y']);
+        assert_eq!(state, ProbeState::Failed(t!("editor-test-refused", server = "RFB 3.3", reason = "busy")));
+        assert_eq!(written, b"RFB 003.003\n");
+
+        let (state, _) = vnc_test("RFB 003.008", &[]);
+        assert_eq!(state, ProbeState::Failed(t!("editor-test-cut", server = "RFB 3.8")));
     }
 }
