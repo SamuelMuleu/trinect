@@ -14,8 +14,6 @@ Registro de 29/11/2026. A entrevista da skill `marca` foi respondida sem o dono 
 
 Direção descartada de saída, por ser a que a categoria produz sem pensar: fundo quase preto, acento neon e ícone de prompt.
 
-Prancha: `docs/ux/capturas/marca-direcoes.png`.
-
 | Direção | Cor | Forma | Símbolo | Avaliação |
 | --- | --- | --- | --- | --- |
 | A. Técnica, precisa | neutro com acento ciano-petróleo `#0f8b8d` | raio 4, traço 1 | três barras: a sessão SFTP, VNC, SSH | recomendada |
@@ -27,8 +25,6 @@ Escolha do dono em 29/11/2026: direção A, com o símbolo de três barras.
 Recomendação: A. O acento fica a 47 graus do verde de "ligado" e a 48 do azul dos vizinhos de categoria (RealVNC, TeamViewer, Remmina); o raio e o movimento já são os que o `egui` desenha sem adaptação.
 
 ## Rodada 3: símbolo
-
-Prancha: `docs/ux/capturas/marca-simbolos.png`, em 128, 32 e 16 px, claro e escuro.
 
 | Candidato | Ideia | Avaliação |
 | --- | --- | --- |
