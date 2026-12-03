@@ -381,42 +381,42 @@ mod tests {
         assert!(schedule.due(start + 2 * EVERY));
     }
 
-    /// A fake server that keeps each connection until the client closes
-    /// it and records the most it held at once.
-    async fn fake_server() -> (u16, Arc<AtomicUsize>) {
+    /// A fake server that keeps each connection until the client closes it.
+    async fn fake_server() -> u16 {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        let peak = Arc::new(AtomicUsize::new(0));
-        let live = Arc::new(AtomicUsize::new(0));
-        let server_peak = Arc::clone(&peak);
         tokio::spawn(async move {
             loop {
                 let (mut stream, _) = listener.accept().await.unwrap();
-                let now = live.fetch_add(1, Ordering::SeqCst) + 1;
-                server_peak.fetch_max(now, Ordering::SeqCst);
-                let live = Arc::clone(&live);
                 tokio::spawn(async move {
                     let mut buffer = [0u8; 16];
                     while matches!(stream.read(&mut buffer).await, Ok(n) if n > 0) {}
-                    live.fetch_sub(1, Ordering::SeqCst);
                 });
             }
         });
-        (port, peak)
+        port
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    // Counts inside the probe, where the permit is held, on paused time:
+    // the clock only moves once every task that can start has started, so
+    // the peak is exact. A count on the server side lags the client's
+    // close and can pass the limit on a busy machine.
+    #[tokio::test(start_paused = true)]
     async fn round_never_passes_the_limit() {
-        let (port, peak) = fake_server().await;
-        // Holds the connection a while so the tests overlap.
-        let slow_probe = |probe: Probe, port: u16| async move {
-            let stream = TcpStream::connect((probe.host.as_str(), port)).await;
-            tokio::time::sleep(Duration::from_millis(150)).await;
-            drop(stream);
-            tokio::time::sleep(Duration::from_millis(20)).await;
-            true
+        let live = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let (probe_live, probe_peak) = (Arc::clone(&live), Arc::clone(&peak));
+        let slow_probe = move |_: Probe, _: u16| {
+            let (live, peak) = (Arc::clone(&probe_live), Arc::clone(&probe_peak));
+            async move {
+                let now = live.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(now, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                live.fetch_sub(1, Ordering::SeqCst);
+                true
+            }
         };
-        let probes: Vec<Probe> = (0..20).map(|n| probe(&format!("c{n}"), port)).collect();
+        let probes: Vec<Probe> = (0..20).map(|n| probe(&format!("c{n}"), 22)).collect();
         let (sender, events) = mpsc::channel();
         run_round(probes, MAX_PARALLEL, slow_probe, sender).await;
         let finished: Vec<CheckResult> = events
@@ -429,11 +429,12 @@ mod tests {
         assert_eq!(finished.len(), 20);
         assert!(finished.iter().all(|result| result.state == CheckState::Up));
         assert_eq!(peak.load(Ordering::SeqCst), MAX_PARALLEL);
+        assert_eq!(live.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
     async fn tcp_probe_tells_open_from_closed() {
-        let (port, _) = fake_server().await;
+        let port = fake_server().await;
         let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let closed_port = closed.local_addr().unwrap().port();
         drop(closed);
@@ -444,7 +445,7 @@ mod tests {
     #[test]
     fn checker_collects_a_round_against_the_fake_server() {
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let (port, _) = runtime.block_on(fake_server());
+        let port = runtime.block_on(fake_server());
         let mut up = named("up", "127.0.0.1");
         up.services = crate::catalog::Services { sftp: false, vnc: false, ssh: true };
         up.ssh.port = port;
