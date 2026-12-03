@@ -8,7 +8,6 @@ Levantamento de 01/12/2026, commit `f252389`. Compara o app egui (`target/releas
 - App rodando em Xvfb 1440x900 com `xdotool`; medidas tiradas dos pixels das capturas. Catálogo de teste com as mesmas 14 conexões e grupos dos dados do mockup, mais duas conexões reais ao `sshd` em Docker (127.0.0.1:2222) e um Xvnc em Docker para a tela.
 - Larguras de 1024 e 720 e os temas Claro, Nord, Alto contraste e Dracula conferidos nas telas principais.
 - Severidade: **bloqueia** (o fluxo não funciona ou quebra), **visível** (qualquer pessoa nota), **detalhe** (só medindo).
-- Capturas em [auditoria-mockup/](auditoria-mockup/), mockup à esquerda (ou em cima, nas faixas largas).
 - Itens marcados "(já registrado)" constam do `ROADMAP.md` ou do handoff da F6.
 - Cada área termina com "Conferido e igual" e "Não verificado"; o que está em "Não verificado" não foi comparado e pode esconder mais defeitos.
 
@@ -45,7 +44,7 @@ Levantamento de 01/12/2026, commit `f252389`. Compara o app egui (`target/releas
 
 ## CAT: Casca e catálogo
 
-Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido pelo DOM (CDP); app medido nos pixels da captura. Código em `crates/trinect/src/`. Capturas em `docs/auditoria-mockup/`: lado a lado com o mockup à esquerda; nas faixas largas, empilhadas com o mockup em cima.
+Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido pelo DOM (CDP); app medido nos pixels da captura. Código em `crates/trinect/src/`.
 
 #### CAT-01: logo da marca ausente na lateral
 - Tela: casca, topo da lateral
@@ -54,7 +53,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: só o texto "trinect" em fonte de interface 16 px semibold, x8-80, y15-28, cor #d3d9d9 (mais apagada); sem símbolo
 - Severidade: visível
 - Código: `catalog_view.rs:662`
-- Captura: [cat-01-casca-topo.png](auditoria-mockup/cat-01-casca-topo.png)
 
 #### CAT-02: cabeçalho da lateral sem linha inferior e com outra altura
 - Tela: casca, lateral
@@ -63,7 +61,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: sem borda em y35 (a coluna x=12 é #191d1d contínuo de y0 a y44); primeiro item em y45
 - Severidade: visível
 - Código: `catalog_view.rs:652` (sidebar_ui)
-- Captura: [cat-01-casca-topo.png](auditoria-mockup/cat-01-casca-topo.png)
 
 #### CAT-03: botão de recolher a lateral fora de posição
 - Tela: casca, lateral
@@ -72,7 +69,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: desenho em x204-217, y15-28 (4 px à esquerda e 4 px abaixo)
 - Severidade: detalhe
 - Código: `catalog_view.rs:664`
-- Captura: [cat-01-casca-topo.png](auditoria-mockup/cat-01-casca-topo.png)
 
 #### CAT-04: "Ctrl+," ausente ao lado de Configurações
 - Tela: casca, rodapé da lateral
@@ -81,7 +77,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: só ícone e "Configurações" (x18-131); nenhuma dica de atalho
 - Severidade: visível
 - Código: `catalog_view.rs:757`
-- Captura: [cat-02-lateral-rodape.png](auditoria-mockup/cat-02-lateral-rodape.png)
 
 #### CAT-05: rodapé da lateral sem linha superior
 - Tela: casca, rodapé da lateral
@@ -90,7 +85,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: nenhuma linha entre a árvore e Configurações (coluna x=12 contínua de y73 a y875)
 - Severidade: visível
 - Código: `catalog_view.rs:757`
-- Captura: [cat-02-lateral-rodape.png](auditoria-mockup/cat-02-lateral-rodape.png)
 
 #### CAT-06: barra de ferramentas 4 px mais baixa e sem a linha inferior
 - Tela: catálogo
@@ -99,7 +93,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: campos e botões em y48-75; não há linha em y79
 - Severidade: visível
 - Código: `catalog_view.rs:498` (toolbar_ui) e `catalog_view.rs:316` (show)
-- Captura: [cat-03-barra-ferramentas.png](auditoria-mockup/cat-03-barra-ferramentas.png)
 
 #### CAT-07: linha divisória extra abaixo do título
 - Tela: catálogo
@@ -108,7 +101,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: linha 1 px #373b3b em y124, de x232 a x1439, entre o título e o corpo
 - Severidade: visível
 - Código: `catalog_view.rs:610`
-- Captura: [cat-03-barra-ferramentas.png](auditoria-mockup/cat-03-barra-ferramentas.png)
 
 #### CAT-08: título da tela menor
 - Tela: catálogo
@@ -117,7 +109,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: fonte de ~13 px semibold, texto em x248-365 (118 px, 11 px de altura); contagem "16 conexões" começa em x374 (mockup x404)
 - Severidade: visível
 - Código: `catalog_view.rs:316` (show; título)
-- Captura: [cat-03-barra-ferramentas.png](auditoria-mockup/cat-03-barra-ferramentas.png)
 
 #### CAT-09: "Nova conexão" sem a seta dividida e sem o menu dela
 - Tela: catálogo, barra de ferramentas
@@ -126,7 +117,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: um só botão de 132 px (x1266-1397), sem seta e sem esse menu
 - Severidade: visível
 - Código: `catalog_view.rs:594`
-- Captura: [cat-03-barra-ferramentas.png](auditoria-mockup/cat-03-barra-ferramentas.png), [cat-05-menus-barra.png](auditoria-mockup/cat-05-menus-barra.png)
 
 #### CAT-10: botão "…" sem fundo nem borda e fora da margem
 - Tela: catálogo, barra de ferramentas
@@ -135,7 +125,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: botão fantasma (sem fundo/borda); os três pontos ficam em x1411-1423, a ~6 px da borda direita do conteúdo
 - Severidade: visível
 - Código: `catalog_view.rs:604`
-- Captura: [cat-03-barra-ferramentas.png](auditoria-mockup/cat-03-barra-ferramentas.png)
 
 #### CAT-11: menu "…" com itens diferentes e sem ícones
 - Tela: catálogo, menu "…"
@@ -144,7 +133,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: "Várias conexões…", separador, "Importar de outro programa…", "Importar do ~/.ssh/config…", "Importar catálogo…", "Exportar catálogo…"; sem ícones, texto em peso médio; faltam "Verificar tudo", "Cancelar a verificação" e "Onde fica o catálogo"; "Importar catálogo…" sem "TOML"
 - Severidade: visível
 - Código: `catalog_view.rs:605-622`
-- Captura: [cat-05-menus-barra.png](auditoria-mockup/cat-05-menus-barra.png)
 
 #### CAT-12: posição e folgas dos controles da barra de ferramentas
 - Tela: catálogo, barra de ferramentas (1440)
@@ -153,7 +141,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: busca x248-763 (516 px); Estado x780-955; Verificar tudo x964-1090; Grade|Lista x1099-1249; folga de 16 px (não 8) antes de Nova conexão (x1266-1397)
 - Severidade: detalhe
 - Código: `catalog_view.rs:545-594`
-- Captura: [cat-03-barra-ferramentas.png](auditoria-mockup/cat-03-barra-ferramentas.png)
 
 #### CAT-13: ícones dos botões maiores que no mockup
 - Tela: catálogo, barra de ferramentas
@@ -162,7 +149,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: todos com 16 px (largura reservada `ICON_SIZE` = 16)
 - Severidade: detalhe
 - Código: `catalog_view.rs:534`, `components.rs:108`
-- Captura: [cat-03-barra-ferramentas.png](auditoria-mockup/cat-03-barra-ferramentas.png)
 
 #### CAT-14: dica "Ctrl+K" da busca mais alta e em outra posição
 - Tela: catálogo, busca
@@ -171,7 +157,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: caixa de 53x18 (x705-757, y53-70), 2 px mais alta
 - Severidade: detalhe
 - Código: `components.rs:455-482`
-- Captura: [cat-03-barra-ferramentas.png](auditoria-mockup/cat-03-barra-ferramentas.png)
 
 #### CAT-15: estrela de favorita não preenchida
 - Tela: catálogo, Grade e Lista
@@ -180,7 +165,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: só o contorno em #deb775, vazia por dentro
 - Severidade: visível
 - Código: `catalog_view/grid.rs:219`, `catalog_view.rs:1565`
-- Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png)
 
 #### CAT-16: glifo de serviços com outro desenho
 - Tela: catálogo, Grade e Lista
@@ -189,7 +173,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: 3 pastilhas iguais de 8x12 com cantos arredondados (raio 2) e folga 4 px (total 32 px)
 - Severidade: visível
 - Código: `catalog_view.rs:2379-2395`
-- Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png)
 
 #### CAT-17: cartões sem tela desalinhados da grade e com folga de 4 px
 - Tela: catálogo em Grade, grupo Filiais / Filial 117
@@ -198,7 +181,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: primeiro cartão x249-472, segundo x477-702: folga de ~4 px e o segundo cartão não alinha com a coluna de cima (que começa em x486)
 - Severidade: visível
 - Código: `catalog_view/grid.rs:96-118`
-- Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png)
 
 #### CAT-18: cartão sem tela corta o host em vez do usuário
 - Tela: catálogo em Grade
@@ -207,7 +189,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: "suporte@192.0.…": o fim do host é cortado
 - Severidade: visível
 - Código: `catalog_view/grid.rs:256-282`
-- Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png)
 
 #### CAT-19: cartão com tela 1 px mais alto e folga menor sob o cabeçalho do grupo
 - Tela: catálogo em Grade
@@ -216,7 +197,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: linha do cabeçalho em y164, cartão em y174 (folga de 9 px), 247 px de altura (miniatura 168 + linha 1)
 - Severidade: detalhe
 - Código: `catalog_view/grid.rs:96`, `catalog_view/grid.rs:127`
-- Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png)
 
 #### CAT-20: ordem dos cartões dentro do grupo
 - Tela: catálogo em Grade
@@ -225,7 +205,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: ordem alfabética: "Bastião filial 117", depois "Servidor da filial 117"
 - Severidade: detalhe
 - Código: `catalog_list.rs:108`
-- Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png)
 
 #### CAT-21: cabeçalho de grupo: "Verificar estado" sem ícone e em negrito claro
 - Tela: catálogo, cabeçalho de seção de grupo
@@ -234,7 +213,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: só o texto "Verificar estado", sem ícone, em semibold #f2f8f8
 - Severidade: visível
 - Código: `catalog_view.rs:1366` (group_check_ui)
-- Captura: [cat-03-barra-ferramentas.png](auditoria-mockup/cat-03-barra-ferramentas.png)
 
 #### CAT-22: menu de contexto da conexão: itens, ícones, atalhos e cores diferentes
 - Tela: catálogo, botão direito numa conexão (Estação 301, com VNC e SSH)
@@ -243,7 +221,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: "Abrir" (único com ícone, em negrito), "Editar…", "Renomear (F2)", "Duplicar", "Remover das favoritas", "Mover para ▸" (submenu), separador, "Excluir…" em cor normal; faltam "Abrir só a tela", "Abrir só o terminal" e "Copiar host"; sem `<kbd>`; sem ícones; texto em peso médio; "Renomear (F2)" não existe no mockup
 - Severidade: visível
 - Código: `catalog_view.rs:1742-1780`
-- Captura: [cat-06-menu-conexao.png](auditoria-mockup/cat-06-menu-conexao.png)
 
 #### CAT-23: F2 renomeia em vez de editar
 - Tela: catálogo
@@ -252,7 +229,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: F2 renomeia a conexão na linha; menu "Renomear (F2)"; barra de status "F2 renomeia"
 - Severidade: visível
 - Código: `catalog_view.rs:1760`, `locales/pt-BR/catalog.ftl:82`
-- Captura: [cat-06-menu-conexao.png](auditoria-mockup/cat-06-menu-conexao.png)
 
 #### CAT-24: menu de contexto do grupo incompleto
 - Tela: lateral, botão direito num grupo (Filial 117)
@@ -261,7 +237,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: "Executar em várias…", separador, "Renomear", "Novo subgrupo", quadrado grande de cor + "Cor do grupo", "Usar a cor do tema", separador, "Excluir grupo" desabilitado (cinza); faltam o título, "Abrir todas (N)", "Abrir mural do grupo", "Verificar estado do grupo", "Credenciais padrão do grupo…"; sem ícones e sem `[F2]`
 - Severidade: visível
 - Código: `catalog_view.rs:836-995` (group_row_ui)
-- Captura: [cat-07-menu-grupo.png](auditoria-mockup/cat-07-menu-grupo.png)
 
 #### CAT-25: excluir grupo com conexões fica bloqueado
 - Tela: lateral, menu do grupo
@@ -270,7 +245,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: item "Excluir grupo" desabilitado quando o grupo tem conexões (dica "Mova ou exclua as conexões do grupo antes")
 - Severidade: bloqueia
 - Código: `catalog_view.rs:986-994`, `locales/pt-BR/catalog.ftl:94`
-- Captura: [cat-07-menu-grupo.png](auditoria-mockup/cat-07-menu-grupo.png)
 
 #### CAT-26: cabeçalho de seção de grupo sem menu de contexto
 - Tela: catálogo em Grade, botão direito em "Filiais / Filial 117"
@@ -279,7 +253,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: o botão direito só realça o cabeçalho; nenhum menu abre
 - Severidade: visível
 - Código: `catalog_view.rs:1421` (section_ui)
-- Captura: (sem)
 
 #### CAT-27: novo grupo ("+") abre campo solto no fim da árvore
 - Tela: lateral, botão "+" de GRUPOS
@@ -288,7 +261,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: rótulo "Novo grupo" + campo de largura total abaixo de "Sem grupo", sem quadrado e sem dica
 - Severidade: visível
 - Código: `catalog_view.rs:996` (new_folder_ui)
-- Captura: [cat-07-menu-grupo.png](auditoria-mockup/cat-07-menu-grupo.png)
 
 #### CAT-28: barra de lote ancorada em vez de flutuante, com botões diferentes
 - Tela: catálogo com 2 conexões selecionadas
@@ -297,7 +269,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: faixa de largura total colada acima da barra de status; botões de 28 px: "Abrir 2" primário (fundo #88c8c9), "Mover para", "Excluir 2…" (sem vermelho), "Abrir no mural", "…", e "x" no canto direito; falta "Verificar estado"; ordem diferente; "Mover para" em vez de "Mover para grupo"
 - Severidade: visível
 - Código: `catalog_view.rs:1824-1872`
-- Captura: [cat-08-barra-lote.png](auditoria-mockup/cat-08-barra-lote.png)
 
 #### CAT-29: dicas da barra de status diferentes
 - Tela: casca, barra de status com o catálogo
@@ -306,7 +277,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: sempre "↑↓ escolhe · Enter abre · F2 renomeia · Ctrl+K busca ou conecta" (mesmo sem seleção); com várias "Enter abre todas · Del exclui · Esc limpa a seleção"; "F1 atalhos" nunca aparece
 - Severidade: visível
 - Código: `catalog_view.rs:271-281`, `locales/pt-BR/catalog.ftl:82-89`
-- Captura: [cat-02-lateral-rodape.png](auditoria-mockup/cat-02-lateral-rodape.png)
 
 #### CAT-30: texto da barra de status 2 px mais baixo
 - Tela: casca, barra de status
@@ -315,7 +285,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: texto em y884-893
 - Severidade: detalhe
 - Código: `main.rs:2288`
-- Captura: [cat-02-lateral-rodape.png](auditoria-mockup/cat-02-lateral-rodape.png)
 
 #### CAT-31: arrastar conexão para um grupo não move
 - Tela: catálogo, arrastar cartão Estação 401 até "Filial 216" na lateral
@@ -324,7 +293,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: o grupo ganha o contorno de alvo durante o arrasto, mas ao soltar nada acontece (contagens 2 e 2 iguais, sem aviso); repetido 2 vezes. Causa lida no código: `dnd_release_payload` do egui 0.37 consome o payload (`take_payload`); a primeira chamada (teste de recusa) esvazia e a segunda, que faria o `Move`, recebe `None`
 - Severidade: bloqueia
 - Código: `catalog_view.rs:1104-1116`
-- Captura: [cat-10-arrastar.png](auditoria-mockup/cat-10-arrastar.png)
 
 #### CAT-32: cartões vizinhos pulam quando um cartão mostra "Abrir"
 - Tela: catálogo em Grade
@@ -333,7 +301,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: com Estação 301 selecionado (ou sob o mouse), Estação 302 passa de x487 para x478 e Estação 303 de x724 para x716: a folga cai de 12 para ~4 px e a fileira deixa de alinhar com as outras; acontece em todo hover, em todos os temas
 - Severidade: visível
 - Código: `catalog_view/grid.rs:235` (`ui.put` do botão avança o cursor da fileira)
-- Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png), [cat-13-temas-claro-nord.png](auditoria-mockup/cat-13-temas-claro-nord.png)
 
 #### CAT-33: lateral volta com 180 px depois de recolher e expandir
 - Tela: casca, Ctrl+B duas vezes (ou o botão de recolher)
@@ -342,7 +309,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: abre com 232 px; depois de recolher e expandir fica com 180 px (x0-178): "Todas as conexões" é cortado ("Todas as conexõe") encostado na contagem
 - Severidade: visível
 - Código: `catalog_view.rs:337-339` (`default_size(232)` com `size_range(180..=360)`)
-- Captura: [cat-11-lateral-recolhida.png](auditoria-mockup/cat-11-lateral-recolhida.png)
 
 #### CAT-34: lateral recolhida com 44 px e conteúdo diferente
 - Tela: casca, lateral recolhida
@@ -351,7 +317,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: 44 px (`RAIL`); sem símbolo da marca; botão de expandir no topo; 5 ícones (há um de pasta que o mockup não tem), 3 quadrados de cor dos grupos de topo, e Configurações no pé da janela (y856)
 - Severidade: visível
 - Código: `catalog_view.rs:228`, `catalog_view.rs:1026-1076` (rail_ui)
-- Captura: [cat-11-lateral-recolhida.png](auditoria-mockup/cat-11-lateral-recolhida.png)
 
 #### CAT-35: a 1024 px a busca encolhe para 120 px e o "…" sai da janela
 - Tela: catálogo, janela de 1024 de largura
@@ -360,7 +325,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: botões continuam com rótulo; a busca cai para ~120 px ("Bu…" + Ctrl+K) e o botão "…" fica cortado na borda direita da janela (x1016-1024)
 - Severidade: visível
 - Código: `catalog_view.rs:506` (`compact` só abaixo de 520 de largura útil) e `:553`
-- Captura: [cat-12-largura-1024-720.png](auditoria-mockup/cat-12-largura-1024-720.png)
 
 #### CAT-36: a 720 px "Estado: t…" com reticências
 - Tela: catálogo, janela de 720 de largura
@@ -369,7 +333,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: "Estado: t…" cortado com reticências; "+" sem a seta dividida
 - Severidade: visível
 - Código: `catalog_view.rs:1300` (state_filter_ui), `STATE_FILTER_COMPACT`
-- Captura: [cat-12-largura-1024-720.png](auditoria-mockup/cat-12-largura-1024-720.png)
 
 #### CAT-37: janela de atalhos (F1) não existe
 - Tela: catálogo, tecla F1
@@ -378,7 +341,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: F1 não faz nada; não há ação de ajuda em `shortcuts.rs` nem diálogo
 - Severidade: bloqueia
 - Código: `shortcuts.rs` (sem ação Help), `main.rs`
-- Captura: (sem)
 
 #### CAT-38: Lista sem o botão "Abrir" na linha
 - Tela: catálogo em Lista, linha selecionada ou sob o mouse
@@ -387,7 +349,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: não há coluna de ação nem botão; "Último acesso" ocupa a borda direita
 - Severidade: visível
 - Código: `catalog_view.rs:2198-2230` (columns), `catalog_view.rs:1498` (row_ui)
-- Captura: [cat-14-lista.png](auditoria-mockup/cat-14-lista.png)
 
 #### CAT-39: colunas da Lista em posições e larguras diferentes
 - Tela: catálogo em Lista (1440)
@@ -396,7 +357,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: sem folga entre colunas, Estado fixo em 128, Serviços 72, sem a coluna de 88: Nome x300, Host x587, Estado x969, Tags x1097, Serviços x1264, Último acesso até x1420
 - Severidade: visível
 - Código: `catalog_view.rs:2198-2230`
-- Captura: [cat-14-lista.png](auditoria-mockup/cat-14-lista.png)
 
 #### CAT-40: cabeçalho da Lista em negrito e sem o "i" de Serviços
 - Tela: catálogo em Lista
@@ -405,7 +365,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: 12 px semibold; "Serviços" sem ícone e sem legenda; seta como caractere "↑"
 - Severidade: detalhe
 - Código: `catalog_view.rs:1263-1272`
-- Captura: [cat-14-lista.png](auditoria-mockup/cat-14-lista.png)
 
 #### CAT-41: linha da Lista: ícone de observações, salto, "nunca aberta" e cores
 - Tela: catálogo em Lista
@@ -414,7 +373,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: sem ícone de observações (Estação 301 tem `notes` no catálogo de teste); "via 192.0.2.5" (host do salto); "—" em vez de "nunca aberta"; Último acesso em #d3d9d9
 - Severidade: detalhe
 - Código: `catalog_view.rs:1498-1676`, `catalog_view.rs:2413` (last_used)
-- Captura: [cat-14-lista.png](auditoria-mockup/cat-14-lista.png)
 
 #### CAT-42: linha selecionada mostra caixa marcada
 - Tela: catálogo em Lista, uma linha selecionada
@@ -423,7 +381,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: a linha selecionada fica com a caixa marcada (verde-água) sempre visível
 - Severidade: detalhe
 - Código: `catalog_view.rs:2243` (checkbox)
-- Captura: [cat-14-lista.png](auditoria-mockup/cat-14-lista.png)
 
 #### CAT-43: coluna Grupo (Recentes) sem quadrado de cor
 - Tela: catálogo em Lista, filtro Recentes
@@ -432,7 +389,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: só o rótulo em 13 px, sem quadrado
 - Severidade: detalhe
 - Código: `catalog_view.rs:1498-1676`
-- Captura: (sem)
 
 #### CAT-44: termos da busca não viram etiquetas ao lado do título
 - Tela: catálogo, busca "estacao #touch"
@@ -441,7 +397,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: nenhuma etiqueta; só "2 de 16"
 - Severidade: visível
 - Código: `catalog_view.rs:316` (show)
-- Captura: [cat-09-busca.png](auditoria-mockup/cat-09-busca.png)
 
 #### CAT-45: linha "Conectar a … sem salvar" com outro desenho
 - Tela: catálogo, busca "root@10.0.0.9"
@@ -450,7 +405,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: linha de ~30 px sem borda de destaque; host na mesma fonte do texto; à direita o texto corrido "nada daqui é salvo · Enter", sem `<kbd>`; ícone do raio em verde-água (mockup #f2f8f8)
 - Severidade: visível
 - Código: `catalog_view.rs:1120-1168` (quick_row_ui)
-- Captura: [cat-09-busca.png](auditoria-mockup/cat-09-busca.png)
 
 #### CAT-46: estados vazios com título pequeno e textos diferentes
 - Tela: catálogo vazio, busca sem resultado, conexão rápida sem resultado
@@ -459,7 +413,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: título em 13 px; texto em #a6acac numa linha só; catálogo vazio: "Cadastre a primeira máquina ou importe um catálogo exportado." e "Nova conexão" como botão primário; conexão rápida sem a segunda frase; contagem "nenhuma conexão"; a lateral ganha "Nenhum grupo ainda."
 - Severidade: visível
 - Código: `catalog_view.rs:1171-1216` (empty_ui), `locales/pt-BR/catalog.ftl:44-48`
-- Captura: [cat-09-busca.png](auditoria-mockup/cat-09-busca.png)
 
 #### CAT-47: título de grupo sem tamanho de título nem "/" apagada
 - Tela: catálogo filtrado por grupo (Filiais / Filial 117)
@@ -468,7 +421,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: quadrado + "Filiais / Filial 117" em 13 px, barra na cor do texto
 - Severidade: visível
 - Código: `catalog_view.rs:316` (show)
-- Captura: (sem)
 
 #### CAT-48: aviso de exclusão azul em vez de verde
 - Tela: barra de status depois de excluir uma conexão
@@ -477,7 +429,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: tipo informação: faixa #55a6e6 e ícone "i" azul; "Desfazer" em semibold
 - Severidade: detalhe
 - Código: `main.rs` (push de `NoticeKind::Info` na exclusão), `components.rs:640`
-- Captura: (sem)
 
 #### CAT-49: Esc com menu aberto também limpa a seleção
 - Tela: catálogo, 2 selecionadas, menu "Mover para" aberto, Esc
@@ -486,7 +437,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: o menu fecha e a seleção múltipla é desfeita no mesmo Esc (a barra de lote some)
 - Severidade: visível
 - Código: `catalog_view.rs:1957`
-- Captura: (sem)
 
 #### CAT-50: menus do lote: "Mover para" e "…" diferentes
 - Tela: catálogo, barra de lote
@@ -495,7 +445,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: Mover: sem título e sem quadrados, "Sem grupo" primeiro; "…": "Favoritar" e "Remover das favoritas" juntos, sem ícones, sem "Tags…" (não há edição de tags em lote); botão direito na seleção abre "Abrir 2, Abrir no mural, Mover para ▸, Favoritar, Remover das favoritas, Excluir 2…"
 - Severidade: visível
 - Código: `catalog_view.rs:1784-1810`, `:1852-1859`, `:2185`
-- Captura: [cat-08-barra-lote.png](auditoria-mockup/cat-08-barra-lote.png)
 
 #### CAT-51: menu "Estado: todos" sem pontos de cor e com contagem solta (já registrado)
 - Tela: catálogo, menu do filtro de estado
@@ -504,7 +453,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: "Mostrar" em texto comum; sem pontos; contagem em negrito logo depois do nome; caixas de marcação em vez do visto/quadrado de 14 px
 - Severidade: visível
 - Código: `catalog_view.rs:1300-1364`
-- Captura: [cat-05-menus-barra.png](auditoria-mockup/cat-05-menus-barra.png)
 
 #### CAT-52: renomear grupo troca a linha inteira pelo campo
 - Tela: lateral, Renomear num grupo
@@ -513,7 +461,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: o quadrado some; campo de 28 px com contorno de foco ocupando a linha; texto não selecionado (digitar "X" deu "Filial 204X")
 - Severidade: detalhe
 - Código: `catalog_view.rs:836-870`
-- Captura: [cat-07-menu-grupo.png](auditoria-mockup/cat-07-menu-grupo.png)
 
 #### CAT-53: F2 num grupo da lateral não renomeia
 - Tela: lateral, grupo Filial 204 clicado, tecla F2
@@ -522,7 +469,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: nada acontece; a linha só mostra o contorno de foco (renomear só pelo menu)
 - Severidade: visível
 - Código: `catalog_view.rs:1899` (keys)
-- Captura: (sem)
 
 #### CAT-54: "Cor…" do grupo não abre a janela de cor
 - Tela: lateral, menu do grupo
@@ -531,7 +477,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: o item é um quadrado de cor do egui (`color_edit_button_srgb`) + rótulo "Cor do grupo" e o item "Usar a cor do tema"; ao clicar no quadrado o menu fechou e nenhum seletor ficou na tela (1 tentativa por xdotool); a janela do mockup não existe
 - Severidade: visível
 - Código: `catalog_view.rs:975-984`
-- Captura: [cat-07-menu-grupo.png](auditoria-mockup/cat-07-menu-grupo.png)
 
 #### CAT-55: abrir conexão "Fora do ar" não avisa
 - Tela: catálogo, Enter em Estação 301 marcado "Fora do ar"
@@ -540,7 +485,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: abre a aba e tenta conectar direto
 - Severidade: visível
 - Código: `main.rs` (ação Open)
-- Captura: (sem)
 
 #### CAT-56: barra de status sem "Mostrar o que é novo" e sem "F1 atalhos"
 - Tela: casca, barra de status
@@ -549,7 +493,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: nenhum botão; as dicas vão até x1427
 - Severidade: visível
 - Código: `main.rs:2288` (status_bar)
-- Captura: [cat-02-lateral-rodape.png](auditoria-mockup/cat-02-lateral-rodape.png)
 
 #### CAT-57: dicas de hover resumidas
 - Tela: catálogo em Grade
@@ -558,7 +501,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: cartão "… · terminal e arquivos, sem tela · há 2 dias" (sem "último acesso"); sobre o glifo aparece a dica do cartão; filtro "Filtrar por estado"
 - Severidade: detalhe
 - Código: `catalog_view/grid.rs:127` (tile_ui), `locales/pt-BR/catalog.ftl:361`
-- Captura: (sem)
 
 #### CAT-58: texto "Sem imagem guardada" sem margem lateral
 - Tela: catálogo em Grade, cartão sem imagem
@@ -567,7 +509,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: "A tela é guardada ao fechar a sessão" numa linha que vai de ~7 px a ~7 px das bordas do cartão
 - Severidade: detalhe
 - Código: `catalog_view/grid.rs:160-200`
-- Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png)
 
 #### CAT-59: estado do cartão em cor mais clara
 - Tela: catálogo em Grade
@@ -576,7 +517,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: texto do estado em cor clara (#d3d9d9 na captura), igual ao host
 - Severidade: detalhe
 - Código: `catalog_view.rs:2300` (state_cell)
-- Captura: [cat-04-cartoes.png](auditoria-mockup/cat-04-cartoes.png)
 
 #### CAT-60: ícones da navegação e "+" maiores
 - Tela: casca, lateral
@@ -585,7 +525,6 @@ Medidas em px na janela 1440x900, tema escuro, salvo indicação. Mockup medido 
 - App: desenho de 14 px (estrela x17-30); "+" com 12 px
 - Severidade: detalhe
 - Código: `icons.rs`, `catalog_view.rs:2489` (side_row)
-- Captura: [cat-01-casca-topo.png](auditoria-mockup/cat-01-casca-topo.png)
 
 ### Fora da área
 - Aba de sessão que falhou ("Estação 301 falhou"): `Ctrl+W` enviado por xdotool não fechou a aba; fechou pelo botão "Fechar a aba". Conferir com teclado real.
@@ -628,7 +567,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: clique direito não abre nada
 - Severidade: visível (já registrado: ROADMAP l. 88, "menu de contexto da aba")
 - Código: `main.rs:2479` (`tab_bar`), `tabs.rs`
-- Captura: [ses-01-aba-menu.png](auditoria-mockup/ses-01-aba-menu.png)
 
 #### SES-02: aba que não conectou usa ponto vermelho em vez do triângulo
 - Tela: barra de abas, sessão em falha
@@ -637,7 +575,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: ponto redondo de 8px vermelho, igual aos outros estados
 - Severidade: visível
 - Código: `main.rs:2441` (`tab_state`), `tabs.rs`
-- Captura: [ses-06-falha.png](auditoria-mockup/ses-06-falha.png)
 
 #### SES-03: arrastar abas, "Abrir em nova janela" e aba "em outra janela" não existem
 - Tela: barra de abas
@@ -654,7 +591,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: ícone centrado em cerca de (12,14); a aba Catálogo começa em x=29 e mede 88 px (mockup x=32, 94 px), título em x=58 (mockup x=66)
 - Severidade: detalhe
 - Código: `main.rs:2455` (`tab_bar_panel`)
-- Captura: [ses-02-cabecalho.png](auditoria-mockup/ses-02-cabecalho.png)
 
 ### Tela "conectando" e falha
 
@@ -665,7 +601,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: tela vazia só com spinner de ~26 px, o texto "Conectando a Estação 301…" e "Cancelar" centrados em y=330..406; nenhum cabeçalho, nenhuma etapa, nenhum endereço
 - Severidade: visível (etapas Salto/Destino já registradas: HANDOFF "Restos da F3")
 - Código: `main.rs:2148` (`session_tab_ui`), texto `app-connecting` em `locales/pt-BR/app.ftl:44`
-- Captura: [ses-05-conectando.png](auditoria-mockup/ses-05-conectando.png)
 
 #### SES-06: tela de falha: cabeçalho pobre, passo e textos diferentes
 - Tela: aba que não conectou (Estação 301, tempo esgotado)
@@ -674,7 +609,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: cabeçalho só com ponto vermelho + "falhou" (minúsculo, cinza), nome em 16 px e "Fechar a aba"; sem `usuario@host`, sem chips, sem alternador; caixa em y=285..512 (centro em 398, não 476); passo de 48 px "Conexão a Estação 301" com "às 16:16:34"; caixa da causa com 45 px para uma linha (mockup 34); texto "O host não respondeu a tempo. Confira se a máquina está ligada, o endereço e se a rede deixa passar a porta." (sem os segundos e sem o número da porta)
 - Severidade: visível
 - Código: `main.rs:2970` (`failure_ui`), `failure.rs`, `locales/pt-BR/app.ftl:131-152`
-- Captura: [ses-06-falha.png](auditoria-mockup/ses-06-falha.png)
 
 #### SES-07: barra de status perde as dicas na falha e nunca mostra "F1 atalhos"
 - Tela: barra de status com sessão ativa
@@ -683,7 +617,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: "Ctrl direito libera o teclado · Ctrl+B lateral · F6 troca de coluna", sem "· F1 atalhos"; com a coluna VNC minimizada continua dizendo "Ctrl direito libera o teclado"; na aba em falha ou conectando a direita fica vazia
 - Severidade: detalhe
 - Código: `main.rs:2288` (`status_bar`), `locales/pt-BR/app.ftl:102-103`
-- Captura: [ses-06-falha.png](auditoria-mockup/ses-06-falha.png)
 
 #### SES-08: abrir conexão "Fora do ar" não pergunta nada
 - Tela: catálogo, duplo clique em conexão marcada "Fora do ar"
@@ -702,7 +635,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: "conectada", "reconectando", "falhou" em minúsculas, cor fraca (#a6acac), texto a 12 px do ponto (x=32)
 - Severidade: visível
 - Código: `main.rs:3115-3119`, `locales/pt-BR/app.ftl:150-152`
-- Captura: [ses-02-cabecalho.png](auditoria-mockup/ses-02-cabecalho.png)
 
 #### SES-10: nome da sessão em 16 px em vez de 14 px
 - Tela: cabeçalho da sessão
@@ -711,7 +643,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: `TEXT_SECTION` = 16 px, peso médio; "Docker completo" mede ~130 px (107 px a 13 px na aba); `usuario@host` começa 13 px depois
 - Severidade: visível
 - Código: `main.rs:3122`, `style.rs:45`
-- Captura: [ses-02-cabecalho.png](auditoria-mockup/ses-02-cabecalho.png)
 
 #### SES-11: falta o botão (i) de informações da conexão
 - Tela: cabeçalho da sessão
@@ -720,7 +651,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: não existe botão nem painel; as observações da conexão não aparecem em lugar nenhum da sessão
 - Severidade: visível
 - Código: `main.rs:3102` (`session_head`)
-- Captura: [ses-02-cabecalho.png](auditoria-mockup/ses-02-cabecalho.png)
 
 #### SES-12: falta o grupo no cabeçalho
 - Tela: cabeçalho da sessão
@@ -729,7 +659,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: não mostra o grupo ("Docker completo" está em Servidores / Docker)
 - Severidade: visível
 - Código: `main.rs:3102`
-- Captura: [ses-02-cabecalho.png](auditoria-mockup/ses-02-cabecalho.png)
 
 #### SES-13: chip Portas em negrito claro
 - Tela: cabeçalho da sessão
@@ -738,7 +667,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: texto branco forte em negrito, ícone de 14 px; destoa do chip vizinho "VNC direto, sem cifra"
 - Severidade: detalhe
 - Código: `main.rs:3173-3176`
-- Captura: [ses-02-cabecalho.png](auditoria-mockup/ses-02-cabecalho.png)
 
 #### SES-14: botão de layout abre as Configurações do app
 - Tela: cabeçalho da sessão, botão com ícone de controles deslizantes
@@ -747,7 +675,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: botão sem fundo nem borda (fantasma), dica "Configurações"; o clique abre a janela de Configurações do app. Não há como fixar o layout da conexão nem voltar ao padrão
 - Severidade: visível
 - Código: `main.rs:3188` (`icon_button(ui, Icon::Sliders, t!("app-settings"))`), `main.rs:2249`
-- Captura: [ses-02-cabecalho.png](auditoria-mockup/ses-02-cabecalho.png)
 
 #### SES-15: alternador SFTP/VNC/SSH com divisórias vazando e 8 px deslocado
 - Tela: cabeçalho da sessão
@@ -756,7 +683,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: x=1139..1280; as duas divisórias verticais passam 2 px acima da borda superior do controle; letras maiores (13 px)
 - Severidade: detalhe
 - Código: `components.rs` (`column_switch`)
-- Captura: [ses-02-cabecalho.png](auditoria-mockup/ses-02-cabecalho.png)
 
 ### Colunas: barra comum
 
@@ -767,7 +693,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: só o minimizar; duplo clique na barra não faz nada
 - Severidade: visível
 - Código: `main.rs:3232` (`column_bar`)
-- Captura: [ses-03-barras-colunas.png](auditoria-mockup/ses-03-barras-colunas.png)
 
 #### SES-17: ícones das barras maiores e mais claros que no mockup
 - Tela: barras das colunas
@@ -776,7 +701,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: ícones de ~16 px, brancos e de traço mais grosso (seta, atualizar, enviar, "…", olho, teclado)
 - Severidade: detalhe
 - Código: `components.rs` (`icon_button`)
-- Captura: [ses-03-barras-colunas.png](auditoria-mockup/ses-03-barras-colunas.png)
 
 #### SES-18: barras das colunas não recolhem para o menu "…" quando falta espaço
 - Tela: sessão, colunas estreitas (SSH com 420 px, o padrão)
@@ -785,7 +709,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: nada recolhe; ver SES-30
 - Severidade: visível
 - Código: `main.rs:3232`, `terminal/mod.rs:431-513`
-- Captura: [ses-03-barras-colunas.png](auditoria-mockup/ses-03-barras-colunas.png)
 
 #### SES-19: rolar a sessão empilhada pinta as barras das colunas por cima das abas
 - Tela: sessão em 720 (ou 1024) de largura, colunas empilhadas, roda do mouse para baixo
@@ -794,7 +717,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: a barra "VNC  Ajustar  1:1" e os botões da direita sobem e são desenhados em y=0, por cima da barra de abas (e passam por trás do cabeçalho); o recorte da barra ignora o recorte da área rolável
 - Severidade: bloqueia
 - Código: `main.rs:3261` (`ui.set_clip_rect(rect)` em `column_bar`), `main.rs:2676` (`ScrollArea` da pilha)
-- Captura: [ses-14-rolagem-sobre-abas.png](auditoria-mockup/ses-14-rolagem-sobre-abas.png)
 
 #### SES-20: cabeçalho em 720 px sobrepõe os chips aos botões
 - Tela: sessão com VNC em 720 px de largura
@@ -803,7 +725,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: nada recolhe: "VNC direto, sem cifra" é cortado atrás do alternador e "Portas · 1 ativa" é desenhado por cima do botão de layout e de "Desconectar" (textos misturados)
 - Severidade: visível
 - Código: `main.rs:3102-3210` (`session_head`, sem medição de sobra)
-- Captura: [ses-13-largura-720.png](auditoria-mockup/ses-13-largura-720.png)
 
 ### Coluna SFTP
 
@@ -814,7 +735,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: lista só da pasta do caminho; sem cabeçalho de colunas nem ordenação; linhas de 34 px em 13 px; triângulo branco padrão do egui cortado na borda esquerda (x=0); sem ícone de pasta/arquivo; à direita "19 B  2026-12-01 19:12" (tamanho e data juntos, em Inter); seleção = caixa com borda verde-água e texto verde-água que encosta na borda direita da coluna
 - Severidade: visível
 - Código: `sftp/mod.rs:631-712` (`rows`, `row`)
-- Captura: [ses-07-sftp.png](auditoria-mockup/ses-07-sftp.png)
 
 #### SES-22: campo do caminho com fonte e altura diferentes
 - Tela: coluna SFTP
@@ -823,7 +743,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: ~28 px de altura, Inter 13 px
 - Severidade: detalhe
 - Código: `sftp/mod.rs:615` (`path_bar`)
-- Captura: [ses-07-sftp.png](auditoria-mockup/ses-07-sftp.png)
 
 #### SES-23: menu "…" do SFTP sem ícones, sem "Colunas" e com textos diferentes
 - Tela: coluna SFTP, botão "…"
@@ -840,7 +759,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: botões padrão sem ícone nem cabeçalho; "Baixar" (sem o destino, sem "Baixar para…"); "Renomear…" sem `F2`; "Atualizar" a mais na pasta; "Excluir…" em cor normal; separadores em outras posições
 - Severidade: visível
 - Código: `sftp/mod.rs:715-770`
-- Captura: [ses-07-sftp.png](auditoria-mockup/ses-07-sftp.png) (lista), sem captura do menu
 
 #### SES-25: janelas do SFTP (nova pasta, renomear, enviar, excluir, permissões) fora da moldura de diálogo
 - Tela: SFTP, qualquer ação que abre janela
@@ -849,7 +767,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: caixas de ~430 px sem cabeçalho de 44 px, sem ícone, sem X, margem de 4 px, título solto em 16 px; botão primário primeiro e à esquerda ("Aplicar | Cancelar", "Excluir | Cancelar" com Excluir verde-água primário); "Nova pasta" e "Renomear" em janela; excluir diz "Excluir a pasta /home/ops/app e tudo o que há nela? Não há como desfazer."; permissões com rótulos minúsculos ("ler", "gravar", "dono"), octal "2755" de 4 dígitos, sem o texto `drwxr-xr-x`, só `uid`/`gid` numéricos, sem "Aplicar às subpastas e arquivos"; "Enviar" pede o caminho digitado em vez do seletor do sistema
 - Severidade: visível
 - Código: `sftp/mod.rs:960-1030` (`dialog_ui`), `sftp/mod.rs:1115` (`permissions_grid`)
-- Captura: [ses-08-sftp-permissoes.png](auditoria-mockup/ses-08-sftp-permissoes.png)
 
 #### SES-26: Transferências sem barra de título e com "Baixar em" a mais
 - Tela: coluna SFTP, parte de baixo
@@ -858,7 +775,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: "Transferências" em 13 px sem barra nem resumo, botão "limpar" minúsculo com borda sempre visível; linha extra "Baixar em [abrir] [campo de caminho]"; item = "↑ hostname" e uma barra larga com o texto "concluído, 19 B" dentro dela, sem destino e sem botão
 - Severidade: visível
 - Código: `sftp/mod.rs:826-905` (`transfers_ui`)
-- Captura: [ses-07-sftp.png](auditoria-mockup/ses-07-sftp.png)
 
 #### SES-27: sem seleção múltipla nem barra de lote no SFTP
 - Tela: coluna SFTP, Ctrl+clique em dois itens
@@ -877,7 +793,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: segmentado com ícones dentro ("▣ Ajustar | □ 1:1", ~143x28, 13 px negrito), sem seletor de qualidade; à direita só um ícone de teclado (a dica é "Ctrl+Alt+Del" e o clique envia Ctrl+Alt+Del direto, sem menu), olho e minimizar. Faltam Teclas com menu, alternar área de transferência, captura da tela, tela cheia e maximizar
 - Severidade: visível
 - Código: `main.rs:2811-2860` (`vnc_column`)
-- Captura: [ses-03-barras-colunas.png](auditoria-mockup/ses-03-barras-colunas.png)
 
 #### SES-29: faixa de queda sem contagem regressiva e sem limite de tentativas
 - Tela: sessão com VNC, servidor VNC parado (`docker stop`)
@@ -896,7 +811,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: "Termin…" , depois o "+" desenhado sobre a palavra "Comandos" ("ma+dos"); com dois ou mais terminais aparece "+1"/"+2" também por cima. Clicar em "Comandos" (x=1181 e x=1196) abriu um terminal novo nas duas tentativas; o menu Comandos não abriu enquanto a coluna tinha 420 px
 - Severidade: bloqueia
 - Código: `terminal/mod.rs:431-475` (`tabs_ui` usa `max(TAB_MIN)` mesmo sem espaço), `terminal/mod.rs:479-513`, `main.rs:3270-3272`
-- Captura: [ses-09-terminal-barra.png](auditoria-mockup/ses-09-terminal-barra.png)
 
 #### SES-31: abas do terminal dizem "Terminal 1" e cortam com reticências
 - Tela: barra da coluna SSH
@@ -905,7 +819,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: "Terminal 1" (vira "Termin…" em 88 px); com espaço cada aba ocupa 136 px fixos
 - Severidade: visível
 - Código: `terminal/mod.rs:166`, `locales/pt-BR/terminal.ftl:2`, `terminal/mod.rs:323-324`
-- Captura: [ses-09-terminal-barra.png](auditoria-mockup/ses-09-terminal-barra.png)
 
 #### SES-32: botão "log" minúsculo e sem o estado "Gravando"
 - Tela: barra da coluna SSH
@@ -930,7 +843,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: campo de ~200x28 no rodapé do terminal (y=842), sem fundo de faixa, setas e X colados no campo, sem contagem; dica "Buscar no histórico"; dicas trocadas "Anterior (Enter)" / "Próxima (Shift+Enter)" (só no código)
 - Severidade: visível
 - Código: `terminal/view.rs:338-385`, `locales/pt-BR/terminal.ftl:24-26`
-- Captura: [ses-10-busca-terminal.png](auditoria-mockup/ses-10-busca-terminal.png)
 
 #### SES-35: menu do IP sem cabeçalho nem ícones
 - Tela: terminal, Ctrl+clique num IP
@@ -955,7 +867,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: sempre o "Trinect escuro" (#0e1111 com texto claro), inclusive no tema Claro
 - Severidade: visível
 - Código: `prefs.rs:100` (`terminal_theme: theme::TRINECT_TERMINAL`)
-- Captura: [ses-15-tema-claro.png](auditoria-mockup/ses-15-tema-claro.png)
 
 ### Diálogos da sessão
 
@@ -966,7 +877,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: 640 px; texto solto sem caixa; linha sem moldura, "-L" sem etiqueta e fraco, "· só nesta sessão local" colado; legenda fraca de 12 px, sem moldura; campo do host de 180 px e "Iniciar" no meio; dica "porta" em Inter
 - Severidade: visível
 - Código: `ports.rs:174` (`dialog`)
-- Captura: [ses-11-portas.png](auditoria-mockup/ses-11-portas.png)
 
 #### SES-39: Desconectar com processo rodando não pergunta
 - Tela: terminal com `sleep 300` rodando, botão Desconectar
@@ -983,7 +893,6 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 - App: caixa de ~240 px sem cabeçalho: "Conexão rápida", "Nada do que for digitado aqui é salvo.", campos Host, Usuário SSH, Porta SSH, Senha SSH, Chave privada, Frase-senha; "Conectar | Fechar" à esquerda. Ao conectar, a janela de chave de host abre por cima e o formulário continua desenhado atrás dela
 - Severidade: visível
 - Código: `main.rs:1796` (`quick_ui`), `locales/pt-BR/app.ftl:41-42`
-- Captura: [ses-12-conexao-rapida.png](auditoria-mockup/ses-12-conexao-rapida.png)
 
 #### SES-41: sessão de conexão rápida sem "Salvar no catálogo"
 - Tela: cabeçalho de sessão aberta por conexão rápida
@@ -1045,7 +954,7 @@ App em Xvfb 1440x900, tema Escuro, conexões "Docker completo" (SSH 127.0.0.1:22
 
 ## EDI: Editor de conexão, importação e diálogos de grupo
 
-App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless 1440x900. Medidas do mockup por `getBoundingClientRect`; do app por recorte das capturas e varredura de pixels. Capturas em `docs/auditoria-mockup/edi-NN-*.png`, mockup à esquerda.
+App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless 1440x900. Medidas do mockup por `getBoundingClientRect`; do app por recorte das capturas e varredura de pixels.
 
 #### EDI-01: janela do editor alarga de 760 para ~1128 px ao escolher "Agente SSH"
 - Tela: Editor de conexão, seção SSH e SFTP, Autenticação = Agente SSH
@@ -1054,7 +963,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: a nota não quebra linha; a janela passa a ocupar x157..1285 (~1128 px), a linha do cabeçalho termina em x917 e o X fica em x897, no meio da janela; a navegação lateral se desloca de x340 para x157. Voltando para Portas a janela volta a 760 px. É o defeito "janela muda de tamanho ao trocar de seção"
 - Severidade: visível
 - Código: `crates/trinect/src/connection_form.rs:683` (`note_box` dentro do `Grid`), `connection_form.rs:1020`
-- Captura: [edi-01-agente-janela-alarga.png](auditoria-mockup/edi-01-agente-janela-alarga.png)
 
 #### EDI-02: tabela de encaminhamentos com colunas estreitas e texto cortado
 - Tela: Editor, seção Portas, com uma linha de encaminhamento
@@ -1063,7 +971,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: Escuta ~40 px mostra "1543", Destino ~42 px mostra "127.", Porta ~36 px mostra "432" cortado à esquerda; a tabela ocupa ~370 px e sobra espaço à direita. Fonte dos campos 13 px (mockup 12 px)
 - Severidade: visível
 - Código: `crates/trinect/src/connection_form.rs:791` (larguras em 813-838)
-- Captura: [edi-02-encaminhamentos-colunas.png](auditoria-mockup/edi-02-encaminhamentos-colunas.png)
 
 #### EDI-03: depois do erro em Host, a primeira tecla tira o foco do campo
 - Tela: Editor, Geral, Host vazio, Salvar, digitar
@@ -1072,7 +979,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: ao digitar "abc" só o "a" entra; o erro some e o campo perde o foco, "bc" se perde (repetido duas vezes, também com "192.0.2.31" que virou "1")
 - Severidade: bloqueia
 - Código: `crates/trinect/src/components.rs:383` (com erro o campo fica dentro de `ui.vertical`, sem erro não; o id muda), `connection_form.rs:546`
-- Captura: [edi-05-servicos-nav-nao-esconde.png](auditoria-mockup/edi-05-servicos-nav-nao-esconde.png) (Host "1" à direita)
 
 #### EDI-04: clicar no seletor de cor do grupo fecha o menu e não abre nada
 - Tela: Lateral, botão direito num grupo, quadrado de cor "Cor do grupo"
@@ -1081,7 +987,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: o menu tem um botão de cor do egui e o rótulo "Cor do grupo"; ao clicar o menu fecha e nenhum seletor aparece (repetido 3 vezes). Não existe a janela do mockup nem a checagem de contraste
 - Severidade: bloqueia
 - Código: `crates/trinect/src/catalog_view.rs:975`
-- Captura: [edi-13-cor-do-grupo.png](auditoria-mockup/edi-13-cor-do-grupo.png)
 
 #### EDI-05: não existe "Credenciais padrão do grupo" nem herança no editor
 - Tela: menu do grupo; Editor, SSH e SFTP; Várias conexões
@@ -1090,7 +995,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: nenhum dos dois existe; não há ocorrência de herança no código (`grep inherit` vazio). Não consta em ROADMAP/HANDOFF
 - Severidade: bloqueia
 - Código: `crates/trinect/src/catalog_view.rs:960-990` (menu do grupo), `connection_form.rs:630`
-- Captura: [edi-03-ssh-chave-salto.png](auditoria-mockup/edi-03-ssh-chave-salto.png) (o app não tem a faixa)
 
 #### EDI-06: "Nova conexão" sem a seta dividida; itens foram para o "…"
 - Tela: Catálogo, barra de ferramentas
@@ -1099,7 +1003,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: botão único sem seta. "Várias conexões...", "Importar de outro programa...", "Importar do ~/.ssh/config...", "Importar catálogo...", "Exportar catálogo..." ficam no "…", sem ícones, itens de 32 px, sem "Uma conexão Ctrl+N", reticências "..." em vez de "…"
 - Severidade: visível
 - Código: `crates/trinect/src/catalog_view.rs:600-622`
-- Captura: [edi-07-menu-nova-conexao.png](auditoria-mockup/edi-07-menu-nova-conexao.png)
 
 #### EDI-07: conexão nova abre só com VNC marcado
 - Tela: Editor, Nova conexão, Geral
@@ -1108,7 +1011,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: só VNC marcado; SSH e SFTP, Portas ficam desabilitados até marcar
 - Severidade: visível
 - Código: `crates/trinect/src/catalog.rs:104`
-- Captura: [edi-06-nova-conexao-servicos-padrao.png](auditoria-mockup/edi-06-nova-conexao-servicos-padrao.png)
 
 #### EDI-08: seção de serviço desmarcado continua na navegação
 - Tela: Editor, Geral com SFTP e SSH desmarcados
@@ -1117,7 +1019,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: mantém Geral, SSH e SFTP, Portas, VNC; a seção abre com os campos tracejados e a nota "Marque SSH ou SFTP em Geral para usar estes campos."
 - Severidade: visível
 - Código: `crates/trinect/src/connection_form.rs:464`, `:632`
-- Captura: [edi-05-servicos-nav-nao-esconde.png](auditoria-mockup/edi-05-servicos-nav-nao-esconde.png)
 
 #### EDI-09: Observações com 32 px corta a segunda linha
 - Tela: Editor, Geral
@@ -1126,7 +1027,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: ~380x32 com texto de 2 linhas, "pico." cortado embaixo; vazio fica com 28 px (uma linha). Sem alça
 - Severidade: visível
 - Código: `crates/trinect/src/connection_form.rs:591`
-- Captura: [edi-04-geral-erro-host-observacoes.png](auditoria-mockup/edi-04-geral-erro-host-observacoes.png)
 
 #### EDI-10: campos de senha estreitos e caixa "apagar" que o mockup não tem
 - Tela: Editor, SSH e SFTP (Senha, Senha da chave) e VNC (Senha)
@@ -1135,7 +1035,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: campo de ~250 px seguido de caixa "apagar"
 - Severidade: visível
 - Código: `crates/trinect/src/connection_form.rs:1076`
-- Captura: [edi-03-ssh-chave-salto.png](auditoria-mockup/edi-03-ssh-chave-salto.png)
 
 #### EDI-11: falta o botão "Escolher…" do arquivo da chave
 - Tela: Editor, SSH e SFTP, Autenticação = Chave
@@ -1144,7 +1043,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: só o campo, largura inteira; placeholder em fonte proporcional (mockup: mono)
 - Severidade: visível
 - Código: `crates/trinect/src/connection_form.rs:664`
-- Captura: [edi-03-ssh-chave-salto.png](auditoria-mockup/edi-03-ssh-chave-salto.png)
 
 #### EDI-12: placeholder da senha não distingue "nenhuma no cofre"
 - Tela: Editor de conexão existente sem senha guardada
@@ -1161,7 +1059,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: "O salto entra pelo agente SSH ou pelas chaves de ~/.ssh." a ~12 px do campo; placeholder "usuario@host:porta" em fonte proporcional (mockup: mono)
 - Severidade: visível
 - Código: `crates/trinect/locales/pt-BR/catalog.ftl:206`, `connection_form.rs:746`
-- Captura: [edi-03-ssh-chave-salto.png](auditoria-mockup/edi-03-ssh-chave-salto.png)
 
 #### EDI-14: lista do salto e do grupo cortada em ~200 px
 - Tela: Editor, lista de Salto e de Grupo
@@ -1194,7 +1091,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: mantém 540 px; rodapé com Testar/Cancelar/Salvar fica cortado na borda de baixo. Em 720 de largura o app centra e corta os dois lados (ícone do título, "Geral" e X); o mockup encosta em x0 e corta só à direita
 - Severidade: visível
 - Código: `crates/trinect/src/connection_form.rs:22-23`, `:412`
-- Captura: [edi-14-editor-720x500-rodape.png](auditoria-mockup/edi-14-editor-720x500-rodape.png)
 
 #### EDI-18: erro de campo desalinha o rótulo e esconde a borda vermelha
 - Tela: Editor, Geral, Host vazio, Salvar
@@ -1203,7 +1099,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: rótulo "Host" centrado no bloco campo+erro (desce ~13 px); o campo mostra o anel de foco no lugar da borda vermelha
 - Severidade: detalhe
 - Código: `crates/trinect/src/components.rs:383`
-- Captura: [edi-04-geral-erro-host-observacoes.png](auditoria-mockup/edi-04-geral-erro-host-observacoes.png)
 
 #### EDI-19: erro de serviços com texto diferente
 - Tela: Editor, Geral, nenhum serviço, Salvar
@@ -1220,7 +1115,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: peso normal, ~8 px mais abaixo
 - Severidade: detalhe
 - Código: `crates/trinect/src/connection_form.rs:600-601`
-- Captura: [edi-04-geral-erro-host-observacoes.png](auditoria-mockup/edi-04-geral-erro-host-observacoes.png)
 
 #### EDI-21: caixas de marcação diferentes
 - Tela: Editor (serviços, Túnel, Iniciar), Várias conexões, prévia da importação
@@ -1285,7 +1179,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: "Excluir grupo" cinza, desabilitado; não há a janela com destino
 - Severidade: visível
 - Código: `crates/trinect/src/catalog_view.rs:988`
-- Captura: [edi-13-cor-do-grupo.png](auditoria-mockup/edi-13-cor-do-grupo.png)
 
 #### EDI-29: Várias conexões fora do padrão do mockup
 - Tela: Várias conexões
@@ -1294,7 +1187,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: ícone "+"; rótulos em ~90 px; Grupo em lista do tamanho do texto, com "Topo do catálogo"; Serviços em 3 caixas simples numa linha; rótulo "Usuário"; resumo "… 2 já no catálogo."; nomes sem negrito; "já existe" em amarelo. Sem IPs a janela tem ~334 px e passa a ~612 px, recentrando, quando a prévia aparece
 - Severidade: visível
 - Código: `crates/trinect/src/main.rs:1775`, `import_view.rs:665`
-- Captura: [edi-08-varias-conexoes.png](auditoria-mockup/edi-08-varias-conexoes.png)
 
 #### EDI-30: não existe a janela "Importar do ~/.ssh/config"
 - Tela: "Importar do ~/.ssh/config…"
@@ -1311,7 +1203,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: passos em texto corrido "1 Origem 2 Prévia 3 Resumo"; origens sem caixa, a cada 40 px, com a origem extra "~/.ssh/config hosts do OpenSSH"; PuTTY com "sessões salvas ou exportação .reg do registro"; rótulo acima do campo, campo de largura inteira em fonte proporcional com caminho absoluto, sem "Escolher…"; janela ~470 px de altura
 - Severidade: visível
 - Código: `crates/trinect/src/import_view.rs:224`, `:249`
-- Captura: [edi-09-importar-origem.png](auditoria-mockup/edi-09-importar-origem.png)
 
 #### EDI-32: passo Colunas do CSV
 - Tela: Importar, CSV, passo 2
@@ -1320,7 +1211,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: "Separador: ;; 5 linhas além do cabeçalho."; colunas coladas à esquerda (~275 px no total), listas de ~100 px, cabeçalho sem negrito; "Salvar modelo CSV" sem ícone (mockup: "Baixar modelo CSV" com ícone)
 - Severidade: visível
 - Código: `crates/trinect/src/import_view.rs:270`
-- Captura: [edi-10-importar-colunas-csv.png](auditoria-mockup/edi-10-importar-colunas-csv.png)
 
 #### EDI-33: passo Prévia
 - Tela: Importar, passo Prévia (Remmina e CSV)
@@ -1329,7 +1219,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: listas do tamanho do texto; passos sem visto; nome sem negrito; grupo "Filiais/Filial 117"; "já existe" em amarelo; "Ignoradas (1)" como linha recolhível sem caixa, sem selo, "o Trinect abre…"; só a frase "Senhas não são importadas: são pedidas ao conectar e guardadas no cofre." (sem importar senhas); linha do CSV com SSH+VNC mostra "· juntou SSH e VNC"; caminho absoluto no resumo
 - Severidade: visível
 - Código: `crates/trinect/src/import_view.rs:305`
-- Captura: [edi-11-importar-previa.png](auditoria-mockup/edi-11-importar-previa.png)
 
 #### EDI-34: passo Resumo
 - Tela: Importar, resultado
@@ -1338,7 +1227,6 @@ App em Xvfb 1440x900 (tema `dark`, salvo indicação), mockup em Chrome headless
 - App: três linhas de texto sem caixa nem ícones; "Senhas não são importadas: são pedidas ao conectar e guardadas no cofre."; aviso "Desfeito."
 - Severidade: visível
 - Código: `crates/trinect/src/import_view.rs:420`
-- Captura: [edi-12-importar-resumo.png](auditoria-mockup/edi-12-importar-resumo.png)
 
 #### EDI-35: Exportar/Importar catálogo em janela sem o padrão
 - Tela: "…" > Exportar catálogo... / Importar catálogo...
@@ -1401,7 +1289,6 @@ Retângulo da janela Configurações por seção:
 - App: 917x606; a janela salta 77 px para a esquerda ao entrar na seção e volta ao sair. A tabela "Chaves de host salvas" (Host, Algoritmo, Impressão digital, Remover) empurra a largura
 - Severidade: visível
 - Código: `settings_view.rs:153` (`ui.horizontal_top` sem limite de largura), `settings_view.rs:855` (`host_keys_ui`)
-- Captura: [cfg-01-janela-alarga-privacidade.png](auditoria-mockup/cfg-01-janela-alarga-privacidade.png)
 
 #### CFG-02: cabeçalho e linha do cabeçalho não acompanham a janela alargada
 - Tela: Configurações > Privacidade (e Catálogo, Teclado gravando)
@@ -1410,7 +1297,6 @@ Retângulo da janela Configurações por seção:
 - App: cabeçalho e linha param em 760 px; o X fica no meio da janela (x=1003 numa janela que vai até 1178) e sobram 157 px sem linha à direita
 - Severidade: visível
 - Código: `settings_view.rs:150` (`dialog_header` desenhado antes de a linha alargar)
-- Captura: [cfg-01-janela-alarga-privacidade.png](auditoria-mockup/cfg-01-janela-alarga-privacidade.png)
 
 #### CFG-03: janela alarga em Catálogo (775 px)
 - Tela: Configurações > Catálogo
@@ -1419,7 +1305,6 @@ Retângulo da janela Configurações por seção:
 - App: 775x606; a dica "JPEG 2, compressão 9, até 360 px de largura; também muda na própria grade" não quebra e empurra a janela
 - Severidade: visível
 - Código: `settings_view.rs:1197` (`thumbnails_ui`)
-- Captura: [cfg-02-catalogo-largura-e-conteudo.png](auditoria-mockup/cfg-02-catalogo-largura-e-conteudo.png)
 
 #### CFG-04: janela alarga ao gravar atalho (850 px) e no conflito (841 px)
 - Tela: Configurações > Teclado, clique num atalho; depois Ctrl+B em "Buscar"
@@ -1428,7 +1313,6 @@ Retângulo da janela Configurações por seção:
 - App: 850 px com "Aperte as teclas… Esc cancela" e 841 px com a linha de conflito; "Cancelar" fica cortado na borda direita ("Cancela")
 - Severidade: visível
 - Código: `settings_view.rs:706` (`keyboard_ui`)
-- Captura: [cfg-03-teclado-conflito-alarga.png](auditoria-mockup/cfg-03-teclado-conflito-alarga.png)
 
 #### CFG-05: Esc no conflito de atalho fecha a janela inteira
 - Tela: Configurações > Teclado, conflito aberto, Esc
@@ -1453,7 +1337,6 @@ Retângulo da janela Configurações por seção:
 - App: centralizada e cortada dos dois lados: rótulos da navegação sem as primeiras letras, X fora da tela; em Privacidade a navegação some inteira e os botões Remover também
 - Severidade: bloqueia (em 720 não dá para fechar pelo X nem remover chave)
 - Código: `components.rs:852` (`dialog` com largura fixa), `style.rs:103`
-- Captura: [cfg-14-720-janela-cortada.png](auditoria-mockup/cfg-14-720-janela-cortada.png)
 
 #### CFG-08: conteúdo encosta e é cortado na borda de baixo
 - Tela: Configurações > Comandos (4 ou mais comandos), Sessão
@@ -1462,7 +1345,6 @@ Retângulo da janela Configurações por seção:
 - App: o cartão seguinte aparece cortado ao meio colado na borda inferior arredondada da janela, sem barra de rolagem visível
 - Severidade: visível
 - Código: `settings_view.rs:164` (`ScrollArea` com `max_height` igual à altura da janela)
-- Captura: [cfg-05-comandos-corte-no-rodape.png](auditoria-mockup/cfg-05-comandos-corte-no-rodape.png)
 
 ### Configurações: navegação e estrutura
 
@@ -1481,7 +1363,6 @@ Retângulo da janela Configurações por seção:
 - App: 168 px, fundo #232727 (igual ao corpo), itens a cada 32 px, selecionado com borda #52aaab de 1 px e texto na cor do acento, peso normal
 - Severidade: visível
 - Código: `settings_view.rs:273` (`nav_ui`, `selectable_label`), `style.rs:106`
-- Captura: [cfg-04-aparencia.png](auditoria-mockup/cfg-04-aparencia.png)
 
 #### CFG-11: títulos de seção grandes e com linha
 - Tela: todas as seções
@@ -1490,7 +1371,6 @@ Retângulo da janela Configurações por seção:
 - App: cerca de 16 px, com linha separadora embaixo e 16 px de espaço acima; a seção Terminal ganha um título "Terminal" que o mockup não tem
 - Severidade: visível
 - Código: `settings_view.rs:1297` (`section`)
-- Captura: [cfg-06-sessao.png](auditoria-mockup/cfg-06-sessao.png)
 
 #### CFG-12: rótulos sem coluna fixa
 - Tela: todas as seções com formulário
@@ -1499,7 +1379,6 @@ Retângulo da janela Configurações por seção:
 - App: controle logo depois do rótulo; cada linha começa num x diferente quando há mais de uma grade (Sessão: 1077 e 1066)
 - Severidade: visível
 - Código: `settings_view.rs:197` e demais `egui::Grid`
-- Captura: [cfg-06-sessao.png](auditoria-mockup/cfg-06-sessao.png)
 
 #### CFG-13: sem o atalho "Ctrl+," e o atalho não abre
 - Tela: catálogo
@@ -1518,7 +1397,6 @@ Retângulo da janela Configurações por seção:
 - App: uma linha de 5 miniaturas de 100x52 sem cartão, barra vertical de acento à direita, nome solto 20 px abaixo; ordem Claro, Escuro, Nord, Alto contraste, Dracula
 - Severidade: visível
 - Código: `settings_view.rs:980` (`theme_grid`), `theme.rs:281` (ordem em `builtin`)
-- Captura: [cfg-04-aparencia.png](auditoria-mockup/cfg-04-aparencia.png)
 
 #### CFG-15: importar tema é campo de caminho, não botão
 - Tela: Configurações > Aparência
@@ -1542,7 +1420,6 @@ Retângulo da janela Configurações por seção:
 - App: seletor de 200 px em "trinect escuro" mesmo com o app no Claro (prévia preta em janela branca), botão "Copiar", prévia `user@host:~/logs$ ls` com 16 quadrados de cor, título "Tema do terminal" repetido acima do rótulo e nota "Os temas prontos não mudam…"
 - Severidade: visível
 - Código: `settings_view.rs:1039` (`terminal_theme_picker`), `settings_view.rs:1116`
-- Captura: [cfg-04-aparencia.png](auditoria-mockup/cfg-04-aparencia.png)
 
 #### CFG-18: falta "Tamanho da interface"
 - Tela: Configurações > Aparência
@@ -1568,7 +1445,6 @@ Retângulo da janela Configurações por seção:
 - App: título "Grade de miniaturas", "Taxa" (1 quadro/s) e "Qualidade" (Mínima, Baixa, Média, Alta em botões de rádio) com a dica JPEG; nenhum dos três controles do mockup
 - Severidade: visível (HANDOFF já registra que a taxa não tem efeito)
 - Código: `settings_view.rs:1197`
-- Captura: [cfg-02-catalogo-largura-e-conteudo.png](auditoria-mockup/cfg-02-catalogo-largura-e-conteudo.png)
 
 #### CFG-21: Sessão: campos de layout e seções extras
 - Tela: Configurações > Sessão
@@ -1577,7 +1453,6 @@ Retângulo da janela Configurações por seção:
 - App: `DragValue` "280 px" de 62 px com o sufixo dentro, dica alinhada à esquerda; sem "Conexões com layout fixo" (já registrado no ROADMAP); no lugar, seções "VNC" (Qualidade JPEG, Compressão, Reconexão automática) e "SSH" (Arquivo known_hosts, Pasta das chaves) que o mockup não tem aqui
 - Severidade: visível
 - Código: `settings_view.rs:197`, `settings_view.rs:800`, `settings_view.rs:821`
-- Captura: [cfg-06-sessao.png](auditoria-mockup/cfg-06-sessao.png)
 
 #### CFG-22: caminho cortado nos campos SSH
 - Tela: Configurações > Sessão, fim da rolagem
@@ -1594,7 +1469,6 @@ Retângulo da janela Configurações por seção:
 - App: Fonte "Padrão (Hack)" + "8 fontes monoespaçadas", Tamanho em controle deslizante + "14.0 pt" (padrão 14), Histórico "10000 linhas" num `DragValue`, sem Pasta de logs; nota extra "Fonte e histórico valem também para os terminais abertos."
 - Severidade: visível
 - Código: `settings_view.rs:1152`
-- Captura: [cfg-07-terminal.png](auditoria-mockup/cfg-07-terminal.png)
 
 ### Teclado
 
@@ -1613,7 +1487,6 @@ Retângulo da janela Configurações por seção:
 - App: sem busca; linhas soltas de 40 px sem borda; tecla em botão simples com fonte Inter negrito; 7 ações (faltam Configurações, Folha de atalhos, Próxima aba, Fechar a aba, mover aba, Novo terminal, Buscar no histórico, Maximizar VNC, Tela cheia, Liberar o teclado); "Restaurar todos" no fim
 - Severidade: visível (as 7 ações estão registradas no ROADMAP R6)
 - Código: `settings_view.rs:706`, `shortcuts.rs`
-- Captura: [cfg-03-teclado-conflito-alarga.png](auditoria-mockup/cfg-03-teclado-conflito-alarga.png)
 
 #### CFG-26: texto das linhas e nota final diferentes
 - Tela: Configurações > Teclado
@@ -1631,7 +1504,6 @@ Retângulo da janela Configurações por seção:
 - App: cartão de 114 px, 20 px entre cartões (passo de 134); cabem 3,5 cartões onde o mockup mostra 3,7 numa janela 66 px mais baixa
 - Severidade: detalhe
 - Código: `settings_view.rs:519`
-- Captura: [cfg-05-comandos-corte-no-rodape.png](auditoria-mockup/cfg-05-comandos-corte-no-rodape.png)
 
 #### CFG-28: "Pedir confirmação" forçado aparece apagado sem explicação
 - Tela: Configurações > Comandos, comando com `sudo`
@@ -1658,7 +1530,6 @@ Retângulo da janela Configurações por seção:
 - App: um cartão por fonte com 20 px entre eles; cada um 96 px, texto 13 px; Sincronizar (28 px de altura) e lixeira alinhados no topo
 - Severidade: visível
 - Código: `settings_view.rs:338` (`team_ui`)
-- Captura: [cfg-09-equipe-cartoes-e-lateral.png](auditoria-mockup/cfg-09-equipe-cartoes-e-lateral.png)
 
 #### CFG-31: formulário "Adicionar catálogo da equipe" com larguras desiguais
 - Tela: Configurações > Equipe > Adicionar catálogo da equipe…
@@ -1709,7 +1580,6 @@ Retângulo da janela Configurações por seção:
 - App: uma frase solta e a tabela "Chaves de host salvas" (que o mockup não põe aqui); botões "Remover" com 16 px de altura, menores que o texto
 - Severidade: visível
 - Código: `settings_view.rs:318`, `settings_view.rs:855`
-- Captura: [cfg-01-janela-alarga-privacidade.png](auditoria-mockup/cfg-01-janela-alarga-privacidade.png)
 
 #### CFG-37: Diagnóstico sem pasta de logs, nível e pacote (já registrado)
 - Tela: Configurações > Diagnóstico
@@ -1734,7 +1604,6 @@ Retângulo da janela Configurações por seção:
 - App: nome em 13 px sem marca; só Versão, Licença e Repositório, em linhas de 40 px (mockup 21 px)
 - Severidade: visível
 - Código: `settings_view.rs:622`
-- Captura: [cfg-08-sobre.png](auditoria-mockup/cfg-08-sobre.png)
 
 ### Editor de tema
 
@@ -1745,7 +1614,6 @@ Retângulo da janela Configurações por seção:
 - App: abre direto o editor com uma cópia do tema atual chamada "Escuro 2"
 - Severidade: visível
 - Código: `settings_view.rs:904`, `theme_editor.rs`
-- Captura: [cfg-11-criar-tema-sem-dialogo.png](auditoria-mockup/cfg-11-criar-tema-sem-dialogo.png)
 
 #### CFG-41: janela do editor 762x658 em vez de 760x540
 - Tela: editor de tema
@@ -1754,7 +1622,6 @@ Retângulo da janela Configurações por seção:
 - App: 762x658 em (339,121); ao abrir a partir das Configurações (606 de altura) a janela muda de tamanho
 - Severidade: visível
 - Código: `theme_editor.rs:218`
-- Captura: [cfg-10-editor-de-tema.png](auditoria-mockup/cfg-10-editor-de-tema.png)
 
 #### CFG-42: lista de tokens com outros nomes, grupos e desenho
 - Tela: editor de tema, coluna esquerda
@@ -1763,7 +1630,6 @@ Retângulo da janela Configurações por seção:
 - App: grupos "Superfícies", "Linhas", "Texto" em 13 px; linha de 32 px com amostra de 14 px, hex colado ao nome; escolhida com moldura de botão; nomes `background`, `text_strong`, `border_strong`; token `scrim` e controle "Opacidade do véu" a mais; sem terminal nem ANSI (21 tokens)
 - Severidade: visível
 - Código: `theme_editor.rs:229`
-- Captura: [cfg-10-editor-de-tema.png](auditoria-mockup/cfg-10-editor-de-tema.png)
 
 #### CFG-43: seletor de cor é o do egui
 - Tela: editor de tema, coluna direita
@@ -1772,7 +1638,6 @@ Retângulo da janela Configurações por seção:
 - App: botões "U8", copiar, "R 19", "G 23", "B 23", amostra, quadro de 100x100, barra de matiz de 100 px e campo hex embaixo; sem cores recentes
 - Severidade: visível
 - Código: `theme_editor.rs` (uso de `egui::color_picker`)
-- Captura: [cfg-10-editor-de-tema.png](auditoria-mockup/cfg-10-editor-de-tema.png)
 
 #### CFG-44: prévia sem terminal e aviso de contraste diferente
 - Tela: editor de tema
@@ -1801,7 +1666,6 @@ Retângulo da janela Configurações por seção:
 - App: nome centrado na coluna ("Docker SSH" a 150 px da caixa)
 - Severidade: visível
 - Código: `multi_view.rs` (lista do passo 1 e `multiResults`)
-- Captura: [cfg-12-varias-revisao.png](auditoria-mockup/cfg-12-varias-revisao.png)
 
 #### CFG-47: campo de comando mais baixo e marcador sem mono
 - Tela: Executar em várias, passo 2
@@ -1826,7 +1690,6 @@ Retângulo da janela Configurações por seção:
 - App: controles colados ao rótulo (x=78); caixa do sudo com o conteúdo encostado na borda, título em peso normal, campo Senha de 240 px
 - Severidade: visível
 - Código: `multi_view.rs:793`, `multi_view.rs:814`
-- Captura: [cfg-12-varias-revisao.png](auditoria-mockup/cfg-12-varias-revisao.png)
 
 #### CFG-50: resumo do resultado à direita
 - Tela: Executar em várias, passo 4
@@ -1853,7 +1716,6 @@ Retângulo da janela Configurações por seção:
 - App: linhas soltas de 32 px sem borda; estimativa em texto solto; seletor colado ao rótulo; janela 482x499 (543 com o aviso de fora do ar)
 - Severidade: visível
 - Código: `wall.rs:888`
-- Captura: [cfg-13-abrir-no-mural.png](auditoria-mockup/cfg-13-abrir-no-mural.png)
 
 #### CFG-53: cabeçalho do mural com fundo de superfície
 - Tela: aba Mural
@@ -1872,7 +1734,6 @@ Retângulo da janela Configurações por seção:
 - App: à direita, junto do contador
 - Severidade: detalhe
 - Código: `catalog_view.rs` (árvore da equipe)
-- Captura: [cfg-09-equipe-cartoes-e-lateral.png](auditoria-mockup/cfg-09-equipe-cartoes-e-lateral.png)
 
 #### CFG-55: menus da equipe com título e rodapé diferentes
 - Tela: menu do grupo e da conexão da equipe

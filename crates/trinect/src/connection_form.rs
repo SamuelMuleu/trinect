@@ -2102,7 +2102,9 @@ mod tests {
         });
         assert_eq!(probe("127.0.0.1", port, Duration::from_secs(2)).unwrap().1, "SSH-2.0-OpenSSH_9.6");
         server.join().unwrap();
-        assert_eq!(probe("127.0.0.1", port, Duration::from_secs(2)).err(), Some(t!("editor-test-closed")));
+        // Windows retries the connection after a refusal and answers only
+        // after about 2 s, so this takes the editor's own timeout.
+        assert_eq!(probe("127.0.0.1", port, PROBE_TIMEOUT).err(), Some(t!("editor-test-closed")));
     }
 
     /// A scripted server: what it sends, then what the client wrote to it.

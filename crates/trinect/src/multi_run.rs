@@ -388,7 +388,7 @@ mod tests {
     /// cargo test -p trinect multi_run -- --ignored
     /// ```
     #[tokio::test]
-    #[ignore]
+    #[ignore = "needs three trinect-sshd containers"]
     async fn three_machines_one_down() {
         let keys = std::env::temp_dir().join(format!("trinect-multi-{}", std::process::id()));
         std::fs::create_dir_all(&keys).unwrap();

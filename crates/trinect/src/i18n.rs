@@ -60,6 +60,11 @@ impl Locale {
         match language {
             Language::PtBr => Locale::PtBr,
             Language::En => Locale::En,
+            // The tests check Portuguese text and share the process-wide
+            // locale, so the language of the machine running them stays out.
+            #[cfg(test)]
+            Language::System => Locale::PtBr,
+            #[cfg(not(test))]
             Language::System => sys_locale::get_locale().map_or(Locale::PtBr, |tag| Self::from_tag(&tag)),
         }
     }

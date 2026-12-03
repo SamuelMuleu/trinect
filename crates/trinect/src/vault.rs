@@ -237,7 +237,7 @@ mod tests {
     /// Talks to the real vault of the session, so it only runs on demand:
     /// `cargo test -p trinect -- --ignored vault`.
     #[test]
-    #[ignore]
+    #[ignore = "writes to the system vault"]
     fn vault_round_trip() {
         let id = format!("teste-{}", crate::catalog::new_id());
         assert_eq!(get(&id, Secret::VncPassword).unwrap(), None);
