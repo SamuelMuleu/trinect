@@ -4,6 +4,10 @@ Mudanças do Trinect por versão, no formato de [Keep a Changelog](https://keepa
 
 ## [Não lançado]
 
+### Corrigido
+
+- VNC: o cursor não some mais sobre telas que escondem o próprio (self-checkouts e quiosques de toque mandam um cursor vazio ou transparente); nesse caso fica o cursor local.
+
 ### Planejado
 
 - 0.0.2: atualização automática com pacotes assinados.
