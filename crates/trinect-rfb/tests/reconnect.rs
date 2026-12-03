@@ -1,18 +1,19 @@
-//! Reconnection through a TCP proxy that simulates the network going down
-//! and coming back: established connections stop delivering data, as on a
-//! dead link, and new connections are refused until the network returns.
+//! Reconnection through an in-memory link that simulates the network going
+//! down and coming back: established connections stop delivering data, as
+//! on a dead link, and new dials are refused until the network returns.
+//! The clock is paused, so the measured times are those the client's
+//! timers produce, whatever the load on the machine.
 
-use std::net::SocketAddr;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream};
 use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
 use trinect_rfb::{Config, Event, ReconnectPolicy, connect_with_reconnect};
 
 /// Minimal RFB 3.8 server, security None, 4x4 screen. Answers every
 /// non-incremental update request with one Raw pixel.
-async fn serve_rfb(mut stream: TcpStream) -> std::io::Result<()> {
+async fn serve_rfb(mut stream: DuplexStream) -> std::io::Result<()> {
     stream.write_all(b"RFB 003.008\n").await?;
     let mut version = [0u8; 12];
     stream.read_exact(&mut version).await?;
@@ -48,69 +49,53 @@ async fn serve_rfb(mut stream: TcpStream) -> std::io::Result<()> {
     }
 }
 
-/// Waits for the network to reach `state`; false once the test ended.
-async fn until(up: &mut watch::Receiver<bool>, state: bool) -> bool {
-    up.wait_for(|up| *up == state).await.is_ok()
-}
-
 /// Copies bytes, holding them while the network is down.
 async fn pump(
-    mut from: tokio::net::tcp::OwnedReadHalf,
-    mut to: tokio::net::tcp::OwnedWriteHalf,
-    up: watch::Receiver<bool>,
+    mut from: impl AsyncRead + Unpin,
+    mut to: impl AsyncWrite + Unpin,
+    mut up: watch::Receiver<bool>,
 ) {
-    let mut up = up;
     let mut buffer = vec![0u8; 16 * 1024];
     loop {
         let Ok(read) = from.read(&mut buffer).await else { return };
-        if read == 0 || !until(&mut up, true).await || to.write_all(&buffer[..read]).await.is_err() {
+        if read == 0 || up.wait_for(|up| *up).await.is_err() || to.write_all(&buffer[..read]).await.is_err() {
             return;
         }
     }
 }
 
-/// Listens on `address` while the network is up; refuses connections while
-/// it is down by closing the listener.
-async fn proxy(address: SocketAddr, backend: SocketAddr, mut up: watch::Receiver<bool>) {
+/// Connects to a fresh server through the link, or refuses while the
+/// network is down.
+fn dial(up: &watch::Receiver<bool>) -> std::io::Result<DuplexStream> {
+    if !*up.borrow() {
+        return Err(std::io::ErrorKind::ConnectionRefused.into());
+    }
+    let (client, client_link) = tokio::io::duplex(64 * 1024);
+    let (server_link, server) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(serve_rfb(server));
+    let (client_read, client_write) = tokio::io::split(client_link);
+    let (server_read, server_write) = tokio::io::split(server_link);
+    tokio::spawn(pump(client_read, server_write, up.clone()));
+    tokio::spawn(pump(server_read, client_write, up.clone()));
+    Ok(client)
+}
+
+async fn next_matching(events: &mut mpsc::UnboundedReceiver<Event>, wanted: fn(&Event) -> bool) -> Event {
     loop {
-        until(&mut up, true).await;
-        let listener = TcpListener::bind(address).await.unwrap();
-        let pumps_up = up.clone();
-        loop {
-            tokio::select! {
-                accepted = listener.accept() => {
-                    let (client, _) = accepted.unwrap();
-                    let server = TcpStream::connect(backend).await.unwrap();
-                    let (client_read, client_write) = client.into_split();
-                    let (server_read, server_write) = server.into_split();
-                    tokio::spawn(pump(client_read, server_write, pumps_up.clone()));
-                    tokio::spawn(pump(server_read, client_write, pumps_up.clone()));
-                }
-                _ = until(&mut up, false) => break,
-            }
+        let event = events.recv().await.expect("session alive");
+        if wanted(&event) {
+            return event;
         }
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(start_paused = true)]
 async fn reconnects_within_two_seconds_after_the_network_returns() {
-    let backend = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let backend_address = backend.local_addr().unwrap();
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = backend.accept().await.unwrap();
-            tokio::spawn(serve_rfb(stream));
-        }
-    });
-    let proxy_address = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
     let (up_tx, up_rx) = watch::channel(true);
-    tokio::spawn(proxy(proxy_address, backend_address, up_rx));
-    tokio::time::sleep(Duration::from_millis(50)).await;
-
     let policy = ReconnectPolicy { dead_after: Duration::from_millis(900), ..ReconnectPolicy::default() };
     let (tx, mut events) = mpsc::unbounded_channel();
     let session = connect_with_reconnect(
-        move || TcpStream::connect(proxy_address),
+        move || std::future::ready(dial(&up_rx)),
         Config::default(),
         policy,
         move |event| {
@@ -120,36 +105,56 @@ async fn reconnects_within_two_seconds_after_the_network_returns() {
     .await
     .unwrap();
 
-    let wait_for = async |events: &mut mpsc::UnboundedReceiver<Event>, wanted: fn(&Event) -> bool| {
-        tokio::time::timeout(Duration::from_secs(5), async {
-            loop {
-                let event = events.recv().await.expect("session alive");
-                if wanted(&event) {
-                    return event;
-                }
-            }
-        })
-        .await
-        .expect("event in time")
-    };
-
-    wait_for(&mut events, |event| matches!(event, Event::FramebufferUpdated)).await;
+    next_matching(&mut events, |event| matches!(event, Event::FramebufferUpdated)).await;
     up_tx.send(false).unwrap();
     let dropped = Instant::now();
-    let first = wait_for(&mut events, |event| matches!(event, Event::Reconnecting { .. })).await;
+    let first = next_matching(&mut events, |event| matches!(event, Event::Reconnecting { .. })).await;
     let detected = dropped.elapsed();
-    assert!(detected < Duration::from_millis(1500), "dead link noticed after {detected:?}");
-    assert!(matches!(first, Event::Reconnecting { attempt: 1, .. }));
+    // The watchdog checks every 100 ms and counts the silence in whole
+    // milliseconds.
+    let tick = Duration::from_millis(100);
+    let rounding = Duration::from_millis(1);
+    assert!(
+        detected + rounding >= policy.dead_after && detected <= policy.dead_after + tick,
+        "dead link noticed after {detected:?}"
+    );
+    let Event::Reconnecting { attempt: 1, delay, .. } = first else { panic!("{first:?}") };
 
-    // A short drop: several attempts fail, and the backoff is still under 2 s.
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    while events.try_recv().is_ok() {}
+    // A short drop: several attempts fail. Every attempt is recorded with
+    // the instant it was announced, so the instant of the next dial is known.
+    let mut pending = (Instant::now(), delay);
+    let mut attempts = 1;
+    let restore_at = Instant::now() + Duration::from_millis(1500);
+    while let Ok(event) = tokio::time::timeout_at(restore_at, events.recv()).await {
+        if let Some(Event::Reconnecting { attempt, delay, .. }) = event {
+            attempts += 1;
+            assert_eq!(attempt, attempts);
+            pending = (Instant::now(), delay);
+        }
+    }
+    assert!(attempts > 1, "only {attempts} attempt while the network was down");
     up_tx.send(true).unwrap();
     let restored = Instant::now();
-    wait_for(&mut events, |event| matches!(event, Event::Reconnected)).await;
-    let elapsed = restored.elapsed();
+    let reconnected = loop {
+        match events.recv().await.expect("session alive") {
+            Event::Reconnecting { delay, .. } => pending = (Instant::now(), delay),
+            Event::Reconnected => break Instant::now(),
+            _ => {}
+        }
+    };
+    // The dial scheduled before the network came back is the one that
+    // succeeds, and the backoff has not grown past 2 s by then. Tokio fires
+    // a sleep on the next millisecond tick.
+    let scheduled = pending.0 + pending.1;
+    assert!(
+        reconnected >= scheduled && reconnected <= scheduled + rounding,
+        "reconnected {:?} after the scheduled dial",
+        reconnected.saturating_duration_since(scheduled)
+    );
+    let elapsed = reconnected - restored;
     assert!(elapsed < Duration::from_secs(2), "reconnected {elapsed:?} after the network returned");
-    wait_for(&mut events, |event| matches!(event, Event::FramebufferUpdated)).await;
+
+    next_matching(&mut events, |event| matches!(event, Event::FramebufferUpdated)).await;
     assert_eq!(
         session.framebuffer.lock().unwrap().region_rgba(trinect_rfb::Rect {
             x: 0,
@@ -159,5 +164,4 @@ async fn reconnects_within_two_seconds_after_the_network_returns() {
         }),
         [0x30, 0x20, 0x10, 0xff]
     );
-    println!("detected after {detected:?}, reconnected {elapsed:?} after the network returned");
 }
